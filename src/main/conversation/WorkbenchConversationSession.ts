@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
   type BrowserOperationContext,
@@ -39,14 +39,23 @@ import type {
 } from '@velaros-ai/velaros/kernel'
 import { createNodeExecutionEnvironment, resolveNodeRuntimeBinding } from '@velaros-ai/velaros/node'
 
+import { agentError, WorkbenchAgentFailure } from '../../shared/workbenchAgent'
+import type { WorkbenchConversationCapability } from '../../shared/workbenchConversation'
+import {
+  createWorkbenchAgentModule,
+  WorkbenchAgentInstructions,
+  WorkbenchAgentModuleId,
+  type WorkbenchAgentPort,
+} from '../agent/WorkbenchAgentModule'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import { isRelativePathInsideRoot } from '../workspace/PathContainmentHelper'
 
-import { LoginConfirmation } from './ConversationInteractions'
+import { LoginConfirmation, WorkbenchCapabilityConfirmation } from './ConversationInteractions'
 import ProjectFeature from './projectFeature.json'
 import { createWorkbenchConsoleModule } from './WorkbenchConsoleModule'
 import {
   bindWorkbenchConversationExecution,
+  migrateWorkbenchAgentModuleBinding,
   readWorkbenchConversationExecution,
   WorkbenchConversationContextFileName,
 } from './WorkbenchConversationBinding'
@@ -95,23 +104,61 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
     options.signal.throwIfAborted()
     const root = options.workspace
     const sandbox = options.sandbox ?? false
+    const enabled = {
+      workbenchAgent: options.workbenchAgentEnabled === true,
+      crossProjectEdits: options.crossProjectEdits === true && !sandbox,
+    }
     let session: VelarosSession | undefined
     let runtime: VelarosRuntime | undefined
     let storage: ReturnType<typeof localContextStorage> | undefined
     let project: Awaited<ReturnType<typeof createWorkbenchConversationProject>> | undefined
     const windows = new ProjectActivityWindows(root, options.activity, options.projectFilesEdited)
-    const decide = async (
+    const requestApproval = async (
       message: string,
       signal: AbortSignal,
-      detail?: ToolConfirmationDecisionOptions | typeof LoginConfirmation
+      detail?: ToolConfirmationDecisionOptions | typeof LoginConfirmation | typeof WorkbenchCapabilityConfirmation
     ): Promise<ApprovalDecision> => {
-      if (options.confirmationMode === 'never-ask' && detail !== LoginConfirmation)
-        return { approved: true, message: null }
       if (!session) throw new AppError('UNAVAILABLE', workbenchMainText('conversation.notReady'))
       const answer = await session.request('confirmation', message, signal, detail)
       const approved = isBoolean(answer) ? answer : isPlainObject(answer) && isTrue(answer.approved)
       const reason = isPlainObject(answer) && isNonBlankString(answer.reason) ? answer.reason : null
       return { approved, message: approved ? null : reason }
+    }
+    const decide = async (
+      message: string,
+      signal: AbortSignal,
+      detail?: ToolConfirmationDecisionOptions | typeof LoginConfirmation
+    ): Promise<ApprovalDecision> =>
+      options.confirmationMode === 'never-ask' && detail !== LoginConfirmation
+        ? { approved: true, message: null }
+        : requestApproval(message, signal, detail)
+    const capabilityRequests = new Map<WorkbenchConversationCapability, Promise<ApprovalDecision>>()
+    const requestCapability = async (
+      capability: WorkbenchConversationCapability,
+      message: string,
+      signal: AbortSignal
+    ): Promise<string | null> => {
+      signal.throwIfAborted()
+      if (enabled[capability]) return null
+      let pending = capabilityRequests.get(capability)
+      if (!pending) {
+        pending = requestApproval(message, options.signal, WorkbenchCapabilityConfirmation).then((decision) => {
+          if (decision.approved) {
+            options.signal.throwIfAborted()
+            enabled[capability] = true
+            options.enableCapability?.(capability)
+          }
+          return decision
+        })
+        capabilityRequests.set(capability, pending)
+      }
+      const decision = await pending
+      signal.throwIfAborted()
+      if (decision.approved) return null
+      const refusal = workbenchMainText(capability === 'workbenchAgent'
+        ? 'conversation.ideControlDenied'
+        : 'conversation.crossProjectDenied')
+      return decision.message ? `${refusal}\n${decision.message}` : refusal
     }
     const confirm = async (message: string, signal: AbortSignal): Promise<void> => {
       const decision = await decide(message, signal)
@@ -166,7 +213,15 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         output: options.showCommandOutput,
       })
-      project = await createWorkbenchConversationProject(root, options.dataDir)
+      project = await createWorkbenchConversationProject(root, options.dataDir, async (target, signal) => {
+        if (sandbox) throw new AppError('PERMISSION', workbenchMainText('conversation.crossProjectSandbox'))
+        const refusal = await requestCapability(
+          'crossProjectEdits',
+          workbenchMainText('conversation.crossProjectRequest', { path: target }),
+          signal
+        )
+        if (refusal) throw new AppError('PERMISSION', refusal)
+      })
       const modules: Array<NonNullable<Parameters<typeof createRuntime>[0]['modules']>[number]> = [
         ...project.modules,
         createWorkbenchConsoleModule(
@@ -181,6 +236,43 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         ),
       ]
       const { memory, web, browser, sessions } = options
+      const callWorkbench: WorkbenchAgentPort['call'] | undefined = options.workbenchAgent
+        ? async (method, input, signal, authorize) => {
+            if (!enabled.workbenchAgent && (method === 'watch' || method === 'release'))
+              return { ok: false, error: agentError('FORBIDDEN', workbenchMainText('conversation.ideControlInactive')) }
+            if (method !== 'discover') {
+              const refusal = await requestCapability(
+                'workbenchAgent',
+                workbenchMainText('conversation.ideControlRequest'),
+                signal
+              )
+              if (refusal) return { ok: false, error: agentError('DENIED', refusal) }
+            }
+            const port = options.workbenchAgent?.()
+            if (!port) return { ok: false, error: agentError('UNAVAILABLE', workbenchMainText('conversation.notReady')) }
+            return port.call(method, input, signal, authorize)
+          }
+        : undefined
+      const workbenchModule = createWorkbenchAgentModule(
+        callWorkbench,
+        options.sessionId,
+        options.confirmationMode === 'ask-every-time' || sandbox ? async (actions, signal) => {
+          if (sandbox && actions.some(({ action }) => action === 'console.run'))
+            throw new WorkbenchAgentFailure(
+              agentError('FORBIDDEN', 'Workspace sandbox is active. Run commands through velaros:console.')
+            )
+          if (options.confirmationMode !== 'ask-every-time') return
+          const summary = actions.map(({ action, args, target }) =>
+            `${action} ${JSON.stringify(args ?? {})}${target ? ` · ${target.id}` : ''}`
+          ).join('\n')
+          const decision = await decide(summary, signal)
+          if (!decision.approved)
+            throw new WorkbenchAgentFailure(
+              agentError('DENIED', decision.message ?? 'The user declined the Workbench action.')
+            )
+        } : undefined
+      )
+      modules.push(workbenchModule)
       if (sessions)
         modules.push(
           createCapabilityModule({
@@ -235,23 +327,37 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         path: join(options.dataDir, WorkbenchConversationContextFileName),
       })
       const instructions = [options.instructions, ProjectFeatureInstructions].filter(Boolean)
+      instructions.push(sandbox
+        ? '工作区沙箱开启，本轮项目工具仅能访问当前项目。'
+        : '访问其他本地 Git 仓库时，直接用项目工具并将 projectRoot 设为仓库根目录的绝对路径。跨仓修改关闭时，第一个操作会请求聊天批准。被拒绝后停止跨仓访问。')
+      if (callWorkbench) {
+        if (enabled.workbenchAgent) instructions.push(WorkbenchAgentInstructions)
+        else instructions.push('需要操作 IDE 时，直接用 velaros:workbench 的 invoke 或 run。IDE 控制关闭时，第一个操作会请求聊天批准。被拒绝后停止 IDE 控制。')
+      }
       runtime = await createRuntime({
         binding,
         storage,
         resources: [project.resource],
         node,
-        residentModules: [],
+        residentModules: callWorkbench
+          ? [{ module: WorkbenchAgentModuleId, template: true }]
+          : [],
         instructions: [...instructions, ...(memory ? [ProjectMemoryRecallInstruction] : [])].join(
           '\n'
         ),
-        environment: () => ({
-          ...options.environment?.(),
-          ...browser?.environment(),
-          cwd: root,
-          projects: JSON.stringify([root]),
-          workspace: `project; ${sandbox ? 'workspace-write sandbox' : 'full local access'}`,
-          home: homedir(),
-        }),
+        environment: () => {
+          const environment: Record<string, string> = {
+            ...options.environment?.(),
+            ...browser?.environment(),
+            cwd: root,
+            projects: JSON.stringify([root]),
+            workspace: `project; ${sandbox ? 'workspace-write sandbox' : 'full local access'}`,
+            home: homedir(),
+          }
+          if (callWorkbench && enabled.workbenchAgent && !options.workbenchAgentEnabled)
+            environment.ideControl = WorkbenchAgentInstructions
+          return environment
+        },
         model: options.model,
         // 上下文维护与模型驱动用同一输入预算；恢复时驱动上限仍会进一步约束请求。
         context: {
@@ -264,6 +370,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           maintenance: { profile: ModelUsageBudget },
         },
         modules,
+        moduleAccess: (id, module) =>
+          module !== WorkbenchAgentModuleId || (id === options.sessionId && Boolean(callWorkbench)),
         limits: { turns: Number.MAX_SAFE_INTEGER },
         modelTools: {
           maxChildren: Number.MAX_SAFE_INTEGER,
@@ -276,7 +384,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
               instructions: instructions.join('\n'),
               model: options.model,
               node: true,
-              modules: modules.map((module) => module.binding.moduleId),
+              modules: modules.filter((module) => module !== workbenchModule).map((module) => module.binding.moduleId),
               budget: ModelUsageBudget,
               limits: { turns: Number.MAX_SAFE_INTEGER, timeoutMs: WorkerRunTimeoutMs },
             },
@@ -302,11 +410,13 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         onMetric: (metric) => windows.record(metric),
       })
       options.signal.throwIfAborted()
+      await migrateWorkbenchAgentModuleBinding(storage, runtime, options.sessionId, binding, WorkbenchAgentModuleId, options.signal)
       session = await runtime.openSession(options.sessionId)
       const owner = runtime
       return {
         session,
         trace: (input) => owner.trace(options.sessionId, input),
+        readCommitDiff: project.readCommitDiff,
         close: async () => {
           try {
             await closeConversationRuntime(owner)
@@ -387,12 +497,12 @@ async function closeConversationRuntime(runtime: VelarosRuntime): Promise<void> 
  */
 class ProjectActivityWindows {
   private readonly open = new Map<string, ActivityWindow[]>()
-  private readonly edits = new Map<string, string[][]>()
+  private readonly edits = new Map<string, ProjectEdit[]>()
 
   public constructor(
     private readonly root: string,
     private readonly activity?: WorkbenchAgentProjectActivityPort,
-    private readonly edited?: (paths: readonly string[]) => void
+    private readonly edited?: (root: string, paths: readonly string[]) => void
   ) {}
 
   /** 这次调用过了宿主的权限检查、马上派发。 */
@@ -402,7 +512,7 @@ class ProjectActivityWindows {
     enqueue(
       this.edits,
       windowKey(invocation.sessionId, invocation.executionId, operation),
-      readCommitPaths(invocation.input, this.root)
+      readProjectEdit(invocation.input, this.root)
     )
   }
 
@@ -412,15 +522,17 @@ class ProjectActivityWindows {
       return
     const key = windowKey(metric.sessionId, metric.executionId ?? '', metric.operation)
     if (metric.phase === 'effect-wait') {
-      const paths =
+      const edit =
         metric.operation === ProjectCommitOperation ? dequeue(this.edits, key) : undefined
       if (!metric.succeeded) return
-      enqueue(this.open, key, { finish: this.activity?.beginCommand(), paths })
+      enqueue(this.open, key, { finish: this.activity?.beginCommand(), edit })
       return
     }
     const window = dequeue(this.open, key)
     if (!window) return
-    if (metric.succeeded && window.paths?.length) this.edited?.(window.paths)
+    if (metric.succeeded && window.edit?.paths.length) {
+      this.edited?.(window.edit.root, window.edit.paths)
+    }
     window.finish?.()
   }
 
@@ -435,7 +547,12 @@ class ProjectActivityWindows {
 /** 一段开着的改项目时间窗：关窗回调，以及项目编辑要写的路径。 */
 interface ActivityWindow {
   readonly finish?: () => void
-  readonly paths?: readonly string[]
+  readonly edit?: ProjectEdit
+}
+
+interface ProjectEdit {
+  readonly root: string
+  readonly paths: readonly string[]
 }
 
 function windowKey(sessionId: string, executionId: string, operation: string): string {
@@ -459,16 +576,21 @@ function dequeue<T>(queues: Map<string, T[]>, key: string): T | undefined {
  * `commit` 变更涉及的路径，换算成相对项目根：正文变更的 path，以及移动的 from/to。
  * 模型给的相对路径按项目根解析；落在项目外的不要（Platform 也不会写）。
  */
-function readCommitPaths(input: unknown, root: string): string[] {
-  if (!isPlainObject(input) || !isArray(input.changes)) return []
+function readProjectEdit(input: unknown, workspace: string): ProjectEdit {
+  if (!isPlainObject(input) || !isArray(input.changes)) return { root: workspace, paths: [] }
+  const requested = input.projectRoot
+  const root = typeof requested === 'string' && isAbsolute(requested) && relative(workspace, requested)
+    ? resolve(requested)
+    : workspace
   const paths = input.changes.flatMap((change) =>
     isPlainObject(change) ? [change.path, change.from, change.to].filter(isNonBlankString) : []
   )
-  return [
-    ...new Set(
+  return {
+    root,
+    paths: [...new Set(
       paths
         .map((path) => relative(root, resolve(root, path)))
         .filter((path) => path !== '' && isRelativePathInsideRoot(path))
-    ),
-  ]
+    )],
+  }
 }

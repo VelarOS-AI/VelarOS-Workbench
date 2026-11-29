@@ -166,6 +166,8 @@ export const FileTreeRow = memo(function FileTreeRow({
         isGitIgnored && 'treeRowIgnored'
       )}
       data-tree-path={entry.path}
+      data-workbench-agent-control={!node.isEditing || undefined}
+      data-workbench-agent-label={entry.path}
       data-tree-kind={entry.type}
       data-tree-root={isTreeRoot || undefined}
       data-test-directory={isTestDirectory || undefined}
@@ -183,6 +185,7 @@ export const FileTreeRow = memo(function FileTreeRow({
             <button
               type="button"
               className={styles.treeDisclosureButton}
+              data-workbench-agent-control={!node.isEditing || undefined}
               aria-expanded={expanded}
               aria-label={expanded ? collapseDirectoryLabel : expandDirectoryLabel}
               title={expanded ? collapseDirectoryLabel : expandDirectoryLabel}

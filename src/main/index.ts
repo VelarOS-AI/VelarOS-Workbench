@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   type IpcMainInvokeEvent,
   nativeTheme,
@@ -37,6 +39,8 @@ import {
 import { registerWorkbenchAccountIpc } from './account/WorkbenchAccountIpc'
 import { WorkbenchAccountService } from './account/WorkbenchAccountService'
 import { WorkbenchSharedAccountStore } from './account/WorkbenchSharedAccountStore'
+import { registerWorkbenchAgentIpc } from './agent/WorkbenchAgentIpc'
+import { startWorkbenchAgentLocalServer } from './agent/WorkbenchAgentLocalServer'
 import { WorkbenchProductAnalyticsReporter } from './analytics/WorkbenchProductAnalyticsReporter'
 import { installWorkbenchProductAnalyticsRuntime } from './analytics/WorkbenchProductAnalyticsRuntime'
 import { WorkbenchBrowserBackgroundPages } from './browser/WorkbenchBrowserBackgroundPages'
@@ -160,6 +164,7 @@ if (WorkbenchIsDevelopmentRuntime) {
 }
 
 let windowManager: Nullable<WorkbenchWindowManager> = null
+let agentIpc: ReturnType<typeof registerWorkbenchAgentIpc> | undefined
 let nativeAppearance: WorkbenchNativeAppearance | undefined
 let shutdownStarted = false
 let updateRestartPending: (() => boolean) | undefined
@@ -278,6 +283,7 @@ function createWorkbenchWindow(hub: WorkbenchProjectHub): BrowserWindow {
   })
   window.webContents.on('did-attach-webview', (_event, guestContents) => {
     if (!workbenchBrowserWebviewGate?.track(guestContents)) return
+    agentIpc?.track(guestContents, window.webContents.id)
     installWorkbenchExternalNavigation(
       (handler) => guestContents.setWindowOpenHandler(handler),
       (url) => shell.openExternal(url),
@@ -289,6 +295,7 @@ function createWorkbenchWindow(hub: WorkbenchProjectHub): BrowserWindow {
       if (!normalizeWorkbenchBrowserPageUrl(url)) event.preventDefault()
     })
   })
+  agentIpc?.track(window.webContents, window.webContents.id)
   installWorkbenchEditorZoom(window)
   installWorkbenchWindowState(window)
   windowCloseGuard.install(window)
@@ -440,6 +447,35 @@ if (hasSingleInstanceLock)
       : undefined
     const platformConversationRuntime = createWorkbenchConversationRuntime({
       sessions: (request) => sessionPeers?.peers.forSession(request),
+      workbenchAgent: (request, onPause, resumeEventId) => {
+        const host = agentIpc?.host
+        if (!host) return undefined
+        if (resumeEventId) host.resumeFromChat(request.projectRoot, resumeEventId)
+        const progress: import('../shared/workbenchAgent').AgentProgress[] = []
+        const calls = new Set<Promise<unknown>>()
+        const client = {
+          id: randomUUID(), name: 'VelarOS', projectRoot: request.projectRoot,
+          conversationId: request.sessionId,
+          onPause,
+          onProgress: (entry: import('../shared/workbenchAgent').AgentProgress) => { progress.push(entry) },
+        }
+        return {
+          call: async (method, input, signal, authorize) => {
+            const call = host.call(client, method, input, signal, authorize)
+            calls.add(call)
+            try {
+              return await call
+            } finally {
+              calls.delete(call)
+            }
+          },
+          close: () => host.disconnect(client.id),
+          checkpoint: async () => {
+            await Promise.allSettled(calls)
+            return progress
+          },
+        }
+      },
       nodeExecutable: resolveWorkbenchNodeExecutable(),
       nodePackagesDirectory,
       shells: shellHosts,
@@ -485,6 +521,7 @@ if (hasSingleInstanceLock)
       onLastProjectClosed: () => app.quit(),
       releaseProjectResources: async (ownerId, projectRoot) => {
         const releases = {
+          agent: () => agentIpc?.host.revokeWindow(ownerId),
           peers: () => sessionPeers?.releaseProject(projectRoot),
           watchers: () => watchIpc.closeSubscriptionsForSender(ownerId),
           // 先登记调试关闭，再登记终端关闭；两者都保留到实际收束。
@@ -550,6 +587,7 @@ if (hasSingleInstanceLock)
         (url) => shell.openExternal(url)
       )
       settings.webContents.on('will-navigate', (event) => event.preventDefault())
+      agentIpc?.track(settings.webContents, owner.webContents.id)
       return settings
     }
     const loadAuxiliaryWindow = (settings: BrowserWindow, view: string): void => {
@@ -575,9 +613,36 @@ if (hasSingleInstanceLock)
       },
       loadWindow: (window) => loadAuxiliaryWindow(window, WorkbenchSettingsWindowQuery),
     })
-    ipcMain.handle(WorkbenchSettingsWindowChannels.open, (event) =>
-      settingsWindows.open(event.sender)
+    agentIpc = registerWorkbenchAgentIpc(windowManager, settingsWindows, (notice) =>
+      platformConversationRuntime.recordAgentEditUndo(notice)
     )
+    const localAgentServer = startWorkbenchAgentLocalServer({
+      host: agentIpc.host,
+      endpointFile: join(dataRootDir, 'workbench-agent.json'),
+      approve: async (projectRoot, clientName, signal) => {
+        const sender = windowManager?.getWebContentsForProject(projectRoot)
+        const owner = sender && windowManager?.getWindowForWebContents(sender)
+        if (!sender || !owner || signal.aborted) return false
+        const result = await dialog.showMessageBox(owner, {
+          type: 'question',
+          title: 'Connect a Workbench Agent',
+          message: `Allow ${clientName} to operate this Workbench project?`,
+          detail: `${projectRoot}\n\nThe client can inspect and navigate the IDE, read editor buffers, and request approval for edits, settings changes, and project commands. Press Esc to pause its control.`,
+          buttons: ['Decline', 'Allow'],
+          defaultId: 0,
+          cancelId: 0,
+          signal,
+        })
+        if (result.response !== 1 || signal.aborted) return false
+        return windowManager?.getWebContentsForProject(projectRoot) === sender
+      },
+    }).catch((error: unknown) => {
+      Log.tag('WorkbenchAgent').warn('Could not start the local Workbench Agent endpoint', { error })
+      return undefined
+    })
+    ipcMain.handle(WorkbenchSettingsWindowChannels.open, (event) => {
+      settingsWindows.open(event.sender)
+    })
     ipcMain.handle(WorkbenchSettingsWindowChannels.ready, (event) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw new AppError('PERMISSION', 'Settings readiness requires the main settings frame.')
@@ -689,6 +754,8 @@ if (hasSingleInstanceLock)
       }
 
       shutdownStarted = true
+      agentIpc?.dispose()
+      agentIpc = undefined
       settingsWindows.dispose()
       ipcMain.removeHandler(WorkbenchSettingsWindowChannels.ready)
       ipcMain.removeHandler(WorkbenchSettingsWindowChannels.getWebSearch)
@@ -721,6 +788,7 @@ if (hasSingleInstanceLock)
         conversationRuntime.close().finally(() => shellHosts.dispose()),
         analyticsClosing.finally(() => productAnalytics?.dispose()),
         fsIpc.cancelContentSearches(),
+        localAgentServer.then((close) => close?.()),
       ])
         .then((results) => {
           const failures = results.flatMap((result, index) =>
@@ -736,6 +804,7 @@ if (hasSingleInstanceLock)
                       'conversation',
                       'analytics',
                       'searches',
+                      'agent',
                     ][index],
                     error: result.reason,
                   },

@@ -904,7 +904,6 @@
   @apply flex w-full items-center gap-2 border-0 bg-transparent text-left text-foreground;
   min-height: 30px;
   padding-inline: 8px;
-  border-radius: var(--workbench-radius);
   font-size: 12px;
 }
 

@@ -36,7 +36,7 @@ export interface WorkbenchEditorOpenTabRequest extends WorkbenchEditorOpenTabInt
 /** 跳到某个位置时的选项：选中的范围、要不要抢焦点、标签怎么开、没开着时开在哪一组。 */
 export type WorkbenchEditorLocationOptions = Pick<
   EditorNavigationRequest,
-  'endLine' | 'endColumn' | 'focus'
+  'endLine' | 'endColumn' | 'focus' | 'revealSource'
 > &
   WorkbenchEditorOpenTabRequest
 
@@ -155,10 +155,10 @@ export function useWorkbenchEditorNavigationState({
     if ((resolveFileGroupIndexLatest.current?.(path, groupIndex) ?? 0) === 0) uncoverPrimaryGroup()
   }
 
-  async function selectFile(path: string, intent?: WorkbenchEditorOpenTabRequest): Promise<void> {
+  async function selectFile(path: string, intent?: WorkbenchEditorOpenTabRequest): Promise<Nullable<string>> {
     if (path !== selectedFilePathLatest.current) recordNavigationPoint()
     revealFileGroup(path, intent?.groupIndex)
-    await onSelectFileLatest.current(path, intent)
+    return (await onSelectFileLatest.current(path, intent)) ?? null
   }
 
   async function goToLocation(
@@ -166,9 +166,9 @@ export function useWorkbenchEditorNavigationState({
     line: number,
     column?: number,
     options?: WorkbenchEditorLocationOptions
-  ): Promise<void> {
+  ): Promise<Nullable<string>> {
     recordNavigationPoint()
-    await openLocation(path, line, column, options)
+    return openLocation(path, line, column, options)
   }
 
   /**
@@ -191,7 +191,7 @@ export function useWorkbenchEditorNavigationState({
     line: number,
     column?: number,
     options?: WorkbenchEditorLocationOptions
-  ): Promise<void> {
+  ): Promise<Nullable<string>> {
     revealFileGroup(path, options?.groupIndex)
     // 已经是当前文件时也过一遍：普通打开要把预览标签留下。
     const openedPath = await onSelectFileLatest.current(path, {
@@ -208,8 +208,10 @@ export function useWorkbenchEditorNavigationState({
       column,
       endLine: optionalWhen(isPositiveNumber, options?.endLine),
       endColumn: optionalWhen(isPositiveNumber, options?.endColumn),
+      revealSource: options?.revealSource,
       focus: optionalWhen(isFalse, options?.focus),
     }))
+    return openedPath ?? null
   }
 
   useEffect(() => {

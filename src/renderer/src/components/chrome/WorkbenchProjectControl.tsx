@@ -214,6 +214,7 @@ export function WorkbenchProjectControl({
                   variant="ghost"
                   size="sm"
                   className={styles.projectControlRecentMain}
+                  data-workbench-menu-row
                   disabled={project.missing || current || !!pendingAction}
                   title={project.path}
                   onClick={() =>

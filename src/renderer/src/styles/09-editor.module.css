@@ -999,7 +999,6 @@
   @apply flex min-w-0 items-center gap-2 border-0 bg-transparent text-left text-foreground;
   min-height: 28px;
   padding-inline: 8px;
-  border-radius: var(--workbench-radius);
   font-size: 12px;
 }
 
@@ -1666,6 +1665,19 @@
   padding: 0 calc(var(--workbench-editor-font-size) * 2 + 8px) 0 0;
 }
 
+.codeMirrorEditor :global(.cm-agentDeletedCode) {
+  min-block-size: var(--workbench-editor-line-height);
+  margin: 0;
+  padding-inline-end: calc(var(--workbench-editor-font-size) * 2 + 8px);
+  font: inherit;
+  white-space: pre;
+}
+
+.codeMirrorEditor :global(.cm-content.cm-lineWrapping .cm-agentDeletedCode) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .codeMirrorEditor :global(.cm-content:not(.cm-lineWrapping) .cm-line) {
   /* CodeMirror needs the widest unwrapped line to size the scrollable content. */
   contain: layout style;
@@ -2007,6 +2019,10 @@
   text-underline-offset: 2px;
 }
 
+.codeMirrorEditor[data-code-language='markdown'] :global(.cm-workbenchDefinitionHoverLink) {
+  text-decoration-skip-ink: none;
+}
+
 .codeMirrorEditor :global(.cm-selectionBackground),
 .codeMirrorEditor :global(.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground) {
   background: var(--workbench-editor-selection) !important;
@@ -2095,7 +2111,6 @@
   @apply flex w-full items-center border-0 bg-transparent text-left;
   min-height: 28px;
   padding: 4px 10px;
-  border-radius: var(--workbench-radius-sm);
   color: var(--workbench-text);
   font-size: var(--ui-font-body-sm);
 }
@@ -2144,7 +2159,6 @@
   @apply block w-full shrink-0 truncate border-0 bg-transparent text-left;
   min-height: 28px;
   padding: 4px 10px;
-  border-radius: var(--workbench-radius-sm);
   color: var(--workbench-text);
   font-size: var(--ui-font-body-sm);
 }
@@ -2253,6 +2267,7 @@
   box-sizing: border-box;
   gap: 6px;
   padding: 8px;
+  font-size: 12px;
   border-color: var(--workbench-border);
   border-radius: var(--workbench-radius);
   box-shadow: 0 12px 28px color-mix(in oklab, var(--foreground) 18%, transparent);
@@ -2271,7 +2286,7 @@
   background: var(--workbench-editor-bg, var(--background));
   color: var(--workbench-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: inherit;
   line-height: 1.5;
   resize: vertical;
   outline: none;
@@ -2292,7 +2307,7 @@
   border-radius: var(--workbench-radius-sm);
   background: transparent;
   color: var(--workbench-text);
-  font-size: 12px;
+  font-size: inherit;
   cursor: pointer;
 }
 
@@ -2394,8 +2409,6 @@
 
 :global(.cm-workbench-editor-comments .cm-workbenchCommentBlock) {
   background-color: var(--workbench-editor-comment-block-bg, rgba(250, 204, 21, 0.16));
-  box-shadow: inset 2px 0 0 var(--workbench-editor-comment-block-accent, #f59e0b);
-  border-radius: 2px;
 }
 
 :global(.cm-workbench-editor-comments .cm-workbenchCommentMarker) {
@@ -2432,6 +2445,7 @@
   border: 1px solid var(--workbench-editor-gutter-border, #d0d7e2);
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
   color: var(--workbench-editor-fg, #1f2937);
+  font-size: 12px;
   white-space: normal;
   line-height: 1.5;
 }
@@ -2445,14 +2459,43 @@
   height: 6px;
 }
 
-:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker:hover .cm-workbenchCommentMarkerBubble),
-:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker:is(:focus-visible, :has(:focus-visible)) .cm-workbenchCommentMarkerBubble) {
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker[open] > .cm-workbenchCommentMarkerBubble) {
   display: block;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker > summary) {
+  display: flex;
+  cursor: pointer;
+  list-style: none;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker > summary::-webkit-details-marker) {
+  display: none;
+}
+
+.codeMirrorEditor :global(.cm-line:has(.cm-workbenchAgentExplanation[open])) {
+  position: relative;
+  z-index: 1;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchAgentExplanation[open] > .cm-workbenchCommentMarkerBubble) {
+  display: block;
+  right: auto;
+  max-height: min(40vh, 240px);
+  overflow: auto;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchAgentExplanation[open] > .cm-workbenchCommentMarkerBubble.is-below) {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchAgentExplanation:not([open]) > .cm-workbenchCommentMarkerBubble) {
+  display: none;
 }
 
 :global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBody) {
   display: block;
-  font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2497,7 +2540,7 @@
   padding: 3px 9px;
   border: none;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: inherit;
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;

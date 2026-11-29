@@ -4,6 +4,7 @@ import {
   BrowsersIcon,
   MinusIcon,
   PlusIcon,
+  RobotIcon,
   StopIcon,
   XIcon,
 } from '@phosphor-icons/react'
@@ -232,6 +233,7 @@ export function WorkbenchRunToolHeader({
               aria-selected={agentConsole.selected}
               onClick={agentConsole.onSelect}
             >
+              <RobotIcon size={14} aria-hidden="true" />
               <span className={styles.terminalSessionTabLabel}>
                 {t('workbench.agentProcessesTitle')}
               </span>

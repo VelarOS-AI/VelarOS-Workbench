@@ -1617,7 +1617,7 @@ void describe('focused Workbench language surface', () => {
     )
     assert.match(
       editor,
-      /const siblingOpenTabs = currentOpenTabs\.filter\(\(tab\) => tab\.path !== path\)[\s\S]{0,820}openTabs: syncOpenFiles \? siblingOpenTabs : \[\]/u
+      /const siblingOpenTabs = openTabsLatest\.current\.filter\(\(tab\) => tab\.path !== path\)[\s\S]{0,820}openTabs: syncOpenFiles \? siblingOpenTabs : \[\]/u
     )
   })
 

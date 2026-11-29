@@ -47,6 +47,7 @@ export interface WorkbenchRunConfigurationsDialogProps {
   configurations: readonly WorkbenchNamedRunConfiguration[]
   /** 打开时先选中哪一份（▶ 此刻指着的那份）；不给、或它不在列表里，选第一份。 */
   initialConfigurationId?: Nullable<string>
+  agentConfigurationId?: string
   onOpenChange: (open: boolean) => void
   onSave: (configurations: WorkbenchNamedRunConfiguration[]) => boolean
 }
@@ -55,6 +56,7 @@ export function WorkbenchRunConfigurationsDialog({
   open,
   configurations,
   initialConfigurationId = null,
+  agentConfigurationId,
   onOpenChange,
   onSave,
 }: WorkbenchRunConfigurationsDialogProps): ReactElement {
@@ -80,8 +82,8 @@ export function WorkbenchRunConfigurationsDialog({
   }, [open])
 
   const selected = useMemo(
-    () => toNullable(drafts.find((draft) => draft.id === selectedId)),
-    [drafts, selectedId]
+    () => toNullable(drafts.find((draft) => draft.id === (agentConfigurationId ?? selectedId))),
+    [agentConfigurationId, drafts, selectedId]
   )
   const issuesById = useMemo(
     () => new Map(drafts.map((draft) => [draft.id, validateWorkbenchRunConfigurationDraft(draft)])),
@@ -145,7 +147,7 @@ export function WorkbenchRunConfigurationsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={styles.dialog}>
+      <DialogContent className={styles.dialog} data-workbench-run-configuration={selected?.id ?? undefined}>
         <DialogHeader>
           <DialogTitle>{t('workbench.runConfigurationsDialogTitle')}</DialogTitle>
           <DialogDescription>{t('workbench.runConfigurationsDialogDescription')}</DialogDescription>

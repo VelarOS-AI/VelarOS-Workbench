@@ -23,6 +23,7 @@ type Interaction = Extract<ConversationSessionEvent, { type: 'interaction' }>['r
 
 /** 登录墙确认的补充（与 Desktop 相同）：界面据此画成登录卡，用户在页面里登录好了点「继续」。 */
 export const LoginConfirmation = Object.freeze({ purpose: 'login' as const })
+export const WorkbenchCapabilityConfirmation = Object.freeze({ purpose: 'workbench-capability' as const })
 
 /**
  * 卡的种类（与 Desktop 相同）：能力申请（只剩旧记录里还没答的）、提问（按有没有选项或表单分三种）、确认。
@@ -64,6 +65,8 @@ export function interactionView(
   }
   if (question?.fields) view.fields = question.fields.map(toField)
   const detail = request.detail
+  if (isPlainObject(detail) && detail.purpose === WorkbenchCapabilityConfirmation.purpose)
+    view.showDetails = true
   if (kind === 'danger' && isPlainObject(detail) && isPlainObject(detail.operation)) {
     const { label, target } = detail.operation
     view.operation = isNonBlankString(target)

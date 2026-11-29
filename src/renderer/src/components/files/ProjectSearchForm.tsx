@@ -122,6 +122,7 @@ export function ProjectSearchForm({
         <div className={styles.projectSearchField} data-invalid={!!engine.regexError || undefined}>
           <MagnifyingGlassIcon size={14} className={styles.projectSearchFieldIcon} aria-hidden />
           <Input
+            data-workbench-agent-control
             ref={queryInputRef}
             variant="ghost"
             size="sm"

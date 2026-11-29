@@ -145,6 +145,8 @@ function useWorkbenchPreferenceValue<T>(
 const selectTheme = (preferences: WorkbenchPreferences): WorkbenchThemeId => preferences.theme
 const selectDensity = (preferences: WorkbenchPreferences): WorkbenchDensity => preferences.density
 const selectWordWrap = (preferences: WorkbenchPreferences): boolean => preferences.editorWordWrap
+const selectShowTypeHints = (preferences: WorkbenchPreferences): boolean =>
+  preferences.editorShowTypeHints
 const selectDiffLayout = (preferences: WorkbenchPreferences): WorkbenchDiffLayout =>
   preferences.diffLayout
 const sameEditorMetrics = (
@@ -173,6 +175,10 @@ export function useWorkbenchDensity(): WorkbenchDensity {
 /** 只订阅编辑区的自动换行开关。 */
 export function useWorkbenchEditorWordWrap(): boolean {
   return useWorkbenchPreferenceValue(selectWordWrap)
+}
+
+export function useWorkbenchEditorShowTypeHints(): boolean {
+  return useWorkbenchPreferenceValue(selectShowTypeHints)
 }
 
 /** 只订阅差异查看器的排法（上下合在一栏，或者左右并排）。 */

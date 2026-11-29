@@ -5,7 +5,7 @@
  * 文件、Git、终端、运行与语言洞察由独立应用自持；chat/model 走 Kernel 语义路由，
  * 项目索引与事务变更走发布版 Workspace 模块，Browser 走发布版 composition 端口。
  */
-import { lazy, type ReactElement, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, type ReactElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BugIcon,
   FolderIcon,
@@ -17,6 +17,7 @@ import {
   TreeViewIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react'
+import { WorkbenchAgentOverlay } from '@renderer/components/chrome/WorkbenchAgentOverlay'
 import { WorkbenchAgentRail } from '@renderer/components/WorkbenchAgentRail'
 import { useWorkbenchHostRuntime } from '@renderer/host/WorkbenchHostProvider'
 import type { WorkbenchGitBranchLogRequest } from '@renderer/models/git/workbenchGitBranchMenuModel'
@@ -44,6 +45,7 @@ import {
   buildStandaloneWorkbenchEmbeddedKernelModel,
 } from '../components/embedded/workbenchEmbeddedKernelAdapter'
 import { WorkbenchFileTypeIcon } from '../components/files/WorkbenchFileTypeIcon'
+import { WorkbenchTreeDeleteDialog } from '../components/files/WorkbenchTreeDeleteDialog'
 import { type BottomTool, CommandPanel } from '../components/terminal/CommandPanel'
 import { useWorkbenchTerminalFileLinks } from '../hooks/useWorkbenchTerminalFileLinks'
 import { useWorkbenchWindowFullScreen } from '../hooks/useWorkbenchWindowFullScreen'
@@ -112,6 +114,7 @@ export function StandaloneWorkbenchPagePresentation({
 }: StandaloneWorkbenchPagePresentationProps): ReactElement {
   const model = useWorkbenchPageContext()
   const runtime = useWorkbenchHostRuntime()
+  const editorPaneRef = useRef<HTMLElement>(null)
   // 全屏时红绿灯随标题栏一起收起，顶栏不再给它们留左侧空位（见 data-mac-title-inset）。
   const windowFullScreen = useWorkbenchWindowFullScreen()
   const {
@@ -223,6 +226,10 @@ export function StandaloneWorkbenchPagePresentation({
       cancelled = true
     }
   }, [activeProjectRoot, runtime])
+  const openChatFilePaths = useMemo(
+    () => workbench.editorLayout.groups.flatMap((group) => group.paths),
+    [workbench.editorLayout.groups]
+  )
   const velarStructureProjectPaths = useMemo(() => {
     const files = new Map<string, { path: string }>()
     for (const file of [
@@ -655,7 +662,7 @@ export function StandaloneWorkbenchPagePresentation({
   }
 
   return (
-    <main className={styles.root}>
+    <main className={styles.root} data-workbench-agent-controls>
       <div
         className={styles.workbenchShell}
         data-standalone="true"
@@ -671,6 +678,7 @@ export function StandaloneWorkbenchPagePresentation({
         style={shellStyle}
         ref={layout.shellRef}
       >
+        <WorkbenchAgentOverlay {...model.agentControl} locale={chrome.locale} editorPaneRef={editorPaneRef} />
         <section className={styles.ideBody} data-right-tool-open={surface.isRightToolOpen}>
           <aside className={styles.leftToolPane}>
             <div
@@ -678,7 +686,7 @@ export function StandaloneWorkbenchPagePresentation({
               role="navigation"
               aria-label={t('workbench.leftToolWindows')}
             >
-              <div className={styles.leftToolRailTop}>
+              <div className={styles.leftToolRailTop} data-workbench-agent-controls>
                 <IconButton
                   variant="ghost"
                   size="icon-sm"
@@ -729,7 +737,7 @@ export function StandaloneWorkbenchPagePresentation({
                   <NotePencilIcon size={18} weight="duotone" />
                 </IconButton>
               </div>
-              <div className={styles.leftToolRailBottom}>
+              <div className={styles.leftToolRailBottom} data-workbench-agent-controls>
                 {bottomToolItems.map((item) => (
                   <IconButton
                     key={item.id}
@@ -756,6 +764,7 @@ export function StandaloneWorkbenchPagePresentation({
           </aside>
           <WorkbenchEmbeddedKernel
             model={embeddedKernelModel}
+            editorPaneRef={editorPaneRef}
             projectControls={
               <div className={styles.filePanelHeaderControls}>
                 <WorkbenchProjectControl
@@ -808,6 +817,7 @@ export function StandaloneWorkbenchPagePresentation({
                   <LazyWorkbenchChatPanel
                     projectRoot={workbench.activeProject.rootPath}
                     currentFilePath={workbench.selectedFilePath}
+                    openFilePaths={openChatFilePaths}
                     pendingBrowserElementSelections={model.pendingBrowserElementSelections}
                     onBrowserElementSelectionsConsumed={
                       model.actions.consumeWorkbenchBrowserElementSelections
@@ -972,12 +982,17 @@ export function StandaloneWorkbenchPagePresentation({
           saving={workbench.isResolvingCloseRequest}
           onResolve={(choice) => void workbench.resolveCloseRequest(choice)}
         />
+        <WorkbenchTreeDeleteDialog
+          message={workbench.deleteConfirmationMessage}
+          onResolve={workbench.resolveDeleteConfirmation}
+        />
         {runConfigurationsMounted && (
           <Suspense fallback={null}>
             <LazyWorkbenchRunConfigurationsDialog
               open={dialogs.runConfigurationsOpen}
               configurations={model.namedRunConfigurations.configurations}
               initialConfigurationId={model.topRunControl.activeConfiguration?.id}
+              agentConfigurationId={dialogs.agentRunConfigurationId}
               onOpenChange={dialogs.setRunConfigurationsOpen}
               onSave={model.namedRunConfigurations.saveConfigurations}
             />
@@ -985,11 +1000,13 @@ export function StandaloneWorkbenchPagePresentation({
         )}
       </div>
       {/* 第一次要打开时才挂上（请求序号从 1 起），之后一直挂着：关着时渲染为空，输入与状态留到下次。 */}
-      {surface.quickOpenRequest.id > 0 && (
+      {(surface.quickOpenRequest.id > 0 || surface.agentQuickOpenSearch) && (
         <Suspense fallback={null}>
           <LazyQuickOpen
             isOpen={surface.isQuickOpenOpen}
             request={surface.quickOpenRequest}
+            agentSearch={surface.agentQuickOpenSearch}
+            onCloseAgentSearch={() => surface.setAgentQuickOpenSearch(null)}
             activeProject={workbench.activeProject}
             openTabs={workbench.openTabs}
             activeFilePath={workbench.selectedFilePath}

@@ -20,6 +20,7 @@ import {
   type WorkbenchChatRunChangesTarget,
 } from '@renderer/composition/WorkbenchChatProvider'
 import { useWorkbenchProductRuntime } from '@renderer/composition/WorkbenchProductRuntimeProvider'
+import { useWorkbenchAgentActions } from '@renderer/hooks/useWorkbenchAgentActions'
 import { useWorkbenchAiChanges } from '@renderer/hooks/useWorkbenchAiChanges'
 import { useWorkbenchCommandPalette } from '@renderer/hooks/useWorkbenchCommandPalette'
 import { useWorkbenchDebugShortcuts } from '@renderer/hooks/useWorkbenchDebugShortcuts'
@@ -232,6 +233,11 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   // 用户建的运行配置（按项目存在应用里）与「编辑运行配置」对话框的开关。
   const namedRunConfigurations = useWorkbenchNamedRunConfigurations(workbench.activeProject?.id)
   const [runConfigurationsOpen, setRunConfigurationsOpen] = useState(false)
+  const [agentRunConfigurationId, setAgentRunConfigurationId] = useState<string>()
+  const setRunConfigurationsDialogOpen = useMemoizedFn((open: boolean): void => {
+    if (!open) setAgentRunConfigurationId(undefined)
+    setRunConfigurationsOpen(open)
+  })
   const workbenchKeymap = useWorkbenchKeymapController()
   // ⌘W / Ctrl+W 菜单命令的序号：编辑区看到它变了就关掉当前那个标签（它才知道哪个标签在前台）。
   const [closeActiveEditorTabRequestId, setCloseActiveEditorTabRequestId] = useState(0)
@@ -361,7 +367,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   useEffect(() => {
     const currentRunSessionIds = new Set(workbench.runSessions.map((session) => session.id))
     const createdRunSession = workbench.runSessions.some(
-      (session) => !knownRunSessionIdsRef.current.has(session.id)
+      (session) => !session.background && !knownRunSessionIdsRef.current.has(session.id)
     )
     const closedLastRunSession =
       currentRunSessionIds.size === 0 && knownRunSessionIdsRef.current.size > 0
@@ -1221,6 +1227,21 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     },
     t
   )
+  const agentControl = useWorkbenchAgentActions({
+    workbench, navigation: editorNavigation, surface, search: projectSearch,
+    runConfigurations: namedRunConfigurations, commandPalette, translate: (key) => t(key),
+    revealEditor: showEditorSurface,
+    revealSearch: () => navigate({ target: 'search' }),
+    showRunConfiguration: (id) => {
+      const wasOpen = runConfigurationsOpen
+      setAgentRunConfigurationId(id)
+      setRunConfigurationsOpen(true)
+      return () => {
+        setAgentRunConfigurationId(undefined)
+        if (!wasOpen) setRunConfigurationsOpen(false)
+      }
+    },
+  })
   // 这几个回调一路传进聊天记录的每一条消息（消息气泡按引用判等）：引用不稳，页面任何一次
   // 重渲染（编辑器里打字、光标移动）都会让整段对话跟着重画。
   const openChatFileChange = useMemoizedFn(handleWorkbenchChatFileChangeOpen)
@@ -1230,6 +1251,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
 
   return {
     workbench,
+    agentControl,
     surface,
     layout,
     workbenchPreferences,
@@ -1276,7 +1298,8 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     /** 对话框 / 浮层开关状态。 */
     dialogs: {
       runConfigurationsOpen,
-      setRunConfigurationsOpen,
+      setRunConfigurationsOpen: setRunConfigurationsDialogOpen,
+      agentRunConfigurationId,
       velarLogicGraphOpen,
       setVelarLogicGraphOpen,
       velarLogicGraphActive,

@@ -483,6 +483,8 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     },
     reasoningLevel: input.reasoningLevel as WorkbenchConversationSendRequest['reasoningLevel'],
     executionModes: [...new Set(input.executionModes as WorkbenchExecutionMode[])],
+    workbenchAgent: input.workbenchAgent === true,
+    crossProjectEdits: input.crossProjectEdits === true,
     permissionMode: input.permissionMode as WorkbenchConversationSendRequest['permissionMode'],
     memory: input.memory,
     webSearchEngine: input.webSearchEngine as WorkbenchConversationSendRequest['webSearchEngine'],

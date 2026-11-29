@@ -92,22 +92,6 @@ try {
   )
   console.info('PASS packaged standard library and diagnostics')
 
-  const inferredLine = page.locator('.cm-line').filter({ hasText: 'const message' })
-  await expect(inferredLine.locator('.cm-workbenchInlayTypeHint')).toContainText('string')
-  const removedInSameEdit = await inferredLine.evaluate((line) => {
-    const view = line.closest('.cm-content').cmTile.root.view
-    const hint = line.querySelector('.cm-workbenchInlayTypeHint')
-    const from = view.state.doc.line(2).from
-    const to = view.state.doc.line(3).from
-    const removed = view.state.sliceDoc(from, to)
-    view.dispatch({ changes: { from, to }, userEvent: 'delete.selection' })
-    const detached = !hint.isConnected
-    view.dispatch({ changes: { from, insert: removed } })
-    return detached
-  })
-  assert.ok(removedInSameEdit)
-  console.info('PASS deleting a declaration removes its inferred type in the same editor update')
-
   const completions = await page.evaluate(
     (request) => window.velarosWorkbenchLanguage.getCompletions(request),
     {
@@ -128,6 +112,8 @@ try {
   await page.bringToFront()
   await identifier.hover()
   await expect(page.locator('.cm-tooltip-hover')).toContainText('greet', { timeout: 15_000 })
+  await expect(page.locator('.cm-workbenchInlayTypeHint')).toHaveCount(0)
+  console.info('PASS inline type hints stay off after language services load')
   console.info('PASS symbol hover tooltip')
   await app.evaluate(async ({ BrowserWindow }) => {
     const owner = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]

@@ -64,6 +64,11 @@ describe('Workbench appearance preferences', () => {
     )
   })
 
+  test('keeps inline type hints off until the user enables them', () => {
+    expect(normalizeWorkbenchPreferences({}).editorShowTypeHints).toBe(false)
+    expect(normalizeWorkbenchPreferences({ editorShowTypeHints: true }).editorShowTypeHints).toBe(true)
+  })
+
   test('density changes virtual rows and visible chrome geometry', () => {
     expect(getWorkbenchFileTreeRowHeight('compact')).toBe(20)
     expect(getWorkbenchFileTreeRowHeight('balanced')).toBe(23)
@@ -108,7 +113,11 @@ describe('Workbench appearance preferences', () => {
       updateWorkbenchPreferences({ theme: 'dark-modern' }, storage, target as unknown as Window).ok
     ).toBe(true)
     expect(
-      updateWorkbenchPreferences({ diffLayout: 'split' }, storage, target as unknown as Window).ok
+      updateWorkbenchPreferences(
+        { diffLayout: 'split', editorShowTypeHints: true },
+        storage,
+        target as unknown as Window
+      ).ok
     ).toBe(true)
     expect(
       updateWorkbenchPreferences(
@@ -122,6 +131,7 @@ describe('Workbench appearance preferences', () => {
     expect(saved.theme).toBe('dark-modern')
     expect(saved.diffLayout).toBe('split')
     expect(saved.editorWordWrap).toBe(true)
+    expect(saved.editorShowTypeHints).toBe(true)
     expect(saved.memoryEnabled).toBe(false)
     expect(observed).toHaveLength(3)
     expect(observed[0]?.diffLayout).toBe('unified')

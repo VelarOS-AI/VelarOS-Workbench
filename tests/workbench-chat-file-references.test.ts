@@ -67,11 +67,11 @@ void describe('Workbench chat file references', () => {
       adapter,
       /const fileReferenceContext = formatWorkbenchChatFileReferencesForPrompt\(referencedFilePaths\)/u
     )
-    assert.match(adapter, /currentFileContext,\s*fileReferenceContext,\s*attachmentContext,/u)
+    assert.match(adapter, /text,\s*fileReferenceContext,\s*attachmentContext,/u)
     // 运行中补发走引导通道：路径锚点折进引导正文。
     assert.match(
       adapter,
-      /return await sendRunGuidance\(\s*text,\s*selections,\s*appendWorkbenchChatFileReferences\(/u
+      /return await sendRunGuidance\(\s*text,\s*selections,\s*referencedFilePaths,/u
     )
     assert.match(
       adapter,
@@ -88,13 +88,12 @@ void describe('Workbench chat file references', () => {
     )
   })
 
-  void test('a file already referenced does not also show as the current-file chip', () => {
+  void test('opened files are candidates and only selected files become chips', () => {
     const adapter = readSource('src/renderer/src/runtime/standaloneWorkbenchChatAdapter.tsx')
 
-    assert.match(
-      adapter,
-      /workbenchCurrentFilePath:\s*includedCurrentFilePath && !selectedFileReferencePaths\.includes\(includedCurrentFilePath\)/u
-    )
+    assert.match(adapter, /currentFilePath \? \[currentFilePath\] : \[\],\s*openFilePaths/u)
+    assert.match(adapter, /selectedIds: selectedFileReferencePaths\.map\(workbenchChatFileReferenceId\)/u)
+    assert.doesNotMatch(adapter, /workbenchCurrentFilePath|currentFileContext/u)
   })
 
   void test('the editor, its tabs and the file tree all offer Add to Chat', () => {

@@ -15,7 +15,7 @@ export const setWorkbenchDefinitionHoverRange =
 
 const editorsAwaitingPointerMovement = new WeakSet<EditorView>()
 const editorsOutsidePointer = new WeakSet<EditorView>()
-const lastPointerMoveByEditor = new WeakMap<EditorView, number>()
+const lastPointerMoveByEditor = new WeakMap<EditorView, { time: number; x: number; y: number }>()
 export const WorkbenchHoverPrefetchDelayMs = 200
 const WorkbenchHoverDisplayDelayMs = 1200
 
@@ -34,13 +34,24 @@ export function isWorkbenchEditorHoverSuppressed(view: EditorView): boolean {
   return (
     editorsAwaitingPointerMovement.has(view) ||
     editorsOutsidePointer.has(view) ||
+    Boolean(pointerElement(view)?.closest('.cm-workbenchCommentMarker, [data-workbench-agent-review]')) ||
     view.state.selection.ranges.some((range) => !range.empty)
   )
 }
 
+function pointerElement(view: EditorView): Element | null {
+  const pointer = lastPointerMoveByEditor.get(view)
+  return pointer ? view.dom.ownerDocument.elementFromPoint(pointer.x, pointer.y) : null
+}
+
+export function isWorkbenchPointerOnDiagnostic(view: EditorView): boolean {
+  const mark = pointerElement(view)?.closest('.cm-lintRange')
+  return Boolean(mark && view.contentDOM.contains(mark))
+}
+
 export function waitForWorkbenchEditorHoverDelay(view: EditorView): Promise<void> {
   const now = performance.now()
-  const pointerMove = lastPointerMoveByEditor.get(view) ?? now - WorkbenchHoverPrefetchDelayMs
+  const pointerMove = lastPointerMoveByEditor.get(view)?.time ?? now - WorkbenchHoverPrefetchDelayMs
   return new Promise((resolve) => {
     setTimeout(resolve, Math.max(0, WorkbenchHoverDisplayDelayMs - (now - pointerMove)))
   })
@@ -77,10 +88,10 @@ export const workbenchDefinitionHoverField = StateField.define<DecorationSet>({
 export const workbenchDefinitionHoverExtension: Extension = [
   workbenchDefinitionHoverField,
   EditorView.domEventObservers({
-    mousemove: (_event, view) => {
+    mousemove: (event, view) => {
       resumeWorkbenchEditorHover(view)
       editorsOutsidePointer.delete(view)
-      lastPointerMoveByEditor.set(view, performance.now())
+      lastPointerMoveByEditor.set(view, { time: performance.now(), x: event.clientX, y: event.clientY })
     },
     mouseleave: (_event, view) => {
       editorsOutsidePointer.add(view)

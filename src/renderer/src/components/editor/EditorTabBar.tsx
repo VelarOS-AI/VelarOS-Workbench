@@ -483,6 +483,7 @@ export function EditorTabBar({
                   size="block"
                   className={styles.editorTabMain}
                   role="tab"
+                  data-workbench-agent-control
                   aria-selected={isActive}
                   title={
                     hasExternalChange

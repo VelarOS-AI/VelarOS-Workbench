@@ -253,14 +253,76 @@
   color: var(--workbench-text-muted);
 }
 
-.workbenchChatBody :global([data-chat-input-root='true']) {
-  --chat-input-comment-accent: var(--workbench-editor-comment-marker-fg, #b45309);
-  --chat-input-comment-accent-soft: rgba(245, 158, 11, 0.1);
-  --chat-input-comment-accent-strong: rgba(245, 158, 11, 0.18);
-  --chat-input-comment-mention-bg: transparent;
-  --chat-input-comment-mention-hover-bg: var(--chat-input-comment-accent-soft);
-  --chat-input-comment-mention-selected-bg: var(--chat-input-comment-accent-strong);
-  --chat-input-comment-mention-selected-fg: var(--chat-input-comment-accent);
+.workbenchFileMentionMenu {
+  border-bottom: 1px solid var(--chat-input-menu-divider, var(--border));
+  background: var(--card);
+}
+
+.workbenchFileMentionHeading {
+  padding: 6px 10px 3px;
+  color: var(--workbench-text-muted);
+  font-size: 11px;
+}
+
+.workbenchFileMentionList {
+  display: flex;
+  max-height: min(14rem, 34vh);
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 4px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.workbenchFileMentionRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 3px 6px;
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.workbenchFileMentionRow > svg {
+  flex: none;
+}
+
+.workbenchFileMentionRow[data-referenced='true'] {
+  background: color-mix(in srgb, var(--workbench-theme-color) 8%, transparent);
+}
+
+.workbenchFileMentionRow[aria-selected='true'] {
+  background: color-mix(in srgb, var(--workbench-theme-color) 18%, transparent);
+}
+
+.workbenchFileMentionText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.workbenchFileMentionText > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbenchFileMentionText:has(> small) > span {
+  max-width: 65%;
+  flex: none;
+}
+
+.workbenchFileMentionText small {
+  color: var(--workbench-text-muted);
+  font-size: 10px;
+  line-height: 13px;
 }
 
 .workbenchChatBody :global([data-chat-input-root='true']) :global(.velar-textarea:focus-visible) {

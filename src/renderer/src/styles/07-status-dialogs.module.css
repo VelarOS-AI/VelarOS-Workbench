@@ -81,7 +81,6 @@ button.statusBarItem:hover {
   width: 100%;
   min-height: 26px;
   padding-inline: 8px;
-  border-radius: var(--workbench-radius);
   font-size: 12px;
   cursor: pointer;
 }

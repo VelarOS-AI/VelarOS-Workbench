@@ -46,6 +46,7 @@ void describe('Workbench running runtime mark', () => {
         children: createElement(WorkbenchChatSessionSurface, {
           projectRoot: '/test/project',
           currentFilePath: null,
+          openFilePaths: [],
           conversationRefreshKey: 0,
           pendingBrowserElementSelections: [],
           pendingFileReferences: [],

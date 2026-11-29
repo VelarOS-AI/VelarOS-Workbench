@@ -328,6 +328,7 @@ export function WorkbenchGitBranchMenu({
       <div
         key={`${remote ? 'remote' : 'local'}:${branch.name}`}
         className={styles.gitBranchMenuRow}
+        data-workbench-menu-row
         data-current={current || undefined}
         data-selected={isSelected || undefined}
         title={branch.name}
@@ -379,6 +380,7 @@ export function WorkbenchGitBranchMenu({
         <button
           type="button"
           className={styles.gitBranchMenuFolderHeader}
+          data-workbench-menu-row
           style={{ paddingLeft: BranchRowPaddingPx + depth * BranchIndentStepPx }}
           data-git-menu-item
           aria-expanded={expanded}

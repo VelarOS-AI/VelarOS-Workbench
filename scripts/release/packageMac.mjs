@@ -237,7 +237,7 @@ function buildElectronBuilderArgs(args = []) {
 
   return [
     '--config',
-    'electron-builder.yml',
+    'electron-builder.config.mjs',
     '--mac',
     ...safeForwarded,
     '--publish',

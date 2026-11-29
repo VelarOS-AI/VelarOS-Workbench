@@ -12,6 +12,7 @@ import {
   ArrowSquareOutIcon,
   CodeIcon,
   FileTextIcon,
+  GameControllerIcon,
   GearSixIcon,
   MonitorIcon,
   RobotIcon,
@@ -108,7 +109,7 @@ import {
 import { WorkbenchSettingsUpdateAction } from './WorkbenchSettingsUpdateAction'
 import { WorkbenchWebSearchSettings } from './WorkbenchWebSearchSettings'
 
-type WorkbenchSettingsSectionId = 'appearance' | 'editor' | 'ai' | 'system' | 'account'
+type WorkbenchSettingsSectionId = 'appearance' | 'editor' | 'ai' | 'ide-control' | 'system' | 'account'
 
 interface WorkbenchSettingsDialogProps {
   conflicts: WorkbenchKeymapConflict[]
@@ -118,6 +119,7 @@ interface WorkbenchSettingsDialogProps {
   presetShortcuts: WorkbenchKeyboardShortcutMap
   locale: AppLocale
   open: boolean
+  agentTarget?: { key: string; token: string }
   preferences: WorkbenchPreferences
   project?: LooseOptional<{
     name: string
@@ -177,6 +179,7 @@ function SettingsSubsection({
 }
 
 export function WorkbenchSettingsDialog({
+  agentTarget,
   conflicts,
   keymap,
   keymapPreset,
@@ -219,6 +222,17 @@ export function WorkbenchSettingsDialog({
   )
   const timers = useTimerScope('WorkbenchSettingsDialog')
   const [activeSection, setActiveSection] = useState<WorkbenchSettingsSectionId>('appearance')
+  const previousSection = useRef<WorkbenchSettingsSectionId | null>(null)
+  useEffect(() => {
+    if (agentTarget) {
+      previousSection.current ??= activeSection
+      setActiveSection(agentTarget.key.startsWith('agent') ? 'ide-control'
+        : agentTarget.key.startsWith('editor') ? 'editor' : 'appearance')
+    } else if (previousSection.current) {
+      setActiveSection(previousSection.current)
+      previousSection.current = null
+    }
+  }, [agentTarget])
   const isAccountSectionActive = activeSection === 'account'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches
@@ -314,6 +328,12 @@ export function WorkbenchSettingsDialog({
       label: t('workbench.settingsAi'),
       description: t('workbench.settingsAiDescription'),
       icon: RobotIcon,
+    },
+    {
+      id: 'ide-control' as const,
+      label: t('workbench.settingsIdeControl'),
+      description: t('workbench.settingsIdeControlDescription'),
+      icon: GameControllerIcon,
     },
     {
       id: 'system' as const,
@@ -715,8 +735,9 @@ export function WorkbenchSettingsDialog({
           title={t('workbench.settingsEditorDisplay')}
           description={t('workbench.settingsEditorDescription')}
           defaultOpen
+          revealRequest={agentTarget?.key.startsWith('editor') ? agentTarget.token : undefined}
         >
-          <SettingRow title={t('workbench.settingsEditorFontSize')}>
+          <SettingRow title={t('workbench.settingsEditorFontSize')} agentKey="editorFontSize">
             <div className={styles.workbenchSettingsRangeControl}>
               <SettingsSlider
                 min={WORKBENCH_EDITOR_FONT_SIZE_MIN}
@@ -744,6 +765,7 @@ export function WorkbenchSettingsDialog({
           </SettingRow>
           <SettingRow
             title={t('workbench.settingsEditorWordWrap')}
+            agentKey="editorWordWrap"
             description={t('workbench.settingsEditorWordWrapHint', {
               shortcut: formatWorkbenchEditorCommandHint('toggle-word-wrap', keymapPreset),
             })}
@@ -751,6 +773,16 @@ export function WorkbenchSettingsDialog({
             <Switch
               checked={preferences.editorWordWrap}
               onCheckedChange={(editorWordWrap) => onPreferencesChange({ editorWordWrap })}
+            />
+          </SettingRow>
+          <SettingRow
+            title={t('workbench.settingsEditorShowTypeHints')}
+            agentKey="editorShowTypeHints"
+            description={t('workbench.settingsEditorShowTypeHintsHint')}
+          >
+            <Switch
+              checked={preferences.editorShowTypeHints}
+              onCheckedChange={(editorShowTypeHints) => onPreferencesChange({ editorShowTypeHints })}
             />
           </SettingRow>
           <SettingRow
@@ -766,9 +798,11 @@ export function WorkbenchSettingsDialog({
         <SettingsDisclosure
           title={t('workbench.settingsEditorMore')}
           description={t('workbench.settingsEditorMoreDescription')}
+          revealRequest={agentTarget?.key === 'editorPreviewTabs' ? agentTarget.token : undefined}
         >
           <SettingRow
             title={t('workbench.settingsEditorPreviewTabs')}
+            agentKey="editorPreviewTabs"
             description={t('workbench.settingsEditorPreviewTabsHint')}
           >
             <Switch
@@ -1119,7 +1153,7 @@ export function WorkbenchSettingsDialog({
         className={styles.workbenchSettingsNavigation}
         aria-label={t('workbench.settingsNavigation')}
       >
-        {sections.map((section, index) => {
+        {sections.map((section) => {
           const SectionIcon = section.icon
           const account =
             section.id === 'account' && accountState.status === 'signed-in'
@@ -1146,7 +1180,7 @@ export function WorkbenchSettingsDialog({
                 aria-label={section.label}
                 aria-current={activeSection === section.id ? 'page' : undefined}
                 data-active={activeSection === section.id}
-                data-secondary={index >= 4}
+                data-secondary={section.id === 'account'}
                 onClick={() => navigateToSection(section.id)}
               >
                 {account ? (
@@ -1381,6 +1415,7 @@ export function WorkbenchSettingsDialog({
       case 'appearance':
         return (
           <WorkbenchAppearanceSettings
+            agentTarget={agentTarget}
             preferences={preferences}
             locale={locale}
             onPreferencesChange={onPreferencesChange}
@@ -1392,6 +1427,21 @@ export function WorkbenchSettingsDialog({
         return renderEditorGroup()
       case 'ai':
         return renderAiSection()
+      case 'ide-control':
+        return (
+          <div className={styles.workbenchSettingsSectionPanel}>
+            <SettingRow
+              title={t('workbench.settingsAgentReviewChanges')}
+              description={t('workbench.settingsAgentReviewChangesDescription')}
+              agentKey="agentReviewChanges"
+            >
+              <Switch
+                checked={preferences.agentReviewChanges}
+                onCheckedChange={(agentReviewChanges) => onPreferencesChange({ agentReviewChanges })}
+              />
+            </SettingRow>
+          </div>
+        )
       case 'system':
         return renderSystemSection()
       case 'account':

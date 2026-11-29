@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { ArrowRightIcon } from '@phosphor-icons/react'
+import { WorkbenchChatFileMentionMenu } from '@renderer/components/chat/WorkbenchChatFileMentionMenu'
 import {
   type WorkbenchChatCompositionAdapter,
   type WorkbenchChatProjectRuntime,
@@ -50,6 +51,7 @@ import {
 import { AppError } from '@velaros-ai/velaros/core/error'
 
 import {
+  ConversationCapabilityEnabledNotice,
   ConversationCommandOutputNotice,
   ConversationProjectActivityNotice,
   type WorkbenchConversationEngineSelection,
@@ -65,7 +67,6 @@ import {
   readWorkbenchAppLocale,
   translateWorkbenchAppMessage,
 } from '../i18n/useStandaloneWorkbenchLocalization'
-import { resolveWorkbenchChatComposerPlaceholder } from '../models/chat/workbenchChatComposerPlaceholder'
 import {
   appendWorkbenchChatFileReferences,
   buildWorkbenchChatFileReferenceOptions,
@@ -777,6 +778,18 @@ function applyConversationEnvelope(
 ): void {
   const { event } = envelope
   if (event.type === 'notice') {
+    if (event.kind === ConversationCapabilityEnabledNotice) {
+      const capability = event.payload
+      if (capability === 'workbenchAgent' || capability === 'crossProjectEdits')
+        updateStandaloneChatDraft(`${run.projectRoot}\0${run.sessionId}`, (current) => ({
+          ...current,
+          context: {
+            ...(current.context ?? EmptyWorkbenchComposerContext),
+            [capability]: true,
+          },
+        }))
+      return
+    }
     if (event.kind === ConversationCommandOutputNotice) {
       if (
         isPlainObject(event.payload) &&
@@ -1176,6 +1189,7 @@ function buildStandaloneProjectRuntime(
 function StandaloneWorkbenchChatSessionSurface({
   projectRoot,
   currentFilePath,
+  openFilePaths,
   conversationRefreshKey,
   scrollNavigatorHidden = false,
   pendingBrowserElementSelections,
@@ -1223,10 +1237,7 @@ function StandaloneWorkbenchChatSessionSurface({
     setContext: setComposerContext,
     browserSelections,
     setBrowserSelections,
-    includedCurrentFilePath,
-    setIncludedCurrentFilePath,
     fileReferencePaths,
-    setFileReferencePaths,
     selectedFileReferencePaths,
     setSelectedFileReferencePaths,
     goalMode,
@@ -1238,7 +1249,6 @@ function StandaloneWorkbenchChatSessionSurface({
     showThinkingProcess,
     setShowThinkingProcess,
   } = useStandaloneChatDraft(`${projectRoot}\0${chat.sessionId}`, {
-    currentFilePath,
     reasoningLevel: chat.reasoningLevel ?? readStoredReasoningLevel(),
   })
   const [accountSignInSessions, setAccountSignInSessions] = useState<ReadonlySet<string>>(
@@ -1396,17 +1406,19 @@ function StandaloneWorkbenchChatSessionSurface({
   }, [projectRoot, onFileReferencesConsumed, pendingFileReferences])
 
   const fileReferenceOptions = useMemo(
-    () => buildWorkbenchChatFileReferenceOptions(fileReferencePaths),
-    [fileReferencePaths]
-  )
-  /** 这条消息要问的文件：「当前文件」chip 加上挂着的引用，同一个文件只算一次。输入框提示据此说问几个文件。 */
-  const askedFilePaths = useMemo(
-    () =>
-      appendWorkbenchChatFileReferences(
-        includedCurrentFilePath ? [includedCurrentFilePath] : [],
-        selectedFileReferencePaths
-      ),
-    [includedCurrentFilePath, selectedFileReferencePaths]
+    () => {
+      const suggestions = appendWorkbenchChatFileReferences(
+        currentFilePath ? [currentFilePath] : [],
+        openFilePaths
+      )
+      return buildWorkbenchChatFileReferenceOptions(
+        appendWorkbenchChatFileReferences(suggestions, [
+          ...fileReferencePaths,
+          ...selectedFileReferencePaths,
+        ])
+      )
+    },
+    [currentFilePath, openFilePaths, fileReferencePaths, selectedFileReferencePaths]
   )
 
   async function stop(): Promise<void> {
@@ -1704,10 +1716,7 @@ function StandaloneWorkbenchChatSessionSurface({
         return await sendRunGuidance(
           text,
           selections,
-          appendWorkbenchChatFileReferences(
-            context.includedCurrentFilePath ? [context.includedCurrentFilePath] : [],
-            referencedFilePaths
-          ),
+          referencedFilePaths,
           { files: draftFiles }
         )
       if (
@@ -1797,10 +1806,6 @@ function StandaloneWorkbenchChatSessionSurface({
         )
       )
         return false
-      const currentFileContext =
-        context.includedCurrentFilePath && !systemNotice
-          ? `Current Workbench file: ${context.includedCurrentFilePath}`
-          : ''
       const browserElementContext = formatBrowserElementSelectionsForPrompt(selections)
       // 引用的文件只发路径锚点，内容由 Agent 自己按需去读。
       const fileReferenceContext = formatWorkbenchChatFileReferencesForPrompt(referencedFilePaths)
@@ -1889,7 +1894,7 @@ function StandaloneWorkbenchChatSessionSurface({
       }))
       const inputText = systemNotice
         ? systemNotice.detail
-        : [text, currentFileContext, fileReferenceContext, attachmentContext, browserElementContext]
+        : [text, fileReferenceContext, attachmentContext, browserElementContext]
             .filter(Boolean)
             .join('\n\n')
       const runPreferences = readWorkbenchConversationRunPreferences()
@@ -1916,6 +1921,8 @@ function StandaloneWorkbenchChatSessionSurface({
           },
           reasoningLevel: context.reasoningLevel,
           executionModes,
+          workbenchAgent: !engine && !systemNotice && context.workbenchAgent === true,
+          crossProjectEdits: !engine && !systemNotice && context.crossProjectEdits === true,
           // 权限确认策略、记忆开关与搜索引擎随每一轮下发：设置页改了立刻对下一轮生效。
           permissionMode: readWorkbenchPermissionConfirmationMode(),
           sandbox: runPreferences.workspaceSandboxEnabled,
@@ -2201,7 +2208,7 @@ function StandaloneWorkbenchChatSessionSurface({
       input: {
         input: {
           value: prompt,
-          placeholder: resolveWorkbenchChatComposerPlaceholder(askedFilePaths, t, engineLabel),
+          placeholder: t('workbench.chatPlaceholder'),
           // 停止中、等卡片上的回答时不能发；等一句话回答时输入框就是回答。
           disabled:
             chat.status === 'stopping' ||
@@ -2236,12 +2243,7 @@ function StandaloneWorkbenchChatSessionSurface({
                   (await sendRunGuidance(
                     draft.value,
                     draft.context?.browserSelections,
-                    appendWorkbenchChatFileReferences(
-                      draft.context?.includedCurrentFilePath
-                        ? [draft.context.includedCurrentFilePath]
-                        : [],
-                      draft.context?.selectedFileReferencePaths ?? []
-                    ),
+                    draft.context?.selectedFileReferencePaths ?? [],
                     { queued: true, files: draft.files }
                   ))
                 )
@@ -2273,17 +2275,10 @@ function StandaloneWorkbenchChatSessionSurface({
         features: {
           // Electron 里没有语音识别服务（与 Desktop 相同）。
           voiceInput: false,
-          // 当前文件已经作为引用挂着时只留引用那枚 chip，免得同一个文件出现两次。
-          workbenchCurrentFilePath:
-            includedCurrentFilePath && !selectedFileReferencePaths.includes(includedCurrentFilePath)
-              ? includedCurrentFilePath
-              : undefined,
-          onDismissWorkbenchCurrentFile: () => setIncludedCurrentFilePath(null),
           mentionables: {
             available: fileReferenceOptions,
             selectedIds: selectedFileReferencePaths.map(workbenchChatFileReferenceId),
-            header: t('workbench.chatFileReferencesHeader'),
-            deleteLabel: t('workbench.chatFileReferenceForget'),
+            renderMenu: (menu) => <WorkbenchChatFileMentionMenu menu={menu} />,
             onToggleSelected: (id: string, selected: boolean) => {
               const path = readWorkbenchChatFileReferencePath(id)
               if (!path) return
@@ -2292,12 +2287,6 @@ function StandaloneWorkbenchChatSessionSurface({
                   ? appendWorkbenchChatFileReferences(current, [path])
                   : current.filter((entry) => entry !== path)
               )
-            },
-            onDelete: (id: string) => {
-              const path = readWorkbenchChatFileReferencePath(id)
-              if (!path) return
-              setFileReferencePaths((current) => current.filter((entry) => entry !== path))
-              setSelectedFileReferencePaths((current) => current.filter((entry) => entry !== path))
             },
           },
           browserElementSelections: browserSelections,
@@ -2312,6 +2301,27 @@ function StandaloneWorkbenchChatSessionSurface({
       },
       modelSelector,
       capabilityControls: [
+        ...(!engine ? [{
+          id: 'workbench-control',
+          kind: 'toggle' as const,
+          placement: 'add-menu' as const,
+          label: t('workbench.chatOperateWorkbench'),
+          icon: 'control',
+          description: t('workbench.chatOperateWorkbenchDescription'),
+          value: composerContext.workbenchAgent === true,
+          onChange: (value: boolean | string) =>
+            setComposerContext((current) => ({ ...current, workbenchAgent: value === true })),
+        }, {
+          id: 'cross-project-edits',
+          kind: 'toggle' as const,
+          placement: 'add-menu' as const,
+          label: t('workbench.chatCrossProjectEdits'),
+          icon: 'git',
+          description: t('workbench.chatCrossProjectEditsDescription'),
+          value: composerContext.crossProjectEdits === true,
+          onChange: (value: boolean | string) =>
+            setComposerContext((current) => ({ ...current, crossProjectEdits: value === true })),
+        }] : []),
         {
           id: 'thinking-visibility',
           kind: 'toggle',
@@ -2350,8 +2360,6 @@ function StandaloneWorkbenchChatSessionSurface({
       files,
       goalMode,
       hasActiveRun,
-      includedCurrentFilePath,
-      askedFilePaths,
       fileReferenceOptions,
       selectedFileReferencePaths,
       queuedDrafts.drafts,

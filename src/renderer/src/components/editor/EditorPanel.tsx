@@ -619,6 +619,23 @@ export function EditorPanel({
     !hasEditorOverlayTab && isWorkbenchMarkdownPreviewPath(selectedFilePath)
   const markdownPreviewActive =
     markdownPreviewAvailable && !!selectedFilePath && markdownPreviewPaths.has(selectedFilePath)
+  const appliedSourceRevealId = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (
+      !navigationRequest?.revealSource ||
+      !selectedFilePath ||
+      navigationRequest.path !== selectedFilePath ||
+      appliedSourceRevealId.current === navigationRequest.id
+    )
+      return
+    appliedSourceRevealId.current = navigationRequest.id
+    if (!markdownPreviewActive) return
+    setMarkdownPreviewPaths((current) => {
+      const next = new Set(current)
+      next.delete(selectedFilePath)
+      return next
+    })
+  }, [markdownPreviewActive, navigationRequest, selectedFilePath])
   const codeEditorVisible =
     !!selectedFile &&
     !selectedImagePreview &&

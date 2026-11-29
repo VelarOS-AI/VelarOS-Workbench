@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { join } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 
 import {
   createProjectCapabilityModule,
@@ -35,14 +36,11 @@ function acquireCodeProject(root: string): RuntimeResource {
   }
 }
 
-export async function createWorkbenchConversationProject(root: string, dataDir: string) {
+async function openProject(root: string, transactionStatePath: string) {
   // 同根并发会话共享语言池；最后一个执行 lease 释放后才关，不能逐轮无条件释放。
   const resource = acquireCodeProject(root)
   try {
-    const kernel = await createProjectKernel({
-      root,
-      transactionStatePath: join(dataDir, 'project-transactions.json'),
-    })
+    const kernel = await createProjectKernel({ root, transactionStatePath })
     const project: ProjectSpacePort = {
       getRootPath: () => root,
       kernel: async () => kernel,
@@ -53,24 +51,70 @@ export async function createWorkbenchConversationProject(root: string, dataDir: 
         },
       }),
     }
-    const options = {
-      instanceId: createHash('sha256').update(root).digest('hex'),
-      generation: 1,
-      project,
-    }
-    return {
-      resource,
-      modules: [
-        createProjectCapabilityModule(options),
-        createProjectCodeModule(options),
-        createProjectImagesModule(options),
-      ],
-      // 项目内核限制真实根；同一运行时授权的 worker 复用源，不固定父会话 ID。
-      source: createProjectContextSource({ id: 'project', kernel }),
-      snapshot: createProjectObservationProvider(),
-    }
+    return { kernel, project, resource }
   } catch (error) {
     await resource.close()
     throw error
+  }
+}
+
+export async function createWorkbenchConversationProject(
+  root: string,
+  dataDir: string,
+  authorizeCrossProject: (target: string, signal: AbortSignal) => Promise<void>
+) {
+  const current = await openProject(root, join(dataDir, 'project-transactions.json'))
+  const otherProjects = new Map<string, ReturnType<typeof openProject>>()
+  const options = {
+    instanceId: createHash('sha256').update(root).digest('hex'),
+    generation: 1,
+    project: current.project,
+    resolveProject: async (requestedRoot: string, { signal }: { signal: AbortSignal }) => {
+      const target = await realpath(requestedRoot)
+      if (relative(root, target) === '') return current.project
+      let pending = otherProjects.get(target)
+      if (!pending) {
+        const git = await stat(join(target, '.git')).catch(() => undefined)
+        if (!git?.isDirectory() && !git?.isFile()) {
+          throw new AppError('INVALID_INPUT', 'projectRoot 必须指向本地 Git 仓库的根目录。')
+        }
+        await authorizeCrossProject(target, signal)
+        pending = otherProjects.get(target)
+      }
+      if (!pending) {
+        const key = createHash('sha256').update(target).digest('hex')
+        pending = openProject(target, join(dataDir, `project-transactions-${key}.json`))
+        otherProjects.set(target, pending)
+      }
+      try {
+        return (await pending).project
+      } catch (error) {
+        if (otherProjects.get(target) === pending) otherProjects.delete(target)
+        throw error
+      }
+    },
+  }
+  return {
+    readCommitDiff: (sessionId: string, transactionId: string): string | undefined => {
+      const transaction = current.kernel.getTransaction(transactionId)
+      return transaction?.metadata?.commitSession === sessionId ? transaction.diff : undefined
+    },
+    resource: {
+      close: async () => {
+        const others = await Promise.allSettled(otherProjects.values())
+        await current.resource.close()
+        for (const result of others) {
+          if (result.status === 'fulfilled') await result.value.resource.close()
+        }
+      },
+    },
+    modules: [
+      createProjectCapabilityModule(options),
+      createProjectCodeModule(options),
+      createProjectImagesModule(options),
+    ],
+    // 项目内核限制真实根；同一运行时授权的 worker 复用源，不固定父会话 ID。
+    source: createProjectContextSource({ id: 'project', kernel: current.kernel }),
+    snapshot: createProjectObservationProvider(),
   }
 }

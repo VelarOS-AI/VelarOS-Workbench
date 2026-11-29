@@ -41,7 +41,14 @@ export function resolveWorkbenchMarkdownLink(
   if (value.startsWith('//')) return { kind: 'blocked' }
 
   const [pathWithQuery, fragment] = value.split('#', 2)
-  const pathValue = pathWithQuery.split('?', 1)[0]
+  let pathValue = pathWithQuery.split('?', 1)[0]
+  try {
+    pathValue = decodeURIComponent(pathValue)
+  } catch {
+    return { kind: 'blocked' }
+  }
+  if (!pathValue || /\p{Cc}/u.test(pathValue) || pathValue.startsWith('//'))
+    return { kind: 'blocked' }
   const currentDirectory = currentPath.replaceAll('\\', '/').split('/').slice(0, -1).join('/')
   const targetPath = normalizeProjectPath(
     pathValue.startsWith('/') ? pathValue.slice(1) : `${currentDirectory}/${pathValue}`

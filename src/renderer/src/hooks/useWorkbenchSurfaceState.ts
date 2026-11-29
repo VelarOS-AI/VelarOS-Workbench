@@ -7,6 +7,7 @@ import type {
   WorkbenchLeftTool,
   WorkbenchRightToolWindow,
 } from '../models/layout/workbenchSurfaceModel'
+import type { WorkbenchAgentQuickOpenSearch } from '../runtime/workbenchAgentSearch'
 
 export type {
   WorkbenchBottomTool,
@@ -32,6 +33,8 @@ export interface WorkbenchSurfaceState {
   isFilePanelOpen: boolean
   isQuickOpenOpen: boolean
   quickOpenRequest: WorkbenchQuickOpenRequest
+  agentQuickOpenSearch: WorkbenchAgentQuickOpenSearch | null
+  setAgentQuickOpenSearch: (search: WorkbenchAgentQuickOpenSearch | null) => void
   isRightToolOpen: boolean
   collapseCommandPanel: () => void
   closeQuickOpen: () => void
@@ -51,6 +54,7 @@ export interface WorkbenchSurfaceState {
 
 export function useWorkbenchSurfaceState(): WorkbenchSurfaceState {
   const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false)
+  const [agentQuickOpenSearch, setAgentQuickOpenSearch] = useState<WorkbenchAgentQuickOpenSearch | null>(null)
   const [quickOpenRequest, setQuickOpenRequest] = useState<WorkbenchQuickOpenRequest>({
     id: 0,
     mode: 'files',
@@ -124,6 +128,8 @@ export function useWorkbenchSurfaceState(): WorkbenchSurfaceState {
     isFilePanelOpen,
     isQuickOpenOpen,
     quickOpenRequest,
+    agentQuickOpenSearch,
+    setAgentQuickOpenSearch,
     isRightToolOpen: isPresent(activeRightTool),
     collapseCommandPanel,
     closeQuickOpen,

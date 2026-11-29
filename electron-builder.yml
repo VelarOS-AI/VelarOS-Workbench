@@ -32,6 +32,8 @@ artifactName: VelarOS-Workbench-${version}-${os}-${arch}.${ext}
 afterPack: ./scripts/release/verifyPackagedWorkbench.mjs
 
 extraResources:
+  - from: scripts/workbench-agent-mcp.mjs
+    to: workbench-agent-mcp.mjs
   - from: node_modules/devicons-react/LICENSE
     to: licenses/devicons-react.LICENSE
   - from: resources/licenses/jetbrains-intellij-icons.NOTICE

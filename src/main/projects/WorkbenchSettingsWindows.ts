@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+
 import type { BrowserWindow, WebContents } from 'electron'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
@@ -20,18 +22,18 @@ export class WorkbenchSettingsWindows {
 
   public constructor(private readonly options: SettingsWindowsOptions) {}
 
-  public open(sender: WebContents): void {
+  public open(sender: WebContents): BrowserWindow {
     const owner = this.options.windows.getWindowForWebContents(sender)
     if (!owner || owner.isDestroyed())
       throw new AppError('PERMISSION', 'Settings require an application window')
     const ownerId = owner.webContents.id
     const existing = this.windows.get(ownerId)
     if (existing && !existing.isDestroyed()) {
-      if (!this.initialized.has(existing)) return
+      if (!this.initialized.has(existing)) return existing
       if (existing.isMinimized()) existing.restore()
       if (!existing.isVisible()) existing.show()
       existing.focus()
-      return
+      return existing
     }
     const window = this.options.createWindow(owner)
     this.windows.set(ownerId, window)
@@ -40,6 +42,45 @@ export class WorkbenchSettingsWindows {
       if (this.windows.get(ownerId) === window) this.windows.delete(ownerId)
     })
     this.options.loadWindow(window)
+    return window
+  }
+
+  public openForAgent(sender: WebContents) {
+    const previous = this.windows.get(sender.id)
+    const visible = previous?.isVisible()
+    const minimized = previous?.isMinimized()
+    const focused = previous?.isFocused()
+    const window = this.open(sender)
+    return {
+      contents: window.webContents,
+      ready: (signal: AbortSignal) => this.waitForAgentWindow(window, signal),
+      restore: () => {
+        if (window.isDestroyed()) return
+        if (window !== previous) window.close()
+        else if (minimized) window.minimize()
+        else if (!visible) window.hide()
+        if (!focused) this.options.windows.getWindowForWebContents(sender)?.focus()
+      },
+    }
+  }
+
+  private async waitForAgentWindow(window: BrowserWindow, signal: AbortSignal): Promise<WebContents> {
+    if (!this.initialized.has(window)) {
+      const settled = new AbortController()
+      const wait = { signal: AbortSignal.any([signal, settled.signal]) }
+      try {
+        await Promise.race([
+          once(window, 'show', wait),
+          once(window, 'closed', wait).then(() => {
+            throw new AppError('CLOSED', 'The Settings window was closed.')
+          }),
+        ])
+      } finally {
+        settled.abort()
+      }
+    }
+    signal.throwIfAborted()
+    return window.webContents
   }
 
   /** 显示设置前，等渲染器按已保存的主题绘制。 */

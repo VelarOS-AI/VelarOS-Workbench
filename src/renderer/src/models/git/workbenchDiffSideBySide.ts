@@ -34,9 +34,10 @@ export function pairWorkbenchDiffRows(
       continue
     }
     const deletionStart = index
-    while (index < rows.length && rows[index].kind === 'deletion') index += 1
+    const hunk = rows[index].hunk
+    while (rows[index]?.kind === 'deletion' && rows[index].hunk === hunk) index += 1
     const additionStart = index
-    while (index < rows.length && rows[index].kind === 'addition') index += 1
+    while (rows[index]?.kind === 'addition' && rows[index].hunk === hunk) index += 1
     const deletions = additionStart - deletionStart
     const additions = index - additionStart
     for (let offset = 0; offset < Math.max(deletions, additions); offset += 1)
@@ -55,10 +56,14 @@ export function collectWorkbenchSideBySideChangeAnchors(
 ): number[] {
   const anchors: number[] = []
   let previousChanged = false
+  let previousHunk: number | undefined
   lines.forEach((line, index) => {
     const changed = line.left === null || line.right === null || isChange(rows[line.left])
-    if (changed && !previousChanged) anchors.push(index + 1)
+    const rowIndex = line.left ?? line.right
+    const hunk = rowIndex === null ? undefined : rows[rowIndex].hunk
+    if (changed && (!previousChanged || hunk !== previousHunk)) anchors.push(index + 1)
     previousChanged = changed
+    previousHunk = hunk
   })
   return anchors
 }

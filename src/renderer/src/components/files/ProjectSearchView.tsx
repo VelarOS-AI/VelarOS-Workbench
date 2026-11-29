@@ -169,6 +169,8 @@ export function ProjectSearchView({
           <div className={styles.filePanelBody}>
             <ScrollArea
               ref={scrollRef}
+              data-workbench-agent-control
+              data-workbench-agent-scroll
               className={styles.treeScroll}
               aria-label={t('workbench.files')}
               onContextMenu={onRootContextMenu}

@@ -238,6 +238,7 @@ export function FileSearchResults({
             }
             data-kind={row.kind}
             data-search-row
+            data-workbench-agent-control
             data-git-tone={path ? gitDecorations.get(path)?.tone : undefined}
             title={row.kind === 'match' ? `${row.file.path}:${row.match.line}:${row.match.column}` : undefined}
             onClick={() => handleClick(row)}

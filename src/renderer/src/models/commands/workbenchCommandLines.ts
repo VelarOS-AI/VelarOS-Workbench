@@ -24,6 +24,7 @@ export interface WorkbenchTerminalSessionView {
   /** 启动目录；shell 自己的提示符跟随真实目录，这里只记起点。 */
   cwd: string
   isRunning: boolean
+  background?: boolean
   /** 运行卡显示的命令；真实 process 由 launch 保存，普通终端会话为 undefined。 */
   command?: string
   /** 运行卡才有：命令之外的启动条件（工作目录、环境变量、出自哪份运行配置），「重启」时照旧。 */

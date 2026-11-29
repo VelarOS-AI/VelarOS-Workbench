@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import type { WorkbenchEntryMove } from '@renderer/models/editor/workbenchImportUpdates'
 import {
@@ -63,6 +63,12 @@ interface WorkbenchDeleteUndoBatch {
   results: WorkbenchUndoableDeleteResult[]
 }
 
+interface WorkbenchDeleteConfirmation {
+  projectId: string
+  message: string
+  resolve: (confirmed: boolean) => void
+}
+
 export function useWorkbenchMutationController({
   activeProject,
   selectedEntry,
@@ -91,10 +97,36 @@ export function useWorkbenchMutationController({
   const selectFileLatest = useLatest(selectFile)
   const setSelectedEntryPathLatest = useLatest(setSelectedEntryPath)
   const deleteUndoStackRef = useRef<WorkbenchDeleteUndoBatch[]>([])
+  const deleteInProgressRef = useRef(false)
+  const deleteProjectScope = useRef<AbortController>(null)
+  const deleteConfirmationRef = useRef<Nullable<WorkbenchDeleteConfirmation>>(null)
+  const activeProjectId = activeProject?.id
 
   const [pendingTreeAction, setPendingTreeAction] = useState<Nullable<PendingTreeAction>>(null)
   const [treeActionName, setTreeActionName] = useState('')
   const [isMutatingTree, setIsMutatingTree] = useState(false)
+  const [deleteConfirmation, setDeleteConfirmation] =
+    useState<Nullable<WorkbenchDeleteConfirmation>>(null)
+
+  useLayoutEffect(() => {
+    const scope = new AbortController()
+    deleteProjectScope.current = scope
+    return () => {
+      scope.abort()
+      deleteProjectScope.current = null
+      const pending = deleteConfirmationRef.current
+      deleteConfirmationRef.current = null
+      pending?.resolve(false)
+    }
+  }, [activeProjectId])
+
+  function resolveDeleteConfirmation(confirmed: boolean): void {
+    const pending = deleteConfirmationRef.current
+    if (!pending) return
+
+    deleteConfirmationRef.current = null
+    pending.resolve(confirmed && activeProjectRef.current?.id === pending.projectId)
+  }
 
   function resetTreeAction(): void {
     setPendingTreeAction(null)
@@ -507,7 +539,8 @@ export function useWorkbenchMutationController({
   }
 
   async function deleteTreeEntries(entries: WorkbenchDirectoryEntry[]): Promise<void> {
-    if (!activeProject || isMutatingTree) return
+    const signal = deleteProjectScope.current?.signal
+    if (!activeProject || !signal || isMutatingTree || deleteInProgressRef.current) return
 
     const owningProject = activeProject
     const owningProjectId = owningProject.id
@@ -519,6 +552,7 @@ export function useWorkbenchMutationController({
       if (!ensureNoUnsavedFilesInPath(entry.path)) return
     }
 
+    deleteInProgressRef.current = true
     try {
       setIsMutatingTree(true)
       // 先逐项看一眼要不要确认：看不了的（已经被别处删掉之类）记下来最后报，不挡住其余的。
@@ -533,6 +567,8 @@ export function useWorkbenchMutationController({
             })
           )
       )
+      if (signal.aborted || activeProjectRef.current?.id !== owningProjectId) return
+
       const failures = inspected.failed.map(({ failure }) => failure)
       const deletePreviews = inspected.succeeded.map(({ item, result }) => ({
         entry: item,
@@ -562,10 +598,17 @@ export function useWorkbenchMutationController({
             : tLatest.current('workbench.deleteManyConfirm', {
                 count: deletePreviews.length,
               })
-        if (!window.confirm(confirmationMessage)) return
+        const { promise, resolve } = Promise.withResolvers<boolean>()
+        const confirmation = { projectId: owningProjectId, message: confirmationMessage, resolve }
+        deleteConfirmationRef.current = confirmation
+        setDeleteConfirmation(confirmation)
+        const confirmed = await promise
+        setDeleteConfirmation((current) => (current === confirmation ? null : current))
+        if (!confirmed || !deletePreviews.every(({ entry }) => ensureNoUnsavedFilesInPath(entry.path)))
+          return
       }
 
-      if (activeProjectRef.current?.id !== owningProjectId) return
+      if (signal.aborted || activeProjectRef.current?.id !== owningProjectId) return
 
       // 一项一项地移到废纸篓：某一项没成不挡住其余的；移走了的进撤销栈，标签按回执时的草稿处理。
       const deleted = await runTreeMutationPerEntry(
@@ -612,6 +655,7 @@ export function useWorkbenchMutationController({
 
       notifyTreeMutationError(error)
     } finally {
+      deleteInProgressRef.current = false
       setIsMutatingTree(false)
     }
   }
@@ -769,6 +813,11 @@ export function useWorkbenchMutationController({
     moveTreeEntries,
     copyTreeEntries,
     deleteTreeEntries,
+    deleteConfirmationMessage:
+      deleteConfirmation && deleteConfirmation.projectId === activeProjectId
+        ? deleteConfirmation.message
+        : null,
+    resolveDeleteConfirmation,
     resetTreeAction,
     submitTreeAction,
     deleteSelectedEntry,

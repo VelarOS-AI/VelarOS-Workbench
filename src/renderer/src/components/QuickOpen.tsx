@@ -60,6 +60,7 @@ import type { WorkbenchProjectFileListState } from '../hooks/useWorkbenchProject
 import { useWorkbenchQuickOpenSymbols } from '../hooks/useWorkbenchQuickOpenSymbols'
 import type { WorkbenchQuickOpenRequest } from '../hooks/useWorkbenchSurfaceState'
 import { translateWorkbenchAppMessage } from '../i18n/useStandaloneWorkbenchLocalization'
+import type { WorkbenchAgentQuickOpenSearch } from '../runtime/workbenchAgentSearch'
 import styles from '../styles/workbenchPageStyles'
 import { useLatest, useTimerScope } from '../support/genericHooks'
 
@@ -113,6 +114,8 @@ interface QuickOpenProps {
   /** 设置里选的键位方案：编辑器里的命令（格式化、查找引用……）右侧提示的键按它查。 */
   keymapPreset?: WorkbenchKeymapPresetId
   onClose: () => void
+  agentSearch?: WorkbenchAgentQuickOpenSearch | null
+  onCloseAgentSearch?: () => void
   /** 打开文件；给了位置就跳到那一行（列）。 */
   onOpenFile: (path: string, position?: WorkbenchQuickOpenPosition) => void
 }
@@ -180,7 +183,7 @@ function FileIcon({ fileName }: { fileName: string }): ReactElement {
 }
 
 export function QuickOpen({
-  isOpen,
+  isOpen: isManuallyOpen,
   request,
   activeProject,
   openTabs,
@@ -193,9 +196,12 @@ export function QuickOpen({
   keymap = DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
   keymapPreset = DEFAULT_WORKBENCH_KEYMAP_PRESET,
   onClose,
+  agentSearch,
+  onCloseAgentSearch,
   onOpenFile,
 }: QuickOpenProps): Nullable<ReactElement> {
   const { t } = useWorkbenchI18n()
+  const isOpen = isManuallyOpen || Boolean(agentSearch)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   /** 打开前焦点在哪：关掉（不去别处）时还回去。 */
@@ -205,26 +211,31 @@ export function QuickOpen({
   const timers = useTimerScope('QuickOpen')
   const idPrefix = useId()
   const listboxId = `${idPrefix}-results`
-  const [query, setQuery] = useState('')
+  const [manualQuery, setQuery] = useState('')
+  const query = agentSearch?.query ?? manualQuery
   const queryLatest = useLatest(query)
   const [activeIndex, setActiveIndex] = useState(0)
   // 结果按「延后一步」的输入算：大项目里给几万个文件打分时，输入框照样跟手。
-  const resultQuery = useDeferredValue(query)
-  const parsedQuery = useMemo(() => parseWorkbenchQuickOpenQuery(resultQuery), [resultQuery])
+  const deferredQuery = useDeferredValue(manualQuery)
+  const resultQuery = agentSearch?.query ?? deferredQuery
+  const parsedQuery = useMemo(() => agentSearch
+    ? { mode: 'files' as const, text: resultQuery, line: null, column: null }
+    : parseWorkbenchQuickOpenQuery(resultQuery), [agentSearch, resultQuery])
   const openTabPaths = useMemo(() => openTabs.map((tab) => tab.path), [openTabs])
   // 内容结果排在文件后面：够长的文件名输入才顺带搜内容（有防抖），跳行与命令模式不搜。
   const contentQuery = resultQuery.trim()
   const contentSearchEnabled =
-    isOpen &&
+    isManuallyOpen && !agentSearch &&
     parsedQuery.mode === 'files' &&
     contentQuery.length >= QUICK_OPEN_CONTENT_SEARCH_MIN_LENGTH
-  const { contentSearchMatches, isSearchingContent } = useWorkbenchContentSearchController({
+  const { contentSearchMatches, isSearchingContent: isSearchingManually } = useWorkbenchContentSearchController({
     activeProject,
     openTabs,
     query: contentQuery,
     enabled: contentSearchEnabled,
     limit: QUICK_OPEN_CONTENT_SEARCH_LIMIT,
   })
+  const isSearchingContent = agentSearch?.searching ?? isSearchingManually
   const activeFileLineCount = useMemo(
     () =>
       isOpen && parsedQuery.mode === 'line' ? getWorkbenchEditorLineCount(activeFileContent) : 0,
@@ -257,6 +268,27 @@ export function QuickOpen({
     contentMatches: readonly WorkbenchContentSearchMatch[],
     commands: readonly WorkbenchPaletteCommandItem[]
   ): QuickOpenSection[] {
+    if (agentSearch) {
+      if (!agentSearch.matches.length) return []
+      const isText = agentSearch.kind === 'text'
+      return [{
+        key: isText ? 'content' : 'files',
+        title: t(isText ? 'workbench.quickOpenContentResults' : 'workbench.quickOpenFileResults'),
+        rows: agentSearch.matches.map(({ path, line, column, preview }) => {
+          const slash = path.lastIndexOf('/')
+          const fileName = path.slice(slash + 1)
+          const isOpen = openTabPaths.includes(path)
+          if (line !== undefined && column !== undefined) {
+            const id = `${path}:${line}:${column}`
+            return { kind: 'content', key: id, match: { id, path, fileName, line, column, isOpen, excerpt: preview ?? '' } }
+          }
+          return {
+            kind: 'file', key: path,
+            item: { path, name: fileName, directory: path.slice(0, Math.max(0, slash)), isOpen, nameMatches: [], directoryMatches: [] },
+          }
+        }),
+      }]
+    }
     if (parsed.mode === 'commands') {
       const matches = filterWorkbenchPaletteCommands(commands, parsed.text)
       if (matches.length === 0) return []
@@ -378,6 +410,7 @@ export function QuickOpen({
       activeFileContent,
       activeFilePath,
       activeFileSymbols,
+      agentSearch,
       commandItems,
       contentSearchEnabled,
       contentSearchMatches,
@@ -394,7 +427,7 @@ export function QuickOpen({
   const selectedIndex = Math.min(activeIndex, Math.max(0, rows.length - 1))
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!isManuallyOpen) {
       handledRequestIdRef.current = null
       return undefined
     }
@@ -430,7 +463,11 @@ export function QuickOpen({
     return () => {
       frame.cancel()
     }
-  }, [isOpen, queryLatest, request.id, request.mode, timers])
+  }, [isManuallyOpen, queryLatest, request.id, request.mode, timers])
+
+  useEffect(() => {
+    if (agentSearch) inputRef.current?.focus()
+  }, [agentSearch?.query])
 
   // `@` 刚列出来（还没输入名字）：先选中光标所在的那个符号，大纲从眼下的位置看起。每份符号只跟一次，之后
   // 选中哪一行归用户。
@@ -468,6 +505,10 @@ export function QuickOpen({
 
   /** 关掉；没去别处（没打开文件）时把焦点还给打开前的地方。 */
   function close(returnFocus: boolean): void {
+    if (agentSearch) {
+      onCloseAgentSearch?.()
+      return
+    }
     onClose()
     const target = returnFocusRef.current
     returnFocusRef.current = null
@@ -563,7 +604,7 @@ export function QuickOpen({
     }
     if (!parsedQuery.text) return t('workbench.quickOpenHint')
     if (!projectFiles.files && projectFiles.isLoading) return t('workbench.quickOpenFilesLoading')
-    if (contentSearchEnabled && isSearchingContent) return t('workbench.searching')
+    if ((contentSearchEnabled || agentSearch) && isSearchingContent) return t('workbench.searching')
 
     return t('workbench.quickOpenEmpty')
   }
@@ -703,7 +744,7 @@ export function QuickOpen({
     }
   }
 
-  const inputMode = parseWorkbenchQuickOpenQuery(query).mode
+  const inputMode = agentSearch ? 'files' : parseWorkbenchQuickOpenQuery(query).mode
   const commandsMode = inputMode === 'commands'
   const title = commandsMode
     ? t('workbench.commandPaletteTitle')
@@ -747,6 +788,7 @@ export function QuickOpen({
               ref={inputRef}
               size="sm"
               value={query}
+              readOnly={Boolean(agentSearch)}
               placeholder={t('workbench.quickOpenPlaceholder')}
               role="combobox"
               aria-expanded

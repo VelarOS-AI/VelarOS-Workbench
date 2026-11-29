@@ -65,6 +65,7 @@ const WorkbenchChatScrollNavigatorVisibility = createChatScrollNavigatorVisibili
 export interface WorkbenchChatPanelProps {
   projectRoot: string
   currentFilePath: Nullable<string>
+  openFilePaths: readonly string[]
   pendingBrowserElementSelections?: readonly WorkbenchBrowserElementSelectionDelivery[]
   onBrowserElementSelectionsConsumed?: (deliveryIds: readonly string[]) => void
   pendingFileReferences?: readonly WorkbenchChatFileReferenceDelivery[]
@@ -255,6 +256,7 @@ function WorkbenchChatSessionMenu({
 export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
   projectRoot,
   currentFilePath,
+  openFilePaths,
   pendingBrowserElementSelections = EmptyWorkbenchBrowserElementSelections,
   onBrowserElementSelectionsConsumed,
   pendingFileReferences = EmptyWorkbenchChatFileReferences,
@@ -426,6 +428,7 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
     <section
       className={`${styles.workbenchChatPanel} ${styles.toolWindowPanel}`}
       aria-label={t('workbench.aiChatToolWindow')}
+      data-workbench-agent-private
     >
       <header className={styles.workbenchChatTopBar}>
         <div className={styles.workbenchChatLeading}>
@@ -488,6 +491,7 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
             scrollNavigatorHidden={scrollNavigatorHidden}
             projectRoot={normalizedProjectRoot}
             currentFilePath={currentFilePath}
+            openFilePaths={openFilePaths}
             pendingBrowserElementSelections={pendingBrowserElementSelections}
             onBrowserElementSelectionsConsumed={onBrowserElementSelectionsConsumed}
             pendingFileReferences={pendingFileReferences}

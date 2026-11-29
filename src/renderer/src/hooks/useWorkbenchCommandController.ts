@@ -418,7 +418,8 @@ export function useWorkbenchCommandController({
       project: WorkbenchProject,
       command: string,
       label: string,
-      launch?: WorkbenchRunSessionLaunchOptions
+      launch?: WorkbenchRunSessionLaunchOptions,
+      background = false
     ): Promise<string | null> => {
       const owner = resourceOwnerRef.current
       if (!owner || owner.projectId !== project.id || !ownsCurrentProject(owner)) return null
@@ -438,9 +439,10 @@ export function useWorkbenchCommandController({
         isRunning: true,
         command,
         launch,
+        background,
       }
       setRunSessions((current) => [...current, session])
-      setActiveRunSessionId(result.sessionId)
+      if (!background) setActiveRunSessionId(result.sessionId)
       return result.sessionId
     }
   )
@@ -453,7 +455,8 @@ export function useWorkbenchCommandController({
     async (
       commandInput: string,
       label?: string,
-      launchInput?: WorkbenchRunSessionLaunchOptions
+      launchInput?: WorkbenchRunSessionLaunchOptions,
+      background = false
     ): Promise<string | null> => {
       const project = activeProjectRef.current
       const owner = resourceOwnerRef.current
@@ -470,11 +473,11 @@ export function useWorkbenchCommandController({
       // 记住最近一次运行的命令：侧边栏 ▶ 默认指向它，并进入右键切换列表。运行配置起的不算——同一条命令换了
       // 目录、变量就是另一回事，它们在菜单里有自己的一行。调试也不算：▶ 是运行。
       const launch = launchInput ? structuredClone(launchInput) : undefined
-      if (!launch?.configurationId && !launch?.debug)
+      if (!background && !launch?.configurationId && !launch?.debug)
         setLastLaunchedRun({ projectId: project.id, command, label, launch })
 
       try {
-        return await startRunSessionForProject(project, command, label?.trim() || command, launch)
+        return await startRunSessionForProject(project, command, label?.trim() || command, launch, background)
       } catch (error) {
         if (!ownsCurrentProject(owner)) return null
         const appError = AppError.from(error)

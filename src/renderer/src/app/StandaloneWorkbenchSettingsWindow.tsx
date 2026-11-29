@@ -1,12 +1,15 @@
-import { type ReactElement, useEffect } from 'react'
+import { type ReactElement, useEffect, useState } from 'react'
 import { useStandaloneWorkbenchLocalization } from '@renderer/i18n/useStandaloneWorkbenchLocalization'
 import {
   useWorkbenchI18n,
   WorkbenchLocalizationProvider,
 } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
+import { agentError, WorkbenchAgentFailure } from '@shared/workbenchAgent'
+
 import { WorkbenchSettingsDialog } from '../components/settings/WorkbenchSettingsDialog'
 import { useProjectHubState } from '../hooks/useProjectHubState'
+import { useWorkbenchAgentBridge, workbenchAgentPaint } from '../hooks/useWorkbenchAgentBridge'
 import { useWorkbenchKeymapController } from '../hooks/useWorkbenchKeymapController'
 import { useWorkbenchPreferences } from '../hooks/useWorkbenchPreferences'
 import { WorkbenchMessageHost } from '../runtime/workbenchMessageHost'
@@ -17,6 +20,21 @@ function SettingsSurface(): ReactElement {
   const projectHub = useProjectHubState()
   const localization = useWorkbenchI18n()
   const project = projectHub.kind === 'ready' ? projectHub.state.currentProject : null
+  const [agentTarget, setAgentTarget] = useState<{ key: string; token: string }>()
+  useWorkbenchAgentBridge(project?.path, async (request, signal) => {
+    if (request.kind !== 'settings')
+      throw new WorkbenchAgentFailure(agentError('INVALID_ARGUMENT', 'Expected a settings action.'))
+    const { key } = request
+    setAgentTarget({ key, token: request.token })
+    await workbenchAgentPaint(signal)
+    const row = document.querySelector<HTMLElement>(`[data-workbench-agent-setting="${key}"]`)
+    if (!row) throw new WorkbenchAgentFailure(agentError('UNAVAILABLE', 'The settings control did not open.'))
+    row.scrollIntoView({ block: 'center' })
+    row.focus({ preventScroll: true })
+    await workbenchAgentPaint(signal)
+    signal.throwIfAborted()
+    return { value: { key }, effects: [{ kind: 'window', target: key }] }
+  }, true, () => setAgentTarget(undefined))
 
   useEffect(() => {
     let firstPaint = requestAnimationFrame(() => {
@@ -36,6 +54,7 @@ function SettingsSurface(): ReactElement {
     <>
       <WorkbenchSettingsDialog
         open
+        agentTarget={agentTarget}
         preferences={preferences.preferences}
         locale={localization.locale}
         keymap={keymap.keymap}

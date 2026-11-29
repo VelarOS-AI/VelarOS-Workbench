@@ -322,9 +322,8 @@ void describe('pre-split Workbench shell parity', () => {
     assert.doesNotMatch(adapter, /wb_chatComposerError/)
     assert.match(adapter, /starterSuggestions\.map/)
     assert.match(adapter, /onFilesChange:\s*optionalWhen\(!isAwaitingInput, setFiles\)/)
-    assert.match(adapter, /workbenchCurrentFilePath:\s*includedCurrentFilePath/)
-    assert.match(adapter, /onDismissWorkbenchCurrentFile:/)
-    assert.match(adapter, /setIncludedCurrentFilePath\(null\)/)
+    assert.match(adapter, /mentionables:\s*\{/)
+    assert.doesNotMatch(adapter, /workbenchCurrentFilePath:/)
     assert.match(adapter, /onGoalModeChange:\s*setGoalMode/)
     assert.match(adapter, /onPlanModeChange:\s*setPlanMode/)
     // 运行中的展示由主进程逐条推来的会话通知落到发起那一轮的会话上；停止走会话通道的取消。

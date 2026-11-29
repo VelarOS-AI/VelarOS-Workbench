@@ -4,6 +4,7 @@ import {
   isValidElement,
   type ReactElement,
   type ReactNode,
+  useEffect,
   useId,
   useState,
 } from 'react'
@@ -20,10 +21,12 @@ import styles from '../../styles/workbenchPageStyles'
 export function SettingRow({
   title,
   description,
+  agentKey,
   children,
 }: {
   title: string
   description?: string
+  agentKey?: string
   children: ReactNode
 }): ReactElement {
   const controlId = useId()
@@ -38,6 +41,8 @@ export function SettingRow({
       role="group"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
+      data-workbench-agent-setting={agentKey}
+      tabIndex={agentKey ? -1 : undefined}
     >
       <div className={styles.workbenchSettingsRowMeta}>
         <label
@@ -69,6 +74,7 @@ export function SettingsDisclosure({
   title,
   description,
   defaultOpen = false,
+  revealRequest,
   onExpandedChange,
   badge,
   headerAction,
@@ -77,12 +83,16 @@ export function SettingsDisclosure({
   title: string
   description?: string
   defaultOpen?: boolean
+  revealRequest?: string
   onExpandedChange?: (expanded: boolean) => void
   badge?: ReactNode
   headerAction?: ReactNode
   children: ReactNode
 }): ReactElement {
   const [expanded, setExpanded] = useState(defaultOpen)
+  useEffect(() => {
+    if (revealRequest) setExpanded(true)
+  }, [revealRequest])
   return (
     <div className={headerAction ? styles.workbenchSettingsDisclosureWithAction : undefined}>
       <details

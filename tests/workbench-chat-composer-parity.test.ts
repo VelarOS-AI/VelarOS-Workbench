@@ -36,7 +36,7 @@ void describe('Workbench chat composer parity', () => {
     assert.match(adapter, /canEnqueue: canSteerRun \|\| engineRunActive,/)
     assert.match(
       adapter,
-      /return await sendRunGuidance\(\s*text,\s*selections,\s*appendWorkbenchChatFileReferences\(/
+      /return await sendRunGuidance\(\s*text,\s*selections,\s*referencedFilePaths,/
     )
     // 引导走会话通道；运行时读进上下文后回执 input-applied，那条引导记为已纳入。
     assert.match(
@@ -82,7 +82,7 @@ void describe('Workbench chat composer parity', () => {
     assert.match(adapter, /onBrowserElementSelectionsConsumed\?\.\(/)
     assert.match(
       adapter,
-      /\[text, currentFileContext, fileReferenceContext, attachmentContext, browserElementContext\]/
+      /\[text, fileReferenceContext, attachmentContext, browserElementContext\]/
     )
   })
 

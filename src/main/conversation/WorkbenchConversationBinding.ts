@@ -1,13 +1,77 @@
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { RuntimeSessionBinding } from '@velaros-ai/velaros'
+import type { RuntimeSessionBinding, VelarosRuntime } from '@velaros-ai/velaros'
+import type { ContextStorage } from '@velaros-ai/velaros/context/node'
 import { isNonBlankString, isPlainObject } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { writeFileOnceSync } from '@velaros-ai/velaros/core/utils/FilePersistence'
+import type { ModuleBinding } from '@velaros-ai/velaros/kernel'
 
 export const WorkbenchConversationBindingFileName = 'execution-binding.json'
 export const WorkbenchConversationContextFileName = 'context.sqlite'
+
+/**
+ * The Platform fixes the mounted module set in durable session identity. Upgrade only the exact
+ * predecessor of the current set, after the product execution receipt has verified ownership.
+ * Keep the previous bytes in an audit record and let Platform validate the new binding normally.
+ */
+export async function migrateWorkbenchAgentModuleBinding(
+  storage: ContextStorage,
+  runtime: Pick<VelarosRuntime, 'modules'>,
+  sessionId: string,
+  binding: RuntimeSessionBinding,
+  moduleId: string,
+  signal: AbortSignal
+): Promise<void> {
+  const title = 'runtime:binding'
+  const snapshot = await storage.selectSnapshot(sessionId, [{ title }])
+  if (snapshot?.records.length !== 1) return
+  const prior = snapshot.records[0]!
+  const body = await storage.get(sessionId, prior.objectId)
+  if (!body || body.includes(JSON.stringify(moduleId))) return
+
+  const modules: Array<Pick<ModuleBinding, 'moduleId' | 'instanceId' | 'generation'>> = []
+  for (let offset: number | null = 0; offset !== null;) {
+    const page = runtime.modules({ offset })
+    modules.push(...page.items.map(({ binding: { moduleId, instanceId, generation } }) =>
+      ({ moduleId, instanceId, generation })))
+    offset = page.nextOffset
+  }
+  modules.sort((left, right) =>
+    left.moduleId.localeCompare(right.moduleId) || left.instanceId.localeCompare(right.instanceId))
+  const predecessor = modules.filter((module) => module.moduleId !== moduleId)
+  if (predecessor.length !== modules.length - 1) return
+  const document = (set: typeof modules): string => JSON.stringify({
+    version: 1, executionIdentity: binding.executionIdentity, authorizationScope: binding.authorizationScope,
+    modules: set,
+  })
+  if (body !== document(predecessor)) return
+  const migrated = document(modules)
+  const [objectId, auditId] = await Promise.all([
+    storage.put(sessionId, migrated),
+    storage.allocateReferenceId(sessionId),
+  ])
+  for (;;) {
+    signal.throwIfAborted()
+    const state = await storage.load(sessionId)
+    const bindings = state?.records.filter((record) => record.title === title)
+    if (!state || bindings?.length !== 1 || bindings[0]?.objectId !== prior.objectId) return
+    const records = state.records.map((record) =>
+      record.title === title ? { ...record, objectId, chars: migrated.length } : record)
+    records.push({
+      ref: { sessionId, id: auditId },
+      sequence: (records.at(-1)?.sequence ?? 0) + 1,
+      kind: 'audit',
+      title: 'workbench:prior-agent-module-binding',
+      objectId: prior.objectId,
+      chars: body.length,
+      sources: [],
+      createdAt: new Date().toISOString(),
+    })
+    if (await storage.compareAndSwap(sessionId, state.version, { ...state, version: state.version + 1, records })) return
+  }
+}
 
 /** Workbench 核验过的执行归属；独立于 Platform 的私有会话记录。 */
 export interface WorkbenchConversationExecutionReceipt {

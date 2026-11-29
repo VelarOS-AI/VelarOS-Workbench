@@ -214,9 +214,10 @@ export function computeWorkbenchDiffInlineChanges(
       continue
     }
     const deletionStart = index
-    while (index < rows.length && rows[index].kind === 'deletion') index += 1
+    const hunk = rows[index].hunk
+    while (rows[index]?.kind === 'deletion' && rows[index].hunk === hunk) index += 1
     const additionStart = index
-    while (index < rows.length && rows[index].kind === 'addition') index += 1
+    while (rows[index]?.kind === 'addition' && rows[index].hunk === hunk) index += 1
     if (index === additionStart) continue
     remaining -= compareBlock(
       rows,

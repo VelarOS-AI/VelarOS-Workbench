@@ -23,6 +23,10 @@ import {
 } from '@renderer/models/editor/workbenchCodeMirrorMetrics'
 import { getWorkbenchCodeMirrorTheme } from '@renderer/models/editor/workbenchCodeMirrorTheme'
 import {
+  createWorkbenchDiffHunkActionsBar,
+  type WorkbenchDiffHunkAction,
+} from '@renderer/models/editor/workbenchDiffHunkActions'
+import {
   computeWorkbenchDiffInlineChanges,
   type WorkbenchDiffInlineChanges,
 } from '@renderer/models/git/workbenchDiffInlineChanges'
@@ -44,16 +48,9 @@ export interface ReadOnlyDiffCodeMirrorHandle {
   goToChange: (direction: 1 | -1) => void
 }
 
-export interface ReadOnlyDiffHunkAction {
-  id: string
-  label: string
-  /** 会丢掉改动的（回滚）：红字。 */
-  destructive?: boolean
-}
-
 /** 每块改动上方的一排按钮（按 git 补丁铺的行才有块，见 `WorkbenchUnifiedDiffRow.hunk`）。 */
 export interface ReadOnlyDiffHunkActions {
-  actions: readonly ReadOnlyDiffHunkAction[]
+  actions: readonly WorkbenchDiffHunkAction[]
   /** 正在处理某一块时整排按钮先禁用。 */
   disabled: boolean
   onAction: (hunk: number, actionId: string) => void
@@ -123,7 +120,7 @@ class DiffGutterMarker extends GutterMarker {
 class DiffHunkActionsWidget extends WidgetType {
   public constructor(
     private readonly hunk: number,
-    private readonly actions: readonly ReadOnlyDiffHunkAction[],
+    private readonly actions: readonly WorkbenchDiffHunkAction[],
     private readonly disabled: boolean,
     private readonly placeholder: boolean,
     private readonly readHandler: () => Nullable<ReadOnlyDiffHunkActions['onAction']>
@@ -139,35 +136,19 @@ class DiffHunkActionsWidget extends WidgetType {
       other.actions.length === this.actions.length &&
       other.actions.every(
         (action, index) =>
-          action.id === this.actions[index]?.id && action.label === this.actions[index]?.label
+          action.id === this.actions[index]?.id &&
+          action.label === this.actions[index]?.label &&
+          action.destructive === this.actions[index]?.destructive
       )
     )
   }
 
   public override toDOM(): HTMLElement {
-    const bar = document.createElement('div')
-    bar.className = 'cm-diffHunkActions'
-    if (this.placeholder) {
-      bar.setAttribute('aria-hidden', 'true')
-    }
-    for (const action of this.actions) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = action.destructive
-        ? 'cm-diffHunkAction cm-diffHunkAction-destructive'
-        : 'cm-diffHunkAction'
-      button.textContent = action.label
-      button.disabled = this.disabled || this.placeholder
-      if (!this.placeholder) {
-        button.addEventListener('mousedown', (event) => event.preventDefault())
-        button.addEventListener('click', (event) => {
-          event.preventDefault()
-          this.readHandler()?.(this.hunk, action.id)
-        })
-      }
-      bar.append(button)
-    }
-    return bar
+    return createWorkbenchDiffHunkActionsBar(
+      this.actions,
+      (actionId) => this.readHandler()?.(this.hunk, actionId),
+      { disabled: this.disabled, placeholder: this.placeholder }
+    )
   }
 
   public override ignoreEvent(): boolean {

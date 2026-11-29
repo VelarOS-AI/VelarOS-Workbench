@@ -9,6 +9,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent, webUtils } from 'ele
 
 import { type WorkbenchProjectHubBridge, WorkbenchProjectHubChannels } from '../shared/projectHub'
 import { type WorkbenchAccountBridge, WorkbenchAccountChannels } from '../shared/workbenchAccount'
+import { type WorkbenchAgentBridge, WorkbenchAgentChannels } from '../shared/workbenchAgent'
 import {
   type WorkbenchAgentProcessesBridge,
   WorkbenchAgentProcessesChannels,
@@ -107,6 +108,16 @@ const accountBridge: WorkbenchAccountBridge = {
   onChanged: (listener) => subscribe(WorkbenchAccountChannels.changed, listener),
   getModelPricing: () => ipcRenderer.invoke(WorkbenchAccountChannels.getModelPricing),
 }
+
+const agentBridge: WorkbenchAgentBridge = {
+  onRequest: (listener) => subscribe(WorkbenchAgentChannels.request, listener),
+  onCancel: (listener) => subscribe(WorkbenchAgentChannels.cancel, listener),
+  onControl: (listener) => subscribe(WorkbenchAgentChannels.control, listener),
+  reply: (token, response) => ipcRenderer.send(WorkbenchAgentChannels.reply, token, response),
+  resume: (leaseId) => ipcRenderer.send(WorkbenchAgentChannels.resume, leaseId),
+  editUndone: (notice) => ipcRenderer.send(WorkbenchAgentChannels.editUndone, notice),
+}
+contextBridge.exposeInMainWorld('velarosWorkbenchAgent', agentBridge)
 
 const fsBridge: WorkbenchFsBridge = {
   listDirectory: (request) => ipcRenderer.invoke(WorkbenchFsChannels.listDirectory, request),

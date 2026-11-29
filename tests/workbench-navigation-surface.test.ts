@@ -9,7 +9,6 @@ import {
   WorkbenchGitTreeDecorationRefreshDelayMs,
   WorkbenchGitWorkspaceChangeRefreshDelayMs,
 } from '../src/renderer/src/hooks/useWorkbenchGitState'
-import { resolveWorkbenchChatComposerPlaceholder } from '../src/renderer/src/models/chat/workbenchChatComposerPlaceholder'
 import { resolveWorkbenchNavigationSurface } from '../src/renderer/src/models/layout/workbenchSurfaceModel'
 import { createCoalescedRefresh } from '../src/renderer/src/support/coalescedRefresh'
 
@@ -159,53 +158,11 @@ void describe('Workbench navigation surface', () => {
 })
 
 void describe('Workbench chat composer placeholder', () => {
-  const t = (
-    key: string,
-    params?: { path: string } | { count: number } | { engine: string }
-  ): string =>
-    key === 'workbench.chatAskAboutFile' && params && 'path' in params
-      ? `Ask about ${params.path}…`
-      : key === 'workbench.chatAskAboutFiles' && params && 'count' in params
-        ? `Ask about ${params.count} files…`
-        : key === 'workbench.chatEnginePlaceholder' && params && 'engine' in params
-          ? `Ask ${params.engine}…`
-          : 'Ask Workbench Agent…'
-
-  void test('follows the files the message asks about, not the raw editor file', () => {
-    assert.equal(
-      resolveWorkbenchChatComposerPlaceholder(['src/app.ts'], t),
-      'Ask about src/app.ts…'
-    )
-    // 右键「添加到聊天」又挂了文件：提示说问几个文件。
-    assert.equal(
-      resolveWorkbenchChatComposerPlaceholder(['src/app.ts', 'src/lib.ts'], t),
-      'Ask about 2 files…'
-    )
-    // 用户取消了 chip：提示回到通用提示；交给外部引擎的会话写引擎的名字。
-    assert.equal(resolveWorkbenchChatComposerPlaceholder([], t), 'Ask Workbench Agent…')
-    assert.equal(resolveWorkbenchChatComposerPlaceholder([], t, 'Claude Code'), 'Ask Claude Code…')
-  })
-
-  void test('the composer reads the chip state for its placeholder', () => {
+  void test('the composer uses a short, fixed file reference hint', () => {
     const adapter = readSource('src/renderer/src/runtime/standaloneWorkbenchChatAdapter.tsx')
-
-    assert.match(
-      adapter,
-      /placeholder: resolveWorkbenchChatComposerPlaceholder\(askedFilePaths, t, engineLabel\)/u
-    )
-    assert.match(
-      adapter,
-      /appendWorkbenchChatFileReferences\(\s*includedCurrentFilePath \? \[includedCurrentFilePath\] : \[\],\s*selectedFileReferencePaths\s*\)/u
-    )
-    assert.match(
-      adapter,
-      /onDismissWorkbenchCurrentFile: \(\) => setIncludedCurrentFilePath\(null\)/u
-    )
-    // 当前文件随会话草稿持有；打开别的文件时 chip 重新出现，提示随之回来。
-    const drafts = readSource('src/renderer/src/runtime/standaloneChatDrafts.ts')
-    assert.match(adapter, /useStandaloneChatDraft\([\s\S]*?\{\s*currentFilePath,/u)
-    assert.match(drafts, /current\.observedCurrentFilePath === defaults\.currentFilePath/u)
-    assert.match(drafts, /includedCurrentFilePath: defaults\.currentFilePath/u)
+    const chinese = readSource('src/renderer/src/i18n/messages/zh-CN.ts')
+    assert.match(adapter, /placeholder: t\('workbench\.chatPlaceholder'\)/u)
+    assert.match(chinese, /chatPlaceholder: '用 @ 引用文件'/u)
   })
 })
 

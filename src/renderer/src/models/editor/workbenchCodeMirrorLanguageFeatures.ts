@@ -27,6 +27,7 @@ import { getWorkbenchJavaScriptKeywordRangeAtPosition } from './workbenchCodeMir
 import { WORKBENCH_COMPLETION_ACTIVATE_ON_TYPING_DELAY_MS } from './workbenchCodeMirrorCompletionPresentation'
 import {
   isWorkbenchEditorHoverSuppressed,
+  isWorkbenchPointerOnDiagnostic,
   waitForWorkbenchEditorHoverDelay,
   WorkbenchHoverPrefetchDelayMs,
 } from './workbenchCodeMirrorDefinitionHover'
@@ -596,7 +597,9 @@ export function createWorkbenchLanguageServiceHoverTooltip(
         generation === requestGeneration &&
         view.state.doc === sourceDocument &&
         !isWorkbenchEditorHoverSuppressed(view)
-      const diagnosticRange = collectDiagnosticsAtPosition(view, position)
+      const diagnosticRange = isWorkbenchPointerOnDiagnostic(view)
+        ? collectDiagnosticsAtPosition(view, position)
+        : null
       const keywordRange = getWorkbenchJavaScriptKeywordRangeAtPosition(
         view.state.doc,
         position,
@@ -638,7 +641,8 @@ export function createWorkbenchLanguageServiceHoverTooltip(
         : Promise.resolve(null)
       // 用静止等待的时间查询；让已测量的完整气泡直接出现，避免占位内容先贴着行尾显示。
       const [resolvedHover] = await Promise.all([hoverRequest, waitForWorkbenchEditorHoverDelay(view)])
-      if (!isCurrentHover() || (!resolvedHover && !diagnosticRange)) return null
+      if (!isCurrentHover() || (diagnosticRange && !isWorkbenchPointerOnDiagnostic(view)) ||
+        (!resolvedHover && !diagnosticRange)) return null
 
       return {
         pos: diagnosticRange?.from ?? tokenRange.from,

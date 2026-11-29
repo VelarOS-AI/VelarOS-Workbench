@@ -153,6 +153,7 @@ export interface WorkbenchEditorOpenTabOptions {
   preview?: boolean
   /** 新标签放进哪一组；不给就是当前组。文件已经在某一组里开着时不看它。 */
   groupIndex?: number
+  background?: boolean
 }
 
 /**
@@ -186,6 +187,7 @@ export function openWorkbenchEditorTab(
 ): WorkbenchEditorOpenTabResult {
   const existingIndex = findWorkbenchEditorGroupIndex(layout, path)
   if (existingIndex >= 0) {
+    if (options.background) return { layout, replacedPath: null }
     const group = layout.groups[existingIndex]!
     const keeps = !options.preview && group.previewPath === path
     if (group.activePath === path && layout.focusedGroup === existingIndex && !keeps)
@@ -200,17 +202,18 @@ export function openWorkbenchEditorTab(
 
   const targetIndex = resolveWorkbenchEditorTabGroupIndex(layout, path, options.groupIndex)
   const group = layout.groups[targetIndex] ?? EmptyWorkbenchEditorGroup
-  const replacedPath = options.preview ? group.previewPath : null
+  const preview = options.preview && !options.background
+  const replacedPath = preview ? group.previewPath : null
   const nextGroup: WorkbenchEditorGroup = {
     ...group,
     paths: replacedPath
       ? group.paths.map((current) => (current === replacedPath ? path : current))
       : [...group.paths, path],
-    previewPath: options.preview ? path : group.previewPath,
-    activePath: path,
+    previewPath: preview ? path : group.previewPath,
+    activePath: options.background ? group.activePath : path,
   }
   return {
-    layout: { ...replaceGroup(layout, targetIndex, nextGroup), focusedGroup: targetIndex },
+    layout: { ...replaceGroup(layout, targetIndex, nextGroup), focusedGroup: options.background ? layout.focusedGroup : targetIndex },
     replacedPath,
   }
 }

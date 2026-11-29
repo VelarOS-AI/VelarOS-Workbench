@@ -94,6 +94,41 @@ body {
   animation: none;
 }
 
+/* Shape picker and menu rows consistently, including shared menus rendered in portals. */
+:root :is(
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='listbox'] [role='option'],
+  .velar-cascading-menu-item,
+  .velar-select-item,
+  [data-workbench-menu-row]
+) {
+  border-radius: 0;
+}
+
+/* Conversation statuses keep their text and semantic icon colors. */
+:root [data-chat-inline-notice] {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root .velar-chat-notice {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+:root .velar-chat-notice .velar-chat-notice-icon {
+  background: transparent;
+}
+
+:root .velar-chat-notice-running::after {
+  content: none;
+}
+
 /* Shared Tooltip has a fixed white fill; portals must consume the same semantic
  * palette as the app, including the arrow, rather than mixing white with dark ink. */
 .velar-tooltip-content,

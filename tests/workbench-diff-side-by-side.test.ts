@@ -339,7 +339,7 @@ void describe('Workbench diff viewer loading', () => {
       styles,
       /\.workbenchDiffPanes\[data-layout='unified'\] > \[data-pane='secondary'\] \{\s*display: none;/u
     )
-    assert.match(styles, /:global\(\.cm-diffWordAdd\)/u)
+    assert.match(styles, /:global\((?:\.cm-editor )?\.cm-diffWordAdd\)/u)
     assert.match(styles, /:global\(\.cm-diffWordDel\)/u)
     assert.match(styles, /:global\(\.cm-diffLineFiller\)/u)
   })

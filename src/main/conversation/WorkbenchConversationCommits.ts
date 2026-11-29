@@ -34,6 +34,7 @@ const log = Log.tag('WorkbenchConversationCommits')
 interface Commit {
   key: string
   transactionKey: string
+  transactionId: string
   root: string
   paths: string[]
   diff: string
@@ -56,7 +57,8 @@ export class WorkbenchConversationCommits {
   public constructor(
     private readonly sessionId: string,
     private readonly workspace: string,
-    private readonly read: TraceReader
+    private readonly read: TraceReader,
+    private readonly readCommitDiff?: (sessionId: string, transactionId: string) => string | undefined
   ) {}
 
   public async prepare(signal: AbortSignal): Promise<void> {
@@ -95,7 +97,11 @@ export class WorkbenchConversationCommits {
       )
         continue
       seen.add(commit.transactionKey)
-      const patches = splitPatches(commit.patchOmitted ? '' : commit.diff)
+      // 模型回执只携带预览。历史差异从已核验的事务读取完整补丁。
+      const diff = commit.patchOmitted
+        ? this.readCommitDiff?.(sessionId, commit.transactionId)
+        : commit.diff
+      const patches = splitPatches(diff ?? '')
       for (const path of commit.paths) {
         if (!safePath(path)) continue
         let file = files.get(path)
@@ -128,7 +134,8 @@ export class WorkbenchConversationCommits {
         file.deletions +=
           stats?.deletions ?? filePatches.reduce((sum, patch) => sum + patch.deletions, 0)
         file.statsOmitted ||= !stats && filePatches.length === 0
-        file.patchOmitted ||= commit.patchOmitted
+        file.patchOmitted ||=
+          !diff || (!filePatches.length && (stats?.additions ?? 0) + (stats?.deletions ?? 0) > 0)
         let fileChars = file.patches.reduce((sum, patch) => sum + patch.length, 0)
         if (file.additions + file.deletions > Limits.patchLinesPerFile) {
           patchChars -= fileChars
@@ -275,6 +282,7 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
         rootKey(projectChange.root),
         projectChange.transactionId,
       ]),
+      transactionId: projectChange.transactionId,
       root: projectChange.root,
       paths: [...projectChange.changedFiles],
       diff: projectChange.diff,
@@ -331,6 +339,7 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
     return {
       key: `${sessionId}:${invocation.id}`,
       transactionKey: JSON.stringify([sessionId, rootKey(fact.root), fact.transactionId]),
+      transactionId: fact.transactionId,
       root: fact.root,
       paths,
       diff: isString(value.diff) ? value.diff : '',

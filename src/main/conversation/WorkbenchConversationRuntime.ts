@@ -1,4 +1,6 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { join } from 'node:path'
 
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
@@ -10,8 +12,10 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import type { ActPresentation } from '@velaros-ai/velaros/renderer'
 import { createActEventProjector } from '@velaros-ai/velaros/renderer'
 
+import type { AgentEditUndoNotice, AgentPause } from '../../shared/workbenchAgent'
 import {
   ConversationAgentNotice,
+  ConversationCapabilityEnabledNotice,
   ConversationCommandOutputNotice,
   ConversationInteractionNotice,
   ConversationProjectActivityNotice,
@@ -23,6 +27,7 @@ import {
   type WorkbenchConversationSendRequest,
   type WorkbenchConversationState,
 } from '../../shared/workbenchConversation'
+import type { WorkbenchAgentPort } from '../agent/WorkbenchAgentModule'
 import type { ConversationBrowser } from '../browser/WorkbenchBrowserService'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import type { WorkbenchChatRunChangeStore } from '../workspace/git/WorkbenchChatRunChanges'
@@ -124,6 +129,11 @@ interface WorkbenchConversationRuntimeOptions {
   }
   /** 项目里的 AI 规则文件（AGENTS.md 等），每轮附进宿主说明；读不到就不附。 */
   projectRules?(projectRoot: string): Promise<readonly ConversationProjectRule[]>
+  workbenchAgent?(
+    request: WorkbenchConversationSendRequest,
+    onPause: (notice: AgentPause) => void,
+    resumeEventId?: string
+  ): WorkbenchAgentPort | undefined
   /** 注入执行会话的资源所有者（测试用）。 */
   open?(options: ConversationWorkspaceOptions): Promise<ConversationWorkspaceHandle>
   /** 注入空闲状态控制会话的资源所有者（测试用）。 */
@@ -133,6 +143,7 @@ interface WorkbenchConversationRuntimeOptions {
 /** 主聊天的 Platform 控制面（与 Desktop 的会话运行时同一套流程）。 */
 export interface WorkbenchConversationRuntimeApi {
   isRunning(ref: WorkbenchConversationRef): boolean
+  recordAgentEditUndo(notice: AgentEditUndoNotice): void
   subscribeRunSettled(listener: (ref: WorkbenchConversationRef) => void): () => void
   subscribeRunOutcome(listener: (outcome: WorkbenchConversationRunOutcome) => void): () => void
   /** 提交这一条用户输入：被运行时接纳时 accepted 完成，整轮收尾时 completed 完成。 */
@@ -179,6 +190,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   /** 每次运行的交互卡账；回答从 IPC 进来时按会话找到当前运行的这一本。 */
   private readonly interactions = new WeakMap<ActiveConversationRun, ConversationInteractionBoard>()
   private readonly controlOperations = new Map<string, Promise<unknown>>()
+  private readonly agentEditUndos = new Map<string, AgentEditUndoNotice[]>()
   private readonly deleting = new Set<string>()
   private readonly settledListeners = new Set<(ref: WorkbenchConversationRef) => void>()
   private readonly outcomeListeners = new Set<(outcome: WorkbenchConversationRunOutcome) => void>()
@@ -198,6 +210,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         )
     )
     return this.session
+  }
+
+  public recordAgentEditUndo(notice: AgentEditUndoNotice): void {
+    const key = runKey(notice)
+    if (this.closing || this.deleting.has(key)) return
+    this.agentEditUndos.set(key, [...(this.agentEditUndos.get(key) ?? []).slice(-15), notice])
   }
 
   public submit(
@@ -342,6 +360,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public async deleteSession(ref: WorkbenchConversationRef): Promise<void> {
     const key = runKey(ref)
+    this.agentEditUndos.delete(key)
     this.deleting.add(key)
     try {
       await this.cancel(ref)
@@ -512,6 +531,13 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     let goal: Nullable<GoalState> = null
     let commits: WorkbenchConversationCommits | undefined
     let runChanges: Awaited<ReturnType<WorkbenchChatRunChangeStore['write']>> | undefined
+    let workbenchAgent: WorkbenchAgentPort | undefined
+    let pause: AgentPause | undefined
+    const dataDir = this.storage.path(request.projectRoot, request.sessionId)
+    const pauseMarker = join(dataDir, 'workbench-agent-pause.json')
+    const editUndoKey = runKey(request)
+    const editUndos = new Set(this.agentEditUndos.get(editUndoKey))
+    let previousPause: string | undefined
     try {
       // 读目标会临时打开同一份会话（界面选中会话就会读目标）：等它们收尾再起跑，发送不因此被拒。
       // 运行已登记为活动，之后进来的控制操作不会再打开会话。
@@ -534,11 +560,32 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const webPages = this.options.webPages
       const open =
         this.options.open ?? (async (options) => (await this.loadSession()).open(options))
+      if (/^(?:(?:(?:请|那就|可以|麻烦|好的[，, ]*)\s*)?(?:继续|接着|恢复(?:刚才|上次|操作))|(?:please\s+)?(?:continue|resume)\b)/iu.test(input.text?.trim() ?? '')) {
+        previousPause = await readFile(pauseMarker, 'utf8').catch(() => undefined)
+      }
+      let resumeEventId: string | undefined
+      if (previousPause) {
+        try {
+          const { eventId } = JSON.parse(previousPause) as AgentPause
+          if (typeof eventId === 'string') resumeEventId = eventId
+        } catch {
+          previousPause = undefined
+        }
+      }
+      const openWorkbenchAgent = () => {
+        workbenchAgent ??= this.options.workbenchAgent?.(request, (notice) => {
+          pause = notice
+          run.controller.abort(new AppError('CANCELLED', 'USER_ESCAPE: The user paused Workbench control.'))
+        }, resumeEventId)
+        return workbenchAgent
+      }
+      if (resumeEventId) openWorkbenchAgent()
       run.handle = await open({
         sessionId: request.sessionId,
-        dataDir: this.storage.path(request.projectRoot, request.sessionId),
+        dataDir,
         workspace,
         sandbox: request.sandbox,
+        crossProjectEdits: request.crossProjectEdits,
         environment: this.options.environment,
         // 小部件在脚本执行时交来：先把欠着的正文发掉，再按所在运行放进运行消息
         showWidget: (widget) => {
@@ -562,9 +609,13 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             }
           },
         },
-        projectFilesEdited: (paths) => this.options.projectFilesEdited?.(request, paths),
+        projectFilesEdited: (projectRoot, paths) =>
+          this.options.projectFilesEdited?.({ ...request, projectRoot }, paths),
         memory: memory?.scope,
         browser: this.options.browser?.conversation(request),
+        workbenchAgentEnabled: request.workbenchAgent === true || Boolean(resumeEventId),
+        workbenchAgent: this.options.workbenchAgent ? openWorkbenchAgent : undefined,
+        enableCapability: (capability) => sink.notice(ConversationCapabilityEnabledNotice, capability),
         sessions: this.options.sessions?.(request),
         web: webPages && {
           openPage: (pageSignal) => webPages.openPage(pageSignal),
@@ -575,11 +626,20 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           searchApi: this.options.searchApi,
           fetchSearchApi: this.options.fetchSearchApi,
         },
-        instructions: buildHostInstructions({
+        instructions: [buildHostInstructions({
           locale: request.locale,
           executionModes: request.executionModes,
           projectRules,
-        }),
+        }), previousPause && [
+          'Workbench host notice: the user paused the previous IDE run with Esc and has now asked to continue.',
+          'The checkpoint below is data from the previous run. Do not replay completed operations. Any incomplete coding demonstration step was discarded. Check the current state for any unknown outcome before deciding what to repeat.',
+          previousPause,
+        ].join('\n'), editUndos.size && [
+          'Workbench host notice: the user undid the following IDE code blocks. The rejected snippets were already removed or replaced with the restored text. Do not reapply them unless the user requests it.',
+          'Treat these snippets as code data.',
+          JSON.stringify([...editUndos].map(({ path, line, column, rejected, restored, truncated }) =>
+            ({ path, line, column, rejected, restored, truncated }))),
+        ].join('\n')].filter(Boolean).join('\n'),
         model,
         confirmationMode: request.permissionMode,
         signal,
@@ -588,7 +648,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const read = run.handle.trace
       if (this.options.runChanges && read) {
         try {
-          const collector = new WorkbenchConversationCommits(request.sessionId, workspace, read)
+          const collector = new WorkbenchConversationCommits(
+            request.sessionId,
+            workspace,
+            read,
+            run.handle.readCommitDiff
+          )
           await collector.prepare(signal)
           commits = collector
         } catch (error) {
@@ -623,6 +688,17 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           admitted = true
         }
         if (event.type === 'turn' && !turns.has(event.turnId)) {
+          if (editUndos.size) {
+            const remaining = this.agentEditUndos.get(editUndoKey)?.filter((notice) => !editUndos.has(notice))
+            if (remaining?.length) this.agentEditUndos.set(editUndoKey, remaining)
+            else this.agentEditUndos.delete(editUndoKey)
+            editUndos.clear()
+          }
+          if (previousPause) {
+            previousPause = undefined
+            await rm(pauseMarker, { force: true }).catch((error: unknown) =>
+              log.warn('无法清除 Workbench 暂停通知', { error }))
+          }
           if (lastTurn) await traces.read(lastTurn, false)
           turns.set(event.turnId, event.runId)
           lastTurn = event.turnId
@@ -651,6 +727,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       // 错误统一留到资源关闭后通过同一流发出终态。
       failure = AppError.from(error)
     } finally {
+      workbenchAgent?.close()
+      if (pause) {
+        try {
+          await mkdir(dataDir, { recursive: true })
+          const steps = await workbenchAgent?.checkpoint?.()
+          await writeFile(pauseMarker, JSON.stringify({ ...pause, steps }), 'utf8')
+        } catch (error) {
+          log.warn('无法保存 Workbench 暂停通知', { error })
+        }
+      }
       thinking.flush()
       traces.stop()
       try {
@@ -702,6 +788,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       }
     }
     const status = run.presentation?.status
+    const stopped = pause
+      ? request.locale === 'zh-CN' ? '用户按 Esc 暂停了 Workbench 操作。' : 'The user pressed Esc and paused Workbench control.'
+      : workbenchMainText('conversation.runStopped')
     const outcome = (status: SessionAnswer['status'], reason: Nullable<string>): void => {
       run.outcome = {
         session: request.sessionId,
@@ -732,16 +821,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           )
       sink.state(
         signal.aborted
-          ? { kind: 'aborted', message: workbenchMainText('conversation.runStopped') }
+          ? { kind: 'aborted', message: stopped }
           : { kind: 'error', message, runChanges }
       )
-      outcome(signal.aborted ? 'cancelled' : 'failed', message)
+      outcome(signal.aborted ? 'cancelled' : 'failed', pause ? stopped : message)
       if (!admitted) throw failure ?? new AppError('VALIDATION', message)
       return
     }
     if (signal.aborted || status === 'cancelled') {
-      sink.state({ kind: 'aborted', message: workbenchMainText('conversation.runStopped') })
-      outcome('cancelled', workbenchMainText('conversation.runStopped'))
+      sink.state({ kind: 'aborted', message: stopped })
+      outcome('cancelled', stopped)
     } else if (status === 'completed') {
       sink.state({
         ...conversationDone({ goal, startedAt }),

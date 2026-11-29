@@ -7,7 +7,7 @@ import { setImmediate } from 'node:timers/promises'
 import { ensureSyntaxTree, highlightingFor } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { tags } from '@lezer/highlight'
+import { highlightTree, tags } from '@lezer/highlight'
 import { describe, mock, test } from 'bun:test'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
@@ -22,7 +22,11 @@ import {
   usesWorkbenchInlayHintLanguageService,
   usesWorkbenchSemanticLanguageService,
 } from '../src/renderer/src/models/editor/workbenchCodeMirrorLanguageService'
-import { getWorkbenchCodeMirrorTheme } from '../src/renderer/src/models/editor/workbenchCodeMirrorTheme'
+import { getWorkbenchMarkdownEditorLinkAt } from '../src/renderer/src/models/editor/workbenchCodeMirrorMarkdownLinks'
+import {
+  getWorkbenchCodeMirrorTheme,
+  getWorkbenchCodeTokenPalette,
+} from '../src/renderer/src/models/editor/workbenchCodeMirrorTheme'
 import {
   isWorkbenchMarkdownPreviewPath,
   resolveWorkbenchMarkdownLink,
@@ -101,26 +105,74 @@ void describe('Workbench Markdown support', () => {
 
   void test('colors Markdown code and mounts the fenced language parser', () => {
     const fence = String.fromCharCode(96).repeat(3)
-    const content = `${fence}ts\nconst value: string = "ok"\n${fence}`
+    const content = `Run \`bun run check\` first.\n\n${fence}bash\nbun run build\n${fence}\n\n${fence}ts\nconst value: string = "ok"\n${fence}`
     const language = resolveWorkbenchCodeMirrorLanguage('README.md', '')
+    for (const theme of ['light-modern', 'dark-modern', 'warm-paper', 'midnight-blue'] as const) {
+      const state = EditorState.create({
+        doc: content,
+        extensions: [language.extension, getWorkbenchCodeMirrorTheme(theme)],
+      })
+      const tree = ensureSyntaxTree(state, state.doc.length)
+      assert.ok(tree, 'expected Markdown and its fenced TypeScript parser to finish')
+      assert.equal(tree.resolveInner(content.indexOf('const') + 1, 1).name, 'const')
+      assert.equal(tree.resolveInner(content.indexOf('value') + 1, 1).name, 'VariableDefinition')
+      assert.equal(tree.resolveInner(content.indexOf('string') + 1, 1).name, 'TypeName')
+
+      const stringClass = highlightingFor(state, [tags.string])
+      const spans: Array<{ from: number; to: number; css: string }> = []
+      highlightTree(tree, { style: (tagSet) => highlightingFor(state, tagSet) }, (from, to, css) => {
+        spans.push({ from, to, css })
+      })
+      for (const token of ['bun run check', 'bun run build', fence, '"ok"']) {
+        const position = content.indexOf(token)
+        assert.equal(
+          spans.find(({ from, to }) => from <= position && to > position)?.css,
+          stringClass
+        )
+      }
+      const rules = state
+        .facet(EditorView.styleModule)
+        .flatMap((module) => module.getRules())
+        .join('\n')
+      assert.ok(
+        rules.includes(`.${stringClass} {color: ${getWorkbenchCodeTokenPalette(theme).string};}`)
+      )
+    }
+  })
+
+  void test('resolves the same Markdown link from every part of its label', () => {
+    const label = 'Get the **setup guide** now'
+    const content = [
+      `See [${label}](guide%20file.md#install) or [go to docs][DOCS].`,
+      '[missing link] [blocked](javascript:alert) [section](#usage) <person@example.com>',
+      '',
+      '[docs]: https://velaros.ai/docs',
+      '',
+      '```md',
+      '[sample](not-a-real-link.md)',
+      '```',
+    ].join('\n')
     const state = EditorState.create({
       doc: content,
-      extensions: [language.extension, getWorkbenchCodeMirrorTheme('light-modern')],
+      extensions: [resolveWorkbenchCodeMirrorLanguage('README.md', '').extension],
     })
-
-    const tree = ensureSyntaxTree(state, state.doc.length)
-    assert.ok(tree, 'expected Markdown and its fenced TypeScript parser to finish')
-    assert.equal(tree.resolveInner(content.indexOf('const') + 1, 1).name, 'const')
-    assert.equal(tree.resolveInner(content.indexOf('value') + 1, 1).name, 'VariableDefinition')
-    assert.equal(tree.resolveInner(content.indexOf('string') + 1, 1).name, 'TypeName')
-
-    const codeClass = highlightingFor(state, [tags.monospace])
-    assert.ok(codeClass)
-    const rules = state
-      .facet(EditorView.styleModule)
-      .flatMap((module) => module.getRules())
-      .join('\n')
-    assert.ok(rules.includes(`.${codeClass} {color: #a04b00;}`))
+    const at = (text: string) =>
+      getWorkbenchMarkdownEditorLinkAt(state, 'README.md', content.indexOf(text))
+    const from = content.indexOf(label)
+    for (let position = from; position < from + label.length; position++) {
+      assert.deepEqual(getWorkbenchMarkdownEditorLinkAt(state, 'README.md', position), {
+        from,
+        to: from + label.length,
+        destinationPosition: content.indexOf('guide%20file.md'),
+        target: { kind: 'project', path: 'guide file.md', fragment: 'install' },
+      })
+    }
+    assert.deepEqual(at('go to docs')?.target, { kind: 'external', url: 'https://velaros.ai/docs' })
+    assert.deepEqual(at('section')?.target, { kind: 'fragment', fragment: 'usage' })
+    assert.deepEqual(at('person@')?.target, { kind: 'external', url: 'mailto:person@example.com' })
+    assert.equal(at('missing link'), null)
+    assert.equal(at('blocked'), null)
+    assert.equal(at('sample'), null)
   })
 
   void test('provides Markdown symbols, definitions, and broken-link diagnostics', async () => {

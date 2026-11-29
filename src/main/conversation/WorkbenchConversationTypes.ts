@@ -9,9 +9,11 @@ import type { NodeExecutionOutput } from '@velaros-ai/velaros/node'
 import type { ActEventProjectorApi, ActPresentation } from '@velaros-ai/velaros/renderer'
 
 import type {
+  WorkbenchConversationCapability,
   WorkbenchConversationSendRequest,
   WorkbenchPermissionConfirmationMode,
 } from '../../shared/workbenchConversation'
+import type { WorkbenchAgentPort } from '../agent/WorkbenchAgentModule'
 import type { ConversationBrowser } from '../browser/WorkbenchBrowserService'
 
 export interface WorkbenchAgentProjectActivityPort {
@@ -65,6 +67,7 @@ export interface ConversationWorkspaceOptions {
   /** 项目根：项目模块、代码查询与 shell 都在它里面跑。 */
   workspace: string
   sandbox?: boolean
+  crossProjectEdits?: boolean
   instructions?: string
   /** 每帧随当地时间交给模型的宿主环境条目。 */
   environment?: () => Readonly<Record<string, string>>
@@ -78,13 +81,16 @@ export interface ConversationWorkspaceOptions {
    * 一次项目编辑成功写完，带上它写到的路径（相对项目根）：语言服务据此当场刷新，不等文件监听。在那段改项目的
    * 时间窗关闭之前调用。
    */
-  projectFilesEdited?(paths: readonly string[]): void
+  projectFilesEdited?(root: string, paths: readonly string[]): void
   /** 这一轮接的长期记忆作用域；没有就不挂记忆。 */
   memory?: MemoryScopeApi
   /** 网上查资料（`velaros:web`）的无头页面与搜索引擎；没有就不挂这个模块。 */
   web?: WebSpacePort
   /** 这个会话的 Agent 浏览器（velaros:browser / devtools / cdp 操作编辑区里的受控页面）；没有就不挂。 */
   browser?: ConversationBrowser
+  workbenchAgentEnabled?: boolean
+  workbenchAgent?: () => WorkbenchAgentPort | undefined
+  enableCapability?(capability: WorkbenchConversationCapability): void
   sessions?: SessionsSpacePort
   model: ConversationModel
   confirmationMode: WorkbenchPermissionConfirmationMode
@@ -102,6 +108,8 @@ export interface ConversationControlOptions {
 export interface ConversationWorkspaceHandle {
   session: VelarosSession
   trace?(input?: Parameters<VelarosRuntime['trace']>[1]): ReturnType<VelarosRuntime['trace']>
+  /** 已确认项目事务的完整补丁，用于归档。 */
+  readCommitDiff?(sessionId: string, transactionId: string): string | undefined
   close(): Promise<void>
 }
 

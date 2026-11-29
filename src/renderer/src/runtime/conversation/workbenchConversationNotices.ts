@@ -778,6 +778,7 @@ function isInteractionProjection(value: unknown): value is ConversationInteracti
         ))) &&
     (isUndefined(value.operation) ||
       (isPlainObject(value.operation) && isString(value.operation.label))) &&
+    (isUndefined(value.showDetails) || isBoolean(value.showDetails)) &&
     (isUndefined(value.answer) || isPlainObject(value.answer))
   )
 }

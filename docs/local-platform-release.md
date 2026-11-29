@@ -131,6 +131,10 @@ bun run release:local:verify -- linux "$release_stage"
 
 ### Windows application updates
 
+Packaging uses the installed Electron distribution when its version, platform, and architecture
+match the build target. Targets without a matching local distribution use Electron Builder's
+normal download and cache.
+
 Starting with 0.4.3, Windows packages include an NSIS installer for initial installation and a ZIP
 for in-app updates. The packaging hook adds the update worker and `windows-update-manifest.json`.
 The final packaging step adds the ZIP size and SHA-512 to `latest.yml`; the signed release catalog

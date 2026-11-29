@@ -42,6 +42,7 @@ export function WorkbenchAgentRail({
       className={styles.rightToolButton}
       title="Workbench Agent"
       label="Workbench Agent"
+      data-workbench-agent-private
       data-active={isOpen && activeEngine === null}
       onClick={() => select(null)}
     >
@@ -56,6 +57,7 @@ export function WorkbenchAgentRail({
         title={workbenchAgentEngineLabel(id)}
         label={workbenchAgentEngineLabel(id)}
         data-agent-engine={id}
+        data-workbench-agent-private
         data-active={isOpen && activeEngine === id}
         onClick={() => select(id)}
       >

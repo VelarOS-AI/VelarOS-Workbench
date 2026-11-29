@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
+  type Ref,
   Suspense,
   useEffect,
 } from 'react'
@@ -48,6 +49,7 @@ interface WorkbenchEmbeddedKernelProps {
   leftMode: WorkbenchEmbeddedKernelLeftMode
   projectControls?: ReactNode
   embeddedChrome?: WorkbenchEmbeddedKernelChrome
+  editorPaneRef?: Ref<HTMLElement>
 }
 
 interface WorkbenchEmbeddedKernelChrome {
@@ -69,6 +71,7 @@ export function WorkbenchEmbeddedKernel({
   model,
   leftMode,
   projectControls,
+  editorPaneRef,
 }: WorkbenchEmbeddedKernelProps): ReactElement {
   const { t } = useWorkbenchI18n()
   const { files, editor } = model
@@ -176,7 +179,7 @@ export function WorkbenchEmbeddedKernel({
     </div>
   )
   const editorPanel = (
-    <section className={styles.ideMainPane} data-tour-id="workbench-editor">
+    <section ref={editorPaneRef} className={styles.ideMainPane} data-tour-id="workbench-editor">
       <EditorGroupsPanel
         chrome={editor.chrome}
         showTopBar={editor.showTopBar}

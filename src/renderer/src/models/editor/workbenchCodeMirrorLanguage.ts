@@ -216,7 +216,10 @@ const MarkdownCodeLanguages = [
 ]
 
 // 同一种语言共用一份实例：换回一个看过的文件时，它的语法树还能接着用（语言没变就不必重新解析）。
-const MarkdownSupport = markdown({ codeLanguages: MarkdownCodeLanguages })
+const MarkdownSupport = markdown({
+  codeLanguages: MarkdownCodeLanguages,
+  extensions: [{ props: [styleTags({ 'InlineCode CodeText CodeMark': tags.string })] }],
+})
 const TomlLanguage = StreamLanguage.define(toml)
 const ShellLanguage = StreamLanguage.define(shell)
 const DockerfileLanguage = StreamLanguage.define(dockerFile)

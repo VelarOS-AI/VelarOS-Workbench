@@ -57,6 +57,8 @@ export interface EditorNavigationRequest {
    */
   endLine?: number
   endColumn?: number
+  /** 显示源代码编辑器以执行此定位。 */
+  revealSource?: boolean | undefined
   /** false：只移动视图不抢焦点（Agent 发起的定位，用户可能正在输入框里打字）。 */
   focus?: boolean
 }

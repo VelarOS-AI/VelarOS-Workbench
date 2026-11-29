@@ -2,11 +2,13 @@
 // Platform 的本地存储要 node:sqlite，bun 没有，所以把运行时打成包放进 Node 跑（与 Desktop 的运行时测试同一做法）。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+
+import { localContextStorage } from '@velaros-ai/velaros/context/node'
 
 const root = resolve(import.meta.dirname, '../..')
 // 包放在仓库里：外置的依赖要从仓库的 node_modules 解析。测试项目与会话数据放在系统临时目录。
@@ -123,6 +125,7 @@ async function fixture(t, generate, options = {}) {
     projectFilesEdited: (ref, paths) =>
       edits.push({
         sessionId: ref.sessionId,
+        ...(ref.projectRoot === workspace ? {} : { projectRoot: ref.projectRoot }),
         paths: [...paths],
         notices: events.filter((event) => event.kind === 'conversation-project-activity').length,
       }),
@@ -131,6 +134,7 @@ async function fixture(t, generate, options = {}) {
     webPages,
     browser,
     sessions: options.sessions,
+    workbenchAgent: options.workbenchAgent,
   })
   t.after(async () => {
     await runtime.close()
@@ -178,6 +182,17 @@ async function fixture(t, generate, options = {}) {
   }
 }
 
+async function pendingConfirmation(f, after = 0) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const card = f.events.slice(after).find(
+      (event) => event.kind === 'conversation-interaction' && event.payload.status === 'pending'
+    )?.payload
+    if (card) return card
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  assert.fail('Expected a chat confirmation')
+}
+
 test(
   'executes native Node and project edits, refreshes the IDE and preserves process output',
   { timeout: 30_000 },
@@ -188,7 +203,7 @@ test(
         if (call === 1 || call === 3)
           yield execute(
             frame,
-            "// 改一下文件再跑命令\nimport {commit} from 'velaros:project';import {execa} from 'execa';await commit({requestId:'edit-hello',changes:[{path:'hello.txt',oldText:'before',newText:'after'}]});await execa(process.execPath,['-e',\"require('node:fs').writeFileSync('shell-proof.txt','verified')\"]);console.log('NODE-PROOF');"
+            "// 改一下文件再跑命令\nimport {commit} from 'velaros:project';import {execa} from 'execa';await commit({projectRoot:process.cwd(),requestId:'edit-hello',changes:[{path:'hello.txt',oldText:'before',newText:'after'}]});await execa(process.execPath,['-e',\"require('node:fs').writeFileSync('shell-proof.txt','verified')\"]);console.log('NODE-PROOF');"
           )
         else yield done(frame, '改好了')
         yield { type: 'finish', reason: 'stop' }
@@ -260,6 +275,136 @@ test(
     assert.equal(f.lastState()?.runChanges, undefined)
   }
 )
+
+test('archives complete conversation diffs beyond the model receipt preview', { timeout: 30_000 }, async (t) => {
+  const before = Array.from({ length: 106 }, (_, i) => `old-${i} ${'a'.repeat(92)}`).join('\n')
+  const after = Array.from({ length: 30 }, (_, i) => `new-${i} ${'b'.repeat(92)}`).join('\n')
+  const f = await fixture(t, async function* (frame, _signal, call) {
+    if (call === 1) {
+      yield execute(frame, `import {commit} from 'velaros:project';
+const result = await commit({changes:${JSON.stringify([{ path: 'Example.cs', before, after }])}});
+console.log('preview-truncated=' + result.diffTruncated);`)
+    } else yield done(frame)
+    yield { type: 'finish', reason: 'stop' }
+  }, { trackCommits: true })
+  const file = join(f.workspace, 'Example.cs')
+  await writeFile(file, before)
+  await f.runtime.submit(f.sink, f.request('替换一段代码')).completed
+  assert.equal(await readFile(file, 'utf8'), after)
+  assert.match(JSON.stringify(f.events), /preview-truncated=true/u)
+  const summary = f.lastState()?.runChanges
+  assert.ok(summary)
+  const record = await f.commits.read({
+    workspaceRoot: f.workspace,
+    sessionId: 'session-1',
+    recordId: summary.recordId,
+  })
+  assert.ok(record)
+  const [change] = record.changes
+  assert.equal(change.additions, 30)
+  assert.equal(change.deletions, 106)
+  assert.equal(change.patchOmitted, false)
+  assert.match(change.patches.join('\n'), /^-old-105 /mu)
+  assert.match(change.patches.join('\n'), /^\+new-29 /mu)
+})
+
+test('cross-repository access can be approved or declined in chat', { timeout: 30_000 }, async (t) => {
+  let target
+  let relativePath = 'cross.txt'
+  const f = await fixture(t, async function* (frame, _signal, call) {
+    if (call % 2 === 1) {
+      yield execute(frame, `import {commit} from 'velaros:project';
+await commit({projectRoot:${JSON.stringify(target)},changes:[{path:${JSON.stringify(relativePath)},before:null,after:'written'}]});`)
+    } else yield done(frame)
+    yield { type: 'finish', reason: 'stop' }
+  })
+  const other = join(f.directory, 'other-repo')
+  await mkdir(join(other, '.git'), { recursive: true })
+  target = await realpath(other)
+  const file = join(target, 'cross.txt')
+
+  const disallowed = f.runtime.submit(f.sink, f.request('保持默认权限'))
+  await disallowed.accepted
+  const ref = { projectRoot: f.workspace, sessionId: 'session-1' }
+  const denial = await pendingConfirmation(f)
+  assert.match(denial.message, /跨仓修改/u)
+  assert.equal(denial.showDetails, true)
+  assert.ok(denial.message.includes(target))
+  await assert.rejects(stat(file), { code: 'ENOENT' })
+  await f.runtime.answer(ref, denial.id, { approved: false, reason: '仅限当前仓库' })
+  await disallowed.completed
+  await assert.rejects(stat(file), { code: 'ENOENT' })
+  assert.match(JSON.stringify(f.events), /用户拒绝了「跨仓修改」。操作未执行/u)
+  assert.match(JSON.stringify(f.events), /仅限当前仓库/u)
+  assert.equal(f.edits.length, 0)
+
+  const previousEvents = f.events.length
+  const allowed = f.runtime.submit(f.sink, f.request('允许修改其他仓库', { permissionMode: 'never-ask' }))
+  await allowed.accepted
+  const approval = await pendingConfirmation(f, previousEvents)
+  await f.runtime.answer(ref, approval.id, { approved: true })
+  await allowed.completed
+  assert.equal(await readFile(file, 'utf8'), 'written')
+  assert.ok(f.events.some((event) =>
+    event.kind === 'conversation-capability-enabled' && event.payload === 'crossProjectEdits'
+  ))
+  assert.equal(f.edits.length, 1)
+  assert.equal(f.edits[0].projectRoot, target)
+  assert.deepEqual(f.edits[0].paths, ['cross.txt'])
+  await assert.rejects(stat(join(f.workspace, 'cross.txt')), { code: 'ENOENT' })
+
+  relativePath = 'already-enabled.txt'
+  const enabledOffset = f.events.length
+  await f.runtime.submit(f.sink, f.request('开关已打开', { crossProjectEdits: true })).completed
+  assert.equal(await readFile(join(target, relativePath), 'utf8'), 'written')
+  assert.ok(!f.events.slice(enabledOffset).some((event) => event.kind === 'conversation-interaction'))
+})
+
+test('IDE approval opens the port and refusal gives the agent an explicit result', { timeout: 30_000 }, async (t) => {
+  const invoked = []
+  const f = await fixture(t, async function* (frame, _signal, call) {
+    if (call % 2 === 1) yield execute(frame, `
+import { invoke } from 'velaros:workbench';
+for (const path of ['first.txt', 'second.txt'])
+  console.log(JSON.stringify(await invoke({action:'editor.open',args:{path}})));
+`)
+    else yield done(frame)
+    yield { type: 'finish', reason: 'stop' }
+  }, {
+    workbenchAgent: () => ({
+      call: async (method, input) => {
+        invoked.push([method, input.args.path])
+        return { ok: true, value: {} }
+      },
+      close() {},
+    }),
+  })
+  const ref = { projectRoot: f.workspace, sessionId: 'session-1' }
+  for (const approved of [false, true]) {
+    const offset = f.events.length
+    const run = f.runtime.submit(f.sink, f.request(String(approved), { permissionMode: 'never-ask' }))
+    await run.accepted
+    const card = await pendingConfirmation(f, offset)
+    assert.match(card.message, /IDE 控制/u)
+    assert.equal(invoked.length, 0)
+    await f.runtime.answer(ref, card.id, { approved, ...(!approved && { reason: '取消演示' }) })
+    await run.completed
+    const events = f.events.slice(offset)
+    assert.equal(events.filter((event) =>
+      event.kind === 'conversation-interaction' && event.payload.status === 'pending'
+    ).length, 1)
+    assert.equal(events.some((event) =>
+      event.kind === 'conversation-capability-enabled' && event.payload === 'workbenchAgent'
+    ), approved)
+    if (!approved) {
+      assert.match(JSON.stringify(events), /用户拒绝了「IDE 控制」。操作未执行/u)
+      assert.match(JSON.stringify(events), /取消演示/u)
+      assert.equal(invoked.length, 0)
+    }
+  }
+  assert.deepEqual(invoked, [['invoke', 'first.txt'], ['invoke', 'second.txt']])
+  assert.match(JSON.stringify(f.frames.at(-1)), /editor\.applyEdits/u)
+})
 
 test(
   'project commit refreshes both paths of a moved file before closing its activity window',
@@ -571,6 +716,98 @@ test('rejects a concurrent submission and cancellation aborts the active model',
   )
   await run.completed
   assert.equal(f.lastState()?.kind, 'aborted')
+})
+
+test('provides enabled IDE instructions and delivers a pause to the next run', { timeout: 30_000 }, async (t) => {
+  const calls = []
+  let paused
+  let resumedEvent
+  let modelWaiting
+  const waiting = new Promise((resolve) => { modelWaiting = resolve })
+  const f = await fixture(t, async function* (frame, signal, call) {
+    if (call === 2) {
+      yield execute(frame, "// Use Workbench\nimport { run } from 'velaros:workbench'; console.log(await run({ steps: [{ action: 'editor.open', args: { path: 'src/main.ts' } }] }));")
+    } else if (call === 3) {
+      modelWaiting()
+      await new Promise((resolve) => {
+        if (signal.aborted) resolve()
+        else signal.addEventListener('abort', resolve, { once: true })
+      })
+      signal.throwIfAborted()
+    } else {
+      yield done(frame)
+    }
+    yield { type: 'finish', reason: 'stop' }
+  }, {
+    workbenchAgent: (_request, onPause, eventId) => {
+      paused = onPause
+      resumedEvent = eventId
+      return {
+        call: async (method, input) => {
+          calls.push({ method, input })
+          return { ok: true, value: {} }
+        },
+        close() {},
+        checkpoint: async () => [{
+          action: 'editor.open', args: { path: 'src/main.ts' }, status: 'succeeded',
+        }],
+      }
+    },
+  })
+  await f.runtime.submit(f.sink, f.request('Workbench off')).completed
+  assert.match(f.frames[0].instructions, /第一个操作会请求聊天批准/u)
+  assert.doesNotMatch(f.frames[0].instructions, /editor\.applyEdits.*"oldText"/u)
+  assert.equal(paused, undefined)
+  const stateRoot = join(f.directory, 'state', 'foundation-v1')
+  const [sessionDir] = await readdir(stateRoot)
+  const storageOptions = { path: join(stateRoot, sessionDir, 'context.sqlite') }
+  // Recreate the binding emitted by a Workbench build from before the feature was installed.
+  const old = localContextStorage(storageOptions)
+  const session = 'session-1'
+  const state = await old.load(session)
+  const binding = state.records.find(({ title }) => title === 'runtime:binding')
+  const current = JSON.parse(await old.get(session, binding.objectId))
+  const previous = JSON.stringify({ ...current, modules: current.modules.filter((module) => module.moduleId !== 'velaros:workbench') })
+  const previousId = await old.put(session, previous)
+  assert.ok(await old.compareAndSwap(session, state.version, {
+    ...state, version: state.version + 1,
+    records: state.records.map((record) => record === binding ? { ...record, objectId: previousId, chars: previous.length } : record),
+  }))
+  await old.close()
+
+  const enabled = f.runtime.submit(f.sink, f.request('Workbench on', { workbenchAgent: true }))
+  await enabled.accepted
+  await waiting
+  assert.match(f.frames[1].instructions, /velaros:workbench/u)
+  assert.match(f.frames[1].instructions, /run\(\{ steps \}\)/u)
+  assert.match(f.frames[1].instructions, /editor\.applyEdits.*"oldText".*"newText"/u)
+  assert.match(f.frames[1].instructions, /editor\.demonstrate.*"pauseMs"/u)
+  assert.deepEqual(calls.map(({ method }) => method), ['run'])
+  assert.deepEqual(calls[0].input, { steps: [{ action: 'editor.open', args: { path: 'src/main.ts' } }] })
+  paused({ eventId: 'pause-event', reason: 'USER_ESCAPE' })
+  await enabled.completed
+  assert.equal(f.lastState()?.kind, 'aborted')
+  assert.match(f.lastState()?.message, /Esc/u)
+
+  f.runtime.recordAgentEditUndo({
+    projectRoot: f.workspace, sessionId: 'session-1', path: 'example.ts', line: 2, column: 4,
+    rejected: 'let rejected = 1', restored: 'const original = 0', truncated: false,
+  })
+  await f.runtime.submit(f.sink, f.request('继续')).completed
+  assert.equal(resumedEvent, 'pause-event')
+  assert.match(f.frames.at(-1).instructions, /user paused the previous IDE run with Esc/u)
+  assert.match(f.frames.at(-1).instructions, /"status":"succeeded"/u)
+  assert.match(f.frames.at(-1).instructions, /"path":"example.ts".*"rejected":"let rejected = 1".*"restored":"const original = 0"/u)
+  await f.runtime.submit(f.sink, f.request('Next turn')).completed
+  assert.doesNotMatch(f.frames.at(-1).instructions, /"rejected":"let rejected = 1"/u)
+  const reopened = localContextStorage(storageOptions)
+  try {
+    const migrated = await reopened.load(session)
+    const audit = migrated.records.find(({ title }) => title === 'workbench:prior-agent-module-binding')
+    assert.equal(await reopened.get(session, audit.objectId), previous)
+  } finally {
+    await reopened.close()
+  }
 })
 
 test(

@@ -19,7 +19,6 @@ void describe('standalone queued composer drafts', () => {
     const files = [new File(['first'], 'first.ts')]
     const context = {
       ...EmptyWorkbenchComposerContext,
-      includedCurrentFilePath: 'src/current.ts',
       selectedFileReferencePaths: ['src/reference.ts'],
       browserSelections: [
         {
@@ -37,7 +36,6 @@ void describe('standalone queued composer drafts', () => {
     store.move(Scope, id, 'down')
     store.edit(Scope, id, 'edited while waiting')
     files.push(new File(['new'], 'later.ts'))
-    context.includedCurrentFilePath = 'unrelated.ts'
     context.selectedFileReferencePaths.push('unrelated.ts')
     context.browserSelections[0]!.attributes.id = 'after'
     context.goalMode = false
@@ -45,7 +43,6 @@ void describe('standalone queued composer drafts', () => {
       assert.equal(draft.value, 'edited while waiting')
       assert.equal(draft.files.length, 1)
       assert.deepEqual(draft.context?.selectedFileReferencePaths, ['src/reference.ts'])
-      assert.equal(draft.context?.includedCurrentFilePath, 'src/current.ts')
       assert.equal(draft.context?.browserSelections[0]?.attributes.id, 'before')
       assert.equal(draft.context?.goalMode, true)
       assert.equal(draft.context?.planMode, true)
@@ -54,7 +51,7 @@ void describe('standalone queued composer drafts', () => {
     })
     assert.equal(store.snapshot(Scope).blockedId, id)
     const returned = store.take(Scope, id)!
-    assert.equal(returned.context?.includedCurrentFilePath, 'src/current.ts')
+    assert.deepEqual(returned.context?.selectedFileReferencePaths, ['src/reference.ts'])
     const retry = store.enqueue(Scope, returned)
     await store.submit(Scope, retry, async (draft) => {
       assert.deepEqual(draft.context, returned.context)

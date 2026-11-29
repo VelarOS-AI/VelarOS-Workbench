@@ -213,7 +213,7 @@ export function buildWorkbenchAiChangeDiffView(
   change: WorkbenchChatRunFileChange
 ): WorkbenchAiChangeDiffView {
   if (change.binary) return { kind: 'binary' }
-  const rows = change.patches.flatMap(buildWorkbenchPatchDiffRows)
+  const rows = buildWorkbenchPatchDiffRows(change.patches)
   if (rows.length > 0) return { kind: 'rows', rows }
   return { kind: change.patchOmitted ? 'omitted' : 'empty' }
 }

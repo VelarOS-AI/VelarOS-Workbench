@@ -324,21 +324,21 @@ void describe('Workbench macOS release packaging', () => {
   void test('always disables electron-builder implicit publishing', () => {
     assert.deepEqual(buildElectronBuilderArgs([]), [
       '--config',
-      'electron-builder.yml',
+      'electron-builder.config.mjs',
       '--mac',
       '--publish',
       'never',
     ])
     assert.deepEqual(buildElectronBuilderArgs(['--', '--publish', 'never']), [
       '--config',
-      'electron-builder.yml',
+      'electron-builder.config.mjs',
       '--mac',
       '--publish',
       'never',
     ])
     assert.deepEqual(buildElectronBuilderArgs(['--publish=never', '-p', 'never']), [
       '--config',
-      'electron-builder.yml',
+      'electron-builder.config.mjs',
       '--mac',
       '--publish',
       'never',

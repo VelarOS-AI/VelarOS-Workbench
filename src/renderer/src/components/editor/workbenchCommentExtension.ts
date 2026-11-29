@@ -4,14 +4,15 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemir
 
 import { isEmpty } from '@velaros-ai/velaros/core'
 
+import { clearWorkbenchEditorHover } from '../../models/editor/workbenchCodeMirrorDefinitionHover'
 import { type WorkbenchComment } from '../../models/workbenchCommentStore'
 
-import { resolveWorkbenchAnchorEndLine } from './workbenchLineAnchors'
+import { mapWorkbenchLineAnchor, resolveWorkbenchAnchorEndLine } from './workbenchLineAnchors'
 
 /**
  * 工作台行内评论装饰扩展。
  *
- * - 每条评论 = 一段块高亮（常驻背景色）+ 块末尾一个评论图标（hover 出气泡显示正文）。
+ * - 每条评论 = 一段背景高亮和块末尾的评论图标。点击图标开关气泡。
  * - 锚点随文档编辑实时 `map`：块被整体删空 / 删除范围覆盖整块 → 锚点塌陷（`to<=from`）被丢弃，
  *   并通过 `onAnchorsRemoved` 通知上层把评论从存储里移除；块被改但仍有内容 → 锚点保留。
  * - 位置由本扩展权威维护；存储只保 which/正文/行号，靠 effect 双向对齐。
@@ -21,14 +22,15 @@ export interface WorkbenchCommentAnchor {
   id: string
   from: number
   to: number
+  explanation?: boolean
 }
 
 /** 整体替换当前编辑器的评论锚点（打开文件按行号再锚定时用）。 */
 export const setWorkbenchCommentAnchorsEffect = StateEffect.define<WorkbenchCommentAnchor[]>()
 /** 新增单条锚点（编辑器内「@评论」创建时用，携带精确选区偏移）。 */
 export const addWorkbenchCommentAnchorEffect = StateEffect.define<WorkbenchCommentAnchor>()
-/** 只保留给定 id 的锚点（存储侧删除/消费评论后回收装饰用）。 */
-export const retainWorkbenchCommentAnchorsEffect = StateEffect.define<Set<string>>()
+/** 同步存储侧的增删，同时保留编辑器内已有的精确位置。 */
+export const syncWorkbenchCommentAnchorsEffect = StateEffect.define<WorkbenchCommentAnchor[]>()
 
 export interface WorkbenchCommentExtensionOptions {
   /** 当前 composition root 的评论读取器。 */
@@ -49,6 +51,9 @@ export interface WorkbenchCommentExtensionOptions {
   resolveCancelLabel: () => string
   /** 删除按钮文案解析器（i18n 由上层注入，widget 在 React 之外，惰性读取避免 stale）。 */
   resolveDeleteLabel: () => string
+  resolveExplanationLabel: () => string
+  resolveCloseLabel: () => string
+  onExplanationToggle: (id: string, open: boolean) => void
   /**
    * 判断某个事务是不是编辑器之外来的改动（磁盘改动重新载入、放弃改动）。锚点照样跟着改动挪，但被这类改动
    * 整块删掉的锚点不算「用户删了评论」——评论留在存储里，下次按行号重新锚定。
@@ -69,13 +74,7 @@ const COMMENT_ICON_SVG =
 class WorkbenchCommentMarkerWidget extends WidgetType {
   constructor(
     private readonly id: string,
-    private readonly onUpdateComment: (id: string, body: string) => void,
-    private readonly onDeleteComment: (id: string) => void,
-    private readonly resolveEditLabel: () => string,
-    private readonly resolveSaveLabel: () => string,
-    private readonly resolveCancelLabel: () => string,
-    private readonly resolveDeleteLabel: () => string,
-    private readonly readComment: (id: string) => Nullable<WorkbenchComment>
+    private readonly options: WorkbenchCommentExtensionOptions
   ) {
     super()
   }
@@ -84,16 +83,23 @@ class WorkbenchCommentMarkerWidget extends WidgetType {
     return other instanceof WorkbenchCommentMarkerWidget && other.id === this.id
   }
 
-  public toDOM(): HTMLElement {
-    const comment = this.readComment(this.id)
-    const root = document.createElement('span')
+  public toDOM(view: EditorView): HTMLElement {
+    const comment = this.options.getComment(this.id)
+    const root = document.createElement('details')
     root.className = 'cm-workbenchCommentMarker'
     root.setAttribute('data-comment-id', this.id)
 
     const icon = document.createElement('span')
     icon.className = 'cm-workbenchCommentMarkerIcon'
     icon.innerHTML = COMMENT_ICON_SVG
-    root.appendChild(icon)
+    const summary = document.createElement('summary')
+    summary.setAttribute(
+      'aria-label',
+      comment?.explanation?.title || comment?.body || this.options.resolveExplanationLabel()
+    )
+    summary.append(icon)
+    root.append(summary)
+    root.addEventListener('mouseenter', () => clearWorkbenchEditorHover(view))
 
     const bubble = document.createElement('span')
     bubble.className = 'cm-workbenchCommentMarkerBubble'
@@ -111,6 +117,45 @@ class WorkbenchCommentMarkerWidget extends WidgetType {
     const body = document.createElement('span')
     body.className = 'cm-workbenchCommentMarkerBody'
     body.textContent = comment?.body ?? ''
+    if (comment?.explanation) {
+      root.classList.add('cm-workbenchAgentExplanation')
+      const heading = document.createElement('strong')
+      heading.textContent = comment.explanation.title || this.options.resolveExplanationLabel()
+      const controls = document.createElement('span')
+      controls.className = 'cm-workbenchCommentMarkerActions'
+      const close = document.createElement('button')
+      close.type = 'button'
+      close.className = 'cm-workbenchCommentMarkerAction'
+      close.textContent = this.options.resolveCloseLabel()
+      close.onclick = () => {
+        root.open = false
+        summary.focus({ preventScroll: true })
+      }
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'cm-workbenchCommentMarkerAction cm-workbenchCommentMarkerDelete'
+      remove.textContent = this.options.resolveDeleteLabel()
+      remove.onclick = () => {
+        this.options.onDeleteComment(this.id)
+        view.focus()
+      }
+      controls.append(close, remove)
+      bubble.append(heading, body, controls)
+      root.append(bubble)
+      root.open = comment.explanation.open
+      root.addEventListener('toggle', () => {
+        if (!root.isConnected) return
+        this.options.onExplanationToggle(this.id, root.open)
+        if (!root.open) return
+        const viewport = view.scrollDOM.getBoundingClientRect()
+        const marker = root.getBoundingClientRect()
+        bubble.style.maxWidth = `${Math.max(0, viewport.width - 16)}px`
+        const left = Math.min(marker.left, viewport.right - bubble.offsetWidth - 8)
+        bubble.style.left = `${Math.max(viewport.left + 8, left) - marker.left}px`
+        bubble.classList.toggle('is-below', marker.top - viewport.top < bubble.offsetHeight + 12)
+      })
+      return root
+    }
     bubble.appendChild(body)
 
     const editor = document.createElement('textarea')
@@ -126,22 +171,22 @@ class WorkbenchCommentMarkerWidget extends WidgetType {
     const edit = document.createElement('button')
     edit.type = 'button'
     edit.className = 'cm-workbenchCommentMarkerAction cm-workbenchCommentMarkerEdit'
-    edit.textContent = this.resolveEditLabel()
+    edit.textContent = this.options.resolveEditLabel()
 
     const save = document.createElement('button')
     save.type = 'button'
     save.className = 'cm-workbenchCommentMarkerAction cm-workbenchCommentMarkerSave'
-    save.textContent = this.resolveSaveLabel()
+    save.textContent = this.options.resolveSaveLabel()
 
     const cancel = document.createElement('button')
     cancel.type = 'button'
     cancel.className = 'cm-workbenchCommentMarkerAction cm-workbenchCommentMarkerCancel'
-    cancel.textContent = this.resolveCancelLabel()
+    cancel.textContent = this.options.resolveCancelLabel()
 
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'cm-workbenchCommentMarkerAction cm-workbenchCommentMarkerDelete'
-    remove.textContent = this.resolveDeleteLabel()
+    remove.textContent = this.options.resolveDeleteLabel()
 
     const enterEditMode = (): void => {
       editor.value = body.textContent ?? ''
@@ -159,7 +204,7 @@ class WorkbenchCommentMarkerWidget extends WidgetType {
     const saveBody = (): void => {
       const nextBody = editor.value.trim()
       if (!nextBody) return
-      this.onUpdateComment(this.id, nextBody)
+      this.options.onUpdateComment(this.id, nextBody)
       body.textContent = nextBody
       exitEditMode()
     }
@@ -175,7 +220,7 @@ class WorkbenchCommentMarkerWidget extends WidgetType {
     remove.addEventListener('mousedown', (event) => {
       event.preventDefault()
       event.stopPropagation()
-      this.onDeleteComment(this.id)
+      this.options.onDeleteComment(this.id)
     })
     editor.addEventListener('input', () => {
       save.disabled = !editor.value.trim()
@@ -208,7 +253,7 @@ class WorkbenchCommentMarkerWidget extends WidgetType {
 function dedupeAnchorsById(anchors: WorkbenchCommentAnchor[]): WorkbenchCommentAnchor[] {
   const byId = new Map<string, WorkbenchCommentAnchor>()
   for (const anchor of anchors) {
-    if (anchor.to > anchor.from) byId.set(anchor.id, anchor)
+    if (anchor.explanation || anchor.to > anchor.from) byId.set(anchor.id, anchor)
   }
   return [...byId.values()]
 }
@@ -221,24 +266,16 @@ function buildCommentDecorations(
   const ranges: Array<Range<Decoration>> = []
 
   for (const anchor of ordered) {
-    ranges.push(
-      Decoration.mark({
-        class: 'cm-workbenchCommentBlock',
-        attributes: { 'data-comment-id': anchor.id },
-      }).range(anchor.from, anchor.to)
-    )
+    if (!anchor.explanation && anchor.to > anchor.from)
+      ranges.push(
+        Decoration.mark({
+          class: 'cm-workbenchCommentBlock',
+          attributes: { 'data-comment-id': anchor.id },
+        }).range(anchor.from, anchor.to)
+      )
     ranges.push(
       Decoration.widget({
-        widget: new WorkbenchCommentMarkerWidget(
-          anchor.id,
-          options.onUpdateComment,
-          options.onDeleteComment,
-          options.resolveEditLabel,
-          options.resolveSaveLabel,
-          options.resolveCancelLabel,
-          options.resolveDeleteLabel,
-          options.getComment
-        ),
+        widget: new WorkbenchCommentMarkerWidget(anchor.id, options),
         side: 1,
       }).range(anchor.to)
     )
@@ -256,13 +293,19 @@ export function createWorkbenchCommentExtension(
       let anchors = value.anchors
 
       if (tr.docChanged) {
-        anchors = anchors
-          .map((anchor) => ({
-            id: anchor.id,
-            from: tr.changes.mapPos(anchor.from, 1),
-            to: tr.changes.mapPos(anchor.to, -1),
-          }))
-          .filter((anchor) => anchor.to > anchor.from)
+        anchors = anchors.flatMap((anchor) => {
+          if (anchor.explanation) {
+            const mapped = mapWorkbenchLineAnchor(anchor, tr.changes, tr.newDoc)
+            return mapped &&
+              tr.startState.doc.sliceString(anchor.from, anchor.to) ===
+                tr.newDoc.sliceString(mapped.from, mapped.to)
+              ? [mapped]
+              : []
+          }
+          const from = tr.changes.mapPos(anchor.from, 1)
+          const to = tr.changes.mapPos(anchor.to, -1)
+          return to > from ? [{ id: anchor.id, from, to }] : []
+        })
       }
 
       for (const effect of tr.effects) {
@@ -272,9 +315,14 @@ export function createWorkbenchCommentExtension(
           if (effect.value.to > effect.value.from) {
             anchors = [...anchors.filter((anchor) => anchor.id !== effect.value.id), effect.value]
           }
-        } else if (effect.is(retainWorkbenchCommentAnchorsEffect)) {
-          const kept = anchors.filter((anchor) => effect.value.has(anchor.id))
-          if (kept.length !== anchors.length) anchors = kept
+        } else if (effect.is(syncWorkbenchCommentAnchorsEffect)) {
+          const byId = new Map(anchors.map((anchor) => [anchor.id, anchor]))
+          const next = effect.value.map((anchor) => byId.get(anchor.id) ?? anchor)
+          if (
+            next.length !== anchors.length ||
+            next.some((anchor, index) => anchor !== anchors[index])
+          )
+            anchors = next
         }
       }
 
@@ -296,10 +344,10 @@ export function createWorkbenchCommentExtension(
         options.isExternalChange(tr) ||
         tr.effects.some((effect) => effect.is(setWorkbenchCommentAnchorsEffect))
     )
-    if (userRemoval) {
+    if (userRemoval || update.docChanged) {
       const afterIds = new Set(after.anchors.map((anchor) => anchor.id))
       const removed = before.anchors
-        .filter((anchor) => !afterIds.has(anchor.id))
+        .filter((anchor) => (userRemoval || anchor.explanation) && !afterIds.has(anchor.id))
         .map((anchor) => anchor.id)
       if (!isEmpty(removed)) options.onAnchorsRemoved(removed)
     }
@@ -324,12 +372,13 @@ export function anchorFromLineRange(
   doc: { lines: number; line: (n: number) => { from: number; to: number } },
   id: string,
   startLine: number,
-  endLine: number
+  endLine: number,
+  explanation = false
 ): Nullable<WorkbenchCommentAnchor> {
   if (startLine < 1 || startLine > doc.lines) return null
   const clampedEnd = Math.min(Math.max(startLine, endLine), doc.lines)
   const from = doc.line(startLine).from
   const to = doc.line(clampedEnd).to
-  if (to <= from) return null
-  return { id, from, to }
+  if (!explanation && to <= from) return null
+  return { id, from, to, explanation }
 }

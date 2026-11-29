@@ -386,16 +386,16 @@
   background: var(--status-red-soft);
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffLineAdd) {
+:global(.cm-editor .cm-line.cm-diffLineAdd) {
   background: var(--status-green-soft);
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffLineDel) {
+:global(.cm-editor .cm-diffLineDel) {
   background: var(--status-red-soft);
 }
 
 /* 改过的行里变了的那几个词：在整行的底色上再深一层。 */
-.workbenchUnifiedDiffCode :global(.cm-diffWordAdd) {
+:global(.cm-editor .cm-diffWordAdd) {
   border-radius: 2px;
   background: color-mix(in oklab, var(--status-green) 40%, transparent);
 }
@@ -444,8 +444,8 @@
   color: var(--workbench-theme-color);
 }
 
-/* Git 差异里每块改动上方的「暂存此块 / 回滚此块」：像 CodeLens 一样的一行小字按钮。 */
-.workbenchUnifiedDiffCode :global(.cm-diffHunkActions) {
+/* Git 差异和 Agent 改动块共用的小字操作行。 */
+:global(.cm-editor .cm-diffHunkActions) {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -455,11 +455,11 @@
   line-height: 16px;
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffHunkActions[aria-hidden='true']) {
+:global(.cm-editor .cm-diffHunkActions[aria-hidden='true']) {
   visibility: hidden;
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffHunkAction) {
+:global(.cm-editor .cm-diffHunkAction) {
   padding: 0 5px;
   border: 0;
   border-radius: var(--workbench-radius-xs);
@@ -468,16 +468,16 @@
   cursor: pointer;
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffHunkAction:hover:not(:disabled)) {
+:global(.cm-editor .cm-diffHunkAction:hover:not(:disabled)) {
   background: var(--workbench-hover);
   color: var(--workbench-theme-color);
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffHunkAction-destructive:hover:not(:disabled)) {
+:global(.cm-editor .cm-diffHunkAction-destructive:hover:not(:disabled)) {
   color: var(--status-red);
 }
 
-.workbenchUnifiedDiffCode :global(.cm-diffHunkAction:disabled) {
+:global(.cm-editor .cm-diffHunkAction:disabled) {
   opacity: 0.45;
   cursor: default;
 }

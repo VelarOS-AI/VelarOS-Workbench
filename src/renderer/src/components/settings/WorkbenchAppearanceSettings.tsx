@@ -139,12 +139,14 @@ export function WorkbenchAppearanceSettings({
   onPreferencesChange,
   onLocaleChange,
   onResetPreferences,
+  agentTarget,
 }: {
   preferences: WorkbenchPreferences
   locale: AppLocale
   onPreferencesChange: (patch: Partial<WorkbenchPreferences>) => void
   onLocaleChange: (locale: AppLocale) => void | Promise<void>
   onResetPreferences: () => void
+  agentTarget?: { key: string; token: string }
 }): ReactElement {
   const { t } = useWorkbenchI18n()
   const themeGroup = useId()
@@ -155,9 +157,10 @@ export function WorkbenchAppearanceSettings({
         title={t('workbench.settingsTheme')}
         description={t('workbench.settingsThemeChoiceDescription')}
         defaultOpen
+        revealRequest={agentTarget?.key === 'theme' ? agentTarget.token : undefined}
       >
         <div className={styles.workbenchSettingsAppearanceLayout}>
-          <fieldset className={styles.workbenchSettingsThemeField}>
+          <fieldset className={styles.workbenchSettingsThemeField} data-workbench-agent-setting="theme" tabIndex={-1}>
             <div className={styles.workbenchSettingsThemeChoices}>
               {Themes.map((theme) => {
                 const selected = preferences.theme === theme.value
@@ -239,8 +242,9 @@ export function WorkbenchAppearanceSettings({
       <SettingsDisclosure
         title={t('workbench.settingsFineTune')}
         description={t('workbench.settingsAppearanceMore')}
+        revealRequest={agentTarget?.key === 'density' ? agentTarget.token : undefined}
       >
-        <SettingRow title={t('workbench.settingsDensity')}>
+        <SettingRow title={t('workbench.settingsDensity')} agentKey="density">
           <SegmentedControl<WorkbenchDensity>
             ariaLabel={t('workbench.settingsDensity')}
             value={preferences.density}

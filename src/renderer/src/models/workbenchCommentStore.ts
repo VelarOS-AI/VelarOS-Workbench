@@ -27,17 +27,10 @@ export interface WorkbenchComment {
   /** 代码围栏语言标识，如 `ts`。 */
   language: string
   createdAt: number
+  explanation?: { title?: string | undefined; open: boolean }
 }
 
-export interface AddWorkbenchCommentInput {
-  projectRoot: string
-  path: string
-  startLine: number
-  endLine: number
-  snippet: string
-  body: string
-  language: string
-}
+export type AddWorkbenchCommentInput = Omit<WorkbenchComment, 'id' | 'createdAt'>
 
 export interface WorkbenchCommentStoreOptions {
   createId?: () => string
@@ -80,16 +73,19 @@ export class WorkbenchCommentStore {
   public readonly get = (id: string): Nullable<WorkbenchComment> =>
     this.comments.find((comment) => comment.id === id) ?? null
 
-  public readonly add = (input: AddWorkbenchCommentInput): WorkbenchComment => {
+  public readonly add = (input: AddWorkbenchCommentInput): WorkbenchComment =>
+    this.addMany([input])[0]!
+
+  public readonly addMany = (inputs: readonly AddWorkbenchCommentInput[]): WorkbenchComment[] => {
     this.assertActive()
-    const comment: WorkbenchComment = {
+    const comments = inputs.map((input) => ({
       ...input,
       id: this.createId(),
       createdAt: this.now(),
-    }
-    this.comments = [...this.comments, comment]
+    }))
+    this.comments = [...this.comments, ...comments]
     this.emit()
-    return comment
+    return comments
   }
 
   public readonly remove = (id: string): void => {
@@ -103,6 +99,16 @@ export class WorkbenchCommentStore {
     this.replace(
       this.comments.map((comment) =>
         comment.id === id && comment.body !== body ? { ...comment, body } : comment
+      )
+    )
+  }
+
+  public readonly setExplanationOpen = (id: string, open: boolean): void => {
+    this.replace(
+      this.comments.map((comment) =>
+        comment.id === id && comment.explanation && comment.explanation.open !== open
+          ? { ...comment, explanation: { ...comment.explanation, open } }
+          : comment
       )
     )
   }

@@ -137,6 +137,7 @@ export interface WorkbenchChatFileReferenceDelivery {
 export interface WorkbenchChatSessionSurfaceProps {
   projectRoot: string
   currentFilePath: Nullable<string>
+  openFilePaths: readonly string[]
   /** 只在切换会话代际时变化，流式内容修订不能放进这个 key。 */
   conversationRefreshKey: string | number
   scrollNavigatorHidden?: boolean

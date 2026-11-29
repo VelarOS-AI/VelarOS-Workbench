@@ -85,6 +85,7 @@ export function createWorkbenchConversationDispatcher(
 
   const dispatcher: WorkbenchConversationDispatcherApi = {
     isRunning: (ref) => submissions.has(key(ref)) || engines.has(ref) || platform.isRunning(ref),
+    recordAgentEditUndo: (notice) => platform.recordAgentEditUndo(notice),
     subscribeRunSettled: (listener) => {
       settledListeners.add(listener)
       return () => settledListeners.delete(listener)

@@ -11,6 +11,7 @@ import {
   listWorkbenchAiChangeTreeFiles,
   type WorkbenchAiChangeTreeNode,
 } from '../src/renderer/src/models/chat/workbenchAiChangeRounds'
+import { buildWorkbenchDiffPaneLayout } from '../src/renderer/src/models/git/workbenchDiffSideBySide'
 import type { WorkbenchChatRunFileChange } from '../src/shared/workbenchGit'
 
 function message(
@@ -134,18 +135,23 @@ void describe('Workbench AI changes model', () => {
     )
   })
 
-  void test('shows each archived commit patch in order', () => {
+  void test('shows archived code in order without hunk headers and keeps each change navigable', () => {
     const first = '--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-before\n+middle\n'
+    const multiHunk = `${first}@@ -9 +9 @@\n-other\n+@@value\n`
     const second = first.replace('-before', '-middle').replace('+middle', '+after')
-    const changed = { ...change('a.ts'), patches: [first, second] }
+    const changed = { ...change('a.ts'), patches: [multiHunk, second] }
     const review = buildWorkbenchAiChangeDiffView(changed)
-    assert.equal(review.kind, 'rows')
-    assert.deepEqual(review.kind === 'rows' && review.rows.map((row) => row.text), [
+    assert.ok(review.kind === 'rows')
+    assert.deepEqual(review.rows.map((row) => row.text), [
       'before',
       'middle',
+      'other',
+      '@@value',
       'middle',
       'after',
     ])
+    assert.deepEqual(buildWorkbenchDiffPaneLayout(review.rows, 'unified').anchors, [1, 3, 5])
+    assert.deepEqual(buildWorkbenchDiffPaneLayout(review.rows, 'split').anchors, [1, 2, 3])
     assert.deepEqual(
       buildWorkbenchAiChangeDiffView({ ...changed, patches: [], patchOmitted: true }),
       { kind: 'omitted' }

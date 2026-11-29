@@ -1,6 +1,7 @@
 import { type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkbenchEditorSnapshot } from '@renderer/hooks/useWorkbenchEditorSnapshot'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
+import { WorkbenchAgentPendingReviews } from '@renderer/models/editor/workbenchAgentPendingReviews'
 import { applyWorkbenchLanguageServiceEditsToContent } from '@renderer/models/editor/workbenchCodeMirrorLanguageService'
 import { isWorkbenchEditorTabAutosavable } from '@renderer/models/editor/workbenchEditorAutosave'
 import {
@@ -10,6 +11,7 @@ import {
   resolveWorkbenchEditorEditMode,
   type WorkbenchEditorEditMode,
 } from '@renderer/models/editor/workbenchEditorEditMode'
+import { workbenchEditorFileStateKey } from '@renderer/models/editor/workbenchEditorFileStates'
 import {
   closeWorkbenchEditorTabs,
   createWorkbenchEditorGroupsLayout,
@@ -153,6 +155,8 @@ interface UseWorkbenchEditorControllerOptions {
 
 export interface WorkbenchFileOpenOptions extends WorkbenchEditorOpenTabIntent {
   quiet?: boolean
+  background?: boolean
+  signal?: AbortSignal
   /** 文件还没开着时标签开在哪一组（后退 / 前进回到原来那一组）；不给就是当前组。已经开着的文件在哪组就去哪组。 */
   groupIndex?: number
 }
@@ -329,6 +333,15 @@ export function useWorkbenchEditorController({
   const readEditorContent = useMemoizedFn((path: Nullable<string>): string | undefined =>
     path ? openTabsByPathLatest.current.get(path)?.content : undefined
   )
+  const getOpenTab = useMemoizedFn((path: string) => openTabsByPathLatest.current.get(path))
+  const saveOpenTabForAgent = useMemoizedFn(async (tab: WorkbenchOpenEditorTab) => {
+    if (getOpenTab(tab.path) !== tab) return { status: 'stale' } as const
+    if (!isWorkbenchFileEditable(tab.file, chosenEditModes.get(tab.path)))
+      return { status: 'read-only' } as const
+    keepOpenFile(tab.path)
+    if (!isDirtyTab(tab)) return { status: 'unchanged' } as const
+    return saveEditorTab(tab)
+  })
 
   useWorkbenchHistoryWindowOwner({
     projectRoot: activeProject?.rootPath ?? null,
@@ -641,6 +654,7 @@ export function useWorkbenchEditorController({
     const opened = openWorkbenchEditorTab(current, path, {
       preview: !!options.preview && previewTabsEnabledLatest.current,
       groupIndex: options.groupIndex,
+      background: options.background,
     })
     commitLayout(opened.layout)
     if (opened.replacedPath) forgetOpenTabs([opened.replacedPath])
@@ -653,9 +667,11 @@ export function useWorkbenchEditorController({
   const selectFile = useMemoizedFn(
     async (path: string, options: WorkbenchFileOpenOptions = {}): Promise<Nullable<string>> => {
       if (!activeProject) return null
+      options.signal?.throwIfAborted()
 
       // 已经开着（包括就是当前文件）：放下还在读的那个文件，切过去。
       if (findWorkbenchEditorGroupIndex(layoutRef.current, path) >= 0) {
+        if (options.background) return path
         if (pendingFilePathRef.current) {
           abandonInFlightRequests()
           pendingFilePathRef.current = null
@@ -663,19 +679,23 @@ export function useWorkbenchEditorController({
         showOpenTab(path, options)
         return path
       }
-      if (path === pendingFilePathRef.current) {
+      if (!options.background && path === pendingFilePathRef.current) {
         if (!options.preview) pendingOpenKeepsTabRef.current = true
         return null
       }
 
       const owningProjectId = activeProject.id
-      const generation = start()
-      pendingFilePathRef.current = path
-      pendingOpenKeepsTabRef.current = false
+      const generation = options.background ? null : start()
+      if (generation !== null) {
+        pendingFilePathRef.current = path
+        pendingOpenKeepsTabRef.current = false
+      }
+      const ownsRead = (): boolean =>
+        (generation === null || isActive(generation)) && activeProjectRef.current?.id === owningProjectId
 
       try {
         const result = await readWorkbenchEditorFile(activeProject.rootPath, path, 300_000)
-        if (!isActive(generation) || activeProjectRef.current?.id !== owningProjectId) return null
+        if (!ownsRead() || options.signal?.aborted) return null
 
         // JetBrains 式提交：读取完成前保留当前编辑器；就绪后同一批次提交
         // 选项卡和正文，避免半成品 tab 与“正在读取文件”占位来回闪烁。
@@ -684,12 +704,12 @@ export function useWorkbenchEditorController({
           rememberOpenFile(result, result.content)
         showOpenTab(
           result.path,
-          pendingOpenKeepsTabRef.current ? { ...options, preview: false } : options
+          generation !== null && pendingOpenKeepsTabRef.current ? { ...options, preview: false } : options
         )
         return result.path
       } catch (error) {
         const appError = AppError.from(error)
-        if (!isActive(generation) || activeProjectRef.current?.id !== owningProjectId) return null
+        if (!ownsRead() || options.signal?.aborted) return null
 
         if (!options.quiet) {
           messageLatest.current.error({
@@ -699,7 +719,7 @@ export function useWorkbenchEditorController({
         }
         return null
       } finally {
-        completeIfActive(generation, () => {
+        if (generation !== null) completeIfActive(generation, () => {
           if (pendingFilePathRef.current === path) pendingFilePathRef.current = null
         })
       }
@@ -802,6 +822,8 @@ export function useWorkbenchEditorController({
       return next
     })
     paths.forEach((path) => savedSnapshotTrailsRef.current.delete(path))
+    if (activeProject)
+      paths.forEach((path) => WorkbenchAgentPendingReviews.delete(workbenchEditorFileStateKey(activeProject.rootPath, path)))
   }
 
   /** 把这些标签从正文表与标签布局里一起拿掉；布局给每一组选好接下来显示哪个。 */
@@ -1757,6 +1779,8 @@ export function useWorkbenchEditorController({
     externalRevision,
     setEditorContent: updateEditorContent,
     readEditorContent,
+    getOpenTab,
+    saveOpenTabForAgent,
     applyLanguageServiceFileChanges,
     applyLanguageServiceRename,
     applyLanguageServiceEdits,

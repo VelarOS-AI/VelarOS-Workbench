@@ -6,8 +6,7 @@ import type { ChatInputMentionableOption } from '@velaros-ai/ui/conversation/com
  * 引用只是锚点——发给 Agent 的是项目内相对路径，不是文件内容；要不要读、读哪一段，由 Agent 自己用项目工具
  * 决定。这样挂上一串大文件也不会把上下文撑爆，Agent 读到的也总是磁盘上的最新内容。
  *
- * 输入框里借用 composer 的「可引用项」通道：挂上的文件以 chip 显示；在输入框里敲 `@` 能从本会话挂过的
- * 文件里重新选。
+ * 选中的文件以 chip 显示。输入 `@` 可选择编辑器中打开的文件或会话里添加过的文件。
  */
 
 const WorkbenchChatFileReferenceIdPrefix = 'workbench-file:'

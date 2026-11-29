@@ -9,9 +9,10 @@ import { appendWorkbenchChatFileReferences } from '../models/chat/workbenchChatF
 export interface WorkbenchComposerContext {
   browserSelections: BrowserElementSelection[]
   selectedFileReferencePaths: string[]
-  includedCurrentFilePath: Nullable<string>
   goalMode: boolean
   planMode: boolean
+  workbenchAgent?: boolean
+  crossProjectEdits?: boolean
   reasoningLevel: ReasoningLevel
 }
 
@@ -21,7 +22,6 @@ interface StandaloneChatDraft {
   showThinkingProcess?: boolean
   context?: WorkbenchComposerContext
   fileReferencePaths?: string[]
-  observedCurrentFilePath?: Nullable<string>
 }
 
 type Update<T> = T | ((previous: T) => T)
@@ -29,9 +29,9 @@ type Update<T> = T | ((previous: T) => T)
 export const EmptyWorkbenchComposerContext: WorkbenchComposerContext = {
   browserSelections: [],
   selectedFileReferencePaths: [],
-  includedCurrentFilePath: null,
   goalMode: false,
   planMode: false,
+  crossProjectEdits: false,
   reasoningLevel: 'medium',
 }
 
@@ -134,7 +134,6 @@ export function consumeStandaloneChatDraft(
 export function useStandaloneChatDraft(
   scope: string,
   defaults: {
-    currentFilePath: Nullable<string>
     reasoningLevel: ReasoningLevel
   }
 ) {
@@ -154,34 +153,24 @@ export function useStandaloneChatDraft(
   const defaultContext = useMemo(
     () => ({
       ...EmptyWorkbenchComposerContext,
-      includedCurrentFilePath: defaults.currentFilePath,
       reasoningLevel: defaults.reasoningLevel,
     }),
-    [defaults.currentFilePath, defaults.reasoningLevel]
+    [defaults.reasoningLevel]
   )
   const context = draft.context ?? defaultContext
+  useEffect(() => {
+    if (!readStandaloneChatDraft(scope).context)
+      updateStandaloneChatDraft(scope, (current) => ({ ...current, context: defaultContext }))
+  }, [scope, defaultContext])
   const setContext = useCallback(
     (next: Update<WorkbenchComposerContext>) => {
       updateStandaloneChatDraft(scope, (current) => ({
         ...current,
         context: typeof next === 'function' ? next(current.context ?? defaultContext) : next,
-        observedCurrentFilePath: current.observedCurrentFilePath ?? defaults.currentFilePath,
       }))
     },
-    [scope, defaultContext, defaults.currentFilePath]
+    [scope, defaultContext]
   )
-  useEffect(() => {
-    const current = readStandaloneChatDraft(scope)
-    if (current.context && current.observedCurrentFilePath === defaults.currentFilePath) return
-    updateStandaloneChatDraft(scope, (current) => ({
-      ...current,
-      observedCurrentFilePath: defaults.currentFilePath,
-      context: {
-        ...(current.context ?? defaultContext),
-        includedCurrentFilePath: defaults.currentFilePath,
-      },
-    }))
-  }, [scope, defaults.currentFilePath, defaultContext])
   const setContextField = useCallback(
     <K extends keyof WorkbenchComposerContext>(
       key: K,
@@ -200,23 +189,11 @@ export function useStandaloneChatDraft(
         setContextField('browserSelections', next),
       setSelectedFileReferencePaths: (next: Update<string[]>) =>
         setContextField('selectedFileReferencePaths', next),
-      setIncludedCurrentFilePath: (next: Update<Nullable<string>>) =>
-        setContextField('includedCurrentFilePath', next),
       setGoalMode: (next: Update<boolean>) => setContextField('goalMode', next),
       setPlanMode: (next: Update<boolean>) => setContextField('planMode', next),
       setReasoningLevel: (next: Update<ReasoningLevel>) => setContextField('reasoningLevel', next),
     }),
     [setContextField]
-  )
-  const setFileReferencePaths = useCallback(
-    (next: Update<string[]>) => {
-      updateStandaloneChatDraft(scope, (current) => ({
-        ...current,
-        fileReferencePaths:
-          typeof next === 'function' ? next(current.fileReferencePaths ?? []) : next,
-      }))
-    },
-    [scope]
   )
   const setValue = useCallback(
     (next: string | ((previous: string) => string)) => {
@@ -251,7 +228,6 @@ export function useStandaloneChatDraft(
     fileReferencePaths:
       draft.fileReferencePaths ?? EmptyWorkbenchComposerContext.selectedFileReferencePaths,
     setContext,
-    setFileReferencePaths,
     ...contextSetters,
     setValue,
     setFiles,

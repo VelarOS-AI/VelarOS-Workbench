@@ -71,13 +71,14 @@ import {
   addWorkbenchCommentAnchorEffect,
   anchorFromLineRange,
   createWorkbenchCommentExtension,
-  retainWorkbenchCommentAnchorsEffect,
   setWorkbenchCommentAnchorsEffect,
+  syncWorkbenchCommentAnchorsEffect,
 } from '@renderer/components/editor/workbenchCommentExtension'
 import { useWorkbenchEditorConfig } from '@renderer/hooks/useWorkbenchEditorConfig'
 import { useWorkbenchKeymapPreset } from '@renderer/hooks/useWorkbenchKeymapController'
 import {
   useWorkbenchEditorMetrics,
+  useWorkbenchEditorShowTypeHints,
   useWorkbenchEditorWordWrap,
 } from '@renderer/hooks/useWorkbenchPreferences'
 import { type WorkbenchHostRuntime } from '@renderer/host/WorkbenchHost'
@@ -166,6 +167,10 @@ import {
 } from '@renderer/models/editor/workbenchCodeMirrorLanguageServiceCompletions'
 import { workbenchLineNumbersExtension } from '@renderer/models/editor/workbenchCodeMirrorLineNumberSelection'
 import { createWorkbenchCodeMirrorLintSource } from '@renderer/models/editor/workbenchCodeMirrorLintSource'
+import {
+  getWorkbenchMarkdownEditorLinkAt,
+  type WorkbenchMarkdownEditorLink,
+} from '@renderer/models/editor/workbenchCodeMirrorMarkdownLinks'
 import { createWorkbenchCodeMirrorMetricsExtension } from '@renderer/models/editor/workbenchCodeMirrorMetrics'
 import { buildWorkbenchReadOnlyExtensions } from '@renderer/models/editor/workbenchCodeMirrorReadOnly'
 import {
@@ -185,6 +190,7 @@ import {
 import { workbenchEditorCoveredScrollMargins } from '@renderer/models/editor/workbenchEditorCoveredScrollMargins'
 import type { WorkbenchEditorCursorSnapshot } from '@renderer/models/editor/workbenchEditorCursorStore'
 import { rebuildWorkbenchEditorFileState } from '@renderer/models/editor/workbenchEditorFileStateRebuild'
+import { attachWorkbenchAgentReviews, clearWorkbenchAgentPlayback, workbenchAgentEditExtensions } from '@renderer/models/editor/workbenchCodeMirrorAgentEdits'
 import {
   type WorkbenchEditorFileState,
   workbenchEditorFileStateKey,
@@ -299,7 +305,7 @@ import { useWorkbenchEditorVimExtension } from '../../hooks/useWorkbenchEditorVi
 import type { WorkbenchEditorGitBlame } from '../../hooks/useWorkbenchGitBlame'
 import type { WorkbenchGitHeadContent } from '../../hooks/useWorkbenchGitHeadContent'
 import styles from '../../styles/workbenchPageStyles'
-import { useLatest, useTimerScope } from '../../support/genericHooks'
+import { useLatest, useMemoizedFn, useTimerScope } from '../../support/genericHooks'
 import { useBlockWheelScroll } from '../../support/useBlockWheelScroll'
 import { useDismissOnWindowInteract } from '../../support/useDismissOnWindowInteract'
 
@@ -827,6 +833,7 @@ function createWorkbenchLanguageServiceLinter({
     }),
     {
       delay: 700,
+      tooltipFilter: () => [],
       // Dependencies changed on disk; refresh even when this document did not change.
       needsRefresh: (update) =>
         update.transactions.some((transaction) =>
@@ -1641,11 +1648,13 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     const commentSaveLabelRef = useLatest(t('workbench.editorCommentSave'))
     const commentCancelLabelRef = useLatest(t('workbench.editorCommentCancel'))
     const commentDeleteLabelRef = useLatest(t('workbench.editorCommentDelete'))
+    const explanationLabelRef = useLatest(t('workbench.editorAgentExplanation'))
+    const explanationCloseLabelRef = useLatest(t('workbench.editorAgentExplanationClose'))
     const workbenchCommentExtension = useMemo(
       () =>
         createWorkbenchCommentExtension({
           getComment: commentStore.get,
-          onAnchorsRemoved: (ids) => ids.forEach(commentStore.remove),
+          onAnchorsRemoved: commentStore.removeMany,
           onAnchorLinesChanged: (updates) =>
             updates.forEach((update) =>
               commentStore.updateAnchor(update.id, {
@@ -1659,6 +1668,9 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           resolveSaveLabel: () => commentSaveLabelRef.current,
           resolveCancelLabel: () => commentCancelLabelRef.current,
           resolveDeleteLabel: () => commentDeleteLabelRef.current,
+          resolveExplanationLabel: () => explanationLabelRef.current,
+          resolveCloseLabel: () => explanationCloseLabelRef.current,
+          onExplanationToggle: commentStore.setExplanationOpen,
           isExternalChange: (tr) => tr.annotation(externalValueSync) === true,
         }),
       [
@@ -1667,6 +1679,8 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         commentEditLabelRef,
         commentSaveLabelRef,
         commentStore,
+        explanationCloseLabelRef,
+        explanationLabelRef,
       ]
     )
 
@@ -1681,17 +1695,25 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     }
 
     // 按存储里的行号，把当前文件的评论重新锚定成实时块（换进一个文件时调用）。
-    const reanchorWorkbenchComments = (view: EditorView): void => {
+    const reanchorWorkbenchComments = (view: EditorView, reset = true): void => {
       const currentPath = pathRef.current
-      const anchors = !currentPath
-        ? []
-        : commentStore
-            .listForPath(projectRootRef.current, currentPath)
-            .map((comment) =>
-              anchorFromLineRange(view.state.doc, comment.id, comment.startLine, comment.endLine)
-            )
-            .filter(isPresent)
-      view.dispatch({ effects: setWorkbenchCommentAnchorsEffect.of(anchors) })
+      const comments = currentPath ? commentStore.listForPath(projectRootRef.current, currentPath) : []
+      const invalid: string[] = []
+      const anchors = comments.flatMap((comment) => {
+        const anchor = anchorFromLineRange(
+          view.state.doc, comment.id, comment.startLine, comment.endLine, !!comment.explanation
+        )
+        if (comment.explanation && (
+          !anchor || view.state.doc.sliceString(anchor.from, anchor.to) !== comment.snippet
+        )) {
+          if (reset) invalid.push(comment.id)
+          return []
+        }
+        return anchor ? [anchor] : []
+      })
+      const effect = reset ? setWorkbenchCommentAnchorsEffect : syncWorkbenchCommentAnchorsEffect
+      view.dispatch({ effects: effect.of(anchors) })
+      commentStore.removeMany(invalid)
     }
 
     const getDefinitionTarget = (
@@ -1746,6 +1768,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     )
 
     const semanticLanguageService = path && usesWorkbenchSemanticLanguageService(path)
+    const showTypeHints = useWorkbenchEditorShowTypeHints()
 
     const languageServiceHoverExtension = useMemo(
       () =>
@@ -1782,7 +1805,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
             ]
           : [],
         createWorkbenchTokenOccurrenceHighlightExtension(
-          path && usesWorkbenchSemanticLanguageService(path)
+          semanticLanguageService
             ? {
                 request: async (content, position) => {
                   const result = await getWorkbenchLanguageServiceDocumentHighlights(
@@ -1807,43 +1830,38 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           languageServiceContext,
           workbenchEditorLanguageFeatureClasses
         ),
-        createWorkbenchInlayHintExtension({
-          cacheKey: `${projectRoot}\u0000${path ?? ''}`,
-          request: async (content, ranges) => {
-            if (!path || !usesWorkbenchInlayHintLanguageService(path)) return []
+        showTypeHints && path && usesWorkbenchInlayHintLanguageService(path)
+          ? createWorkbenchInlayHintExtension({
+              cacheKey: `${projectRoot}\u0000${path}`,
+              request: async (content, ranges) => {
+                const siblingOpenTabs = openTabsLatest.current.filter((tab) => tab.path !== path)
+                const syncOpenFiles =
+                  !syncedInlayHintOpenFiles ||
+                  syncedInlayHintOpenFiles.size !== siblingOpenTabs.length ||
+                  siblingOpenTabs.some((tab) => syncedInlayHintOpenFiles?.get(tab.path) !== tab.content)
+                if (syncOpenFiles) {
+                  syncedInlayHintOpenFiles = new Map(
+                    siblingOpenTabs.map((tab) => [tab.path, tab.content])
+                  )
+                }
+                const request = buildWorkbenchLanguageServiceRequestBase({
+                  projectRoot,
+                  path,
+                  language,
+                  content,
+                  openTabs: syncOpenFiles ? siblingOpenTabs : [],
+                })
+                if (!syncOpenFiles) delete request.openFiles
 
-            const currentOpenTabs = openTabsLatest.current
-            const siblingOpenTabs = currentOpenTabs.filter((tab) => tab.path !== path)
-            const syncOpenFiles =
-              !syncedInlayHintOpenFiles ||
-              syncedInlayHintOpenFiles.size !== siblingOpenTabs.length ||
-              siblingOpenTabs.some((tab) => syncedInlayHintOpenFiles?.get(tab.path) !== tab.content)
-            if (syncOpenFiles) {
-              syncedInlayHintOpenFiles = new Map(
-                siblingOpenTabs.map((tab) => [tab.path, tab.content])
-              )
-            }
-            const request = buildWorkbenchLanguageServiceRequestBase({
-              projectRoot,
-              path,
-              language,
-              content,
-              openTabs: syncOpenFiles ? siblingOpenTabs : [],
-            })
-            if (!syncOpenFiles) delete request.openFiles
+                const result = await getWorkbenchLanguageServiceInlayHints(
+                  { ...request, ranges: [...ranges], syncOpenFiles },
+                  hostRuntime
+                )
 
-            const result = await getWorkbenchLanguageServiceInlayHints(
-              {
-                ...request,
-                ranges: [...ranges],
-                syncOpenFiles,
+                return result.ok && result.data.path === path ? result.data.hints : []
               },
-              hostRuntime
-            )
-
-            return result.ok && result.data.path === path ? result.data.hints : []
-          },
-        }),
+            })
+          : [],
       ]
     }, [
       hostRuntime,
@@ -1853,6 +1871,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       path,
       projectRoot,
       semanticLanguageService,
+      showTypeHints,
       workbenchTheme,
     ])
 
@@ -2050,6 +2069,54 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
 
       setContextMenu(null)
       callbacksRef.current.onGoToDefinition(target.path, target.line, target.column)
+    }
+
+    const followMarkdownLink = async ({
+      target,
+      destinationPosition,
+    }: WorkbenchMarkdownEditorLink): Promise<void> => {
+      const view = viewRef.current
+      const currentPath = pathRef.current
+      if (!view || !currentPath) return
+
+      const requestGeneration = ++definitionRequestGenerationRef.current
+      if (target.kind === 'external') {
+        window.open(target.url, '_blank', 'noopener,noreferrer')
+        return
+      }
+      if (target.kind === 'project' && !target.fragment) {
+        callbacksRef.current.onGoToDefinition(target.path, 1, 1)
+        return
+      }
+
+      const sourceDocument = view.state.doc
+      const result = await getWorkbenchLanguageServiceDefinition(
+        {
+          ...buildWorkbenchLanguageServiceRequestBase({
+            projectRoot,
+            path: currentPath,
+            language,
+            content: sourceDocument.toString(),
+            openTabs: openTabsLatest.current,
+          }),
+          position: positionLineColumnFromState(view.state, destinationPosition),
+        },
+        hostRuntime
+      ).catch(() => null)
+      if (
+        requestGeneration !== definitionRequestGenerationRef.current ||
+        viewRef.current !== view ||
+        view.state.doc !== sourceDocument ||
+        pathRef.current !== currentPath
+      )
+        return
+
+      const location = result?.ok ? result.data.locations[0] : undefined
+      if (location) {
+        callbacksRef.current.onGoToDefinition(location.path, location.line, location.column)
+      } else if (target.kind === 'project') {
+        callbacksRef.current.onGoToDefinition(target.path, 1, 1)
+      }
     }
 
     const renameIdentifier = (word: Nullable<WorkbenchIdentifierRange>): void => {
@@ -2469,6 +2536,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     // 按键、鼠标这些处理函数挂在编辑器实例上、一直不换，经这个 ref 调到最近一次渲染的版本（项目、路径、语言都是当前的）。
     const editorActionsRef = useLatest({
       goToDefinitionForWord,
+      followMarkdownLink,
       renameIdentifier,
       selectReferenceOccurrences,
       formatDocument,
@@ -2685,6 +2753,12 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         activeDefinitionHoverRange = range
         view.dispatch({ effects: setWorkbenchDefinitionHoverRange.of(range) })
       }
+      const getMarkdownLinkAt = (state: EditorState, position: Nullable<number>) => {
+        const path = pathRef.current
+        return path && isPresent(position)
+          ? getWorkbenchMarkdownEditorLinkAt(state, path, position)
+          : null
+      }
       const updateDefinitionHoverFromCoords = (
         view: EditorView,
         coords: Nullable<{ x: number; y: number }>,
@@ -2696,6 +2770,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         }
 
         const position = view.posAtCoords(coords)
+        if (languageSupportRef.current.languageId === 'markdown') {
+          setDefinitionHoverRange(view, getMarkdownLinkAt(view.state, position))
+          return
+        }
         const word = !isPresent(position) ? null : getIdentifierAt(view.state, position)
         setDefinitionHoverRange(view, word ? { from: word.from, to: word.to } : null)
       }
@@ -2738,6 +2816,15 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           if (event.button !== 0 || (!event.metaKey && !event.ctrlKey)) return false
 
           const position = view.posAtCoords({ x: event.clientX, y: event.clientY })
+          if (languageSupportRef.current.languageId === 'markdown') {
+            const link = getMarkdownLinkAt(view.state, position)
+            if (!link) return false
+
+            event.preventDefault()
+            resetHover(view)
+            void editorActionsRef.current.followMarkdownLink(link)
+            return true
+          }
           const word = !isPresent(position) ? null : getIdentifierAt(view.state, position)
           if (!word) return false
 
@@ -2855,6 +2942,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         instance.inlineCompletion,
         instance.findStatus,
         workbenchEditorChromeTheme,
+        workbenchAgentEditExtensions,
       ]
     }
 
@@ -2912,6 +3000,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       const key = activeFileKeyRef.current
       const instance = instanceExtensionsRef.current
       if (!key || !instance) return
+      clearWorkbenchAgentPlayback(view)
 
       if (completionStatus(view.state) !== null) closeCompletion(view)
       closeWorkbenchEditorFind(view)
@@ -2973,6 +3062,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         view.scrollDOM.scrollTo({ left: 0, top: 0 })
         foldWorkbenchImportBlock(view)
       }
+      attachWorkbenchAgentReviews(view, activeFileKeyRef.current, content)
       reanchorWorkbenchComments(view)
       emitCursorPosition(view, callbacksRef.current.onCursorPositionChange)
       callbacksRef.current.onReady?.()
@@ -3029,10 +3119,11 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         content,
         externalValueSync.of(true)
       )
-      if (!sync) return
-
-      view.dispatch(sync)
-      emitCursorPosition(view, callbacksRef.current.onCursorPositionChange)
+      if (sync) {
+        view.dispatch(sync)
+        emitCursorPosition(view, callbacksRef.current.onCursorPositionChange)
+      }
+      attachWorkbenchAgentReviews(view, key, content)
     }, [acceptCommentDraft, path, projectRoot, readEditorContent, value])
 
     // 查找栏的查找词与开关项交给 CodeMirror 的搜索状态（高亮全部匹配、下一处、替换都靠它）；查找栏关了就收起。
@@ -3163,20 +3254,12 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       viewRef.current?.dispatch({ effects: setWorkbenchGitBlame.of(gitBlameForFile) })
     }, [gitBlameExtension, gitBlameForFile, path])
 
-    // 存储侧评论被删除/消费时，回收对应的编辑器锚点装饰。
     const workbenchComments = useWorkbenchComments(projectRoot)
+    const syncWorkbenchComments = useMemoizedFn((view: EditorView) => reanchorWorkbenchComments(view, false))
     useEffect(() => {
       const view = viewRef.current
-      const currentPath = pathRef.current
-      if (!view || !currentPath) return
-
-      const desired = new Set(
-        workbenchComments
-          .filter((comment) => comment.path === currentPath)
-          .map((comment) => comment.id)
-      )
-      view.dispatch({ effects: retainWorkbenchCommentAnchorsEffect.of(desired) })
-    }, [workbenchComments, pathRef])
+      if (view) syncWorkbenchComments(view)
+    }, [workbenchComments, syncWorkbenchComments])
 
     useEffect(() => {
       reconfigureCompartment(viewRef.current, readOnlyCompartment, readOnlyExtension)
@@ -3335,6 +3418,8 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         <div
           ref={containerRef}
           className={styles.codeMirrorEditor}
+          data-code-language={languageSupport.languageId}
+          data-workbench-code-path={path ?? undefined}
           data-code-theme-dark={isWorkbenchDarkTheme(workbenchTheme) || undefined}
           data-language-support={languageSupport.mode}
           style={editorPaletteStyle}

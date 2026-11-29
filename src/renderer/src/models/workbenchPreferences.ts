@@ -41,6 +41,7 @@ export interface WorkbenchPreferences {
   editorZoomLevel: number
   /** 长行在编辑区宽度处折行显示（⌥Z 切换）。 */
   editorWordWrap: boolean
+  editorShowTypeHints: boolean
   /** 在编辑区里按 ⌘S 保存时先格式化（项目的 Prettier 优先，没有就用内置规则）。 */
   editorFormatOnSave: boolean
   /**
@@ -48,6 +49,7 @@ export interface WorkbenchPreferences {
    * 都开普通标签。
    */
   editorPreviewTabs: boolean
+  agentReviewChanges: boolean
   /** 差异查看器的排法（Git 改动、本地历史、AI 改动共用），在查看器的工具栏上切换。 */
   diffLayout: WorkbenchDiffLayout
   theme: WorkbenchThemeId
@@ -89,8 +91,10 @@ export const DEFAULT_WORKBENCH_PREFERENCES: WorkbenchPreferences = {
   editorLineHeight: 20.25,
   editorZoomLevel: 0,
   editorWordWrap: false,
+  editorShowTypeHints: false,
   editorFormatOnSave: false,
   editorPreviewTabs: true,
+  agentReviewChanges: true,
   diffLayout: 'unified',
   theme: 'light-modern',
   localHistoryThrottleSeconds: 60,
@@ -274,6 +278,10 @@ export function normalizeWorkbenchPreferences(
       typeof preferences?.editorWordWrap === 'boolean'
         ? preferences.editorWordWrap
         : DEFAULT_WORKBENCH_PREFERENCES.editorWordWrap,
+    editorShowTypeHints:
+      typeof preferences?.editorShowTypeHints === 'boolean'
+        ? preferences.editorShowTypeHints
+        : DEFAULT_WORKBENCH_PREFERENCES.editorShowTypeHints,
     editorFormatOnSave:
       typeof preferences?.editorFormatOnSave === 'boolean'
         ? preferences.editorFormatOnSave
@@ -282,6 +290,10 @@ export function normalizeWorkbenchPreferences(
       typeof preferences?.editorPreviewTabs === 'boolean'
         ? preferences.editorPreviewTabs
         : DEFAULT_WORKBENCH_PREFERENCES.editorPreviewTabs,
+    agentReviewChanges:
+      typeof preferences?.agentReviewChanges === 'boolean'
+        ? preferences.agentReviewChanges
+        : DEFAULT_WORKBENCH_PREFERENCES.agentReviewChanges,
     diffLayout: normalizeChoice(
       preferences?.diffLayout,
       WorkbenchDiffLayouts,

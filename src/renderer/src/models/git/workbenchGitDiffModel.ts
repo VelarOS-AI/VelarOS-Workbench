@@ -49,7 +49,7 @@ export function collectWorkbenchDiffChangeAnchors(
     const previous = rows[index - 1]
     const previousIsChange =
       !!previous && (previous.kind === 'addition' || previous.kind === 'deletion')
-    if (isChange && !previousIsChange) anchors.push(index + 1)
+    if (isChange && (!previousIsChange || previous.hunk !== row.hunk)) anchors.push(index + 1)
   })
   return anchors
 }
@@ -112,21 +112,19 @@ export function buildWorkbenchContentDiffRows(
 }
 
 /**
- * 只有单文件统一补丁、没有两侧全文时的差异行：按补丁里的 hunk 逐行展开，hunk 之间插分隔行。
- * 补丁读不懂（不是单文件补丁）时为空。
+ * 会话按保存顺序展示各次单文件补丁，只把代码行放进查看器，块编号用于跳转和并排对齐。
  */
-export function buildWorkbenchPatchDiffRows(diff: string): WorkbenchUnifiedDiffRow[] {
-  try {
-    const patches = parsePatch(diff)
-    if (patches.length !== 1 || isEmpty(patches[0].hunks)) return []
-    return buildRowsFromHunks(patches[0].hunks, {
-      separateHunks: true,
-      maxLines: FullFileMaxDiffLines,
-    })
-  } catch (error) {
-    log.debug('补丁无法解析为差异行', { error })
-    return []
-  }
+export function buildWorkbenchPatchDiffRows(diffs: readonly string[]): WorkbenchUnifiedDiffRow[] {
+  const hunks = diffs.flatMap((diff) => {
+    try {
+      const patches = parsePatch(diff)
+      return patches.length === 1 ? patches[0].hunks : []
+    } catch (error) {
+      log.debug('补丁无法解析为差异行', { error })
+      return []
+    }
+  })
+  return buildRowsFromHunks(hunks, { separateHunks: false, maxLines: FullFileMaxDiffLines })
 }
 
 /** 补丁一侧的全文，拿来铺开改动之间没变的行：`old` 是改动前那一侧，`new` 是改动后那一侧。 */
@@ -305,6 +303,7 @@ function buildRowsFromHunks(
         rows.push({
           id: `${id++}:del`,
           kind: 'deletion',
+          hunk: hunkIndex,
           oldLine: oldLine++,
           newLine: null,
           marker: '-',
@@ -315,6 +314,7 @@ function buildRowsFromHunks(
         rows.push({
           id: `${id++}:add`,
           kind: 'addition',
+          hunk: hunkIndex,
           oldLine: null,
           newLine: newLine++,
           marker: '+',

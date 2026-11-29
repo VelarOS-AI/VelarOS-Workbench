@@ -1,5 +1,6 @@
 import type { WorkbenchProjectHubBridge } from './projectHub'
 import type { WorkbenchAccountBridge } from './workbenchAccount'
+import type { WorkbenchAgentBridge } from './workbenchAgent'
 import type { WorkbenchAgentProcessesBridge } from './workbenchAgentProcesses'
 import type { WorkbenchBrowserBridge } from './workbenchBrowser'
 import type { WorkbenchConversationBridge } from './workbenchConversation'
@@ -25,6 +26,7 @@ declare global {
     velarosWorkbenchHistoryWindow: WorkbenchHistoryWindowBridge
     velarosWorkbenchSettingsWindow: WorkbenchSettingsWindowBridge
     velarosWorkbenchAccount: WorkbenchAccountBridge
+    velarosWorkbenchAgent: WorkbenchAgentBridge
     velarosWorkbenchBrowser: WorkbenchBrowserBridge
     velarosWorkbenchAgentProcesses: WorkbenchAgentProcessesBridge
     velarosWorkbenchSessionPeers: WorkbenchSessionPeersBridge
