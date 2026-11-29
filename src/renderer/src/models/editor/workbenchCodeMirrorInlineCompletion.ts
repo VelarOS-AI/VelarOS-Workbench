@@ -121,17 +121,7 @@ const inlineSuggestionKeymap = Prec.highest(
   ])
 )
 
-const inlineSuggestionTheme = EditorView.baseTheme({
-  '.cm-workbench-inline-suggestion': {
-    color: 'var(--workbench-editor-ghost, #9aa0aa)',
-    opacity: '0.7',
-    fontStyle: 'italic',
-    whiteSpace: 'pre',
-    display: 'inline-block',
-    verticalAlign: 'top',
-    pointerEvents: 'none',
-  },
-})
+const inlineSuggestionTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-inline-completion' })
 
 function buildInlineSuggestionPlugin(runtime: WorkbenchInlineCompletionRuntime): Extension {
   return ViewPlugin.fromClass(

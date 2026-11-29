@@ -148,7 +148,6 @@ class DiffHunkActionsWidget extends WidgetType {
     const bar = document.createElement('div')
     bar.className = 'cm-diffHunkActions'
     if (this.placeholder) {
-      bar.style.visibility = 'hidden'
       bar.setAttribute('aria-hidden', 'true')
     }
     for (const action of this.actions) {

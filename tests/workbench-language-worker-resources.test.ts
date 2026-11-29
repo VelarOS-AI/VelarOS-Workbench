@@ -7,6 +7,29 @@ import { Worker } from 'node:worker_threads'
 import { test } from 'bun:test'
 
 import { WorkbenchLanguageServiceWorkerClient } from '../src/main/workspace/language/LanguageServiceWorkerClient'
+import { ProjectToolWorkerHost } from '../src/main/workspace/language/ProjectToolWorkerHost'
+
+test('a timed-out project tool still stops before project release completes', async () => {
+  const workerSource = "import { parentPort } from 'node:worker_threads'; parentPort.on('message', () => {})"
+  const host = new ProjectToolWorkerHost(new URL(`data:text/javascript,${encodeURIComponent(workerSource)}`))
+  const projectRoot = process.cwd()
+  const request = host.createRequest({}, 1, projectRoot, Date.now() + 500)
+  try {
+    const lint = request.operations.lint({
+      projectRoot,
+      absolutePath: join(projectRoot, 'index.ts'),
+      relativePath: 'index.ts',
+      content: 'const value = 1',
+    })
+    assert.ok(request.thread, 'a real tool worker must be running')
+    await assert.rejects(lint, /Project tool request timed out/u)
+    await assert.rejects(request.close(), /Project tool request timed out/u)
+    await host.closeProject(projectRoot, Date.now() + 2_000)
+    assert.notEqual(request.thread.exitCode, undefined, 'project release must wait for the worker to exit')
+  } finally {
+    await request.thread?.worker.terminate()
+  }
+})
 
 test('language workers use the standard library shipped outside the application archive', async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'wb-language-resources-')))

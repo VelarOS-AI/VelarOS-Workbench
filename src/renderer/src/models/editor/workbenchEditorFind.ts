@@ -71,21 +71,7 @@ export const workbenchEditorFindExtension: Extension = [
     },
   }),
   findScopeField,
-  EditorView.theme({
-    '.cm-workbenchFindPanel': { display: 'none' },
-    '.cm-panels-bottom:has(> .cm-workbenchFindPanel:only-child)': { display: 'none' },
-    '.cm-searchMatch': {
-      backgroundColor: 'var(--workbench-editor-find-match, rgba(234, 179, 8, 0.26))',
-      outline: 'none',
-      borderRadius: '2px',
-    },
-    '.cm-searchMatch.cm-searchMatch-selected, .cm-searchMatch-selected': {
-      backgroundColor: 'var(--workbench-editor-find-match-active, rgba(249, 115, 22, 0.42))',
-    },
-    '.cm-workbenchFindScope': {
-      backgroundColor: 'var(--workbench-editor-find-scope, rgba(99, 102, 241, 0.08))',
-    },
-  }),
+  EditorView.editorAttributes.of({ class: 'cm-workbench-find' }),
 ]
 
 export function buildWorkbenchEditorSearchQuery(request: WorkbenchEditorFindRequest): SearchQuery {

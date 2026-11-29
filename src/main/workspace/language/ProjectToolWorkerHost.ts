@@ -92,7 +92,6 @@ interface ToolThread {
   worker: Worker
   exited: Promise<number>
   exitCode?: number
-  termination?: Promise<void>
   calls: Map<
     number,
     { resolve(value: ProjectToolWorkerResponse['result']): void; reject(error: Error): void }
@@ -127,40 +126,24 @@ export class ProjectToolRequest {
   }
 
   public close(deadlineAt = this.deadlineAt, reason?: AppError): Promise<void> {
-    if (this.closing) return this.closing
+    this.closing ??= this.stopThread(reason)
+    return withinProjectToolDeadline(this.closing, deadlineAt)
+  }
+
+  private async stopThread(reason?: AppError): Promise<void> {
     const stopReason = reason ?? new AppError('CLOSED', 'Project tool request is closed')
     this.stopReason = stopReason
     this.stop()
     for (const call of this.thread?.calls.values() ?? []) call.reject(this.failure ?? stopReason)
     this.thread?.calls.clear()
-    const releaseUnstarted = (): void => {
-      if (!this.thread) this.host.release(this)
+    // 请求可以已经超时。调用方停止等待时，实际线程仍须退出，项目释放可继续等待同一份回执。
+    await this.starting?.then(() => undefined, () => undefined)
+    const thread = this.thread
+    if (thread && thread.exitCode === undefined) {
+      await thread.worker.terminate()
+      await thread.exited
     }
-    // 排队撤销/构造失败没有物理资源；即使原 close 已超时，真实准备结束后也释放登记。
-    void (this.starting ?? Promise.resolve()).then(releaseUnstarted, releaseUnstarted)
-    const until = Math.min(deadlineAt, this.deadlineAt)
-    this.closing = (async () => {
-      await withinProjectToolDeadline(
-        this.starting?.then(() => undefined, () => undefined) ?? Promise.resolve(),
-        until
-      )
-      const thread = this.thread
-      if (thread) {
-        if (!thread.termination) {
-          thread.termination =
-            thread.exitCode !== undefined
-              ? Promise.resolve()
-              : (async () => {
-                  await thread.worker.terminate()
-                  await thread.exited
-                })()
-        }
-        await withinProjectToolDeadline(thread.termination, until)
-      }
-      this.host.release(this)
-      if (this.failure) throw this.failure
-    })()
-    return this.closing
+    this.host.release(this)
   }
 }
 
@@ -329,7 +312,6 @@ export class ProjectToolWorkerHost implements ProjectToolRunner {
     const requests = [...(this.requests.get(owner)?.values() ?? [])]
     const closing = Promise.resolve().then(() => this.closeRequests(requests, deadlineAt))
     this.ownerClosings.set(owner, closing)
-    for (const request of requests) void request.close(deadlineAt).catch(() => {})
     return closing
   }
 
@@ -338,16 +320,20 @@ export class ProjectToolWorkerHost implements ProjectToolRunner {
     const requests = [...this.requests.values()]
       .flatMap((group) => [...group.values()])
       .filter((request) => request.projectRoot === root)
-    for (const request of requests)
-      void request
-        .close(deadlineAt, new AppError('CANCELLED', 'Language project was released'))
-        .catch(() => {})
-    return this.closeRequests(requests, deadlineAt)
+    return this.closeRequests(
+      requests,
+      deadlineAt,
+      new AppError('CANCELLED', 'Language project was released')
+    )
   }
 
-  private async closeRequests(requests: ProjectToolRequest[], deadlineAt: number): Promise<void> {
+  private async closeRequests(
+    requests: ProjectToolRequest[],
+    deadlineAt: number,
+    reason?: AppError
+  ): Promise<void> {
     const results = await withinProjectToolDeadline(
-      Promise.allSettled(requests.map((request) => request.close(deadlineAt))),
+      Promise.allSettled(requests.map((request) => request.close(deadlineAt, reason))),
       deadlineAt
     )
     const failures = results.flatMap((result) =>
@@ -360,7 +346,6 @@ export class ProjectToolWorkerHost implements ProjectToolRunner {
     if (this.closing) return this.closing
     const requests = [...this.requests.values()].flatMap((group) => [...group.values()])
     this.closing = Promise.resolve().then(() => this.closeRequests(requests, deadlineAt))
-    for (const request of requests) void request.close(deadlineAt).catch(() => {})
     return this.closing
   }
 }

@@ -127,8 +127,8 @@ export function useWorkbenchLayoutController(
       const startY = event.clientY
       const startSizes = latest.current.layoutSizes
       const shell = shellElementRef.current
-      const previousCursor = document.body.style.cursor
-      const previousUserSelect = document.body.style.userSelect
+      const body = document.body
+      const previousResize = body.getAttribute('data-workbench-resizing')
       let draftSizes = startSizes
       let pointerX = startX
       let pointerY = startY
@@ -169,8 +169,8 @@ export function useWorkbenchLayoutController(
         frame = 0
         if (commit) applyDraft()
         resizeGestureRef.current = null
-        document.body.style.cursor = previousCursor
-        document.body.style.userSelect = previousUserSelect
+        if (previousResize === null) body.removeAttribute('data-workbench-resizing')
+        else body.setAttribute('data-workbench-resizing', previousResize)
         shell?.removeAttribute('data-pane-resizing')
         if (commit) setLayoutSizes(draftSizes)
       }
@@ -180,8 +180,7 @@ export function useWorkbenchLayoutController(
       }
 
       resizeGestureRef.current = gesture
-      document.body.style.cursor = pane === 'command' ? 'row-resize' : 'col-resize'
-      document.body.style.userSelect = 'none'
+      body.setAttribute('data-workbench-resizing', pane)
       // 拖拽期间的样式开关：调试浏览器等 webview 不吃指针（否则拖过去就断），分隔条保持高亮。
       shell?.setAttribute('data-pane-resizing', pane)
       window.addEventListener('pointermove', handlePointerMove)

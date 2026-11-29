@@ -32,7 +32,7 @@ test('the commit list keeps 9,000 files scrollable without mounting all rows', a
     const page = await browser.newPage()
     await page.setContent(`
       <style>
-        [data-slot="scroll-area"] { height: 240px; overflow-y: auto }
+        [data-slot="scroll-area"] { --commit-file-row-height: 24px; height: 240px; overflow-y: auto }
         [data-file] { display: block; height: var(--commit-file-row-height) }
       </style>
       <div id="app"></div>

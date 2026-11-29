@@ -294,9 +294,6 @@ export function WorkbenchTerminalView({
           ref={containerRef}
           className={styles.terminalViewHost}
           data-running={isRunning}
-          style={{
-            minWidth: isRunConsole ? `calc(${WorkbenchRunConsoleColumns}ch + 6px)` : undefined,
-          }}
         />
       </div>
       {externalLink &&

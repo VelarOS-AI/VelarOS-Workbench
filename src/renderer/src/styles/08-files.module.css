@@ -229,6 +229,14 @@
   font-size: 11.5px;
 }
 
+.arboristTreeRow {
+  padding-right: 4px;
+}
+
+:global([data-file-icon-transformed='true']) {
+  transform-origin: center;
+}
+
 .arboristTreeRowDragging {
   opacity: 0.55;
 }

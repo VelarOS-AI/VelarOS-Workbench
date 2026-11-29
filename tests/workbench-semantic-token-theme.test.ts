@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import { highlightingFor } from '@codemirror/language'
 import { EditorState, Text } from '@codemirror/state'
@@ -33,7 +34,20 @@ void test('horizontal highlighting leaves off-screen marks out and preserves bid
 
 function semanticThemeRules(theme: WorkbenchThemeId): string {
   const state = EditorState.create({ extensions: [getWorkbenchSemanticTokenTheme(theme)] })
-  return state.facet(EditorView.styleModule).flatMap((module) => module.getRules()).join('\n')
+  const attributes = state.facet(EditorView.editorAttributes)[0]
+  assert.ok(attributes && typeof attributes !== 'function' && attributes.style)
+  const palette = new Map(attributes.style.split(';').map((token) => {
+    const [name, color] = token.split(':')
+    return [name, color]
+  }))
+  const css = readFileSync(new URL('../src/renderer/src/styles/09-editor.module.css', import.meta.url), 'utf8')
+  return css.split('}').filter((rule) => rule.includes('.cm-workbench-semantic ')).map((rule) =>
+    `${rule.trim()}}`
+      .replaceAll(/:global\(([^)]+)\)/gu, '$1')
+      .replaceAll(/var\((--workbench-code-token-[^)]+)\)/gu, (_, name: string) => palette.get(name) ?? '')
+      .replaceAll(/\s+/gu, ' ')
+      .replaceAll(/\{ | \}/gu, (space) => space.trim())
+  ).join('\n')
 }
 
 function syntaxTheme(theme: WorkbenchThemeId): { readonly rules: string; readonly state: EditorState } {

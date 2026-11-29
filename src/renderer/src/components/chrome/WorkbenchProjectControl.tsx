@@ -59,9 +59,7 @@ function resolveProjectThemeTokens(
 ): Nullable<ProjectControlThemeTokens> {
   if (!anchor) return null
   const probe = anchor.ownerDocument.createElement('span')
-  probe.style.position = 'absolute'
-  probe.style.visibility = 'hidden'
-  probe.style.color = 'var(--workbench-theme-color)'
+  probe.className = styles.projectControlThemeProbe
   anchor.append(probe)
   const view = anchor.ownerDocument.defaultView
   const color = view?.getComputedStyle(probe).color.trim() ?? ''

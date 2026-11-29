@@ -793,6 +793,7 @@
 
 .terminalViewViewport[data-horizontal-scroll='true'] .terminalViewHost {
   box-sizing: content-box;
+  min-width: calc(160ch + 6px);
   font-family: var(--font-mono, monospace);
   font-size: 12px;
 }

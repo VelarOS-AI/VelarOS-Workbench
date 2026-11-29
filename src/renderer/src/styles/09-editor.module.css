@@ -2367,3 +2367,466 @@
 .workbenchShell :global(.velar-number-input:focus-within) {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--workbench-text) 8%, transparent);
 }
+
+:global(.cm-workbenchDiagnosticOverviewMark) {
+  height: 7px;
+}
+
+/* 编辑器扩展通过根节点类名选择对应样式。 */
+:global(.cm-workbench-editor-chrome .cm-cursor) {
+  border-left-style: solid;
+  border-left-color: var(--workbench-editor-caret);
+}
+
+.codeMirrorEditor :global(.cm-tooltip) {
+  background-color: var(--workbench-editor-tooltip-bg, #ffffff);
+  border: 1px solid var(--workbench-editor-gutter-border, #d0d7e2);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+}
+
+.codeMirrorEditor :global(.cm-tooltip-hover),
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-hover) {
+  max-height: min(420px, 50vh);
+  background-color: var(--workbench-editor-tooltip-bg, #ffffff);
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentBlock) {
+  background-color: var(--workbench-editor-comment-block-bg, rgba(250, 204, 21, 0.16));
+  box-shadow: inset 2px 0 0 var(--workbench-editor-comment-block-accent, #f59e0b);
+  border-radius: 2px;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  vertical-align: middle;
+  border-radius: 4px;
+  color: var(--workbench-editor-comment-marker-fg, #b45309);
+  background-color: var(--workbench-editor-comment-marker-bg, rgba(245, 158, 11, 0.18));
+  cursor: default;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerIcon) {
+  display: inline-flex;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble) {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: none;
+  box-sizing: border-box;
+  width: 240px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: var(--workbench-editor-tooltip-bg, #ffffff);
+  border: 1px solid var(--workbench-editor-gutter-border, #d0d7e2);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  color: var(--workbench-editor-fg, #1f2937);
+  white-space: normal;
+  line-height: 1.5;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble::after) {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 100%;
+  height: 6px;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker:hover .cm-workbenchCommentMarkerBubble),
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarker:is(:focus-visible, :has(:focus-visible)) .cm-workbenchCommentMarkerBubble) {
+  display: block;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBody) {
+  display: block;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerEditor) {
+  display: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 66px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--workbench-border, #d0d7e2);
+  border-radius: var(--workbench-radius-sm, 6px);
+  outline: none;
+  font: inherit;
+  line-height: 1.5;
+  color: inherit;
+  background-color: var(--workbench-editor-tooltip-bg, #ffffff);
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerEditor:focus) {
+  border-color: var(--workbench-editor-comment-marker-fg, #b45309);
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble.is-editing .cm-workbenchCommentMarkerBody) {
+  display: none;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble.is-editing .cm-workbenchCommentMarkerEditor) {
+  display: block;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerActions) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerAction) {
+  padding: 3px 9px;
+  border: none;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--workbench-editor-fg, #1f2937);
+  background-color: transparent;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerDelete) {
+  color: var(--workbench-editor-comment-marker-fg, #b45309);
+  background-color: var(--workbench-editor-comment-marker-bg, rgba(245, 158, 11, 0.18));
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerSave) {
+  color: var(--workbench-editor-comment-marker-fg, #b45309);
+  background-color: var(--workbench-editor-comment-marker-bg, rgba(245, 158, 11, 0.18));
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerCancel),
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerSave) {
+  display: none;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble.is-editing .cm-workbenchCommentMarkerEdit),
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble.is-editing .cm-workbenchCommentMarkerDelete) {
+  display: none;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble.is-editing .cm-workbenchCommentMarkerCancel),
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerBubble.is-editing .cm-workbenchCommentMarkerSave) {
+  display: inline-block;
+}
+
+:global(.cm-workbench-editor-comments .cm-workbenchCommentMarkerSave:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+:global(.cm-workbench-editor-keywords .cm-workbenchBasicKeyword) {
+  color: var(--workbench-editor-hover-keyword, #0033b3) !important;
+}
+
+:global(.cm-workbench-inline-completion .cm-workbench-inline-suggestion) {
+  color: var(--workbench-editor-ghost, #9aa0aa);
+  opacity: 0.7;
+  font-style: italic;
+  white-space: pre;
+  display: inline-block;
+  vertical-align: top;
+  pointer-events: none;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictCurrent) {
+  background-color: color-mix(in srgb, var(--status-green, #15803d) 12%, transparent);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictIncoming) {
+  background-color: color-mix(in srgb, var(--status-blue, #2563eb) 12%, transparent);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictBase) {
+  background-color: color-mix(in srgb, var(--muted-foreground, #6b7280) 10%, transparent);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictMarker) {
+  font-weight: 600;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictMarker-current) {
+  background-color: color-mix(in srgb, var(--status-green, #15803d) 24%, transparent);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictMarker-incoming) {
+  background-color: color-mix(in srgb, var(--status-blue, #2563eb) 24%, transparent);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictMarker-base),
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictMarker-separator) {
+  background-color: color-mix(in srgb, var(--muted-foreground, #6b7280) 18%, transparent);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictOnlyHere) {
+  box-shadow: inset 3px 0 0 var(--status-amber, #d97706);
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictSame) {
+  opacity: 0.55;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictLabel) {
+  margin-left: 1.5em;
+  color: var(--muted-foreground, #6b7280);
+  font-family: var(--font-sans, system-ui);
+  font-size: 0.85em;
+  font-weight: 400;
+  user-select: none;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictActions) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0 1px;
+  color: var(--muted-foreground, #6b7280);
+  font-family: var(--font-sans, system-ui);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictAction) {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictAction:hover) {
+  color: var(--workbench-theme-color, #2563eb);
+  text-decoration: underline;
+}
+
+:global(.cm-workbench-merge-conflicts .cm-mergeConflictActionSeparator) {
+  opacity: 0.5;
+}
+
+:global(.cm-workbench-vim .cm-panels .cm-vim-panel) {
+  padding: 3px 10px;
+  color: var(--workbench-text);
+  background-color: var(--workbench-toolbar);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+:global(.cm-workbench-vim .cm-panels .cm-vim-panel input) {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+:global(.cm-workbench-vim .cm-panels-bottom:has(> .cm-vim-panel)) {
+  border-top: 1px solid var(--workbench-border);
+}
+
+:global(.cm-workbench-vim .cm-vimCursorLayer .cm-fat-cursor) {
+  background: var(--workbench-editor-caret);
+  color: var(--workbench-editor-bg) !important;
+}
+
+:global(.cm-workbench-vim:not(.cm-focused) .cm-vimCursorLayer .cm-fat-cursor) {
+  background: none;
+  outline: solid 1px var(--workbench-editor-caret);
+  color: transparent !important;
+}
+
+:global(.cm-workbench-find .cm-workbenchFindPanel) {
+  display: none;
+}
+
+:global(.cm-workbench-find .cm-panels-bottom:has(> .cm-workbenchFindPanel:only-child)) {
+  display: none;
+}
+
+:global(.cm-workbench-find .cm-searchMatch) {
+  background-color: var(--workbench-editor-find-match, rgba(234, 179, 8, 0.26));
+  outline: none;
+  border-radius: 2px;
+}
+
+:global(.cm-workbench-find .cm-searchMatch.cm-searchMatch-selected),
+:global(.cm-workbench-find .cm-searchMatch-selected) {
+  background-color: var(--workbench-editor-find-match-active, rgba(249, 115, 22, 0.42));
+}
+
+:global(.cm-workbench-find .cm-workbenchFindScope) {
+  background-color: var(--workbench-editor-find-scope, rgba(99, 102, 241, 0.08));
+}
+
+/* 代码诊断波浪线与标记。 */
+:global(.cm-workbench-lint .cm-lintRange) {
+  background-position: left bottom;
+  background-repeat: repeat-x;
+  padding-bottom: 0.7px;
+  text-decoration: none;
+}
+
+:global(.cm-workbench-lint .cm-lintRange-error) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23e51400%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint .cm-lintRange-warning) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23bf8803%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint .cm-lintRange-info) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23949494%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint .cm-lintRange-hint) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23949494%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint .cm-lintRange.cm-workbenchUnusedVariable) {
+  background-image: none;
+}
+
+:global(.cm-workbench-lint .cm-lintRange.cm-workbenchErrorIdentifier) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23e51400%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint .cm-lintRange.cm-workbenchErrorIdentifier),
+:global(.cm-workbench-lint .cm-lintRange.cm-workbenchErrorIdentifier *) {
+  color: var(--workbench-editor-diagnostic-error-fg, #8b0000) !important;
+}
+
+:global(.cm-workbench-lint .cm-line .cm-workbenchErrorIdentifier),
+:global(.cm-workbench-lint .cm-line .cm-workbenchErrorIdentifier *) {
+  color: var(--workbench-editor-diagnostic-error-fg, #8b0000) !important;
+}
+
+:global(.cm-workbench-lint .cm-lintRange.cm-workbenchUnusedVariable),
+:global(.cm-workbench-lint .cm-lintRange.cm-workbenchUnusedVariable *) {
+  color: var(--workbench-editor-unused-fg, #6e7681) !important;
+  text-decoration: none !important;
+}
+
+:global(.cm-workbench-lint .cm-line .cm-workbenchUnusedVariable),
+:global(.cm-workbench-lint .cm-line .cm-workbenchUnusedVariable *) {
+  color: var(--workbench-editor-unused-fg, #6e7681) !important;
+  text-decoration: none !important;
+}
+
+:global(.cm-workbench-lint-dark .cm-lintRange-error) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23f14c4c%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint-dark .cm-lintRange-warning) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23cca700%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint-dark .cm-lintRange-info) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23848484%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint-dark .cm-lintRange-hint) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23848484%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+:global(.cm-workbench-lint-dark .cm-lintRange.cm-workbenchErrorIdentifier) {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%226%22%20height%3D%223%22%3E%3Cpath%20d%3D%22m0%202.5%20l2%20-1.5%20l1%200%20l2%201.5%20l1%200%22%20stroke%3D%22%23f14c4c%22%20fill%3D%22none%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+
+/* 语言服务语义角色。 */
+:global(.cm-workbench-semantic .cm-workbenchSemantic-namespace),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-namespace *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-type),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-type *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-class),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-class *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-interface),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-interface *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-struct),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-struct *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-typeParameter),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-typeParameter *) {
+  color: var(--workbench-code-token-type) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-enum),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-enum *) {
+  color: var(--workbench-code-token-type) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-builtinType),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-builtinType *) {
+  color: var(--workbench-code-token-type) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-enumMember),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-enumMember *) {
+  color: var(--workbench-code-token-property) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-frameworkDefinition),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-frameworkDefinition *) {
+  color: var(--workbench-code-token-frameworkDefinition) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-keyword),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-keyword *) {
+  color: var(--workbench-code-token-keyword) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-function),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-function *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-method),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-method *) {
+  color: var(--workbench-code-token-function) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-property),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-property *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-event),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-event *) {
+  color: var(--workbench-code-token-property) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-parameter),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-parameter *) {
+  color: var(--workbench-code-token-variable) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-variable),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-variable *) {
+  color: var(--workbench-code-token-variable) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemantic-macro),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-macro *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-decorator),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-decorator *) {
+  color: var(--workbench-code-token-decorator) !important;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemanticModifier-deprecated) {
+  text-decoration: line-through;
+}
+
+:global(.cm-workbench-semantic .cm-workbenchSemanticModifier-readonly) {
+  font-style: normal;
+}

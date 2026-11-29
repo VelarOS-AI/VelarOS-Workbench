@@ -455,6 +455,10 @@
   line-height: 16px;
 }
 
+.workbenchUnifiedDiffCode :global(.cm-diffHunkActions[aria-hidden='true']) {
+  visibility: hidden;
+}
+
 .workbenchUnifiedDiffCode :global(.cm-diffHunkAction) {
   padding: 0 5px;
   border: 0;

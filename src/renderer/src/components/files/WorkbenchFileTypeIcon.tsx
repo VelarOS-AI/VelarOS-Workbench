@@ -184,7 +184,8 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         fill={iconColor ?? 'currentColor'}
         aria-label={iconProps['aria-label'] ?? alt}
         aria-hidden={iconProps['aria-label'] || alt ? undefined : true}
-        style={transform ? { ...style, transform, transformOrigin: 'center' } : style}
+        data-file-icon-transformed={!!transform || undefined}
+        style={transform ? { ...style, transform } : style}
       >
         <path d="M2 4.5h5l5 8.66 5-8.66h5L12 21.82Z" />
       </svg>
@@ -206,13 +207,14 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         data-compact-language-mark="true"
         aria-label={iconProps['aria-label'] ?? alt}
         aria-hidden={iconProps['aria-label'] || alt ? undefined : true}
+        data-file-icon-transformed={!!transform || undefined}
         style={{
           ...style,
           width: size,
           height: size,
           fill: iconColor,
           color: iconColor,
-          ...(transform ? { transform, transformOrigin: 'center' } : {}),
+          transform,
         }}
       >
         <g data-language-mark-paint="true" transform="translate(11.52 11.52) scale(.82)">
@@ -240,11 +242,12 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         color={iconColor}
         aria-label={iconProps['aria-label'] ?? alt}
         aria-hidden={iconProps['aria-label'] || alt ? undefined : true}
+        data-file-icon-transformed={!!transform || undefined}
         style={{
           ...style,
           fill: iconColor,
           color: iconColor,
-          ...(transform ? { transform, transformOrigin: 'center' } : {}),
+          transform,
         }}
       />
     )
@@ -276,7 +279,8 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         viewBox="0 0 256 256"
         fill={iconColor ?? 'currentColor'}
         aria-hidden={iconProps['aria-label'] ? undefined : true}
-        style={transform ? { ...style, transform, transformOrigin: 'center' } : style}
+        data-file-icon-transformed={!!transform || undefined}
+        style={transform ? { ...style, transform } : style}
       >
         {alt && <title>{alt}</title>}
         <path d="M208 88h-56V32Z" opacity="0.2" />
@@ -304,7 +308,8 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
       viewBox="0 0 256 256"
       fill={iconColor ?? '#171717'}
       aria-hidden={iconProps['aria-label'] ? undefined : true}
-      style={transform ? { ...style, transform, transformOrigin: 'center' } : style}
+      data-file-icon-transformed={!!transform || undefined}
+      style={transform ? { ...style, transform } : style}
     >
       {alt && <title>{alt}</title>}
       <path d="M208 88h-56V32Z" opacity="0.2" />

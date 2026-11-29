@@ -186,32 +186,7 @@ function workbenchVimBridge({ CodeMirror, getCM }: VimPackage): Extension {
 }
 
 /** 命令行（`:`、`/`）与块状光标用工作台的颜色；选择器比包自带的样式多一层，盖得住它。 */
-const workbenchVimTheme = EditorView.theme({
-  '.cm-panels .cm-vim-panel': {
-    padding: '3px 10px',
-    color: 'var(--workbench-text)',
-    backgroundColor: 'var(--workbench-toolbar)',
-    fontFamily: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
-    fontSize: '12px',
-  },
-  '.cm-panels .cm-vim-panel input': {
-    color: 'inherit',
-    fontFamily: 'inherit',
-    fontSize: 'inherit',
-  },
-  '.cm-panels-bottom:has(> .cm-vim-panel)': {
-    borderTop: '1px solid var(--workbench-border)',
-  },
-  '.cm-vimCursorLayer .cm-fat-cursor': {
-    background: 'var(--workbench-editor-caret)',
-    color: 'var(--workbench-editor-bg) !important',
-  },
-  '&:not(.cm-focused) .cm-vimCursorLayer .cm-fat-cursor': {
-    background: 'none',
-    outline: 'solid 1px var(--workbench-editor-caret)',
-    color: 'transparent !important',
-  },
-})
+const workbenchVimTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-vim' })
 
 export interface WorkbenchEditorVimLayer {
   /** 挂进一个编辑器的扩展；要排在编辑器别的按键处理之前。 */

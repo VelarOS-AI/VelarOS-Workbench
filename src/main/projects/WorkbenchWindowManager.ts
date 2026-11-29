@@ -15,6 +15,7 @@ import {
   type WorkbenchProjectHubMenuCommand,
   type WorkbenchProjectHubState,
   type WorkbenchProjectOpenResult,
+  type WorkbenchProjectSwitchResult,
   type WorkbenchRecentProject,
 } from '../../shared/projectHub'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
@@ -257,11 +258,11 @@ export class WorkbenchWindowManager {
   public async switchProjectPath(
     sender: WebContents,
     path: string
-  ): Promise<WorkbenchProjectOpenResult> {
+  ): Promise<WorkbenchProjectSwitchResult> {
     const target = this.getRecord(sender)
     if (!target) return { ok: false, reason: 'missing' }
 
-    return this.queueProjectTransition(target, async (): Promise<WorkbenchProjectOpenResult> => {
+    return this.queueProjectTransition(target, async (): Promise<WorkbenchProjectSwitchResult> => {
       if (this.records.get(sender.id) !== target) return { ok: false, reason: 'canceled' }
       const projectPath = resolve(path)
       const failure = validateProjectDirectory(projectPath)
@@ -284,8 +285,13 @@ export class WorkbenchWindowManager {
 
       target.releasingProject = true
       try {
-        if (currentProjectPath)
-          await this.options.releaseProjectResources?.(sender.id, currentProjectPath)
+        if (currentProjectPath) {
+          try {
+            await this.options.releaseProjectResources?.(sender.id, currentProjectPath)
+          } catch {
+            return { ok: false, reason: 'release-failed' }
+          }
+        }
         if (this.records.get(sender.id) !== target) return { ok: false, reason: 'canceled' }
 
         // 释放期间另一个窗口可能已经打开目标；发布新根前重新核对唯一所有权。

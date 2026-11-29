@@ -536,6 +536,12 @@ export function StandaloneWorkbenchPagePresentation({
     if (!workbench.ensureNoUnsavedChanges()) return false
     try {
       const result = await window.velarosWorkbenchProjectHub.switchProjectPath(path)
+      if (!result.ok && result.reason === 'release-failed') {
+        translate.messageLatest.current.error({
+          title: translate.tLatest.current('workbench.openProjectFailed'),
+          description: translate.tLatest.current('workbench.projectSwitchReleaseFailed'),
+        })
+      }
       return result.ok
     } catch (error) {
       translate.messageLatest.current.error({

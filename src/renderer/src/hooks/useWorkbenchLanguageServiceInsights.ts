@@ -185,7 +185,7 @@ export function useWorkbenchLanguageServiceInsights({
             next.set(path, diagnostics)
             return next
           })
-        } else if (result.error.code !== 'CANCELLED') {
+        } else if (result.error.code === 'UNAVAILABLE') {
           // A healthy file can coexist with a missing server elsewhere in the workspace.
           const serviceId =
             resolveBuiltinWorkbenchLanguageService(getWorkbenchPathExtension(path))?.id ?? language

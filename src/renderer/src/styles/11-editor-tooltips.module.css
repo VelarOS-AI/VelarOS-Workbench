@@ -411,6 +411,14 @@
   pointer-events: none;
 }
 
+.editorSignatureTooltipHost[data-state='measuring'] {
+  visibility: hidden;
+}
+
+.editorSignatureTooltipHost[data-state='hidden'] {
+  display: none;
+}
+
 .editorSignatureTooltip {
   box-sizing: border-box;
   max-width: min(520px, calc(100vw - 32px));
@@ -575,4 +583,437 @@
   height: auto;
   border-color: var(--workbench-border);
   background: var(--workbench-surface);
+}
+
+/* 代码补全菜单与文档。 */
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete) {
+  padding: 0;
+  border: 1px solid var(--workbench-border);
+  border-radius: 7px;
+  color: var(--workbench-text);
+  background-color: var(--workbench-editor-tooltip-bg, var(--workbench-bg));
+  box-shadow: 0 8px 22px #17213826, 0 1px 3px #1721381c;
+  overflow: visible;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul) {
+  box-sizing: border-box;
+  width: min(clamp(19em, 33vw, 36em), calc(100vw - 24px));
+  max-width: none;
+  max-height: min(calc((var(--workbench-editor-line-height, 20.25px) + 4px) * 10 + 8px), 44vh);
+  margin: 0;
+  padding: 4px;
+  border-radius: inherit;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--workbench-editor-font-size, 12.5px);
+  line-height: var(--workbench-editor-line-height, 20.25px);
+  font-variant-ligatures: none;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--workbench-text-muted) 45%, transparent) transparent;
+  scrollbar-gutter: stable;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"]) {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1.7em auto minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+  column-gap: 0.58em;
+  min-height: calc(var(--workbench-editor-line-height, 20.25px) + 4px);
+  padding: 2px 8px 2px 5px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--workbench-text);
+  cursor: default;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"]:not([aria-selected="true"]):hover) {
+  background-color: color-mix(in oklab, var(--workbench-text) 5%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"][aria-selected="true"]) {
+  background-color: color-mix(in oklab, var(--workbench-theme-color) 14%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+  color: var(--workbench-text);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionLabel) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  grid-column: 2;
+  max-width: min(24ch, 43vw);
+  color: var(--workbench-text);
+  font-weight: 520;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"].cm-workbenchCompletionDeprecated .cm-completionLabel) {
+  color: var(--workbench-text-muted);
+  text-decoration: line-through;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionMatchedText) {
+  color: color-mix(in oklab, var(--workbench-theme-color) 62%, var(--workbench-text));
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionDetail) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.88em;
+  color: var(--workbench-text-muted);
+  font-style: normal;
+  grid-column: 3;
+  margin: 0;
+  opacity: 1;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionType),
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionSource) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.88em;
+  color: var(--workbench-text-muted);
+  font-style: normal;
+  grid-column: 4;
+  justify-self: end;
+  max-width: min(19ch, 25vw);
+  text-align: end;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionSource) {
+  font-family: var(--font-ui, system-ui, sans-serif);
+  unicode-bidi: plaintext;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon) {
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 1.55em;
+  block-size: 1.55em;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 1.28em 1.28em;
+  font-size: inherit;
+  opacity: 1;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon::after) {
+  content: none;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-class) {
+  background-image: url("../assets/jetbrains-icons/node-class.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-color) {
+  background-image: url("../assets/jetbrains-icons/node-property.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constant) {
+  background-image: url("../assets/jetbrains-icons/node-constant.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constructor) {
+  background-image: url("../assets/jetbrains-icons/node-constructor.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum) {
+  background-image: url("../assets/jetbrains-icons/node-enum.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum-member) {
+  background-image: url("../assets/jetbrains-icons/node-field.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-event) {
+  background-image: url("../assets/jetbrains-icons/node-method.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-file) {
+  background-image: url("../assets/jetbrains-icons/file-text.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-folder) {
+  background-image: url("../assets/jetbrains-icons/node-folder.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-function) {
+  background-image: url("../assets/jetbrains-icons/node-function.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-interface) {
+  background-image: url("../assets/jetbrains-icons/node-interface.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-keyword) {
+  background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-method) {
+  background-image: url("../assets/jetbrains-icons/node-method.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-namespace) {
+  background-image: url("../assets/jetbrains-icons/node-module.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-operator) {
+  background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-parameter) {
+  background-image: url("../assets/jetbrains-icons/node-parameter.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-property) {
+  background-image: url("../assets/jetbrains-icons/node-property.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-snippet) {
+  background-image: url("../assets/jetbrains-icons/node-template.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-tag) {
+  background-image: url("../assets/jetbrains-icons/node-tag.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-text) {
+  background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-type) {
+  background-image: url("../assets/jetbrains-icons/node-type.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-value) {
+  background-image: url("../assets/jetbrains-icons/node-constant.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-variable) {
+  background-image: url("../assets/jetbrains-icons/node-variable.svg?no-inline");
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo) {
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--workbench-border);
+  border-radius: 7px;
+  color: var(--workbench-text);
+  background-color: var(--workbench-editor-tooltip-bg, var(--workbench-bg));
+  box-shadow: 0 8px 22px #17213826, 0 1px 3px #1721381c;
+  font-size: var(--workbench-editor-font-size, 12.5px);
+  line-height: 1.5;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo:has(> .cm-workbenchCompletionPreview[hidden])) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.codeMirrorEditor :global(.cm-workbenchCompletionSignature) {
+  display: block;
+  padding: 8px 10px;
+  background-color: color-mix(in oklab, var(--workbench-text) 4%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.codeMirrorEditor :global(.cm-workbenchCompletionDocumentation) {
+  padding: 8px 10px;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.codeMirrorEditor :global(.cm-workbenchCompletionDocumentation code) {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  background-color: color-mix(in oklab, var(--workbench-text) 6%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+}
+
+.codeMirrorEditor :global(.cm-workbenchCompletionCodeBlock) {
+  display: block;
+  padding: 6px 8px;
+  margin: 5px 0;
+  border-radius: 4px;
+}
+
+.codeMirrorEditor :global(.cm-workbenchCompletionDocumentation a) {
+  color: var(--workbench-code-token-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-keyword) {
+  color: var(--workbench-code-token-keyword);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-builtinType) {
+  color: var(--workbench-code-token-type);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-type) {
+  color: var(--workbench-code-token-type);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-name) {
+  color: var(--workbench-code-token-property);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-function) {
+  color: var(--workbench-code-token-function);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-number) {
+  color: var(--workbench-code-token-number);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-string) {
+  color: var(--workbench-code-token-string);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-operator) {
+  color: var(--workbench-code-token-operator);
+}
+
+.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo .cm-workbenchCompletionToken-link) {
+  color: var(--workbench-code-token-link);
+}
+
+.codeMirrorEditor :global(.cm-workbenchCompletionOrigin) {
+  padding: 6px 10px;
+  border-top: 1px solid var(--workbench-border);
+  color: var(--workbench-text-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete) {
+  box-shadow: 0 8px 22px #0008, 0 1px 3px #0008;
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"][aria-selected="true"]) {
+  background-color: color-mix(in oklab, var(--workbench-theme-color) 22%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionMatchedText) {
+  color: color-mix(in oklab, var(--workbench-theme-color) 65%, var(--workbench-text));
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon) {
+  background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-class) {
+  background-image: url("../assets/jetbrains-icons/node-class_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-color) {
+  background-image: url("../assets/jetbrains-icons/node-property_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constant) {
+  background-image: url("../assets/jetbrains-icons/node-constant_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constructor) {
+  background-image: url("../assets/jetbrains-icons/node-constructor_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum) {
+  background-image: url("../assets/jetbrains-icons/node-enum_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum-member) {
+  background-image: url("../assets/jetbrains-icons/node-field_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-event) {
+  background-image: url("../assets/jetbrains-icons/node-method_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-file) {
+  background-image: url("../assets/jetbrains-icons/file-text_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-folder) {
+  background-image: url("../assets/jetbrains-icons/node-folder_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-function) {
+  background-image: url("../assets/jetbrains-icons/node-function_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-interface) {
+  background-image: url("../assets/jetbrains-icons/node-interface_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-keyword) {
+  background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-method) {
+  background-image: url("../assets/jetbrains-icons/node-method_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-namespace) {
+  background-image: url("../assets/jetbrains-icons/node-module_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-operator) {
+  background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-parameter) {
+  background-image: url("../assets/jetbrains-icons/node-parameter_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-property) {
+  background-image: url("../assets/jetbrains-icons/node-property_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-snippet) {
+  background-image: url("../assets/jetbrains-icons/node-template_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-tag) {
+  background-image: url("../assets/jetbrains-icons/node-tag_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-text) {
+  background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-type) {
+  background-image: url("../assets/jetbrains-icons/node-type_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-value) {
+  background-image: url("../assets/jetbrains-icons/node-constant_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-variable) {
+  background-image: url("../assets/jetbrains-icons/node-variable_dark.svg?no-inline");
+}
+
+.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-completionInfo) {
+  box-shadow: 0 8px 22px #0008, 0 1px 3px #0008;
 }

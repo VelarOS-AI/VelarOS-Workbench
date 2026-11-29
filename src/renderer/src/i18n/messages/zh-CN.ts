@@ -94,6 +94,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     fileWatchUnavailableDescription:
       '磁盘上的改动暂时不会自动出现在文件树和打开的文件里，正在后台重试；需要时可以手动刷新文件树。{reason}',
     openProjectFailed: '打开工程失败',
+    projectSwitchReleaseFailed: '当前项目的后台任务未能关闭，已保留当前项目。请重试切换。',
     openProjectWindowFailed: '打开工程窗口失败',
     openFullIde: '打开完整 IDE',
     addProjectFailed: '添加工程失败',

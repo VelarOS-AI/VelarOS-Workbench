@@ -1017,7 +1017,7 @@ export function WorkbenchSettingsDialog({
           title={t('workbench.settingsProductAnalytics')}
           description={t('workbench.settingsProductAnalyticsDescription')}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className={styles.workbenchSettingsAnalyticsControls}>
             <IconButton
               label={t('workbench.settingsProductAnalyticsDetails')}
               size="icon-sm"

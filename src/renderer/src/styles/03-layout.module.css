@@ -212,6 +212,15 @@
 }
 
 /* 拖分隔条期间（外壳带 data-pane-resizing）：调试浏览器等 webview / iframe 不吃指针，拖过去也不断。 */
+:global(body[data-workbench-resizing]) {
+  cursor: col-resize;
+  user-select: none;
+}
+
+:global(body[data-workbench-resizing='command']) {
+  cursor: row-resize;
+}
+
 .workbenchShell[data-pane-resizing] webview,
 .workbenchShell[data-pane-resizing] iframe {
   pointer-events: none;

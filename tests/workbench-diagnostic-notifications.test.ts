@@ -4,7 +4,7 @@ import { build, stop } from 'esbuild'
 
 afterAll(() => stop())
 
-test('a healthy sibling does not rearm an unavailable language service notification', async () => {
+test('diagnostics only notify for unavailable services, with one notice per workspace and service', async () => {
   const bundle = await build({
     stdin: {
       contents: `
@@ -26,11 +26,14 @@ test('a healthy sibling does not rearm an unavailable language service notificat
             if (path.endsWith('.vue')) {
               return { ok: false, error: { code: 'UNAVAILABLE', message: 'Vue language server unavailable' } }
             }
+            if (path === 'slow.css') {
+              return { ok: false, error: { code: 'TIMEOUT', message: 'Code diagnostics timed out' } }
+            }
             return { ok: true, data: { projectRoot, path, diagnostics: [] } }
           },
         } } }
         const localization = { locale: 'en-US', t: key => key, async setLocale() {} }
-        const tabs = ['App.vue', 'style.css'].map(path => ({ path, content: '', file: { content: '' } }))
+        const tabs = ['App.vue', 'style.css', 'slow.css'].map(path => ({ path, content: '', file: { content: '' } }))
 
         function Diagnostics() {
           const [externalRevision, setRevision] = useState(0)
@@ -64,10 +67,10 @@ test('a healthy sibling does not rearm an unavailable language service notificat
 
     const requests = page.locator('#requests li')
     const notices = page.locator('#notifications li')
-    await expect(requests).toHaveText(['/first/App.vue', '/first/style.css'])
+    await expect(requests).toHaveText(['/first/App.vue', '/first/style.css', '/first/slow.css'])
     await expect(notices).toHaveText(['Vue language server unavailable'])
 
-    for (const expectedCount of [4, 6]) {
+    for (const expectedCount of [6, 9]) {
       await page.getByRole('button', { name: 'Refresh' }).click()
       await expect(requests).toHaveCount(expectedCount)
       await expect(requests).toContainText(['/first/App.vue', '/first/style.css'])

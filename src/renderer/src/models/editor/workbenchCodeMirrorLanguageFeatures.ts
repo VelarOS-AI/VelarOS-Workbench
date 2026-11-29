@@ -785,8 +785,7 @@ export function createWorkbenchSignatureHelpExtension(
         this.tooltip.replaceChildren(buildSignatureHelpDom(signatureHelp, classes))
         const tooltip = this.tooltip
         const generation = this.requestGeneration
-        tooltip.style.visibility = 'hidden'
-        tooltip.style.display = 'block'
+        tooltip.dataset.state = 'measuring'
         this.view.requestMeasure({
           key: this,
           read: (view) => {
@@ -808,7 +807,7 @@ export function createWorkbenchSignatureHelpExtension(
             if (!placement || this.requestGeneration !== generation) return
             tooltip.style.left = `${placement.left}px`
             tooltip.style.top = `${placement.top}px`
-            tooltip.style.visibility = ''
+            tooltip.dataset.state = 'visible'
           },
         })
       }
@@ -818,7 +817,7 @@ export function createWorkbenchSignatureHelpExtension(
         if (this.timer !== null) clearTimeout(this.timer)
         this.timer = null
         if (!this.tooltip) return
-        this.tooltip.style.display = 'none'
+        this.tooltip.dataset.state = 'hidden'
       }
     }
   )

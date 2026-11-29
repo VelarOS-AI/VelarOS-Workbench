@@ -596,17 +596,11 @@ export class WorkbenchLanguageServiceWorkerClient {
     if (pending.timeout) clearTimeout(pending.timeout)
     if (pending.supersedeKey && this.supersedable.get(pending.supersedeKey) === pending.id)
       this.supersedable.delete(pending.supersedeKey)
-    if (pending.tools) {
-      void pending.tools.close(pending.deadlineAt ?? Date.now(), error).then(
-        () => pending.reject(error),
-        (closeError: unknown) =>
-          pending.reject(
-            AppError.from(
-              new AggregateError([error, closeError], 'Language request and tool close failed')
-            )
-          )
-      )
-    } else pending.reject(error)
+    void pending.tools?.close(pending.deadlineAt ?? Date.now(), error).catch((closeError: unknown) => {
+      if (AppError.from(closeError).code !== 'TIMEOUT')
+        log.warn('language_project_tool_close_failed', { error: closeError })
+    })
+    pending.reject(error)
   }
 
   /** 取消一个请求：调用方立刻得到取消错误，worker 丢掉还在排队的它、放弃正在算的它。 */

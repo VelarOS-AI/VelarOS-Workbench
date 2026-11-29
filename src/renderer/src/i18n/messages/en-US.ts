@@ -108,6 +108,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     fileWatchUnavailableDescription:
       'Changes on disk will not show up in the file tree or open files until watching recovers; retrying in the background. Refresh the file tree to catch up. {reason}',
     openProjectFailed: 'Failed to open project',
+    projectSwitchReleaseFailed: 'Background tasks in the current project could not close. The current project is still open. Try switching again.',
     openProjectWindowFailed: 'Failed to open project window',
     openFullIde: 'Open full IDE',
     addProjectFailed: 'Failed to add project',

@@ -10,7 +10,7 @@ import {
   workbenchHighlightViewportChanged,
 } from './workbenchCodeMirrorHighlightViewport'
 import { languageServiceRangeToOffsets } from './workbenchCodeMirrorLanguageService'
-import { getWorkbenchCodeTokenPalette } from './workbenchCodeMirrorTheme'
+import { getWorkbenchCodeTokenCssVariables } from './workbenchCodeMirrorTheme'
 
 const semanticTokensRefreshEffect = StateEffect.define<void>()
 const SemanticTokenDelayMs = 650
@@ -56,53 +56,13 @@ const SemanticBuiltinOwnerTokenKinds = new Set([
   'variable',
 ])
 
-function semanticTokenTheme(theme: WorkbenchThemeId): Extension {
-  const palette = getWorkbenchCodeTokenPalette(theme)
-  return EditorView.theme({
-    '& .cm-workbenchSemantic-namespace, & .cm-workbenchSemantic-namespace *, & .cm-workbenchSemantic-type, & .cm-workbenchSemantic-type *, & .cm-workbenchSemantic-class, & .cm-workbenchSemantic-class *, & .cm-workbenchSemantic-interface, & .cm-workbenchSemantic-interface *, & .cm-workbenchSemantic-struct, & .cm-workbenchSemantic-struct *, & .cm-workbenchSemantic-typeParameter, & .cm-workbenchSemantic-typeParameter *': {
-      color: `${palette.type} !important`,
-    },
-    '& .cm-workbenchSemantic-enum, & .cm-workbenchSemantic-enum *': {
-      color: `${palette.type} !important`,
-    },
-    '& .cm-workbenchSemantic-builtinType, & .cm-workbenchSemantic-builtinType *': {
-      color: `${palette.type} !important`,
-    },
-    '& .cm-workbenchSemantic-enumMember, & .cm-workbenchSemantic-enumMember *': {
-      color: `${palette.property} !important`,
-    },
-    '& .cm-workbenchSemantic-frameworkDefinition, & .cm-workbenchSemantic-frameworkDefinition *': {
-      color: `${palette.frameworkDefinition} !important`,
-    },
-    '& .cm-workbenchSemantic-keyword, & .cm-workbenchSemantic-keyword *': {
-      color: `${palette.keyword} !important`,
-    },
-    '& .cm-workbenchSemantic-function, & .cm-workbenchSemantic-function *, & .cm-workbenchSemantic-method, & .cm-workbenchSemantic-method *': {
-      color: `${palette.function} !important`,
-    },
-    '& .cm-workbenchSemantic-property, & .cm-workbenchSemantic-property *, & .cm-workbenchSemantic-event, & .cm-workbenchSemantic-event *': {
-      color: `${palette.property} !important`,
-    },
-    '& .cm-workbenchSemantic-parameter, & .cm-workbenchSemantic-parameter *': {
-      color: `${palette.variable} !important`,
-    },
-    '& .cm-workbenchSemantic-variable, & .cm-workbenchSemantic-variable *': {
-      color: `${palette.variable} !important`,
-    },
-    '& .cm-workbenchSemantic-macro, & .cm-workbenchSemantic-macro *, & .cm-workbenchSemantic-decorator, & .cm-workbenchSemantic-decorator *': {
-      color: `${palette.decorator} !important`,
-    },
-    '& .cm-workbenchSemanticModifier-deprecated': {
-      textDecoration: 'line-through',
-    },
-    '& .cm-workbenchSemanticModifier-readonly': {
-      fontStyle: 'normal',
-    },
-  })
-}
-
 export function getWorkbenchSemanticTokenTheme(theme: WorkbenchThemeId): Extension {
-  return semanticTokenTheme(theme)
+  return EditorView.editorAttributes.of({
+    class: 'cm-workbench-semantic',
+    style: Object.entries(getWorkbenchCodeTokenCssVariables(theme))
+      .map(([property, value]) => `${property}:${value}`)
+      .join(';'),
+  })
 }
 
 export interface WorkbenchSemanticTokensRuntime {

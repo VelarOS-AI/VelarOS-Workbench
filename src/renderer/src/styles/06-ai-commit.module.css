@@ -153,9 +153,15 @@
 }
 
 .commitFileList {
+  --commit-file-row-height: 24px;
+
   @apply flex min-w-0 flex-col;
   margin-left: 35px;
   padding-block: 2px 5px;
+}
+
+.commitFileListSpacer {
+  flex-shrink: 0;
 }
 
 /* 勾选框 | 文件 | 状态 | 暂存 / 取消暂存 / 标记已解决 | 回滚 | 定位 */

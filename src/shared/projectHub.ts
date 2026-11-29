@@ -73,6 +73,10 @@ export type WorkbenchProjectOpenResult =
   | { ok: true; project: WorkbenchOpenedProject }
   | { ok: false; reason: WorkbenchProjectOpenFailureReason }
 
+export type WorkbenchProjectSwitchResult =
+  | WorkbenchProjectOpenResult
+  | { ok: false; reason: 'release-failed' }
+
 export interface WorkbenchProjectDropResult {
   opened: WorkbenchOpenedProject[]
   openedFiles: Array<{
@@ -118,7 +122,7 @@ export interface WorkbenchProjectHubBridge {
   getState: () => Promise<WorkbenchProjectHubState>
   openProjectDialog: () => Promise<WorkbenchProjectOpenResult>
   openProjectPath: (path: string) => Promise<WorkbenchProjectOpenResult>
-  switchProjectPath: (path: string) => Promise<WorkbenchProjectOpenResult>
+  switchProjectPath: (path: string) => Promise<WorkbenchProjectSwitchResult>
   openProjectDialogInNewWindow: () => Promise<WorkbenchProjectOpenResult>
   openProjectPathInNewWindow: (path: string) => Promise<WorkbenchProjectOpenResult>
   cloneProjectInNewWindow: (remoteUrl: string) => Promise<WorkbenchProjectCloneResult>

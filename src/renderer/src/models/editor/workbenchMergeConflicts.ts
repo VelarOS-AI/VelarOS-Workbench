@@ -454,63 +454,7 @@ export function collectWorkbenchMergeConflictLineKinds(
   return kinds
 }
 
-const mergeConflictTheme = EditorView.baseTheme({
-  '.cm-mergeConflictCurrent': {
-    backgroundColor: 'color-mix(in srgb, var(--status-green, #15803d) 12%, transparent)',
-  },
-  '.cm-mergeConflictIncoming': {
-    backgroundColor: 'color-mix(in srgb, var(--status-blue, #2563eb) 12%, transparent)',
-  },
-  '.cm-mergeConflictBase': {
-    backgroundColor: 'color-mix(in srgb, var(--muted-foreground, #6b7280) 10%, transparent)',
-  },
-  '.cm-mergeConflictMarker': { fontWeight: '600' },
-  '.cm-mergeConflictMarker-current': {
-    backgroundColor: 'color-mix(in srgb, var(--status-green, #15803d) 24%, transparent)',
-  },
-  '.cm-mergeConflictMarker-incoming': {
-    backgroundColor: 'color-mix(in srgb, var(--status-blue, #2563eb) 24%, transparent)',
-  },
-  '.cm-mergeConflictMarker-base, .cm-mergeConflictMarker-separator': {
-    backgroundColor: 'color-mix(in srgb, var(--muted-foreground, #6b7280) 18%, transparent)',
-  },
-  '.cm-mergeConflictOnlyHere': {
-    boxShadow: 'inset 3px 0 0 var(--status-amber, #d97706)',
-  },
-  '.cm-mergeConflictSame': { opacity: '0.55' },
-  '.cm-mergeConflictLabel': {
-    marginLeft: '1.5em',
-    color: 'var(--muted-foreground, #6b7280)',
-    fontFamily: 'var(--font-sans, system-ui)',
-    fontSize: '0.85em',
-    fontWeight: '400',
-    userSelect: 'none',
-  },
-  '.cm-mergeConflictActions': {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '2px',
-    padding: '2px 0 1px',
-    color: 'var(--muted-foreground, #6b7280)',
-    fontFamily: 'var(--font-sans, system-ui)',
-    fontSize: '11px',
-    lineHeight: '16px',
-  },
-  '.cm-mergeConflictAction': {
-    padding: '0 4px',
-    border: '0',
-    borderRadius: '3px',
-    background: 'transparent',
-    color: 'inherit',
-    cursor: 'pointer',
-    font: 'inherit',
-  },
-  '.cm-mergeConflictAction:hover': {
-    color: 'var(--workbench-theme-color, #2563eb)',
-    textDecoration: 'underline',
-  },
-  '.cm-mergeConflictActionSeparator': { opacity: '0.5' },
-})
+const mergeConflictTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-merge-conflicts' })
 
 /**
  * 合并冲突的编辑扩展，放进每个文件的扩展列表里。`translate` 是编辑器的翻译函数（传一个读当前语言的，

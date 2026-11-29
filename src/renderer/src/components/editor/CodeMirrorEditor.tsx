@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   forwardRef,
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
@@ -174,6 +175,7 @@ import {
 import {
   getWorkbenchCodeMirrorLintTheme,
   getWorkbenchCodeMirrorTheme,
+  getWorkbenchCodeTokenCssVariables,
 } from '@renderer/models/editor/workbenchCodeMirrorTheme'
 import { createWorkbenchTokenOccurrenceHighlightExtension } from '@renderer/models/editor/workbenchCodeMirrorTokenOccurrenceHighlight'
 import {
@@ -270,6 +272,7 @@ import {
   useWorkbenchCommentStore,
 } from '@renderer/models/workbenchCommentStore'
 import {
+  isWorkbenchDarkTheme,
   readWorkbenchPreferences,
   type WorkbenchThemeId,
 } from '@renderer/models/workbenchPreferences'
@@ -578,26 +581,7 @@ const workbenchCodeMirrorBaseExtensions: Extension[] = [
 ]
 
 /** 覆盖编辑器挂载组件的视觉样式；几何尺寸由 metrics compartment 统一管理。 */
-const workbenchEditorChromeTheme = EditorView.theme(
-  {
-    '.cm-cursor': {
-      borderLeftStyle: 'solid',
-      borderLeftColor: 'var(--workbench-editor-caret)',
-    },
-    '.cm-tooltip': {
-      backgroundColor: 'var(--workbench-editor-tooltip-bg, #ffffff)',
-      border: '1px solid var(--workbench-editor-gutter-border, #d0d7e2)',
-      borderRadius: '8px',
-      boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
-      overflow: 'hidden',
-    },
-    '.cm-tooltip-hover, .cm-tooltip.cm-tooltip-hover': {
-      maxHeight: 'min(420px, 50vh)',
-      backgroundColor: 'var(--workbench-editor-tooltip-bg, #ffffff)',
-    },
-  },
-  { dark: false }
-)
+const workbenchEditorChromeTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-editor-chrome' })
 
 function clampPosition(position: number, docLength: number): number {
   return Math.min(Math.max(0, position), docLength)
@@ -1465,6 +1449,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     )
     const autocompleteTheme = useMemo(
       () => getWorkbenchCodeMirrorAutocompleteTheme(workbenchTheme),
+      [workbenchTheme]
+    )
+    const editorPaletteStyle = useMemo(
+      () => getWorkbenchCodeTokenCssVariables(workbenchTheme) as CSSProperties,
       [workbenchTheme]
     )
     const editorMetricsExtension = useMemo(
@@ -3347,7 +3335,9 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         <div
           ref={containerRef}
           className={styles.codeMirrorEditor}
+          data-code-theme-dark={isWorkbenchDarkTheme(workbenchTheme) || undefined}
           data-language-support={languageSupport.mode}
+          style={editorPaletteStyle}
           onContextMenu={openEditorContextMenu}
         />
         {!!(

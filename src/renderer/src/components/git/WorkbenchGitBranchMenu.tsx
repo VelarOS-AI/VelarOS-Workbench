@@ -62,7 +62,6 @@ const BranchIndentStepPx = 14
 const BranchRowPaddingPx = 6
 
 const MenuItemSelector = 'input, [data-git-menu-item]:not(:disabled)'
-const SubmenuGap = 8
 const SubmenuViewportInset = 8
 
 interface WorkbenchGitBranchMenuProps {
@@ -171,21 +170,27 @@ export function WorkbenchGitBranchMenu({
     const view = menu?.ownerDocument.defaultView
     if (!menu || !details || !row || !panel || !view) return
 
+    const gap = Number.parseFloat(
+      view.getComputedStyle(details).getPropertyValue('--git-branch-submenu-gap')
+    ) || 0
+
     const position = (): void => {
       const origin = menu.getBoundingClientRect()
       const bounds = panel.getBoundingClientRect()
       const anchor = row.getBoundingClientRect()
       const list = row.closest(`.${styles.gitBranchMenuList}`)?.getBoundingClientRect()
       const { width, height } = details.getBoundingClientRect()
-      const right = bounds.right + SubmenuGap
-      const left = bounds.left - SubmenuGap - width
+      const right = bounds.right + gap
+      const left = bounds.left - gap - width
       const maxX = view.innerWidth - width - SubmenuViewportInset
       const x = right <= maxX || left < SubmenuViewportInset ? right : left
       const maxY = view.innerHeight - height - SubmenuViewportInset
       details.style.left = `${Math.max(SubmenuViewportInset, Math.min(x, maxX)) - origin.left}px`
       details.style.top = `${Math.max(SubmenuViewportInset, Math.min(anchor.top, maxY)) - origin.top}px`
-      details.style.visibility =
-        list && (anchor.bottom <= list.top || anchor.top >= list.bottom) ? 'hidden' : 'visible'
+      details.toggleAttribute(
+        'data-visible',
+        !list || (anchor.bottom > list.top && anchor.top < list.bottom)
+      )
       details.dataset.side = x === left ? 'left' : 'right'
     }
 

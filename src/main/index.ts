@@ -484,33 +484,38 @@ if (hasSingleInstanceLock)
       createBrowserWindow: createWorkbenchWindow,
       onLastProjectClosed: () => app.quit(),
       releaseProjectResources: async (ownerId, projectRoot) => {
-        const releases: Array<() => unknown> = [
-          () => sessionPeers?.releaseProject(projectRoot),
-          () => watchIpc.closeSubscriptionsForSender(ownerId),
+        const releases = {
+          peers: () => sessionPeers?.releaseProject(projectRoot),
+          watchers: () => watchIpc.closeSubscriptionsForSender(ownerId),
           // 先登记调试关闭，再登记终端关闭；两者都保留到实际收束。
-          () => providers.parts.debug.closeSessionsForOwner(ownerId),
-          () => fsIpc.cancelCommandsForSender(ownerId),
-          () => providers.parts.terminal.closeSessionsForOwner(ownerId),
-          () => providers.language.invalidateProject({ projectRoot }),
+          debugger: () => providers.parts.debug.closeSessionsForOwner(ownerId),
+          commands: () => fsIpc.cancelCommandsForSender(ownerId),
+          terminal: () => providers.parts.terminal.closeSessionsForOwner(ownerId),
+          language: () => providers.language.invalidateProject({ projectRoot }),
           // 窗口关掉或切走项目：这个项目里还在跑的对话一并停下，浏览器页面一并离站。
-          () => conversationRuntime.cancelProject(projectRoot),
-          () => browserService.releaseProject(projectRoot),
-          () => fsIpc.cancelContentSearchesForSender(ownerId),
-        ]
+          conversation: () => {
+            if (!shutdownStarted) return conversationRuntime.cancelProject(projectRoot)
+          },
+          browser: () => browserService.releaseProject(projectRoot),
+          searches: () => fsIpc.cancelContentSearchesForSender(ownerId),
+        }
+        const tasks = Object.entries(releases)
         const results = await Promise.allSettled(
-          releases.map((release) => Promise.resolve().then(release))
+          tasks.map(([, release]) => Promise.resolve().then(release))
         )
-        const failures = results.flatMap((result) =>
-          result.status === 'rejected' ? [result.reason] : []
+        const failures = results.flatMap((result, index) =>
+          result.status === 'rejected' ? [{ resource: tasks[index]![0], error: result.reason }] : []
         )
         if (failures.length) {
-          const error = new AggregateError(failures, 'Failed to release project resources')
           console.error('[workbench-app] failed to release project resources', {
-            error,
+            failures,
             ownerId,
             projectRoot,
           })
-          throw error
+          throw new AggregateError(
+            failures.map(({ error }) => error),
+            'Failed to release project resources'
+          )
         }
       },
     })

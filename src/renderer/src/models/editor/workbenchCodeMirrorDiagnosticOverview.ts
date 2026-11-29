@@ -123,7 +123,6 @@ function renderOverviewMarkers(
     bar.className = `cm-workbenchDiagnosticOverviewMark cm-workbenchDiagnosticOverviewMark-${marker.severity}`
     const layout = overviewMarkerBarLayout(view, marker.line, contentHeight)
     bar.style.top = `${layout.topPercent}%`
-    bar.style.height = `${WORKBENCH_DIAGNOSTIC_OVERVIEW_BAR_HEIGHT_PX}px`
     return bar
   })
 

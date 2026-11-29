@@ -1239,3 +1239,9 @@
 .workbenchSettingsModelKeyControl input {
   min-width: 0;
 }
+
+.workbenchSettingsAnalyticsControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

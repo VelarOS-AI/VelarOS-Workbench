@@ -1068,19 +1068,19 @@ export class ExternalLspClient {
     const command = this.descriptor.command
     if (!command)
       throw new AppError(
-        'INVARIANT',
+        'UNAVAILABLE',
         workbenchMainText('language.serverCommandMissing', { server: this.descriptor.label })
       )
 
     const launch = launchFor(this.runtimeRoot, this.descriptor, this.workspaceRoot)
     const pathValue = extendPath(this.runtimeRoot, this.workspaceRoot)
-    if (launch.unavailableMessage) throw new AppError('INVARIANT', launch.unavailableMessage)
+    if (launch.unavailableMessage) throw new AppError('UNAVAILABLE', launch.unavailableMessage)
     if (!launch.electronRunAsNode && !executableExists(launch.command, pathValue)) {
       const installHint = this.descriptor.packageName
         ? workbenchMainText('language.installPackageHint', { package: this.descriptor.packageName })
         : workbenchMainText('language.installToolchainHint')
       throw new AppError(
-        'INVARIANT',
+        'UNAVAILABLE',
         workbenchMainText('language.serverNotFound', {
           server: this.descriptor.label,
           command: launch.command,
@@ -1127,7 +1127,7 @@ export class ExternalLspClient {
       if (this.disposed || this.process !== child) return
       this.fail(
         new AppError(
-          'INTERNAL',
+          'UNAVAILABLE',
           workbenchMainText('language.serverExited', {
             server: this.descriptor.label,
             reason: signal ?? code ?? 'unknown',
@@ -1255,7 +1255,7 @@ export class ExternalLspClient {
         () =>
           abandon(
             new AppError(
-              'INTERNAL',
+              'TIMEOUT',
               workbenchMainText('language.requestTimedOut', {
                 server: this.descriptor.label,
                 method,

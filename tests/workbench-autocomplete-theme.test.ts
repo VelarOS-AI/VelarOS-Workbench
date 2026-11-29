@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -14,7 +15,14 @@ import type { WorkbenchThemeId } from '../src/renderer/src/models/workbenchPrefe
 
 function autocompleteThemeRules(theme: WorkbenchThemeId): string {
   const state = EditorState.create({ extensions: [getWorkbenchCodeMirrorAutocompleteTheme(theme)] })
-  return state.facet(EditorView.styleModule).flatMap((module) => module.getRules()).join('\n')
+  const css = readFileSync(
+    new URL('../src/renderer/src/styles/11-editor-tooltips.module.css', import.meta.url), 'utf8'
+  )
+  const dark = state.facet(EditorView.darkTheme)
+  return css.split('}').filter((rule) =>
+    rule.includes('.codeMirrorEditor :global(') ||
+    (dark && rule.includes(".codeMirrorEditor[data-code-theme-dark='true'] :global("))
+  ).map((rule) => `${rule.trim()}}`).join('\n')
 }
 
 void test('completion geometry follows editor metrics instead of a fixed popup scale', () => {
@@ -35,7 +43,7 @@ void test('completion selection uses the live theme background without a left st
   for (const rules of [light, dark]) {
     assert.match(rules, /var\(--workbench-theme-color\)/u)
     assert.match(rules, /var\(--workbench-editor-tooltip-bg, var\(--workbench-bg\)\)/u)
-    const selection = rules.match(/\[role="option"\]\[aria-selected="true"\] \{([^}]+)\}/u)?.[1] ?? ''
+    const selection = rules.match(/\[role="option"\]\[aria-selected="true"\]\) \{([^}]+)\}/u)?.[1] ?? ''
     assert.match(selection, /background-color: color-mix\(/u)
     assert.doesNotMatch(selection, /box-shadow:|border-left:/u)
   }

@@ -69,7 +69,6 @@ function arboristTreeRowOuterStyle(
   return {
     ...base,
     paddingLeft: indent + leadingGutter,
-    paddingRight: TREE_ROW_SIDE_GUTTER,
   }
 }
 

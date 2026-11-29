@@ -261,6 +261,27 @@ void describe('Workbench project window ownership', () => {
     }
   })
 
+  void test('switch reports a release failure without replacing the current project and can retry', async () => {
+    let attempted = false
+    const f = await projectTransitionFixture(async () => {
+      if (attempted) return
+      attempted = true
+      throw new Error('resource owner did not close')
+    })
+    try {
+      assert.deepEqual(await f.manager.switchProjectPath(f.sender, f.roots[1]), {
+        ok: false,
+        reason: 'release-failed',
+      })
+      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[0])
+      f.manager.assertProjectForWebContents(f.sender, f.roots[0])
+      assert.equal((await f.manager.switchProjectPath(f.sender, f.roots[1])).ok, true)
+      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[1])
+    } finally {
+      await rm(f.dataRoot, { recursive: true, force: true })
+    }
+  })
+
   void test('a closed project window cannot accept a late switch completion', async () => {
     const release = Promise.withResolvers<void>()
     const started = Promise.withResolvers<void>()

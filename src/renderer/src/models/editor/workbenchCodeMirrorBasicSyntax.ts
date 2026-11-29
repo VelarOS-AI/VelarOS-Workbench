@@ -178,11 +178,7 @@ const JavaScriptFamilyLanguageIds = new Set([
   ...TypeScriptLanguageIds,
 ])
 
-const basicKeywordTheme = EditorView.baseTheme({
-  '.cm-workbenchBasicKeyword': {
-    color: 'var(--workbench-editor-hover-keyword, #0033b3) !important',
-  },
-})
+const basicKeywordTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-editor-keywords' })
 
 function keywordPatternFor(languageId: string): Nullable<RegExp> {
   const normalized = languageId.trim().toLowerCase()
