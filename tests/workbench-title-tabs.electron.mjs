@@ -35,12 +35,16 @@ const entry = `
 import '/src/renderer/src/styles/globalStyles.ts';
 import React from 'react';
 import {createRoot} from 'react-dom/client';
+import {ImagePreviewDialog} from '@velaros-ai/ui/primitives/overlays/ImagePreviewDialog';
 import {WorkbenchWindowChrome} from '/src/renderer/src/components/chrome/WorkbenchWindowChrome.tsx';
 import {EditorTabBar} from '/src/renderer/src/components/editor/EditorTabBar.tsx';
 import {WorkbenchLocalizationProvider} from '/src/renderer/src/i18n/WorkbenchLocalizationProvider.tsx';
 import styles from '/src/renderer/src/styles/workbenchPageStyles.ts';
 const noop = () => {};
-window.velarosWorkbenchWindowState = {getState: async () => ({fullScreen:false}), onChanged: () => noop};
+window.velarosWorkbenchWindowState = {
+ getState: async () => ({fullScreen:false}),
+ onChanged: callback => { window.setFullScreen = fullScreen => callback({fullScreen}); return noop; }
+};
 const tab = (path, dirty = false) => ({path, content: dirty ? 'edited' : 'text', file: {projectRoot: '/fixture', path, content: 'text', size: 4, modifiedAt: 1, totalLines: 1, truncated: false, encoding: 'utf8', eol: 'lf'}});
 window.closedTabs = []; window.unpinnedTabs = [];
 const props = {
@@ -49,7 +53,15 @@ const props = {
  onOpenTabContextMenu:noop,onRunTabContextAction:noop,onSelectOpenFile:noop,onKeepOpenFile:noop,onPinOpenFile:noop,onUnpinOpenFile:path=>window.unpinnedTabs.push(path),onMoveTabToGroup:noop,
  onCloseOpenFile:path=>window.closedTabs.push(path),onCloseOtherOpenFiles:noop,onCloseAllOpenFiles:noop,onCloseUnmodifiedOpenFiles:noop,onCloseOpenFilesToRight:noop,onRevertOpenFile:noop,onReorderOpenTabs:noop,onSaveAllOpenFiles:noop
 };
-createRoot(document.getElementById('root')).render(<WorkbenchWindowChrome><WorkbenchLocalizationProvider value={{locale:'zh-CN',setLocale:async()=>{},t:key=>key}}><div className={styles.root+' '+styles.workbenchShell}><EditorTabBar {...props}/></div></WorkbenchLocalizationProvider></WorkbenchWindowChrome>);
+const image = {id:'image', alt:'Fixture image', src:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'};
+function Fixture() {
+ const [openIndex, setOpenIndex] = React.useState(null);
+ return <WorkbenchWindowChrome><WorkbenchLocalizationProvider value={{locale:'zh-CN',setLocale:async()=>{},t:key=>key}}>
+   <div className={styles.root+' '+styles.workbenchShell}><EditorTabBar {...props}/><button onClick={()=>setOpenIndex(0)}>Preview image</button></div>
+   <ImagePreviewDialog items={[image]} openIndex={openIndex} onOpenIndexChange={setOpenIndex}/>
+ </WorkbenchLocalizationProvider></WorkbenchWindowChrome>;
+}
+createRoot(document.getElementById('root')).render(<Fixture/>);
 `
 let app
 let server
@@ -202,6 +214,23 @@ try {
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()))
       .toBe('Fallback')
+  })
+  await check('image preview covers window content and keeps the caption clear', async () => {
+    await page.getByRole('button', { name: 'Preview image' }).click()
+    const caption = page.locator('.workbench-native-caption')
+    const overlay = page.locator('.velar-image-preview-dialog-overlay')
+    const dialog = page.getByRole('dialog', { name: 'Fixture image' })
+    const { y, height } = await caption.boundingBox()
+    await expect(overlay).toHaveCSS('top', `${y + height}px`)
+    await expect(dialog).toHaveCSS('top', `${y + height}px`)
+    await expect(dialog).toHaveCSS('bottom', '0px')
+    await page.evaluate(() => window.setFullScreen(true))
+    await expect(caption).toHaveCount(0)
+    await expect(overlay).toHaveCSS('top', '0px')
+    await expect(dialog).toHaveCSS('top', '0px')
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await page.evaluate(() => window.setFullScreen(false))
   })
   console.info(
     `${passed} Electron checks passed (real component/styles; isolated title function, not full app).`

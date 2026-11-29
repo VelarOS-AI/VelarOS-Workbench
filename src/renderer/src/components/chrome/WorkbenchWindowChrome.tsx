@@ -41,7 +41,9 @@ export function WorkbenchWindowChrome({ children }: { children: ReactNode }): Re
       className="workbench-native-window"
       style={
         {
-          '--workbench-window-height': fullScreen ? '100dvh' : 'calc(100dvh - 32px)',
+          '--workbench-window-height': fullScreen
+            ? '100dvh'
+            : 'calc(100dvh - var(--workbench-native-caption-height))',
         } as CSSProperties
       }
     >

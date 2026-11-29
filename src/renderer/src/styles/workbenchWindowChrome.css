@@ -4,6 +4,9 @@
   height: 100dvh;
   overflow: hidden;
 }
+body:has(.workbench-native-caption) {
+  --workbench-native-caption-height: 32px;
+}
 .workbench-native-window-content {
   position: relative;
   flex: 1;
@@ -13,10 +16,10 @@
 }
 .workbench-native-caption {
   display: flex;
-  flex: 0 0 32px;
+  flex: 0 0 var(--workbench-native-caption-height);
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: var(--workbench-native-caption-height);
   padding: 0 148px 0 12px;
   overflow: hidden;
   background: var(--workbench-toolbar);
@@ -35,4 +38,11 @@
 .workbench-native-caption-icon {
   font-size: 10px;
   font-weight: 800;
+}
+
+/* The shared dialog portals to the body. Keep it below the Windows caption. */
+body:has(.workbench-native-caption)
+  :is(.velar-image-preview-dialog-overlay, .velar-image-preview-dialog-content) {
+  top: var(--workbench-native-caption-height);
+  -webkit-app-region: no-drag;
 }
