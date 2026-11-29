@@ -119,7 +119,7 @@ describe('goal auto-continue', () => {
     // 不动输入框里的草稿、附件、拾取和挂着的文件引用；用户亲自发言时连续轮数清零。
     assert.match(
       adapter,
-      /if \(!systemNotice && !options\?\.queued\) \{\s*consumeStandaloneChatDraft\(submissionKey, \{ value: draftValue, files: draftFiles, context \}\)/u
+      /if \(!systemNotice && !options\?\.queued\) \{\s*consumeStandaloneChatDraft\(submissionKey,/u
     )
     assert.match(
       adapter,

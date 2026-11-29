@@ -107,10 +107,14 @@ export function appendStandaloneChatContext(
   })
 }
 
-/** 只收走已提交的内容，读取附件或登录期间新写的草稿继续保留。 */
+/** 清理已提交的正文、附件和浏览器元素，文件引用保留到用户主动取消。 */
 export function consumeStandaloneChatDraft(
   scope: string,
-  submitted: { value: string; files: readonly File[]; context: WorkbenchComposerContext }
+  submitted: {
+    value: string
+    files: readonly File[]
+    browserSelections: readonly BrowserElementSelection[]
+  }
 ): void {
   updateStandaloneChatDraft(scope, (current) => ({
     ...current,
@@ -120,11 +124,7 @@ export function consumeStandaloneChatDraft(
       ? {
           ...current.context,
           browserSelections: current.context.browserSelections.filter(
-            (selection) =>
-              !submitted.context.browserSelections.some((sent) => sent.id === selection.id)
-          ),
-          selectedFileReferencePaths: current.context.selectedFileReferencePaths.filter(
-            (path) => !submitted.context.selectedFileReferencePaths.includes(path)
+            (selection) => !submitted.browserSelections.some((sent) => sent.id === selection.id)
           ),
         }
       : undefined,

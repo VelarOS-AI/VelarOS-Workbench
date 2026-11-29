@@ -783,15 +783,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       } catch (error) {
         failure ??= AppError.from(error)
       }
-      if (
-        admitted &&
-        commits &&
-        turns.size &&
-        !signal.aborted &&
-        run.presentation?.status !== 'cancelled'
-      ) {
+      // 停止执行后仍归档已落盘的事务，正在执行的操作由其结果判定。
+      if (admitted && commits && turns.size) {
         try {
-          const { changes, omittedFiles } = await commits.collect([...turns.keys()], signal)
+          const { changes, omittedFiles } = await commits.collect([...turns.keys()])
           if (changes.length || omittedFiles)
             runChanges = await this.options.runChanges!.write(
               { workspaceRoot: request.projectRoot, sessionId: request.sessionId },
@@ -799,7 +794,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
               omittedFiles
             )
         } catch (error) {
-          if (!signal.aborted) log.warn('项目提交回执读取或归档失败', { error })
+          log.warn('项目提交回执读取或归档失败', { error })
         }
       }
       // 这次运行改过的目标，完成时带上它现在的状态；读不到不影响收尾
@@ -851,7 +846,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           )
       sink.state(
         signal.aborted
-          ? { kind: 'aborted', message: stopped }
+          ? { kind: 'aborted', message: stopped, runChanges }
           : { kind: 'error', message, runChanges }
       )
       outcome(signal.aborted ? 'cancelled' : 'failed', pause ? stopped : message)
@@ -859,7 +854,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       return
     }
     if (signal.aborted || status === 'cancelled') {
-      sink.state({ kind: 'aborted', message: stopped })
+      sink.state({ kind: 'aborted', message: stopped, runChanges })
       outcome('cancelled', stopped)
     } else if (status === 'completed') {
       sink.state({

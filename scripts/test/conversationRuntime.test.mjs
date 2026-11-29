@@ -759,6 +759,45 @@ test('rejects a concurrent submission and cancellation aborts the active model',
   assert.equal(f.lastState()?.kind, 'aborted')
 })
 
+test('archives completed edits when the rest of a round is stopped', { timeout: 30_000 }, async (t) => {
+  let reachedWait
+  const waiting = new Promise((resolve) => { reachedWait = resolve })
+  const f = await fixture(t, async function* (frame, signal, call) {
+    if (call === 1) {
+      yield execute(frame, "import {commit} from 'velaros:project'; await commit({changes:[{path:'hello.txt',before:'before',after:'after'}]});")
+    } else if (call === 2) {
+      reachedWait()
+      await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+      signal.throwIfAborted()
+    } else {
+      yield done(frame)
+    }
+    yield { type: 'finish', reason: 'stop' }
+  }, { trackCommits: true })
+  const file = join(f.workspace, 'hello.txt')
+  await writeFile(file, 'before')
+  const run = f.runtime.submit(f.sink, f.request('改文件后停止'))
+  await run.accepted
+  await waiting
+  assert.equal(await readFile(file, 'utf8'), 'after')
+  await f.runtime.cancel({ projectRoot: f.workspace, sessionId: 'session-1' })
+  await run.completed
+  const state = f.lastState()
+  assert.equal(state?.kind, 'aborted')
+  assert.equal(state.runChanges?.fileCount, 1)
+  const record = await f.commits.read({
+    workspaceRoot: f.workspace,
+    sessionId: 'session-1',
+    recordId: state.runChanges.recordId,
+  })
+  assert.equal(record?.changes[0]?.path, 'hello.txt')
+  assert.match(record.changes[0].patches.join('\n'), /\+after/u)
+
+  await f.runtime.submit(f.sink, f.request('继续但不改文件')).completed
+  assert.equal(f.lastState()?.kind, 'done')
+  assert.equal(f.lastState()?.runChanges, undefined)
+})
+
 test('provides enabled IDE instructions and delivers a pause to the next run', { timeout: 30_000 }, async (t) => {
   const calls = []
   let paused

@@ -60,7 +60,7 @@ void describe('Workbench chat file references', () => {
     assert.equal(formatWorkbenchChatFileReferencesForPrompt([]), '')
   })
 
-  void test('a sent message carries the anchors and clears the chips, guidance included', () => {
+  void test('normal and guided sends carry file anchors and never clear the selected chips', () => {
     const adapter = readSource('src/renderer/src/runtime/standaloneWorkbenchChatAdapter.tsx')
 
     assert.match(
@@ -84,8 +84,9 @@ void describe('Workbench chat file references', () => {
     )
     assert.match(
       adapter,
-      /if \(!systemNotice && !options\?\.queued\) \{\s*consumeStandaloneChatDraft\(submissionKey, \{ value: draftValue, files: draftFiles, context \}\)/u
+      /if \(!systemNotice && !options\?\.queued\) \{\s*consumeStandaloneChatDraft\(submissionKey, \{\s*value: draftValue,\s*files: draftFiles,\s*browserSelections: selections,\s*\}\)/u
     )
+    assert.doesNotMatch(adapter, /setSelectedFileReferencePaths\(\[\]\)/u)
   })
 
   void test('opened files are candidates and only selected files become chips', () => {

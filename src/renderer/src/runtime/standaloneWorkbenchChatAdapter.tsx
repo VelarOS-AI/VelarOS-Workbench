@@ -1518,7 +1518,6 @@ function StandaloneWorkbenchChatSessionSurface({
         setPrompt('')
         setFiles([])
         setBrowserSelections([])
-        setSelectedFileReferencePaths([])
       },
       submit: (value, draftFiles) =>
         new Promise<void>((resolve) => {
@@ -1625,12 +1624,8 @@ function StandaloneWorkbenchChatSessionSurface({
     if (!options?.queued) {
       consumeStandaloneChatDraft(runKey(projectRoot, sessionId), {
         value: text,
-        files: [...draftFiles],
-        context: {
-          ...composerContext,
-          browserSelections: [...selections],
-          selectedFileReferencePaths: [...referencedFilePaths],
-        },
+        files: draftFiles,
+        browserSelections: selections,
       })
     }
     updateSession(projectRoot, sessionId, (state) => ({
@@ -1871,7 +1866,11 @@ function StandaloneWorkbenchChatSessionSurface({
       )
       conversationRecovery.assertSubmission(submission)
       if (!systemNotice && !options?.queued) {
-        consumeStandaloneChatDraft(submissionKey, { value: draftValue, files: draftFiles, context })
+        consumeStandaloneChatDraft(submissionKey, {
+          value: draftValue,
+          files: draftFiles,
+          browserSelections: selections,
+        })
       }
       // 用户亲自发了话：目标自动续跑的连续轮数从头算。
       if (!systemNotice) goalAutoContinueRoundsRef.current.delete(chat.sessionId)

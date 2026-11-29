@@ -58,15 +58,13 @@ export class WorkbenchConversationCommits {
     private readonly checkpoints: ReadonlyMap<string, number>
   ) {}
 
-  public async collect(turnIds: readonly string[], signal: AbortSignal): Promise<CommitChanges> {
+  public async collect(turnIds: readonly string[]): Promise<CommitChanges> {
     const invocations = await readInvocations(
       this.read,
       this.sessionId,
       this.checkpoints,
-      signal,
       turnIds
     )
-    signal.throwIfAborted()
     const seen = new Set<string>()
     const files = new Map<string, WorkbenchChatRunFileChange>()
     const patchedFiles = new Set<string>()
@@ -153,7 +151,6 @@ async function readInvocations(
   read: TraceReader,
   rootSessionId: string,
   checkpoints: ReadonlyMap<string, number>,
-  signal: AbortSignal,
   turnIds: readonly string[]
 ): Promise<Array<{ sessionId: string; invocation: Invocation }>> {
   const sessions = new Set([rootSessionId])
@@ -166,7 +163,6 @@ async function readInvocations(
     let turnsDone = false
     let activityDone = false
     do {
-      signal.throwIfAborted()
       const page = await read({
         sessionId,
         after: turnsDone ? Number.MAX_SAFE_INTEGER : after,
