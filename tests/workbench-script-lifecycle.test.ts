@@ -76,7 +76,8 @@ test('blob cards settle only after acceptance, rejected cards are discarded', ()
     runId: 'run',
     kind: 'blobs' as const,
     index: 0,
-    text: 'contents',
+    blobName: 'cameraAxis',
+    text: '// Camera-space axis\nconst axis = [0, 1, 0]',
   }
   board.program('turn', { ...event, phase: 'start' })
   board.program('turn', { ...event, phase: 'delta' })
@@ -86,7 +87,8 @@ test('blob cards settle only after acceptance, rejected cards are discarded', ()
   expect(events.at(-1)).toMatchObject({
     kind: 'blobs',
     status: 'succeeded',
-    source: 'contents',
+    blobName: 'cameraAxis',
+    source: event.text,
   })
   const state = applyWorkbenchConversationNotice(
     { messages: [], workerThreads: [] },
@@ -96,6 +98,8 @@ test('blob cards settle only after acceptance, rejected cards are discarded', ()
   expect(state.messages[0].blocks[0]).toMatchObject({
     kind: 'blobs',
     status: 'succeeded',
+    title: 'cameraAxis',
+    source: event.text,
   })
   board.reject('turn')
   expect(events.at(-1)?.status).toBe('discarded')

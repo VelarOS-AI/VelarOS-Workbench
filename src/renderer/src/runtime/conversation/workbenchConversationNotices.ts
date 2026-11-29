@@ -217,7 +217,7 @@ function applyScript(
     language: payload.language,
     processOutput,
     processOutputTruncated,
-    title: readLeadingComment(payload.source) ?? '',
+    title: payload.kind === 'blobs' ? (payload.blobName ?? '') : (readLeadingComment(payload.source) ?? ''),
     status: payload.status,
     startedAt: payload.startedAt,
     source: payload.source,
@@ -667,6 +667,7 @@ function isScriptProjection(value: unknown): value is ConversationScriptProjecti
     !isString(value.source) ||
     value.source.length > ConversationScriptSourceMaxChars ||
     !isBoolean(value.sourceTruncated) ||
+    !(value.blobName === undefined || isString(value.blobName)) ||
     !(value.language === undefined || value.language === 'node' || value.language === 'shell') ||
     !(value.processOutput === undefined || isString(value.processOutput)) ||
     !(value.processOutputTruncated === undefined || isBoolean(value.processOutputTruncated)) ||

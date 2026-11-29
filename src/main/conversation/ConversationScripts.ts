@@ -4,7 +4,7 @@ import type {
   ActInvocationSummary,
   ActTurnTrace,
 } from '@velaros-ai/velaros/contracts'
-import { isNull, optionalWhenLazy, toNullable } from '@velaros-ai/velaros/core'
+import { isNull, isString, optionalWhenLazy, toNullable } from '@velaros-ai/velaros/core'
 
 import {
   type ConversationScriptKind,
@@ -83,6 +83,8 @@ export class ConversationScriptBoard {
           'writing'
         )
       if (event.kind === 'shell') this.cards.get(id)!.projection.language = 'shell'
+      if (event.kind === 'blobs' && 'blobName' in event && isString(event.blobName))
+        this.cards.get(id)!.projection.blobName = event.blobName
       this.publish(id)
       return
     }

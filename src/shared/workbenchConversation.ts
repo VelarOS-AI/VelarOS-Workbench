@@ -214,6 +214,7 @@ export interface ConversationScriptProjection {
   startedAt?: number
   source: string
   sourceTruncated: boolean
+  blobName?: string
   language?: 'node' | 'shell'
   processOutput?: string
   processOutputTruncated?: boolean
