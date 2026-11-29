@@ -669,6 +669,44 @@ test(
   }
 )
 
+test('reports context compression while the maintenance model is running', async (t) => {
+  let workRequests = 0
+  let maintenanceRequests = 0
+  const f = await fixture(t, async function* (frame) {
+    if (frame.mode === 'maintenance') {
+      const context = frame.materials.find((material) => material.origin === 'context-maintenance')
+      if (!context) throw new Error('Unexpected maintenance request')
+      maintenanceRequests += 1
+      assert.equal(latestPhase(), 'collecting-context')
+      yield {
+        type: 'tool-call',
+        value: {
+          id: 'submit-context',
+          name: 'submit',
+          input: {
+            baseRevision: JSON.parse(context.text).material.baseRevision,
+            summary: 'Preserve the request.',
+            unresolved: [],
+          },
+        },
+      }
+    } else if (++workRequests === 1) {
+      assert.equal(latestPhase(), 'researching')
+      yield { type: 'error', code: 'context-limit', message: 'Context window exceeded' }
+      return
+    } else {
+      assert.equal(latestPhase(), 'researching')
+      yield done(frame)
+    }
+    yield { type: 'finish', reason: 'stop' }
+  })
+  const latestPhase = () => f.events.findLast((event) => event.payload.kind === 'phase')?.payload.teamPhase
+  await f.runtime.submit(f.sink, f.request('验证上下文压缩进度')).completed
+  assert.equal(maintenanceRequests, 1)
+  assert.equal(workRequests, 2)
+  assert.equal(f.lastState()?.kind, 'done')
+})
+
 test('reports model reconnection until a retried response succeeds', async (t) => {
   const f = await fixture(t, async function* (frame, _signal, call) {
     if (call === 1)

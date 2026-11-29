@@ -2015,9 +2015,7 @@ function StandaloneWorkbenchChatSessionSurface({
         message: activeAssistantMessage,
         waitMessage:
           chat.connectionRetryMessage ??
-          optionalWhenLazy(teamPhase === 'collecting-context', () =>
-            conversationTranslator.translate(locale, 'status.phaseCollectingContext')
-          ),
+          optionalWhenLazy(teamPhase === 'collecting-context', () => t('workbench.chatCompressingContext')),
         locale,
       },
       conversationTranslator

@@ -1251,6 +1251,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     chatManagedModelUnavailableDescription: '当前账号未获授权，或所选模型已不在 Cloud 在线目录中。',
     chatManagedModelAccessFailed: '无法刷新 Cloud 模型授权：{error}',
     chatExecutionFailed: 'Agent 执行失败，请重试或查看诊断信息。',
+    chatCompressingContext: '正在压缩上下文',
     chatOperateWorkbench: 'IDE 控制',
     chatCrossProjectEdits: '跨仓修改',
     chatCrossProjectEditsDescription: '允许项目工具访问和修改其他本地 Git 仓库。工作区沙箱开启时不可用。',

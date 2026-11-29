@@ -1314,6 +1314,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
       'This account is not authorized, or the selected model is no longer in the live Cloud catalog.',
     chatManagedModelAccessFailed: 'Could not refresh Cloud model access: {error}',
     chatExecutionFailed: 'Agent execution failed. Try again or open diagnostics.',
+    chatCompressingContext: 'Compressing context',
     chatOperateWorkbench: 'IDE Control',
     chatCrossProjectEdits: 'Cross-repository edits',
     chatCrossProjectEditsDescription: 'Allow project tools to access and edit other local Git repositories. Unavailable in the workspace sandbox.',

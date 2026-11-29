@@ -580,6 +580,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         return workbenchAgent
       }
       if (resumeEventId) openWorkbenchAgent()
+      let modelPhase: 'collecting-context' | 'researching' | undefined
       run.handle = await open({
         sessionId: request.sessionId,
         dataDir,
@@ -640,7 +641,26 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           JSON.stringify([...editUndos].map(({ path, line, column, rejected, restored, truncated }) =>
             ({ path, line, column, rejected, restored, truncated }))),
         ].join('\n')].filter(Boolean).join('\n'),
-        model,
+        model: {
+          id: model.id,
+          limits: model.limits,
+          nativeTools: model.nativeTools,
+          dispatchAware: model.dispatchAware,
+          estimate: (input) => model.estimate(input),
+          stream: (input, modelSignal, beforeDispatch) => {
+            if (!signal.aborted && !modelSignal.aborted) {
+              const work = input.mode === 'work'
+              if (work || input.materials.some((material) => material.origin === 'context-maintenance')) {
+                const phase = work ? 'researching' : 'collecting-context'
+                if (phase !== modelPhase) {
+                  modelPhase = phase
+                  sink.state({ kind: 'phase', teamPhase: phase })
+                }
+              }
+            }
+            return model.stream(input, modelSignal, beforeDispatch)
+          },
+        },
         confirmationMode: request.permissionMode,
         signal,
       })
