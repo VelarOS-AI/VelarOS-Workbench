@@ -172,23 +172,25 @@ export function createStandaloneWorkbenchModelSelectorProviders(
   value: ChatProviderId
   label: string
   defaultModel: string
-  models: Array<{ value: string; label: string }>
+  models: Array<{ value: string; label: string; disabled?: boolean }>
 }> {
   const provider = managedProvider
     ? listStandaloneWorkbenchVisibleModelProviderPresets([managedProvider])[0]!
     : getStandaloneWorkbenchModelProviderPreset(providerId)
   if (managedProvider && !managedProvider.enabled) return []
-  const models = createStandaloneWorkbenchProviderModelOptions(
+  const models: Array<{ value: string; label: string; disabled?: boolean }> = createStandaloneWorkbenchProviderModelOptions(
     remoteModels.filter((model) => model.available !== false),
     [],
     false
   )
   const preferred = modelId.trim() || provider.defaultModel
+  if (modelId.trim() && !models.some((model) => model.value === preferred))
+    models.push({ value: preferred, label: preferred, disabled: true })
   return [
     {
       value: provider.id,
       label: provider.label,
-      defaultModel: models.some((model) => model.value === preferred)
+      defaultModel: models.some((model) => model.value === preferred && !model.disabled)
         ? preferred
         : (models[0]?.value ?? preferred),
       models,

@@ -581,6 +581,14 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       }
       if (resumeEventId) openWorkbenchAgent()
       let modelPhase: 'collecting-context' | 'researching' | undefined
+      let lastReportedCompaction: number | undefined
+      const reportCompaction = async (): Promise<void> => {
+        const timestamp = await run.handle?.lastContextCompaction?.()
+        if (timestamp !== undefined && timestamp !== lastReportedCompaction) {
+          lastReportedCompaction = timestamp
+          sink.state({ kind: 'context-compacted', timestamp })
+        }
+      }
       run.handle = await open({
         sessionId: request.sessionId,
         dataDir,
@@ -647,24 +655,26 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           nativeTools: model.nativeTools,
           dispatchAware: model.dispatchAware,
           estimate: (input) => model.estimate(input),
-          stream: (input, modelSignal, beforeDispatch) => {
+          async *stream(input, modelSignal, beforeDispatch) {
             if (!signal.aborted && !modelSignal.aborted) {
               const work = input.mode === 'work'
               if (work || input.materials.some((material) => material.origin === 'context-maintenance')) {
                 const phase = work ? 'researching' : 'collecting-context'
                 if (phase !== modelPhase) {
+                  if (modelPhase === 'collecting-context' && work) await reportCompaction()
                   modelPhase = phase
                   sink.state({ kind: 'phase', teamPhase: phase })
                 }
               }
             }
-            return model.stream(input, modelSignal, beforeDispatch)
+            yield* model.stream(input, modelSignal, beforeDispatch)
           },
         },
         confirmationMode: request.permissionMode,
         signal,
       })
       signal.throwIfAborted()
+      await reportCompaction()
       const read = run.handle.trace
       if (this.options.runChanges && read) {
         try {
@@ -672,9 +682,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             request.sessionId,
             workspace,
             read,
-            run.handle.readCommitDiff
+            run.handle.readCommitDiff,
+            await run.handle.traceCheckpoints?.() ?? new Map()
           )
-          await collector.prepare(signal)
           commits = collector
         } catch (error) {
           signal.throwIfAborted()

@@ -704,6 +704,9 @@ test('reports context compression while the maintenance model is running', async
   await f.runtime.submit(f.sink, f.request('验证上下文压缩进度')).completed
   assert.equal(maintenanceRequests, 1)
   assert.equal(workRequests, 2)
+  const compactions = f.events.filter((event) => event.payload.kind === 'context-compacted')
+  assert.equal(compactions.length, 1)
+  assert(compactions[0].payload.timestamp > 0)
   assert.equal(f.lastState()?.kind, 'done')
 })
 

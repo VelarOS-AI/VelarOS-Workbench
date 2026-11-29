@@ -32,7 +32,6 @@ const Limits = {
 const log = Log.tag('WorkbenchConversationCommits')
 
 interface Commit {
-  key: string
   transactionKey: string
   transactionId: string
   root: string
@@ -51,38 +50,24 @@ interface CommitChanges {
 
 /** 复用项目提交的权威回执，按运行边界排除旧事务与其他会话。 */
 export class WorkbenchConversationCommits {
-  private readonly previous = new Set<string>()
-  private readonly cursors = new Map<string, TraceCursor>()
-
   public constructor(
     private readonly sessionId: string,
     private readonly workspace: string,
     private readonly read: TraceReader,
-    private readonly readCommitDiff?: (sessionId: string, transactionId: string) => string | undefined
+    private readonly readCommitDiff: ((sessionId: string, transactionId: string) => string | undefined) | undefined,
+    private readonly checkpoints: ReadonlyMap<string, number>
   ) {}
-
-  public async prepare(signal: AbortSignal): Promise<void> {
-    const invocations = await readInvocations(this.read, this.sessionId, this.cursors, true, signal)
-    for (const { sessionId, invocation } of invocations) {
-      const commit = readCommit(sessionId, invocation)
-      if (commit && rootKey(commit.root) === rootKey(this.workspace))
-        this.previous.add(commit.transactionKey)
-      else this.previous.add(`${sessionId}:${invocation.id}`)
-    }
-    signal.throwIfAborted()
-  }
 
   public async collect(turnIds: readonly string[], signal: AbortSignal): Promise<CommitChanges> {
     const invocations = await readInvocations(
       this.read,
       this.sessionId,
-      this.cursors,
-      false,
+      this.checkpoints,
       signal,
       turnIds
     )
     signal.throwIfAborted()
-    const seen = new Set(this.previous)
+    const seen = new Set<string>()
     const files = new Map<string, WorkbenchChatRunFileChange>()
     const patchedFiles = new Set<string>()
     const omitted = new Set<string>()
@@ -92,7 +77,6 @@ export class WorkbenchConversationCommits {
       if (
         !commit ||
         rootKey(commit.root) !== rootKey(this.workspace) ||
-        seen.has(commit.key) ||
         seen.has(commit.transactionKey)
       )
         continue
@@ -164,36 +148,25 @@ export class WorkbenchConversationCommits {
   }
 }
 
-/** 基线尾记录重读一次以接住迟到回执；模型请求与活动各自保持游标。 */
-interface TraceCursor {
-  after?: number
-  activityAfter?: number
-}
-
 /** 两套游标独立推进；同一调用在回合与活动中重复出现时只留一份。 */
 async function readInvocations(
   read: TraceReader,
   rootSessionId: string,
-  cursors: Map<string, TraceCursor>,
-  baseline = false,
-  signal?: AbortSignal,
-  turnIds?: readonly string[]
+  checkpoints: ReadonlyMap<string, number>,
+  signal: AbortSignal,
+  turnIds: readonly string[]
 ): Promise<Array<{ sessionId: string; invocation: Invocation }>> {
   const sessions = new Set([rootSessionId])
   const records = new Map<string, { sessionId: string; invocation: Invocation }>()
   const childSessions = new Set<string>()
   const executionIds = new Set<string>()
   for (const sessionId of sessions) {
-    const cursor = cursors.get(sessionId)
-    let after = cursor?.after
-    let activityAfter = cursor?.activityAfter
-    let lastTurn = 0
-    let lastActivity = 0
-    let pendingActivity = Number.POSITIVE_INFINITY
+    let after = checkpoints.get(sessionId)
+    let activityAfter = after
     let turnsDone = false
     let activityDone = false
     do {
-      signal?.throwIfAborted()
+      signal.throwIfAborted()
       const page = await read({
         sessionId,
         after: turnsDone ? Number.MAX_SAFE_INTEGER : after,
@@ -204,26 +177,21 @@ async function readInvocations(
       })
       if (page.rootSessionId !== rootSessionId || page.sessionId !== sessionId)
         throw new AppError('PERMISSION', 'Trace session ownership does not match')
-      for (const turn of page.turns) lastTurn = Math.max(lastTurn, turn.request.sequence)
-      for (const entry of page.sessionActivity.entries) {
-        lastActivity = Math.max(lastActivity, entry.startedSequence)
-        if (!entry.resultRef) pendingActivity = Math.min(pendingActivity, entry.startedSequence)
-      }
       const selectedTurns =
-        turnIds && sessionId === rootSessionId
+        sessionId === rootSessionId
           ? page.turns.filter((turn) => turnIds.includes(turn.turnId))
           : page.turns
       for (const turn of selectedTurns) {
         for (const execution of turn.executions ?? []) executionIds.add(execution.executionId)
         for (const agent of turn.agents ?? []) {
           childSessions.add(agent.sessionId)
-          if (turnIds) sessions.add(agent.sessionId)
+          sessions.add(agent.sessionId)
         }
       }
       for (const branch of page.branches)
         if (
           branch.rootSessionId === rootSessionId &&
-          (!turnIds || childSessions.has(branch.sessionId))
+          childSessions.has(branch.sessionId)
         )
           sessions.add(branch.sessionId)
       const invocations = [
@@ -232,7 +200,7 @@ async function readInvocations(
           ? page.sessionActivity.entries
               .filter(
                 (entry) =>
-                  !turnIds || sessionId !== rootSessionId || executionIds.has(entry.executionId)
+                  sessionId !== rootSessionId || executionIds.has(entry.executionId)
               )
               .flatMap((entry) => entry.invocations)
           : []),
@@ -254,11 +222,6 @@ async function readInvocations(
         else activityAfter = next
       }
     } while (!turnsDone || !activityDone)
-    if (baseline)
-      cursors.set(sessionId, {
-        after: lastTurn ? lastTurn - 1 : undefined,
-        activityAfter: lastActivity ? Math.min(lastActivity, pendingActivity) - 1 : undefined,
-      })
   }
   return [...records.values()]
 }
@@ -276,7 +239,6 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
     )
       return null
     return {
-      key: `${sessionId}:${invocation.id}`,
       transactionKey: JSON.stringify([
         sessionId,
         rootKey(projectChange.root),
@@ -337,7 +299,6 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
         ? completePaths
         : fact.changedFiles
     return {
-      key: `${sessionId}:${invocation.id}`,
       transactionKey: JSON.stringify([sessionId, rootKey(fact.root), fact.transactionId]),
       transactionId: fact.transactionId,
       root: fact.root,

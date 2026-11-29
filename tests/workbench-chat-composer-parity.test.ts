@@ -49,7 +49,7 @@ void describe('Workbench chat composer parity', () => {
     assert.match(adapter, /answering: isAwaitingInput,/)
     assert.match(adapter, /\.input\(\{ sessionId: chat\.sessionId, projectRoot, answer \}\)/)
     // 中止 / 失败后的下一条消息续接被打断的那一轮，而不是另起新一轮。
-    assert.match(adapter, /const continuesInterruptedRun = isInterruptedRunStatus\(/)
+    assert.match(adapter, /const continuesInterruptedRun =\s*!options\?\.sendWithoutGuidance && isInterruptedRunStatus\(/)
     assert.match(
       adapter,
       /conversationKind: 'run-guidance' as const, guidanceStatus: 'sent' as const/

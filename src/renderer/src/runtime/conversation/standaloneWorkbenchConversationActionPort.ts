@@ -2,6 +2,7 @@ import type { ConversationActionPort } from '@velaros-ai/ui/conversation'
 import type { ActiveContextArtifact } from '@velaros-ai/ui/conversation/contracts'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
+import { readWorkbenchChatImages } from '../standaloneChatImageAttachments'
 import { resolveStandaloneChatSessionProjectRoot } from '../standaloneChatSessionRegistry'
 
 type ConversationGoalLifecycleResult = Awaited<ReturnType<ConversationActionPort['getGoalLifecycle']>>
@@ -29,6 +30,7 @@ function sessionRequest(sessionId: string): Nullable<{ sessionId: string; projec
  * 「继续目标」的引导都交给主进程的 Platform 会话。会话转交建议卡 Workbench 没有，结算是空操作。
  */
 export const standaloneWorkbenchConversationActionPort: ConversationActionPort = {
+  readImageAttachments: readWorkbenchChatImages,
   getGoalLifecycle: async (sessionId): Promise<ConversationGoalLifecycleResult> => {
     const request = sessionRequest(sessionId)
     if (!request) return { ok: true, goal: null }

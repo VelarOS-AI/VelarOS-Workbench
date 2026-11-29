@@ -29,6 +29,7 @@ interface WorkbenchQueueInput {
   value: string
   files: File[]
   context?: WorkbenchComposerContext
+  sendWithoutGuidance?: boolean
 }
 
 interface QueueSnapshot {

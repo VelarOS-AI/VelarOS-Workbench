@@ -81,6 +81,18 @@ test('failed or stopped runs retain the queue until the user sends an item', asy
   assert.equal(f.store.snapshot('session').drafts.length, 0)
 })
 
+test('a direct-send draft stays an independent turn when the queue drains', async () => {
+  const f = fixture()
+  f.options.draft = { value: 'independent message', sendWithoutGuidance: true }
+  await sendWorkbenchComposerDraft(f.options)
+  await f.store.drain('session', { busy: false, paused: false }, async (draft) => {
+    assert.equal(draft.sendWithoutGuidance, true)
+    assert.equal(draft.value, 'independent message')
+    return true
+  })
+  assert.equal(f.store.snapshot('session').drafts.length, 0)
+})
+
 test('answers bypass the queue and idle messages submit normally', async () => {
   const f = fixture()
   f.options.answering = true

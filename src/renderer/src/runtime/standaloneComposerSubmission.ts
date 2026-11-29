@@ -10,7 +10,12 @@ interface ComposerSubmissionOptions {
   answering: boolean
   canEnqueue: boolean
   answer: (value: string) => Promise<void>
-  enqueue: (draft: { value: string; files: File[]; context: WorkbenchComposerContext }) => void
+  enqueue: (draft: {
+    value: string
+    files: File[]
+    context: WorkbenchComposerContext
+    sendWithoutGuidance?: boolean
+  }) => void
   clear: () => void
   submit: (value: string, files: File[]) => Promise<void>
 }
@@ -28,7 +33,12 @@ export function sendWorkbenchComposerDraft(options: ComposerSubmissionOptions): 
     options.context.selectedFileReferencePaths.length === 0
   )
     return Promise.resolve()
-  options.enqueue({ value, files, context: options.context })
+  options.enqueue({
+    value,
+    files,
+    context: options.context,
+    sendWithoutGuidance: options.draft?.sendWithoutGuidance,
+  })
   options.clear()
   return Promise.resolve()
 }

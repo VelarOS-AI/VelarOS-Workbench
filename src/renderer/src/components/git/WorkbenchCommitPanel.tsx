@@ -21,7 +21,6 @@ import {
   useWorkbenchGitRemoteAction,
 } from '@renderer/hooks/useWorkbenchGitRemoteAction'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
-import { getWorkbenchFilePresentationVariant } from '@renderer/models/files/workbenchFilePresentation'
 import {
   buildCommitPanelGroups,
   type CommitPanelGroupId,
@@ -60,7 +59,7 @@ import { type WorkspaceGitFileAction } from '@shared/contracts/system'
 import { type WorkspaceGitStashOptions } from '@shared/contracts/workspaceGit'
 
 import styles from '../../styles/workbenchPageStyles'
-import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
+import { WorkbenchTreeEntryIcon } from '../files/WorkbenchTreeEntryIcon'
 
 import { WorkbenchCommitFileList } from './WorkbenchCommitFileList'
 import { WorkbenchGitOperationBanner } from './WorkbenchGitOperationBanner'
@@ -728,17 +727,10 @@ export function WorkbenchCommitPanel({
                                           onOpenDiff(item, { focusFirstChange: true })
                                         }
                                       >
-                                        <span
-                                          className={styles.commitFileIcon}
-                                          data-kind={getWorkbenchFilePresentationVariant({
-                                            fileName: item.fileName,
-                                          })}
-                                        >
-                                          <WorkbenchFileTypeIcon
-                                            fileName={item.fileName}
-                                            size={14}
-                                          />
-                                        </span>
+                                        <WorkbenchTreeEntryIcon
+                                          path={item.path}
+                                          fileName={item.fileName}
+                                        />
                                         <span className={styles.commitFileName}>
                                           {item.fileName}
                                         </span>

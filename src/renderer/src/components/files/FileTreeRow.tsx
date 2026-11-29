@@ -14,22 +14,12 @@ import {
   ArrowBendUpRightIcon,
   CaretDownIcon,
   CaretRightIcon,
-  FolderIcon,
-  FolderOpenIcon,
-  PlayCircleIcon,
 } from '@phosphor-icons/react'
 import { type FileTreeNodeData } from '@renderer/models/files/fileTree.model'
-import {
-  isWorkbenchTestDirectoryPath,
-  isWorkbenchTestFilePath,
-} from '@renderer/models/files/workbenchTestFile'
+import { isWorkbenchTestDirectoryPath } from '@renderer/models/files/workbenchTestFile'
 import { keepFocusOutsideTreeAfterRename } from '@renderer/models/files/workbenchTreeRenameFocus'
 import type { WorkbenchGitDecorationMap } from '@renderer/models/git/workbenchGitModel'
 import { isWorkbenchTreeRoot } from '@renderer/models/shared/workbenchUtils'
-import {
-  getWorkbenchJetBrainsFileIcon,
-  getWorkbenchJetBrainsIcon,
-} from '@renderer/models/workbenchJetBrainsIcons'
 import type { NodeRendererProps } from 'react-arborist'
 
 import { StyleUtils } from '@velaros-ai/ui'
@@ -44,7 +34,7 @@ import {
 
 import styles from '../../styles/workbenchPageStyles'
 
-import { WorkbenchFileTypeIcon } from './WorkbenchFileTypeIcon'
+import { WorkbenchTreeEntryIcon } from './WorkbenchTreeEntryIcon'
 
 const cx = StyleUtils.bindCx(styles)
 
@@ -110,14 +100,8 @@ export const FileTreeRow = memo(function FileTreeRow({
   const expanded = canExpandDirectory && node.isOpen
   const gitDecoration = gitDecorations.get(entry.path)
   const isGitIgnored = !!entry.gitIgnored
-  const fileKind = node.data.fileKind
   const isTreeRoot = isWorkbenchTreeRoot(entry)
-  const isTestFile = entry.type === 'file' && isWorkbenchTestFilePath(entry.path)
   const isTestDirectory = entry.type === 'directory' && isWorkbenchTestDirectoryPath(entry.path)
-  const fileIcon =
-    entry.type === 'file' && !isTestFile
-      ? getWorkbenchJetBrainsFileIcon(entry.name, fileKind)
-      : null
 
   useEffect(() => {
     if (!node.isEditing) return
@@ -200,43 +184,12 @@ export const FileTreeRow = memo(function FileTreeRow({
           ) : (
             !isWorkbenchTreeRoot(entry) && <span className={styles.treeSpacer} />
           )}
-          <span className={styles.treeFolderIcon}>
-            {expanded ? (
-              <FolderOpenIcon size={15} weight="fill" />
-            ) : (
-              <FolderIcon size={15} weight="fill" />
-            )}
-          </span>
+          <WorkbenchTreeEntryIcon path={entry.path} directory expanded={expanded} />
         </>
       ) : (
         <>
           <span className={styles.treeSpacer} />
-          <span
-            className={styles.treeFileIcon}
-            data-kind={fileKind}
-            data-test-file={isTestFile || undefined}
-          >
-            {fileIcon ? (
-              <img
-                src={getWorkbenchJetBrainsIcon(fileIcon, false)}
-                data-tree-icon={fileIcon}
-                width={15}
-                height={15}
-                alt=""
-                draggable={false}
-              />
-            ) : (
-              <WorkbenchFileTypeIcon fileName={entry.name} size={15} weight="regular" />
-            )}
-            {isTestFile && (
-              <PlayCircleIcon
-                size={8}
-                weight="fill"
-                className={styles.treeTestFileBadge}
-                aria-hidden="true"
-              />
-            )}
-          </span>
+          <WorkbenchTreeEntryIcon path={entry.path} fileName={entry.name} fileKind={node.data.fileKind} />
         </>
       )}
       {node.isEditing ? (

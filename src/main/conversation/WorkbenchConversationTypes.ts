@@ -107,6 +107,8 @@ export interface ConversationControlOptions {
 /** 会话与其资源释放入口。 */
 export interface ConversationWorkspaceHandle {
   session: VelarosSession
+  traceCheckpoints?(): Promise<ReadonlyMap<string, number>>
+  lastContextCompaction?(): Promise<number | undefined>
   trace?(input?: Parameters<VelarosRuntime['trace']>[1]): ReturnType<VelarosRuntime['trace']>
   /** 已确认项目事务的完整补丁，用于归档。 */
   readCommitDiff?(sessionId: string, transactionId: string): string | undefined

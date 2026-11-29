@@ -416,6 +416,22 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       return {
         session,
         trace: (input) => owner.trace(options.sessionId, input),
+        traceCheckpoints: async () => {
+          const branches = await owner.traceBranches(options.sessionId)
+          const ids = [options.sessionId, ...branches.map((branch) => branch.sessionId)]
+          return new Map(await Promise.all(ids.map(async (id) => {
+            const snapshot = await storage!.selectSnapshot(id, [{ latest: true }])
+            return [id, snapshot?.records[0]?.sequence ?? 0] as const
+          })))
+        },
+        lastContextCompaction: async () => {
+          const snapshot = await storage!.selectSnapshot(options.sessionId, [{
+            title: 'context-maintenance:applied',
+            latest: true,
+          }])
+          const record = snapshot?.records[0]
+          return record ? Date.parse(record.createdAt) : undefined
+        },
         readCommitDiff: project.readCommitDiff,
         close: async () => {
           try {

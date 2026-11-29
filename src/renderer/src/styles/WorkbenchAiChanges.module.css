@@ -205,11 +205,6 @@
   width: 10px;
 }
 
-.folderIcon {
-  flex: none;
-  color: var(--workbench-text-muted);
-}
-
 .treeName {
   flex: 1 1 auto;
   min-width: 0;

@@ -327,6 +327,7 @@ export const ConversationCommandOutputMaxChars = 2_000
 
 export type WorkbenchConversationState =
   | { kind: 'phase'; teamPhase: TeamExecutionPhase }
+  | { kind: 'context-compacted'; timestamp: number }
   | { kind: 'turn-start'; turn: number }
   | { kind: 'turn-end'; turn: number }
   | { kind: 'reconnecting'; attempt: number; maxAttempts?: number; message?: string }

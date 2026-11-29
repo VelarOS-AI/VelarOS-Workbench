@@ -2,8 +2,6 @@ import { memo, type ReactElement, useEffect, useMemo, useRef, useState } from 'r
 import {
   CaretDownIcon,
   CaretRightIcon,
-  FolderIcon,
-  FolderOpenIcon,
   NotePencilIcon,
   SpinnerGapIcon,
 } from '@phosphor-icons/react'
@@ -19,7 +17,7 @@ import {
 } from '../../models/chat/workbenchAiChangeRounds'
 import { useWorkbenchRunChangeRecord } from '../../runtime/workbenchRunChangeRecords'
 import pageStyles from '../../styles/workbenchPageStyles'
-import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
+import { WorkbenchTreeEntryIcon } from '../files/WorkbenchTreeEntryIcon'
 
 import styles from '../../styles/WorkbenchAiChanges.module.css'
 
@@ -236,11 +234,7 @@ function WorkbenchAiChangeRoundFiles({
               onClick={() => toggleDirectory(node.key)}
             >
               {collapsed ? <CaretRightIcon size={10} /> : <CaretDownIcon size={10} />}
-              {collapsed ? (
-                <FolderIcon size={14} weight="duotone" className={styles.folderIcon} />
-              ) : (
-                <FolderOpenIcon size={14} weight="duotone" className={styles.folderIcon} />
-              )}
+              <WorkbenchTreeEntryIcon path={node.path} directory expanded={!collapsed} />
               <span className={styles.treeName}>{node.name}</span>
             </button>
             {!collapsed && renderNodes(node.children, depth + 1)}
@@ -261,7 +255,7 @@ function WorkbenchAiChangeRoundFiles({
           onClick={() => onOpenFile(round, change)}
         >
           <span className={styles.treeCaretSpacer} />
-          <WorkbenchFileTypeIcon fileName={change.path} size={14} />
+          <WorkbenchTreeEntryIcon path={change.path} fileName={node.name} />
           <span className={styles.treeName}>{node.name}</span>
           <span className={styles.treeStats}>
             {change.additions > 0 && <span className={styles.additions}>+{change.additions}</span>}

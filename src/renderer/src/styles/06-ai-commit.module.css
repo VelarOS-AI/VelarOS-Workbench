@@ -188,21 +188,11 @@
   color: var(--status-green);
 }
 
-.commitFileRow[data-git-tone='added'] .commitFileIcon,
-.commitFileRow[data-git-tone='added'] .commitFileIcon[data-kind] {
-  color: var(--status-green);
-}
-
 .commitFileRow[data-git-tone='added'] .commitFileStatus {
   color: var(--status-green);
 }
 
 .commitFileRow[data-git-tone='modified'] .commitFileName {
-  color: var(--status-teal);
-}
-
-.commitFileRow[data-git-tone='modified'] .commitFileIcon,
-.commitFileRow[data-git-tone='modified'] .commitFileIcon[data-kind] {
   color: var(--status-teal);
 }
 
@@ -214,19 +204,12 @@
   color: var(--workbench-git-untracked-fg);
 }
 
-.commitFileRow[data-git-tone='untracked'] .commitFileIcon,
-.commitFileRow[data-git-tone='untracked'] .commitFileIcon[data-kind] {
-  color: var(--workbench-git-untracked-fg);
-}
-
 .commitFileRow[data-git-tone='untracked'] .commitFileStatus {
   color: var(--workbench-git-untracked-fg);
 }
 
 /* 合并冲突：还没解决，不能提交也不能回滚。 */
-.commitFileRow[data-git-tone='conflicted'] .commitFileName,
-.commitFileRow[data-git-tone='conflicted'] .commitFileIcon,
-.commitFileRow[data-git-tone='conflicted'] .commitFileIcon[data-kind] {
+.commitFileRow[data-git-tone='conflicted'] .commitFileName {
   color: var(--status-red);
 }
 
@@ -296,12 +279,6 @@
 .commitFileCheckbox[data-checked='true'] {
   border-color: color-mix(in oklab, var(--workbench-theme-color) 46%, transparent);
   background: var(--workbench-active-soft);
-}
-
-.commitFileIcon {
-  @apply flex shrink-0 items-center justify-center;
-  width: 16px;
-  color: var(--foreground-tertiary);
 }
 
 .commitFileName {

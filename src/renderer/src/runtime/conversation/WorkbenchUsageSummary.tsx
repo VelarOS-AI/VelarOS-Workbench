@@ -1,6 +1,6 @@
 import { type ReactElement, useMemo } from 'react'
 
-import { ChatTaskUsagePopover, type ChatTaskUsageTotals } from '@velaros-ai/ui/conversation'
+import { ChatTaskUsagePopover, type ChatTaskUsageTotals,summarizeChatCacheRates } from '@velaros-ai/ui/conversation'
 
 import { useWorkbenchI18n } from '../../i18n/WorkbenchLocalizationProvider'
 import {
@@ -26,12 +26,18 @@ function totals(entries: readonly StandaloneUsageTelemetry[]): ChatTaskUsageTota
 export function WorkbenchUsageSummary({
   entries,
   startedAt,
+  lastCompactionAt,
 }: {
   entries: readonly StandaloneUsageTelemetry[]
   startedAt: number | null
+  lastCompactionAt?: number
 }): ReactElement {
   const { locale } = useWorkbenchI18n()
   const zh = locale === 'zh-CN'
+  const cacheRates = useMemo(
+    () => summarizeChatCacheRates(entries, lastCompactionAt, startedAt),
+    [entries, lastCompactionAt, startedAt]
+  )
   const summary = useMemo(() => {
     const current = entries.filter(
       (entry) =>
@@ -45,6 +51,7 @@ export function WorkbenchUsageSummary({
     <ChatTaskUsagePopover
       locale={locale}
       total={summary}
+      cacheRates={cacheRates}
       labels={{
         title: zh ? '本次任务用量' : 'Task usage',
         requests: zh ? '请求数' : 'Requests',

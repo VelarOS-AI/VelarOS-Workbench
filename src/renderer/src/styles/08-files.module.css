@@ -308,7 +308,7 @@
   color: var(--workbench-folder-fg);
 }
 
-.treeRow[data-test-directory='true'] .treeFolderIcon,
+.treeFolderIcon[data-test-directory='true'],
 .treeRow[data-test-directory='true'] .treeName {
   color: var(--workbench-test-fg);
 }
@@ -345,136 +345,107 @@
   filter: drop-shadow(0 0 1px var(--workbench-bg));
 }
 
-.treeFileIcon[data-kind='archive'],
-.commitFileIcon[data-kind='archive'] {
+.treeFileIcon[data-kind='archive'] {
   color: var(--workbench-file-archive, var(--status-violet));
 }
 
 .treeFileIcon[data-kind='audio'],
-.treeFileIcon[data-kind='video'],
-.commitFileIcon[data-kind='audio'],
-.commitFileIcon[data-kind='video'] {
+.treeFileIcon[data-kind='video'] {
   color: var(--workbench-file-media, var(--destructive));
 }
 
-.treeFileIcon[data-kind='typescript'],
-.commitFileIcon[data-kind='typescript'] {
+.treeFileIcon[data-kind='typescript'] {
   color: var(--workbench-file-typescript);
 }
 
-.treeFileIcon[data-kind='velarscript'],
-.commitFileIcon[data-kind='velarscript'] {
+.treeFileIcon[data-kind='velarscript'] {
   color: var(--workbench-file-velarscript);
 }
 
-.treeFileIcon[data-kind='tsx'],
-.commitFileIcon[data-kind='tsx'] {
+.treeFileIcon[data-kind='tsx'] {
   color: var(--workbench-file-tsx);
 }
 
-.treeFileIcon[data-kind='javascript'],
-.commitFileIcon[data-kind='javascript'] {
+.treeFileIcon[data-kind='javascript'] {
   color: var(--workbench-file-javascript);
 }
 
-.treeFileIcon[data-kind='jsx'],
-.commitFileIcon[data-kind='jsx'] {
+.treeFileIcon[data-kind='jsx'] {
   color: var(--workbench-file-jsx);
 }
 
-.treeFileIcon[data-kind='json'],
-.commitFileIcon[data-kind='json'] {
+.treeFileIcon[data-kind='json'] {
   color: var(--workbench-file-json);
 }
 
 .treeFileIcon[data-kind='css'],
-.treeFileIcon[data-kind='less'],
-.commitFileIcon[data-kind='css'],
-.commitFileIcon[data-kind='less'] {
+.treeFileIcon[data-kind='less'] {
   color: var(--workbench-file-css);
 }
 
 .treeFileIcon[data-kind='sass'],
-.treeFileIcon[data-kind='scss'],
-.commitFileIcon[data-kind='sass'],
-.commitFileIcon[data-kind='scss'] {
+.treeFileIcon[data-kind='scss'] {
   color: var(--workbench-file-scss);
 }
 
-.treeFileIcon[data-kind='code'],
-.commitFileIcon[data-kind='code'] {
+.treeFileIcon[data-kind='code'] {
   color: var(--workbench-file-code);
 }
 
-.treeFileIcon[data-kind='config'],
-.commitFileIcon[data-kind='config'] {
+.treeFileIcon[data-kind='config'] {
   color: var(--workbench-file-toml);
 }
 
-.treeFileIcon[data-kind='yaml'],
-.commitFileIcon[data-kind='yaml'] {
+.treeFileIcon[data-kind='yaml'] {
   color: var(--workbench-file-yaml);
 }
 
-.treeFileIcon[data-kind='gitignore'],
-.commitFileIcon[data-kind='gitignore'] {
+.treeFileIcon[data-kind='gitignore'] {
   color: var(--workbench-file-generic);
 }
 
-.treeFileIcon[data-kind='lock'],
-.commitFileIcon[data-kind='lock'] {
+.treeFileIcon[data-kind='lock'] {
   color: var(--workbench-file-lock, var(--status-violet));
 }
 
-.treeFileIcon[data-kind='patch'],
-.commitFileIcon[data-kind='patch'] {
+.treeFileIcon[data-kind='patch'] {
   color: var(--workbench-file-patch, var(--status-teal));
 }
 
 .treeFileIcon[data-kind='csv'],
-.treeFileIcon[data-kind='spreadsheet'],
-.commitFileIcon[data-kind='csv'],
-.commitFileIcon[data-kind='spreadsheet'] {
+.treeFileIcon[data-kind='spreadsheet'] {
   color: var(--workbench-file-csv, var(--status-teal));
 }
 
-.treeFileIcon[data-kind='document'],
-.commitFileIcon[data-kind='document'] {
+.treeFileIcon[data-kind='document'] {
   color: var(--workbench-file-document);
 }
 
-.treeFileIcon[data-kind='text'],
-.commitFileIcon[data-kind='text'] {
+.treeFileIcon[data-kind='text'] {
   color: var(--workbench-file-text);
 }
 
-.treeFileIcon[data-kind='html'],
-.commitFileIcon[data-kind='html'] {
+.treeFileIcon[data-kind='html'] {
   color: var(--workbench-file-html);
 }
 
-.treeFileIcon[data-kind='image'],
-.commitFileIcon[data-kind='image'] {
+.treeFileIcon[data-kind='image'] {
   color: var(--workbench-file-image, var(--status-green));
 }
 
-.treeFileIcon[data-kind='markdown'],
-.commitFileIcon[data-kind='markdown'] {
+.treeFileIcon[data-kind='markdown'] {
   color: var(--workbench-file-markdown);
 }
 
-.treeFileIcon[data-kind='pdf'],
-.commitFileIcon[data-kind='pdf'] {
+.treeFileIcon[data-kind='pdf'] {
   color: var(--workbench-file-pdf, var(--status-red));
 }
 
-.treeFileIcon[data-kind='presentation'],
-.commitFileIcon[data-kind='presentation'] {
+.treeFileIcon[data-kind='presentation'] {
   color: color-mix(in oklab, var(--workbench-file-presentation, var(--status-amber)) 92%, black);
 }
 
-.treeFileIcon[data-kind='generic'],
-.commitFileIcon[data-kind='generic'] {
+.treeFileIcon[data-kind='generic'] {
   color: var(--workbench-file-generic);
 }
 

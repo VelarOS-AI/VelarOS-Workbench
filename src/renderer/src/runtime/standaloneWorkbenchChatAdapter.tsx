@@ -113,6 +113,7 @@ import {
   useStandaloneChatDraft,
   type WorkbenchComposerContext,
 } from './standaloneChatDrafts'
+import { encodeBase64, saveWorkbenchChatImages } from './standaloneChatImageAttachments'
 import { createCoalescedChatPersistence, isSameIdentityList } from './standaloneChatPersistence'
 import {
   readStandaloneChatScrollPosition,
@@ -198,6 +199,7 @@ interface StandaloneChatState extends StandaloneConversationRuntime {
   readonly folderId: string
   readonly messages: readonly ChatMessage[]
   readonly lastRunStartedAt: number | null
+  readonly lastCompactionAt?: number
   /** 本轮派出去的子 Agent 线程；不持久化——它描述的是「这次跑了什么」，不是会话内容。 */
   readonly workerThreads: readonly WorkbenchConversationWorkerThread[]
   /** main 最近一次模型请求的上下文用量；仪表读它，renderer 不自己重算。 */
@@ -397,6 +399,7 @@ function restoreStoredState(
     messageRunMarkers: restoreStandaloneRunMarkers(stored.messageRunMarkers, messages),
     revision: typeof stored.revision === 'number' ? stored.revision : 0,
     lastRunStartedAt: typeof stored.lastRunStartedAt === 'number' ? stored.lastRunStartedAt : null,
+    lastCompactionAt: typeof stored.lastCompactionAt === 'number' ? stored.lastCompactionAt : undefined,
     lastRunFinishedAt:
       typeof stored.lastRunFinishedAt === 'number' ? stored.lastRunFinishedAt : null,
     // 上一轮的用量随会话留存：重新打开对话时仪表直接显示，不必等下一轮。
@@ -852,6 +855,13 @@ function applyConversationState(
       }))
       return
     }
+    case 'context-compacted':
+      updateSession(projectRoot, sessionId, (state) => ({
+        ...state,
+        lastCompactionAt: Math.max(state.lastCompactionAt ?? 0, runtime.timestamp),
+        revision: state.revision + 1,
+      }))
+      return
     case 'input-applied':
       updateSession(projectRoot, sessionId, (state) => {
         const messages = markStandaloneGuidanceApplied(state.messages, runtime.inputId)
@@ -1282,6 +1292,7 @@ function StandaloneWorkbenchChatSessionSurface({
         void submit(draft.value, draft.files, {
           context: draft.context ?? EmptyWorkbenchComposerContext,
           queued: true,
+          sendWithoutGuidance: draft.sendWithoutGuidance,
           onAccepted: () => resolve(true),
         }).then(resolve)
       }),
@@ -1511,7 +1522,10 @@ function StandaloneWorkbenchChatSessionSurface({
       },
       submit: (value, draftFiles) =>
         new Promise<void>((resolve) => {
-          void submit(value, draftFiles, { onAccepted: resolve }).finally(resolve)
+          void submit(value, draftFiles, {
+            onAccepted: resolve,
+            sendWithoutGuidance: draft?.sendWithoutGuidance,
+          }).finally(resolve)
         }),
     })
   }
@@ -1593,8 +1607,13 @@ function StandaloneWorkbenchChatSessionSurface({
       ...(run ? { runId: run.scope.runId, turnId: run.scope.turnId } : {}),
       browserElementSelections: optionalWhen(selections.length > 0, [...selections]),
     }
-    if (!isEmpty(draftFiles))
+    if (!isEmpty(draftFiles)) {
       guidance.attachments = describeWorkbenchAttachments(guidance.id, draftFiles)
+      await saveWorkbenchChatImages(guidance.attachments, draftFiles).catch((error: unknown) =>
+        log.warn('聊天图片保存失败', { error })
+      )
+    }
+    if (findActiveRun(projectRoot, sessionId) !== run) return false
     // 文件路径与浏览器元素保持文字上下文，图片按多模态输入发送。
     const guidanceText = [
       text,
@@ -1672,6 +1691,7 @@ function StandaloneWorkbenchChatSessionSurface({
       context?: WorkbenchComposerContext
       /** 排队发送读取入队快照，不动用户正在编辑的下一条草稿。 */
       queued?: boolean
+      sendWithoutGuidance?: boolean
       /** 目标卡的「继续」：这一轮按目标模式跑，不看输入框里的模式开关（与 Desktop continueGoal 相同）。 */
       goalMode?: boolean
       /**
@@ -1809,14 +1829,10 @@ function StandaloneWorkbenchChatSessionSurface({
       const browserElementContext = formatBrowserElementSelectionsForPrompt(selections)
       // 引用的文件只发路径锚点，内容由 Agent 自己按需去读。
       const fileReferenceContext = formatWorkbenchChatFileReferencesForPrompt(referencedFilePaths)
-      if (!systemNotice && !options?.queued) {
-        consumeStandaloneChatDraft(submissionKey, { value: draftValue, files: draftFiles, context })
-      }
-      // 用户亲自发了话：目标自动续跑的连续轮数从头算。
-      if (!systemNotice) goalAutoContinueRoundsRef.current.delete(chat.sessionId)
       // 只有正常完成才结束一轮：中止或失败后的下一条消息继续被打断的那一轮，按引导呈现、
       // 与上一轮归在同一组里，而不是另起一轮（与 Desktop 的 shouldContinueInterruptedConversation 一致）。
-      const continuesInterruptedRun = isInterruptedRunStatus(submittingSession.status)
+      const continuesInterruptedRun =
+        !options?.sendWithoutGuidance && isInterruptedRunStatus(submittingSession.status)
       const previousScope = submittingSession.messages.findLast(
         (message) => message.role === 'user'
       )
@@ -1850,6 +1866,15 @@ function StandaloneWorkbenchChatSessionSurface({
             browserElementSelections: optionalWhen(selections.length > 0, [...selections]),
           }
       const attachmentMetadata = describeWorkbenchAttachments(userMessage.id, draftFiles)
+      await saveWorkbenchChatImages(attachmentMetadata, draftFiles).catch((error: unknown) =>
+        log.warn('聊天图片保存失败', { error })
+      )
+      conversationRecovery.assertSubmission(submission)
+      if (!systemNotice && !options?.queued) {
+        consumeStandaloneChatDraft(submissionKey, { value: draftValue, files: draftFiles, context })
+      }
+      // 用户亲自发了话：目标自动续跑的连续轮数从头算。
+      if (!systemNotice) goalAutoContinueRoundsRef.current.delete(chat.sessionId)
       const submittedMessage =
         attachmentMetadata.length > 0
           ? { ...userMessage, attachments: attachmentMetadata }
@@ -2153,7 +2178,7 @@ function StandaloneWorkbenchChatSessionSurface({
         if (
           providers.some(
             (entry) =>
-              entry.value === provider && entry.models.some((option) => option.value === model)
+              entry.value === provider && entry.models.some((option) => option.value === model && !option.disabled)
           )
         ) {
           updateSession(projectRoot, chat.sessionId, (state) => ({
@@ -2181,7 +2206,7 @@ function StandaloneWorkbenchChatSessionSurface({
     t,
   ])
   useEffect(() => {
-    if (engine || sessionModel || isRunActive || providerCatalog.loading || providerCatalog.error)
+    if (engine || sessionModel || modelConfig.model.trim() || isRunActive || providerCatalog.loading || providerCatalog.error)
       return
     const provider = modelSelector?.providers.find((entry) => entry.value === modelConfig.provider)
     if (
@@ -2237,7 +2262,7 @@ function StandaloneWorkbenchChatSessionSurface({
             ? async (id: string) => {
                 const draft = queuedDrafts.drafts.find((entry) => entry.id === id)
                 if (
-                  draft &&
+                  draft && !draft.sendWithoutGuidance &&
                   (await sendRunGuidance(
                     draft.value,
                     draft.context?.browserSelections,
@@ -2338,6 +2363,7 @@ function StandaloneWorkbenchChatSessionSurface({
             <WorkbenchUsageSummary
               entries={chat.usageTelemetry}
               startedAt={chat.lastRunStartedAt}
+              lastCompactionAt={chat.lastCompactionAt}
             />
           </>
         ),
@@ -2350,6 +2376,7 @@ function StandaloneWorkbenchChatSessionSurface({
       chat.contextUsage,
       chat.usageTelemetry,
       chat.lastRunStartedAt,
+      chat.lastCompactionAt,
       projectRoot,
       accountSignInPending,
       browserSelections,
@@ -2568,14 +2595,6 @@ async function readImageAttachments(files: readonly File[]): Promise<{
   return { images, describedFiles }
 }
 
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = ''
-  const chunk = 0x8000
-  for (let index = 0; index < bytes.length; index += chunk)
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunk))
-  return btoa(binary)
-}
-
 async function buildAttachmentContext(files: readonly File[]): Promise<string> {
   const descriptions = await Promise.all(
     files.map(async (file) => {
@@ -2714,6 +2733,7 @@ function readPersistedFieldIdentities(state: StandaloneChatState): unknown[] {
     state.folderId,
     state.messages,
     state.lastRunStartedAt,
+    state.lastCompactionAt,
     state.lastRunFinishedAt,
     state.status,
     interrupted ? state.lastError : null,
@@ -2737,6 +2757,7 @@ function serializeStoredState(state: StandaloneChatState): Record<string, unknow
     reasoningLevel: state.reasoningLevel,
     messages: state.messages,
     lastRunStartedAt: state.lastRunStartedAt,
+    lastCompactionAt: state.lastCompactionAt,
     lastRunFinishedAt: state.lastRunFinishedAt,
     status: state.status,
     lastError: isInterruptedRunStatus(state.status) ? state.lastError : null,
