@@ -67,9 +67,17 @@ void describe('Workbench AI changes model', () => {
           conversationKind: 'system-notice',
         } as ChatMessage,
         message('u2', 'user', '补测试', 4),
-        message('a2', 'assistant', '补好了', 5),
-        message('u3', 'user', '只回答，不改文件', 6),
-        message('a3', 'assistant', '这是说明', 7),
+        {
+          ...message('g2', 'user', '中途补充边界条件', 5),
+          conversationKind: 'run-guidance',
+        } as ChatMessage,
+        {
+          ...message('reply2', 'user', '确认运行测试', 6),
+          conversationKind: 'interaction-reply',
+        } as ChatMessage,
+        message('a2', 'assistant', '补好了', 7),
+        message('u3', 'user', '只回答，不改文件', 8),
+        message('a3', 'assistant', '这是说明', 9),
       ],
       messageRunMarkers: [
         { messageId: 'a2', timestamp: 50, runChanges: summary('r2', 500, 3) },

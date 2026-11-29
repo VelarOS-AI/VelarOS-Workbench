@@ -761,10 +761,16 @@ test('rejects a concurrent submission and cancellation aborts the active model',
 
 test('archives completed edits when the rest of a round is stopped', { timeout: 30_000 }, async (t) => {
   let reachedWait
+  const saves = []
   const waiting = new Promise((resolve) => { reachedWait = resolve })
   const f = await fixture(t, async function* (frame, signal, call) {
     if (call === 1) {
-      yield execute(frame, "import {commit} from 'velaros:project'; await commit({changes:[{path:'hello.txt',before:'before',after:'after'}]});")
+      yield execute(frame, `
+import { commit } from 'velaros:project';
+import { invoke } from 'velaros:workbench';
+await commit({changes:[{path:'hello.txt',before:'before',after:'middle'}]});
+await invoke({action:'editor.save',target:{kind:'document',id:'hello.txt',revision:'1'}});
+`)
     } else if (call === 2) {
       reachedWait()
       await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
@@ -773,10 +779,23 @@ test('archives completed edits when the rest of a round is stopped', { timeout: 
       yield done(frame)
     }
     yield { type: 'finish', reason: 'stop' }
-  }, { trackCommits: true })
+  }, {
+    trackCommits: true,
+    workbenchAgent: () => ({
+      async call(_method, input) {
+        assert.equal(input.action, 'editor.save')
+        const before = await readFile(file, 'utf8')
+        await writeFile(file, 'after')
+        saves.push({ path: 'hello.txt', before, after: 'after', savedAt: Date.now() })
+        return { ok: true, value: { saved: true } }
+      },
+      close() {},
+      editorSaves: async () => saves,
+    }),
+  })
   const file = join(f.workspace, 'hello.txt')
   await writeFile(file, 'before')
-  const run = f.runtime.submit(f.sink, f.request('改文件后停止'))
+  const run = f.runtime.submit(f.sink, f.request('改文件后停止', { workbenchAgent: true }))
   await run.accepted
   await waiting
   assert.equal(await readFile(file, 'utf8'), 'after')
@@ -791,7 +810,9 @@ test('archives completed edits when the rest of a round is stopped', { timeout: 
     recordId: state.runChanges.recordId,
   })
   assert.equal(record?.changes[0]?.path, 'hello.txt')
-  assert.match(record.changes[0].patches.join('\n'), /\+after/u)
+  assert.equal(record.changes[0].patches.length, 2)
+  assert.match(record.changes[0].patches[0], /\+middle/u)
+  assert.match(record.changes[0].patches[1], /-middle[\s\S]*\+after/u)
 
   await f.runtime.submit(f.sink, f.request('继续但不改文件')).completed
   assert.equal(f.lastState()?.kind, 'done')

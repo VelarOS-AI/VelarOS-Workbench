@@ -783,10 +783,13 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       } catch (error) {
         failure ??= AppError.from(error)
       }
-      // 停止执行后仍归档已落盘的事务，正在执行的操作由其结果判定。
+      // 即使本轮被停止，已经写到磁盘的项目提交和编辑器保存也要归档。
       if (admitted && commits && turns.size) {
         try {
-          const { changes, omittedFiles } = await commits.collect([...turns.keys()])
+          const { changes, omittedFiles } = await commits.collect(
+            [...turns.keys()],
+            await workbenchAgent?.editorSaves?.()
+          )
           if (changes.length || omittedFiles)
             runChanges = await this.options.runChanges!.write(
               { workspaceRoot: request.projectRoot, sessionId: request.sessionId },
@@ -794,7 +797,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
               omittedFiles
             )
         } catch (error) {
-          log.warn('项目提交回执读取或归档失败', { error })
+          log.warn('AI 文件改动归档失败', { error })
         }
       }
       // 这次运行改过的目标，完成时带上它现在的状态；读不到不影响收尾

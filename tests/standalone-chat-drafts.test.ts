@@ -65,7 +65,7 @@ test('delayed editor and browser references remain in their original project cha
   for (const scope of [original, next, otherProject]) forgetStandaloneChatDraft(scope)
 })
 
-test('an async send clears submitted text and attachments while keeping selected file references', () => {
+test('an async send consumes only its submitted text, attachments and references', () => {
   const scope = '/async-draft\0chat'
   const sentFile = new File(['sent'], 'sent.ts')
   const nextFile = new File(['next'], 'next.ts')
@@ -85,24 +85,19 @@ test('an async send clears submitted text and attachments while keeping selected
     files: [...draft.files, nextFile],
     context: { ...sentContext, selectedFileReferencePaths: ['sent.ts', 'next.ts'], planMode: true },
   }))
-  consumeStandaloneChatDraft(scope, {
-    value: 'sent text',
-    files: [sentFile],
-    browserSelections: sentContext.browserSelections,
-  })
+  consumeStandaloneChatDraft(scope, { value: 'sent text', files: [sentFile], context: sentContext })
   const remaining = readStandaloneChatDraft(scope)
   assert.equal(remaining.value, 'new draft while attachment loads')
   assert.deepEqual(remaining.files, [nextFile])
-  assert.deepEqual(remaining.context?.selectedFileReferencePaths, ['sent.ts', 'next.ts'])
+  assert.deepEqual(remaining.context?.selectedFileReferencePaths, ['next.ts'])
   assert.equal(remaining.context?.planMode, true)
   consumeStandaloneChatDraft(scope, {
     value: remaining.value,
     files: remaining.files,
-    browserSelections: remaining.context!.browserSelections,
+    context: remaining.context!,
   })
   assert.equal(readStandaloneChatDraft(scope).value, '')
   assert.deepEqual(readStandaloneChatDraft(scope).files, [])
-  assert.deepEqual(readStandaloneChatDraft(scope).context?.selectedFileReferencePaths, ['sent.ts', 'next.ts'])
   assert.equal(readStandaloneChatDraft(scope).context?.goalMode, true)
   forgetStandaloneChatDraft(scope)
 })

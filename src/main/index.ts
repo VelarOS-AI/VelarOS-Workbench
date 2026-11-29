@@ -452,12 +452,14 @@ if (hasSingleInstanceLock)
         if (!host) return undefined
         if (resumeEventId) host.resumeFromChat(request.projectRoot, resumeEventId)
         const progress: import('../shared/workbenchAgent').AgentProgress[] = []
+        const editorSaves: import('../shared/workbenchAgent').AgentEditorSave[] = []
         const calls = new Set<Promise<unknown>>()
         const client = {
           id: randomUUID(), name: 'VelarOS', projectRoot: request.projectRoot,
           conversationId: request.sessionId,
           onPause,
           onProgress: (entry: import('../shared/workbenchAgent').AgentProgress) => { progress.push(entry) },
+          onEditorSave: (save: import('../shared/workbenchAgent').AgentEditorSave) => { editorSaves.push(save) },
         }
         return {
           call: async (method, input, signal, authorize) => {
@@ -473,6 +475,10 @@ if (hasSingleInstanceLock)
           checkpoint: async () => {
             await Promise.allSettled(calls)
             return progress
+          },
+          editorSaves: async () => {
+            await Promise.allSettled(calls)
+            return editorSaves
           },
         }
       },

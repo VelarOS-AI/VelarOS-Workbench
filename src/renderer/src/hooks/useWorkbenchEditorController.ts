@@ -1401,7 +1401,7 @@ export function useWorkbenchEditorController({
           if (activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
 
           applySavedFile(saved, tab, { silent: true })
-          return { status: 'saved', file: saved }
+          return { status: 'saved', file: saved, base: tab.file }
         } catch (error) {
           const appError = AppError.from(error)
           if (appError.code === WorkbenchUnencodableTextErrorCode) {

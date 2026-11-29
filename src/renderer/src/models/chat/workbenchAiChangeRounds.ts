@@ -1,4 +1,4 @@
-import { type ChatMessage } from '@velaros-ai/ui/conversation/contracts'
+import { isConversationTurnInputMessage, type ChatMessage } from '@velaros-ai/ui/conversation/contracts'
 
 import type {
   WorkbenchChatRunChangesSummary,
@@ -52,17 +52,14 @@ function readMessageText(message: ChatMessage): string {
   return parts.join(' ').replace(/\s+/gu, ' ').trim()
 }
 
-/**
- * 这一轮的诉求：`endIndex` 之前最近的一条用户消息（宿主写的系统留痕不算）。收尾的一轮从它的运行标记
- * 所在的回答往前找。
- */
+/** 从收尾的回答往前找最近一次发起轮次的消息，跳过轮内引导和交互回复。 */
 function findRoundPrompt(messages: readonly ChatMessage[], endIndex: number): string {
   for (let cursor = endIndex - 1; cursor >= 0; cursor -= 1) {
     const message = messages[cursor]
-    if (message.role !== 'user' || message.conversationKind === 'system-notice') continue
+    if (!isConversationTurnInputMessage(message)) continue
     const text = readMessageText(message)
     if (text) return text
-    if (message.attachments?.length) return message.attachments.map((file) => file.name).join(', ')
+    return message.attachments?.map((file) => file.name).join(', ') ?? ''
   }
   return ''
 }

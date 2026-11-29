@@ -9,6 +9,7 @@ import type {
 
 import {
   agentError,
+  type AgentEditorSave,
   type AgentMethod,
   type AgentProgress,
   type AgentReply,
@@ -28,6 +29,7 @@ export interface WorkbenchAgentPort {
   ): Promise<AgentReply<unknown>>
   close(): void
   checkpoint?(): Promise<readonly AgentProgress[]>
+  editorSaves?(): Promise<readonly AgentEditorSave[]>
 }
 
 const methods = Object.keys(WorkbenchAgentMethods) as AgentMethod[]

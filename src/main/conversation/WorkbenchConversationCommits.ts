@@ -1,6 +1,6 @@
 import { isAbsolute, normalize } from 'node:path'
 
-import { formatPatch, parsePatch } from 'diff'
+import { createTwoFilesPatch, formatPatch, parsePatch } from 'diff'
 
 import type { ActTracePage, ActTraceQuery } from '@velaros-ai/velaros'
 import {
@@ -16,6 +16,7 @@ import {
 } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
+import type { AgentEditorSave } from '../../shared/workbenchAgent'
 import type { WorkbenchChatRunFileChange } from '../../shared/workbenchGit'
 
 type TraceReader = (query: ActTraceQuery) => Promise<ActTracePage>
@@ -38,6 +39,7 @@ interface Commit {
   paths: string[]
   diff: string
   patchOmitted: boolean
+  settledAt?: number
   oldRevisions: Record<string, unknown>
   newRevisions: Record<string, unknown>
   fileStats: Record<string, { additions: number; deletions: number }>
@@ -58,7 +60,10 @@ export class WorkbenchConversationCommits {
     private readonly checkpoints: ReadonlyMap<string, number>
   ) {}
 
-  public async collect(turnIds: readonly string[]): Promise<CommitChanges> {
+  public async collect(
+    turnIds: readonly string[],
+    editorSaves: readonly AgentEditorSave[] = []
+  ): Promise<CommitChanges> {
     const invocations = await readInvocations(
       this.read,
       this.sessionId,
@@ -66,25 +71,41 @@ export class WorkbenchConversationCommits {
       turnIds
     )
     const seen = new Set<string>()
-    const files = new Map<string, WorkbenchChatRunFileChange>()
-    const patchedFiles = new Set<string>()
-    const omitted = new Set<string>()
-    let patchChars = 0
-    for (const { sessionId, invocation } of invocations) {
+    const operations = invocations.flatMap(({ sessionId, invocation }) => {
       const commit = readCommit(sessionId, invocation)
       if (
         !commit ||
         rootKey(commit.root) !== rootKey(this.workspace) ||
         seen.has(commit.transactionKey)
       )
-        continue
+        return []
       seen.add(commit.transactionKey)
-      // 模型回执只携带预览。历史差异从已核验的事务读取完整补丁。
-      const diff = commit.patchOmitted
-        ? this.readCommitDiff?.(sessionId, commit.transactionId)
-        : commit.diff
+      return [{ sessionId, commit, at: commit.settledAt ?? 0 }]
+    })
+    const sources = [
+      ...operations,
+      ...editorSaves.filter(({ path }) => safePath(path)).map((save) => ({ save, at: save.savedAt })),
+    ]
+    if (editorSaves.length) sources.sort((left, right) => left.at - right.at)
+    const files = new Map<string, WorkbenchChatRunFileChange>()
+    const patchedFiles = new Set<string>()
+    const omitted = new Set<string>()
+    let patchChars = 0
+    for (const source of sources) {
+      const commit = 'commit' in source ? source.commit : undefined
+      // 项目事务的回执只有预览，从事务读取完整差异。编辑器保存已有实际磁盘前后版本。
+      const diff = 'save' in source
+        ? createTwoFilesPatch(
+            `a/${source.save.path}`, `b/${source.save.path}`,
+            source.save.before, source.save.after,
+            undefined, undefined, { timeout: 150 }
+          )
+        : source.commit.patchOmitted
+          ? this.readCommitDiff?.(source.sessionId, source.commit.transactionId)
+          : source.commit.diff
       const patches = splitPatches(diff ?? '')
-      for (const path of commit.paths) {
+      const paths = 'save' in source ? [source.save.path] : source.commit.paths
+      for (const path of paths) {
         if (!safePath(path)) continue
         let file = files.get(path)
         if (!file) {
@@ -95,9 +116,9 @@ export class WorkbenchConversationCommits {
           file = {
             path,
             status:
-              commit.newRevisions[path] === 'deleted'
+              commit?.newRevisions[path] === 'deleted'
                 ? 'deleted'
-                : path in commit.newRevisions && !(path in commit.oldRevisions)
+                : commit && path in commit.newRevisions && !(path in commit.oldRevisions)
                   ? 'added'
                   : 'modified',
             additions: 0,
@@ -109,7 +130,7 @@ export class WorkbenchConversationCommits {
           }
           files.set(path, file)
         } else file.status = 'modified'
-        const stats = commit.fileStats[path]
+        const stats = commit?.fileStats[path]
         const filePatches = patches.get(path) ?? []
         file.additions +=
           stats?.additions ?? filePatches.reduce((sum, patch) => sum + patch.additions, 0)
@@ -285,6 +306,9 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
       return null
     const value = isPlainObject(receipt.value) ? receipt.value : {}
     if (isFalse(value.changed)) return null
+    const settledAt = isPlainObject(receipt.lifecycle) && isString(receipt.lifecycle.settledAt)
+      ? Date.parse(receipt.lifecycle.settledAt)
+      : Number.NaN
     // 领域诊断有独立的字符上限。完整成功回执仍在时，用它恢复被该上限省掉的路径。
     const completePaths = value.changedFiles
     const paths =
@@ -301,6 +325,7 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
       paths,
       diff: isString(value.diff) ? value.diff : '',
       patchOmitted: isTrue(value.diffTruncated) || !value.diff,
+      settledAt: Number.isFinite(settledAt) ? settledAt : undefined,
       oldRevisions: isPlainObject(value.oldRevisions) ? value.oldRevisions : {},
       newRevisions: isPlainObject(value.newRevisions) ? value.newRevisions : {},
       fileStats: readFileStats(fact.fileStats),

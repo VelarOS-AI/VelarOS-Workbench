@@ -20,6 +20,7 @@ import {
   type AgentPause,
   type AgentProgress,
   type AgentRendererReceipt,
+  type AgentEditorSave,
   type AgentRendererRequest,
   type AgentReply,
   type AgentSettlement,
@@ -59,6 +60,7 @@ export interface AgentClient {
   conversationId?: string
   onPause?(event: AgentPause): void
   onProgress?(progress: AgentProgress): void
+  onEditorSave?(save: AgentEditorSave): void
 }
 
 export type AuthorizeWorkbenchActions = (
@@ -534,6 +536,8 @@ export class WorkbenchAgentHost {
           agentError('INTERNAL', 'Invalid Workbench action receipt.', 'lookup'),
           'unknown'
         )
+      if (id === 'editor.save' && 'saved' in output.data && output.data.saved && receipt.editorSave)
+        lease.client.onEditorSave?.(receipt.editorSave)
       const hold = input.view?.holdMs ?? (input.view?.show || id.endsWith('.reveal') ? 1200 : 0)
       if (hold) await delay(hold, undefined, { signal }).catch(() => undefined)
       let value = receipt.value

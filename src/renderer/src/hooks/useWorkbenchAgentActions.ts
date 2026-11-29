@@ -628,10 +628,19 @@ export function useWorkbenchAgentActions({
           const saved = result.status === 'saved'
           const file = saved ? result.file : tab.file
           const ref = documentRef(workbench.getOpenTab(tab.path) ?? tab)
-          return receipt(
+          const response = receipt(
             { document: ref, saved, diskVersion: `${file.modifiedAt}:${file.size}` },
             saved ? [{ kind: 'file', target: tab.path, revision: ref.revision }] : []
           )
+          if (request.conversationId && saved && result.base && result.base.content !== file.content) {
+            response.editorSave = {
+              path: file.path,
+              before: result.base.content,
+              after: file.content,
+              savedAt: Date.now(),
+            }
+          }
+          return response
         }
         case 'search.start': {
           const input = Actions[action].input.parse(args)

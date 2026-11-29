@@ -22,7 +22,7 @@ import {
 
 /** 一次保存的结果。 */
 export type WorkbenchEditorSaveResult =
-  | { status: 'saved'; file: WorkbenchReadFileResult }
+  | { status: 'saved'; file: WorkbenchReadFileResult; base?: WorkbenchReadFileResult }
   /** 没有可存的：内容没改、文件不完整不能写回，或同一文件的自动保存正在写（下一轮再来）。 */
   | { status: 'skipped' }
   /** 磁盘上的版本变了或文件没了：先由用户决定留哪一份。 */

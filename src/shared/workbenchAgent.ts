@@ -462,7 +462,12 @@ export type AgentRendererRequest = { token: string; leaseId: string; projectRoot
   | { kind: 'settings'; key: AgentSettingKey }
 )
 
-export type AgentRendererReceipt = { value: AgentJson; effects: AgentEffect[] }
+export type AgentEditorSave = { path: string; before: string; after: string; savedAt: number }
+export type AgentRendererReceipt = {
+  value: AgentJson
+  effects: AgentEffect[]
+  editorSave?: AgentEditorSave
+}
 export const agentEditUndoNotice = z.strictObject({
   projectRoot: z.string().min(1).max(4096),
   sessionId: id,
