@@ -12,7 +12,7 @@ test('returning from a definition clears its underline and waits for fresh hover
         import { activateHover, EditorView } from '@codemirror/view'
         import { workbenchEditorLanguageFeatureClasses as classes } from './src/renderer/src/components/editor/workbenchEditorLanguageFeatureClasses'
         import {
-          clearWorkbenchEditorHover, resumeWorkbenchEditorHover, setWorkbenchDefinitionHoverRange,
+          clearWorkbenchEditorHover, setWorkbenchDefinitionHoverRange,
           workbenchDefinitionHoverExtension,
         } from './src/renderer/src/models/editor/workbenchCodeMirrorDefinitionHover'
         import { createWorkbenchLanguageServiceHoverTooltip } from './src/renderer/src/models/editor/workbenchCodeMirrorLanguageFeatures'
@@ -43,9 +43,9 @@ test('returning from a definition clears its underline and waits for fresh hover
           finishFirstHover(hoverResult)
           activateHover(view, 2, 1)
         }
-        window.hoverAgain = () => {
-          resumeWorkbenchEditorHover(view)
-          activateHover(view, 2, 1)
+        window.hoverPoint = () => {
+          const { left, top, bottom } = view.coordsAtPos(2)
+          return { x: left, y: (top + bottom) / 2 }
         }
         window.hoverRequests = () => requests
       `,
@@ -67,7 +67,8 @@ test('returning from a definition clears its underline and waits for fresh hover
     await expect(page.locator('.cm-workbenchDefinitionHoverLink')).toHaveCount(0)
     await expect.poll(() => page.evaluate('hoverRequests()')).toBe(1)
     await expect(page.locator('.cm-tooltip-hover')).toHaveCount(0)
-    await page.evaluate('hoverAgain()')
+    const hoverPoint = await page.evaluate<{ x: number; y: number }>('hoverPoint()')
+    await page.mouse.move(hoverPoint.x, hoverPoint.y)
     await expect(page.locator('.cm-tooltip-hover')).toContainText('greet')
   } finally {
     await browser.close()

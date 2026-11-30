@@ -1,10 +1,10 @@
 import { CompletionContext } from '@codemirror/autocomplete'
 import {
+  ensureSyntaxTree,
   foldable,
   getIndentation,
   highlightingFor,
   indentUnit,
-  syntaxTree,
 } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { highlightTree, type Tag, tags } from '@lezer/highlight'
@@ -33,7 +33,8 @@ function editorState(path: string, doc: string): EditorState {
 }
 
 function expectHighlights(state: EditorState, examples: Record<string, Tag>): void {
-  const tree = syntaxTree(state)
+  const tree = ensureSyntaxTree(state, state.doc.length, 1_000)
+  if (!tree) throw new Error('The complete document did not parse')
   const ranges: Array<{ from: number; to: number; classes: string }> = []
   highlightTree(tree, { style: (styles) => highlightingFor(state, styles) }, (from, to, classes) =>
     ranges.push({ from, to, classes })
