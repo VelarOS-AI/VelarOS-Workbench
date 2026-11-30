@@ -2724,7 +2724,7 @@ function isTextAttachment(file: File): boolean {
  * 未保存推理强度的会话沿用产品最近的档位；存的值不合法时回到默认档。
  */
 const WorkbenchReasoningLevels = new Set<ReasoningLevel>(['low', 'medium', 'high', 'xhigh', 'max'])
-const DefaultWorkbenchReasoningLevel: ReasoningLevel = 'medium'
+const DefaultWorkbenchReasoningLevel = EmptyWorkbenchComposerContext.reasoningLevel
 const ReasoningLevelStorageKey = 'velaros.workbench.thinking-depth'
 
 function readStoredReasoningLevel(): ReasoningLevel {

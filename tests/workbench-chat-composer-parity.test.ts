@@ -4,6 +4,8 @@ import path from 'node:path'
 
 import { describe, test } from 'bun:test'
 
+import { EmptyWorkbenchComposerContext } from '../src/renderer/src/runtime/standaloneChatDrafts'
+
 void describe('Workbench chat composer parity', () => {
   void test('delegates side-surface presentation to the shared Platform composer', () => {
     const adapter = readFileSync(
@@ -86,14 +88,18 @@ void describe('Workbench chat composer parity', () => {
     )
   })
 
-  void test('offers the Desktop thinking depths, defaults anything else to medium and has no voice input', () => {
+  void test('offers the Desktop thinking depths, defaults anything else to high and has no voice input', () => {
     const adapter = readFileSync(
       path.resolve(process.cwd(), 'src/renderer/src/runtime/standaloneWorkbenchChatAdapter.tsx'),
       'utf8'
     )
 
     assert.match(adapter, /new Set<ReasoningLevel>\(\['low', 'medium', 'high', 'xhigh', 'max'\]\)/)
-    assert.match(adapter, /DefaultWorkbenchReasoningLevel: ReasoningLevel = 'medium'/)
+    assert.equal(EmptyWorkbenchComposerContext.reasoningLevel, 'high')
+    assert.match(
+      adapter,
+      /DefaultWorkbenchReasoningLevel = EmptyWorkbenchComposerContext\.reasoningLevel/
+    )
     // 没有旧档位的迁移：存的不是这五档之一就用默认档。
     assert.doesNotMatch(adapter, /off: 'low'|ultra: 'max'/)
     assert.match(

@@ -602,6 +602,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         workspace,
         sandbox: request.sandbox,
         crossProjectEdits: request.crossProjectEdits,
+        executionDepth: request.reasoningLevel,
         environment: this.options.environment,
         // 小部件在脚本执行时交来：先把欠着的正文发掉，再按所在运行放进运行消息
         showWidget: (widget) => {

@@ -32,7 +32,7 @@ export const EmptyWorkbenchComposerContext: WorkbenchComposerContext = {
   selectedFileReferencePaths: [],
   goalMode: false,
   crossProjectEdits: false,
-  reasoningLevel: 'medium',
+  reasoningLevel: 'high',
 }
 
 /** 入队时复制可变集合，后续编辑与页面拾取不会改变已经排队的内容。 */

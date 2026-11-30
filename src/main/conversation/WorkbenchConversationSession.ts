@@ -337,6 +337,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         binding,
         storage,
         promptLanguage: process.env.NODE_ENV === 'development' ? 'zh' : 'en',
+        executionDepth: options.executionDepth,
         resources: [project.resource],
         node,
         residentModules: callWorkbench
@@ -406,19 +407,23 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         onMetric: (metric) => windows.record(metric),
       })
       runtime.registerWorkflow('workbench.project', ({ language }) => [
-        {
-          id: 'project-memory',
-          stage: 'orient',
-          when:
-            language === 'zh'
-              ? '本轮依赖此前的项目背景或约定'
-              : 'The request depends on prior project context or conventions',
-          use: { module: 'velaros:system', member: 'memory', operation: 'recall' },
-          guidance:
-            language === 'zh'
-              ? '用本轮涉及的名称或主题召回项目记忆，按当前用户说明核实。'
-              : 'Recall project memory using a name or topic from the request and verify it against current user instructions.',
-        },
+        ...(options.executionDepth === 'low'
+          ? []
+          : [
+              {
+                id: 'project-memory',
+                stage: 'orient' as const,
+                when:
+                  language === 'zh'
+                    ? '本轮依赖此前的项目背景或约定'
+                    : 'The request depends on prior project context or conventions',
+                use: { module: 'velaros:system', member: 'memory', operation: 'recall' },
+                guidance:
+                  language === 'zh'
+                    ? '用本轮涉及的名称或主题召回项目记忆，按当前用户说明核实。'
+                    : 'Recall project memory using a name or topic from the request and verify it against current user instructions.',
+              },
+            ]),
         {
           id: 'semantic-lookup',
           stage: 'investigate',

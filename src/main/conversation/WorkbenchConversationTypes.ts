@@ -70,6 +70,7 @@ export interface ConversationWorkspaceOptions {
   workspace: string
   sandbox?: boolean
   crossProjectEdits?: boolean
+  executionDepth?: WorkbenchConversationSendRequest['reasoningLevel']
   instructions?: string
   /** 每帧随当地时间交给模型的宿主环境条目。 */
   environment?: () => Readonly<Record<string, string>>
