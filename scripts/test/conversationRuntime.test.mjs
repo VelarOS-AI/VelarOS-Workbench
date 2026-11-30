@@ -43,14 +43,27 @@ const {
 
 /** 原生工具协议：exec 执行标准 Node 程序，done 明确提交本轮完成结果。 */
 let toolSequence = 0
-const execute = (_frame, code) => ({
+const execute = (_frame, code, options) => ({
   type: 'tool-call',
-  value: { id: `exec-${++toolSequence}`, name: 'exec', input: { code } },
+  value: {
+    id: `exec-${++toolSequence}`,
+    name: 'exec',
+    input: options ? { code, options } : { code },
+  },
 })
 const done = (_frame, message = '完成') => ({
   type: 'tool-call',
   value: { id: `done-${++toolSequence}`, name: 'done', input: { message } },
 })
+
+function workflow(frame) {
+  return JSON.parse(frame.materials.find(({ origin }) => origin === 'runtime-view').text).partitions
+    .runtime.inventory.workflow
+}
+
+function branch(frame, stage, id) {
+  return workflow(frame)[stage].branches.find((entry) => entry.id === id)
+}
 
 function modelFrom(frames, generate, id = 'integration-model') {
   return {
@@ -197,15 +210,19 @@ test(
   'executes native Node and project edits, refreshes the IDE and preserves process output',
   { timeout: 30_000 },
   async (t) => {
+    const plan = [{ title: 'Apply and verify the project change', status: 'in_progress' }]
+    let submitEdit = true
     const f = await fixture(
       t,
-      async function* (frame, _signal, call) {
-        if (call === 1 || call === 3)
+      async function* (frame) {
+        if (submitEdit) {
+          submitEdit = false
           yield execute(
             frame,
-            "// 改一下文件再跑命令\nimport {commit} from 'velaros:project';import {execa} from 'execa';await commit({projectRoot:process.cwd(),requestId:'edit-hello',changes:[{path:'hello.txt',oldText:'before',newText:'after'}]});await execa(process.execPath,['-e',\"require('node:fs').writeFileSync('shell-proof.txt','verified')\"]);console.log('NODE-PROOF');"
+            "// 改一下文件再跑命令\nimport {commit} from 'velaros:project';import {execa} from 'execa';await commit({projectRoot:process.cwd(),requestId:'edit-hello',changes:[{path:'hello.txt',oldText:'before',newText:'after'}]});await execa(process.execPath,['-e',\"require('node:fs').writeFileSync('shell-proof.txt','verified')\"]);console.log('NODE-PROOF');",
+            { plan }
           )
-        else yield done(frame, '改好了')
+        } else yield done(frame, '改好了')
         yield { type: 'finish', reason: 'stop' }
       },
       {
@@ -241,9 +258,15 @@ test(
     const request = JSON.stringify(f.frames[0])
     assert.match(request, /你是 VelarOS Workbench（一个 IDE）里的编程助手/u)
     assert.match(request, /Shell 用 #，Node 用 \/\//u)
-    assert.match(f.frames[0].instructions, /@velaros-ai\/skill-project/u)
-    assert.equal(f.frames[0].instructions.split('## 确认项目与执行位置').length, 2)
-    assert.ok(!JSON.stringify(f.events).includes('## 确认项目与执行位置'))
+    assert.deepEqual(branch(f.frames[0], 'execute', 'workbench.project/file-changes').use, {
+      module: 'velaros:project',
+      operation: 'commit',
+    })
+    const currentPlan = await f.runtime.getPlan({
+      projectRoot: f.workspace,
+      sessionId: 'session-1',
+    })
+    assert.deepEqual(currentPlan?.steps, plan)
     assert.match(request, /<project-rules path=\\"AGENTS\.md\\">\\n项目规则：回答要简短。/u)
     assert(f.windows.begun >= 2)
     assert.equal(f.windows.finished, f.windows.begun)
@@ -268,6 +291,7 @@ test(
           event.payload.text.includes('改好了')
       )
     )
+    submitEdit = true
     const retry = f.runtime.submit(f.sink, f.request('重试同一次提交'))
     await retry.accepted
     await retry.completed
@@ -403,7 +427,11 @@ for (const path of ['first.txt', 'second.txt'])
     }
   }
   assert.deepEqual(invoked, [['invoke', 'first.txt'], ['invoke', 'second.txt']])
-  assert.match(JSON.stringify(f.frames.at(-1)), /editor\.applyEdits/u)
+  assert.ok(
+    branch(f.frames.at(-1), 'execute', 'workbench.editor/editor').resources.some(
+      ({ id }) => id === 'editor.applyEdits'
+    )
+  )
 })
 
 test(
@@ -466,42 +494,63 @@ test(
 )
 
 test(
-  'recalls project memory on demand and disables its operations for the next session',
+  'saves project memory from the work tree, recalls it in another session and respects disabled memory',
   { timeout: 30_000 },
   async (t) => {
-    const f = await fixture(t, async function* (frame, _signal, call) {
-      if (call === 1)
-        yield execute(
-          frame,
-          "// 查构建记忆和网页能力\nimport {memory} from 'velaros:system';import {search} from 'velaros:web';console.log('memory-recall:' + JSON.stringify(await memory.recall({query:'构建'})));console.log('web-module:' + typeof search);"
-        )
-      else if (call === 3)
-        yield execute(
-          frame,
-          "// 检查当前记忆操作\nimport {memory} from 'velaros:system';console.log('memory-recall-type:' + typeof memory.recall);"
-        )
-      else yield done(frame, '好了')
-      yield { type: 'finish', reason: 'stop' }
-    })
-    const { scope } = await f.memory.forRun(await realpath(f.workspace))
-    await scope.save({
+    const entry = {
       id: 'build-command',
       type: 'work',
       title: '构建用 bun run build',
       description: '项目的构建命令',
       content: '构建前先跑 bun install。',
+      expectedRevision: null,
+    }
+    const f = await fixture(t, async function* (frame, _signal, call) {
+      if (call === 1) {
+        const { use } = branch(frame, 'finish', 'platform/remember')
+        assert.deepEqual(use, { module: 'velaros:system', member: 'memory', operation: 'save' })
+        yield execute(
+          frame,
+          `import {${use.member} as storage} from ${JSON.stringify(use.module)};
+           const receipt = await storage.${use.operation}(${JSON.stringify(entry)});
+           console.log('memory-saved:' + JSON.stringify(receipt));`
+        )
+      } else if (call === 3)
+        yield execute(
+          frame,
+          "// 查构建记忆和网页能力\nimport {memory} from 'velaros:system';import {search} from 'velaros:web';console.log('memory-recall:' + JSON.stringify(await memory.recall({query:'构建'})));console.log('web-module:' + typeof search);"
+        )
+      else if (call === 5)
+        yield execute(
+          frame,
+          "// 检查当前记忆操作\nimport {memory} from 'velaros:system';console.log('memory-operations:' + typeof memory.recall + '/' + typeof memory.save);"
+        )
+      else yield done(frame, '好了')
+      yield { type: 'finish', reason: 'stop' }
     })
-    await f.runtime.submit(f.sink, f.request('构建怎么跑')).completed
+    const { scope } = await f.memory.forRun(await realpath(f.workspace))
+    assert.deepEqual(await scope.list(), [])
+    await f.runtime.submit(f.sink, f.request('记住项目的构建命令')).completed
+    assert.match(JSON.stringify(f.frames[1]), /memory-saved:/u)
+    assert.deepEqual((await scope.list()).map(({ id, content }) => [id, content]), [
+      [entry.id, entry.content],
+    ])
+    await f.runtime.submit(f.sink, f.request('构建怎么跑', { sessionId: 'session-2' })).completed
     assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-3)))
-    assert.match(f.frames[0].instructions, /当新会话的第一条请求依赖过往背景/u)
-    assert.doesNotMatch(JSON.stringify(f.frames[0]), /构建用 bun run build/u)
-    assert.match(JSON.stringify(f.frames[1]), /构建用 bun run build/u)
-    assert.match(JSON.stringify(f.frames[1]), /web-module:function/u)
-    await f.runtime.submit(f.sink, f.request('再问一次', { memory: false, sessionId: 'session-2' }))
+    assert.deepEqual(branch(f.frames[2], 'orient', 'workbench.project/project-memory').use, {
+      module: 'velaros:system',
+      member: 'memory',
+      operation: 'recall',
+    })
+    assert.doesNotMatch(JSON.stringify(f.frames[2]), /构建用 bun run build/u)
+    assert.match(JSON.stringify(f.frames[3]), /构建用 bun run build/u)
+    assert.match(JSON.stringify(f.frames[3]), /web-module:function/u)
+    await f.runtime.submit(f.sink, f.request('再问一次', { memory: false, sessionId: 'session-3' }))
       .completed
-    assert.doesNotMatch(f.frames[2].instructions, /当新会话的第一条请求依赖过往背景/u)
-    assert.match(JSON.stringify(f.frames[3]), /memory-recall-type:undefined/u)
-    assert.doesNotMatch(JSON.stringify(f.frames[3]), /构建用 bun run build/u)
+    assert.equal(branch(f.frames[4], 'orient', 'workbench.project/project-memory'), undefined)
+    assert.equal(branch(f.frames[4], 'finish', 'platform/remember'), undefined)
+    assert.match(JSON.stringify(f.frames[5]), /memory-operations:undefined\/undefined/u)
+    assert.doesNotMatch(JSON.stringify(f.frames[5]), /构建用 bun run build/u)
   }
 )
 
@@ -860,40 +909,57 @@ test('provides enabled IDE instructions and delivers a pause to the next run', {
       }
     },
   })
-  await f.runtime.submit(f.sink, f.request('Workbench off')).completed
-  assert.match(f.frames[0].instructions, /第一个操作会请求聊天批准/u)
-  assert.doesNotMatch(f.frames[0].instructions, /editor\.applyEdits.*"oldText"/u)
-  assert.equal(paused, undefined)
-  const stateRoot = join(f.directory, 'state', 'foundation-v1')
-  const [sessionDir] = await readdir(stateRoot)
-  const storageOptions = { path: join(stateRoot, sessionDir, 'context.sqlite') }
-  // Recreate the binding emitted by a Workbench build from before the feature was installed.
-  const old = localContextStorage(storageOptions)
-  const session = 'session-1'
-  const state = await old.load(session)
-  const binding = state.records.find(({ title }) => title === 'runtime:binding')
-  const current = JSON.parse(await old.get(session, binding.objectId))
-  const previous = JSON.stringify({ ...current, modules: current.modules.filter((module) => module.moduleId !== 'velaros:workbench') })
-  const previousId = await old.put(session, previous)
-  assert.ok(await old.compareAndSwap(session, state.version, {
-    ...state, version: state.version + 1,
-    records: state.records.map((record) => record === binding ? { ...record, objectId: previousId, chars: previous.length } : record),
-  }))
-  await old.close()
+    await f.runtime.submit(f.sink, f.request('Workbench off')).completed
+    assert.match(
+      branch(f.frames[0], 'execute', 'workbench.editor/editor').guidance,
+      /第一个操作会请求聊天批准|first action requires approval/u
+    )
+    assert.doesNotMatch(f.frames[0].instructions, /editor\.applyEdits.*"oldText"/u)
+    assert.equal(paused, undefined)
+    const stateRoot = join(f.directory, 'state', 'foundation-v1')
+    const [sessionDir] = await readdir(stateRoot)
+    const storageOptions = { path: join(stateRoot, sessionDir, 'context.sqlite') }
+    // Recreate the binding emitted by a Workbench build from before the feature was installed.
+    const old = localContextStorage(storageOptions)
+    const session = 'session-1'
+    const state = await old.load(session)
+    const binding = state.records.find(({ title }) => title === 'runtime:binding')
+    const current = JSON.parse(await old.get(session, binding.objectId))
+    const previous = JSON.stringify({
+      ...current,
+      modules: current.modules.filter((module) => module.moduleId !== 'velaros:workbench'),
+    })
+    const previousId = await old.put(session, previous)
+    assert.ok(
+      await old.compareAndSwap(session, state.version, {
+        ...state,
+        version: state.version + 1,
+        records: state.records.map((record) =>
+          record === binding ? { ...record, objectId: previousId, chars: previous.length } : record
+        ),
+      })
+    )
+    await old.close()
 
-  const enabled = f.runtime.submit(f.sink, f.request('Workbench on', { workbenchAgent: true }))
-  await enabled.accepted
-  await waiting
-  assert.match(f.frames[1].instructions, /velaros:workbench/u)
-  assert.match(f.frames[1].instructions, /run\(\{ steps \}\)/u)
-  assert.match(f.frames[1].instructions, /editor\.applyEdits.*"oldText".*"newText"/u)
-  assert.match(f.frames[1].instructions, /editor\.demonstrate.*"pauseMs"/u)
-  assert.deepEqual(calls.map(({ method }) => method), ['run'])
-  assert.deepEqual(calls[0].input, { steps: [{ action: 'editor.open', args: { path: 'src/main.ts' } }] })
-  paused({ eventId: 'pause-event', reason: 'USER_ESCAPE' })
-  await enabled.completed
-  assert.equal(f.lastState()?.kind, 'aborted')
-  assert.match(f.lastState()?.message, /Esc/u)
+    const enabled = f.runtime.submit(f.sink, f.request('Workbench on', { workbenchAgent: true }))
+    await enabled.accepted
+    await waiting
+    const editor = branch(f.frames[1], 'execute', 'workbench.editor/editor')
+    assert.equal(editor.use.module, 'velaros:workbench')
+    assert.match(editor.guidance, /run/u)
+    for (const action of ['editor.applyEdits', 'editor.demonstrate'])
+      assert.ok(editor.resources.some((resource) => resource.input.action === action))
+    assert.deepEqual(
+      calls.map(({ method }) => method),
+      ['run']
+    )
+    assert.deepEqual(calls[0].input, {
+      steps: [{ action: 'editor.open', args: { path: 'src/main.ts' } }],
+    })
+    paused({ eventId: 'pause-event', reason: 'USER_ESCAPE' })
+    await enabled.completed
+    assert.equal(f.lastState()?.kind, 'aborted')
+    assert.match(f.lastState()?.message, /Esc/u)
 
   f.runtime.recordAgentEditUndo({
     projectRoot: f.workspace, sessionId: 'session-1', path: 'example.ts', line: 2, column: 4,
@@ -1247,7 +1313,10 @@ test(
     await run.accepted
     await run.completed
     assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-5)))
-    assert.ok(f.frames[1].instructions.includes('## 确认项目与执行位置'))
+    assert.equal(
+      branch(f.frames[1], 'execute', 'workbench.project/file-changes').use.operation,
+      'commit'
+    )
     const summary = f.lastState()?.runChanges
     assert.equal(summary?.fileCount, 1)
     const record = await f.commits.read({

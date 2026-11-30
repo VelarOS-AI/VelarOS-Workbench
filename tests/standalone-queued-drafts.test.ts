@@ -28,7 +28,6 @@ void describe('standalone queued composer drafts', () => {
         } as BrowserElementSelection,
       ],
       goalMode: true,
-      planMode: true,
       reasoningLevel: 'high' as const,
     }
     const id = store.enqueue(Scope, { value: 'queued', files, context })
@@ -45,7 +44,6 @@ void describe('standalone queued composer drafts', () => {
       assert.deepEqual(draft.context?.selectedFileReferencePaths, ['src/reference.ts'])
       assert.equal(draft.context?.browserSelections[0]?.attributes.id, 'before')
       assert.equal(draft.context?.goalMode, true)
-      assert.equal(draft.context?.planMode, true)
       assert.equal(draft.context?.reasoningLevel, 'high')
       return false
     })

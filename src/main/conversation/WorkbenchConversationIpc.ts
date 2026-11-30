@@ -51,7 +51,7 @@ const log = Log.tag('WorkbenchConversationIpc')
 
 const ReasoningLevels = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
 const Locales = new Set(['zh-CN', 'en-US'])
-const ExecutionModes = new Set<WorkbenchExecutionMode>(['goal', 'plan'])
+const ExecutionModes = new Set<WorkbenchExecutionMode>(['goal'])
 const GoalActions = new Set(['resume', 'pause', 'block', 'complete', 'cancel', 'remove'])
 /** 一条消息最多带这么多张图。 */
 /** 外部引擎的模型名最长这么多字。 */
@@ -209,7 +209,9 @@ export function registerWorkbenchConversationIpc(
   ipcMain.handle(WorkbenchConversationChannels.getGoal, (event, raw: unknown) =>
     callWithEnvelope(async () => {
       const ref = ownedRef(event, parseSessionRequest(raw))
-      return { goal: goalArtifact(ref.sessionId, await runtime.getGoal(ref)) }
+      const goal = await runtime.getGoal(ref)
+      const plan = await runtime.getPlan(ref)
+      return { goal: goalArtifact(ref.sessionId, goal), plan }
     })
   )
   ipcMain.handle(WorkbenchConversationChannels.updateGoal, (event, raw: unknown) =>

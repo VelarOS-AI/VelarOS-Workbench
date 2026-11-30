@@ -15,11 +15,6 @@ export function engineInstructions(
     locale === 'en-US'
       ? 'Reply in English unless the user writes in another language.'
       : 'Reply in Simplified Chinese unless the user writes in another language.',
-    ...(executionModes.includes('plan')
-      ? [
-          'Plan mode is on: keep a short plan of the remaining steps up to date with your plan or todo tool while you keep working. Plan mode does not make the project read-only.',
-        ]
-      : []),
     ...(executionModes.includes('goal')
       ? [
           "Goal mode is on: treat the user's message as a goal. Keep working until it is achieved or you are blocked, and end by saying clearly which one it is.",

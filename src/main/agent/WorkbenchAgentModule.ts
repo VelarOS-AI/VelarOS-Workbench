@@ -13,7 +13,6 @@ import {
   type AgentMethod,
   type AgentProgress,
   type AgentReply,
-  WorkbenchAgentActions,
   WorkbenchAgentMethodDescriptions,
   WorkbenchAgentMethods,
 } from '../../shared/workbenchAgent'
@@ -46,8 +45,8 @@ const declarations: Record<AgentMethod, string> = {
   release: 'release(): Promise<Reply<{ released: true }>>',
 }
 
-export const WorkbenchAgentInstructions = [
-  '用户为本轮打开了「IDE 控制」。直接使用下面提供的动作与参数，导入 velaros:workbench 执行。无需调用 discover()、modules.describe 或读取项目源码来查操作说明。',
+const WorkbenchAgentUsage = [
+  '从当前工作树选择动作。需要完整动作入参或结果形状时，读取 discover() 的对应条目。',
   '单步用 invoke({ action, args })，多步用 run({ steps })。两者自动进入控制，结束后自动退出。批量修改不同文件时把各文件的 editor.applyEdits 放进同一批次；依赖同一文件的动作按顺序执行。inspect() 只用于确实需要读取实时界面状态的任务。',
   '需要用上一步的返回值决定后续操作时，在同一段 JavaScript 脚本中 await acquire()，执行多步，并在 finally 中 await release()。',
   '搜索与运行命令返回的 job 只在同一次 acquire() 到 release() 之间有效。手动 acquire() 时，同一块临时界面可供连续操作，直到切换操作、显式用 view: { show: false } 收起或 release() 恢复。',
@@ -56,15 +55,7 @@ export const WorkbenchAgentInstructions = [
   '普通修改立即完成。用户要求观看编写过程时，使用 editor.demonstrate，例如 args: { steps: [{ text: "// 初始化\\n", at: { line: 1, column: 1 } }, { pauseMs: 800 }, { text: "let total = 0\\n" }] }。每段写完才提交，按 Esc 只会撤回正在播放的片段。',
   '操作与界面分别控制。搜索和命令默认后台执行。用户要看过程或你正在验证 UI 时，给动作传 view: { show: true, holdMs: 1800 }，界面会显示并留出观看时间。需要只改后台时可传 view: { show: false }。修改设置和运行配置默认后台生效，说明入口位置时使用对应的 reveal 动作。聊天侧栏不参与控制。',
   '用户按 Esc 后停止操作，等待用户明确继续。',
-  '',
-  '可直接执行的 IDE 动作。带 target 的动作使用真实引用。args 为 {} 时可以省略。',
-  ...Object.entries(WorkbenchAgentActions).map(([id, action]) => {
-    const { $schema: _dialect, ...args } = z.toJSONSchema(action.input)
-    const target = action.targets.length ? ` target=${action.targets.join('|')}` : ''
-    const result = Object.keys(z.toJSONSchema(action.output).properties ?? {}).join(', ')
-    return `${id} [${action.modes.join('|')}]${target} — ${action.summary} args=${JSON.stringify(args)} → { ${result} }`
-  }),
-].join('\n')
+]
 
 function operationSchema(method: AgentMethod): OperationSchema {
   const { $schema: _dialect, definitions: _definitions, ...schema } = z.toJSONSchema(
@@ -78,7 +69,8 @@ function operationSchema(method: AgentMethod): OperationSchema {
         ...schema.properties,
         args: {
           type: 'object',
-          description: 'Action-specific arguments from the injected Workbench instructions. Omit for an action with no arguments.',
+          description:
+            'Action-specific arguments from discover(). Omit for an action with no arguments.',
           additionalProperties: true,
         },
       },
@@ -121,6 +113,7 @@ export function createWorkbenchAgentModule(
       '}',
     ].join('\n'),
     template: [
+      ...WorkbenchAgentUsage.map((line) => `// ${line}`),
       "import * as workbench from 'velaros:workbench'",
       'console.log(await workbench.run({ steps: [',
       "  { action: 'editor.open', args: { path: 'src/main.ts' } },",

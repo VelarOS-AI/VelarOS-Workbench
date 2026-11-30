@@ -103,7 +103,7 @@ test('an async send consumes only its submitted text, attachments and references
     value: 'new draft while attachment loads',
     files: [...draft.files, nextFile],
     virtualPasteReferences: [nextPaste],
-    context: { ...sentContext, selectedFileReferencePaths: ['sent.ts', 'next.ts'], planMode: true },
+    context: { ...sentContext, selectedFileReferencePaths: ['sent.ts', 'next.ts'], goalMode: true },
   }))
   consumeStandaloneChatDraft(scope, {
     value: 'sent text',
@@ -116,7 +116,7 @@ test('an async send consumes only its submitted text, attachments and references
   assert.deepEqual(remaining.files, [nextFile])
   assert.deepEqual(remaining.virtualPasteReferences, [nextPaste])
   assert.deepEqual(remaining.context?.selectedFileReferencePaths, ['next.ts'])
-  assert.equal(remaining.context?.planMode, true)
+  assert.equal(remaining.context?.goalMode, true)
   consumeStandaloneChatDraft(scope, {
     value: remaining.value,
     files: remaining.files,

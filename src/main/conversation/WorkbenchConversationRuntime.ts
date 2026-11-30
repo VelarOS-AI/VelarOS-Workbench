@@ -6,7 +6,7 @@ import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
 import type { InteractionAnswer } from '@velaros-ai/ui/conversation/contracts'
-import type { GoalControl, GoalState } from '@velaros-ai/velaros/contracts'
+import type { GoalControl, GoalState, TaskPlan } from '@velaros-ai/velaros/contracts'
 import { isNotUndefined, Log, toNullable } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import type { ActPresentation } from '@velaros-ai/velaros/renderer'
@@ -165,6 +165,7 @@ export interface WorkbenchConversationRuntimeApi {
   answer(ref: WorkbenchConversationRef, requestId: string, answer: InteractionAnswer): Promise<void>
   /** 读取当前目标。 */
   getGoal(ref: WorkbenchConversationRef): Promise<Nullable<GoalState>>
+  getPlan(ref: WorkbenchConversationRef): Promise<Nullable<TaskPlan>>
   /** 以当前版本执行用户的目标操作；除了继续，其余操作会停下正在跑的这一轮。 */
   controlGoal(ref: WorkbenchConversationRef, input: GoalControl): Promise<GoalState>
   /** 停下这个会话的一切并删除它的 Platform 数据。 */
@@ -342,6 +343,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public getGoal(ref: WorkbenchConversationRef): Promise<Nullable<GoalState>> {
     return this.withSessionControl(ref, (session) => session.getGoal(), null, { readActive: true })
+  }
+
+  public getPlan(ref: WorkbenchConversationRef): Promise<Nullable<TaskPlan>> {
+    return this.withSessionControl(ref, (session) => session.getPlan(), null, { readActive: true })
   }
 
   public controlGoal(ref: WorkbenchConversationRef, input: GoalControl): Promise<GoalState> {

@@ -41,6 +41,7 @@ import {
   type ChatMessage,
   isConversationTurnInputMessage,
 } from '@velaros-ai/ui/conversation/contracts'
+import type { TaskPlan } from '@velaros-ai/velaros/contracts'
 import {
   isEmpty,
   isPlainObject,
@@ -1256,8 +1257,6 @@ function StandaloneWorkbenchChatSessionSurface({
     setSelectedFileReferencePaths,
     goalMode,
     setGoalMode,
-    planMode,
-    setPlanMode,
     reasoningLevel,
     setReasoningLevel,
     showThinkingProcess,
@@ -1905,7 +1904,6 @@ function StandaloneWorkbenchChatSessionSurface({
       const sessionId = submittingSession.sessionId
       const executionModes: WorkbenchExecutionMode[] = [
         ...((options?.goalMode ?? context.goalMode) ? ['goal' as const] : []),
-        ...(context.planMode ? ['plan' as const] : []),
       ]
       run = createActiveRun({
         projectRoot,
@@ -2146,6 +2144,42 @@ function StandaloneWorkbenchChatSessionSurface({
     t,
   ])
   const isRunActive = isActiveChatRun(chat.status)
+  const planScope = `${projectRoot}\0${chat.sessionId}`
+  const [planSnapshot, setPlanSnapshot] =
+    useState<Nullable<{ scope: string; plan: Nullable<TaskPlan> }>>(null)
+  const taskPlan = planSnapshot?.scope === planScope ? planSnapshot.plan : null
+  useEffect(() => {
+    if (engine) return
+    let revision = 0
+    async function refresh(): Promise<void> {
+      const request = ++revision
+      try {
+        const result = await window.velarosWorkbenchConversation.getGoal({
+          sessionId: chat.sessionId,
+          projectRoot,
+        })
+        if (request === revision && result.ok)
+          setPlanSnapshot({ scope: planScope, plan: result.value.plan ?? null })
+      } catch (error) {
+        log.caught('Read task plan failed', error)
+      }
+    }
+    const unsubscribe = window.velarosWorkbenchConversation.onEvent((envelope) => {
+      if (envelope.sessionId !== chat.sessionId || envelope.projectRoot !== projectRoot) return
+      const { event } = envelope
+      if (event.type === 'state' && ['turn-start', 'done', 'aborted', 'error'].includes(event.payload.kind))
+        void refresh()
+    })
+    void refresh()
+    return () => {
+      revision++
+      unsubscribe()
+    }
+  }, [chat.sessionId, engine, planScope, projectRoot])
+  const planStatus =
+    locale === 'en-US'
+      ? { pending: 'Pending', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }
+      : { pending: '待处理', in_progress: '进行中', done: '已完成', blocked: '受阻' }
   /** 侧边栏决定会话执行体；聊天框只选择当前执行体提供的模型。 */
   const modelSelector = useMemo<ChatComposerControl['modelSelector']>(() => {
     if (engine) {
@@ -2318,8 +2352,6 @@ function StandaloneWorkbenchChatSessionSurface({
         execution: {
           goalMode,
           onGoalModeChange: setGoalMode,
-          planMode,
-          onPlanModeChange: setPlanMode,
         },
         thinkingDepth: {
           value: reasoningLevel,
@@ -2437,7 +2469,6 @@ function StandaloneWorkbenchChatSessionSurface({
       engineLabel,
       engineRunActive,
       onOpenWorkspacePath,
-      planMode,
       prompt,
       showThinkingProcess,
       setShowThinkingProcess,
@@ -2481,11 +2512,25 @@ function StandaloneWorkbenchChatSessionSurface({
               conversation={conversation}
               conversationRefreshKey={conversationRefreshKey}
               composer={
-                <ChatSurfaceComposer
-                  key={`${projectRoot}\0${chat.sessionId}`}
-                  control={composerControl}
-                  variant="side"
-                />
+                <>
+                  {!engine && !!taskPlan?.steps.length && (
+                    <details open>
+                      <summary>{locale === 'en-US' ? 'Task plan' : '任务计划'}</summary>
+                      <ol aria-live="polite">
+                        {taskPlan.steps.map(({ title, status }, index) => (
+                          <li key={`${index}:${title}`}>
+                            {title} · {planStatus[status]}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
+                  <ChatSurfaceComposer
+                    key={`${projectRoot}\0${chat.sessionId}`}
+                    control={composerControl}
+                    variant="side"
+                  />
+                </>
               }
               followLocked={followLocked}
               scrollRef={scrollRef}

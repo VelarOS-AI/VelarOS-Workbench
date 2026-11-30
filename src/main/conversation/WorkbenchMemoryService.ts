@@ -6,7 +6,7 @@ import {
   type MemoryStoreApi,
 } from '@velaros-ai/velaros/memory'
 
-/** 一轮运行接的长期记忆作用域，由模型按需召回。 */
+/** 一轮运行接的长期记忆作用域，由模型按需读写。 */
 export interface ConversationMemory {
   scope: MemoryScopeApi
 }

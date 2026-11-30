@@ -195,6 +195,10 @@ export function createWorkbenchConversationDispatcher(
       admit(ref)
       return platform.getGoal(ref)
     },
+    getPlan: async (ref) => {
+      admit(ref)
+      return platform.getPlan(ref)
+    },
     controlGoal: async (ref, input) => {
       admit(ref)
       return platform.controlGoal(ref, input)

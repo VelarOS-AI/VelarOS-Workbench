@@ -8,7 +8,7 @@ import type {
   StreamUsageTelemetryPayload,
   TeamExecutionPhase,
 } from '@velaros-ai/ui/conversation/contracts'
-import type { ActInvocationSummary } from '@velaros-ai/velaros/contracts'
+import type { ActInvocationSummary, TaskPlan } from '@velaros-ai/velaros/contracts'
 import type { ModelSelection } from '@velaros-ai/velaros/model'
 
 import type { WorkbenchFsCallResult } from './workbenchFs'
@@ -39,7 +39,7 @@ export type WorkbenchPermissionConfirmationMode = 'standard-open' | 'never-ask' 
 export const WorkbenchPermissionConfirmationModes: readonly WorkbenchPermissionConfirmationMode[] =
   ['standard-open', 'never-ask', 'ask-every-time']
 
-export type WorkbenchExecutionMode = 'goal' | 'plan'
+export type WorkbenchExecutionMode = 'goal'
 
 /** 这一轮用的模型：服务商与模型名，自带密钥的服务商带上密钥与地址（思考力度另给）。 */
 export type WorkbenchConversationModelSelection = Pick<
@@ -160,6 +160,7 @@ export interface WorkbenchConversationUpdateGoalRequest extends WorkbenchConvers
 
 export interface WorkbenchConversationGoalResult {
   goal: Nullable<ActiveContextArtifact>
+  plan?: Nullable<TaskPlan>
 }
 
 /**

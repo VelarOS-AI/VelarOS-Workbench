@@ -39,11 +39,14 @@ import type {
 } from '@velaros-ai/velaros/kernel'
 import { createNodeExecutionEnvironment, resolveNodeRuntimeBinding } from '@velaros-ai/velaros/node'
 
-import { agentError, WorkbenchAgentFailure } from '../../shared/workbenchAgent'
+import {
+  agentError,
+  WorkbenchAgentActions,
+  WorkbenchAgentFailure,
+} from '../../shared/workbenchAgent'
 import type { WorkbenchConversationCapability } from '../../shared/workbenchConversation'
 import {
   createWorkbenchAgentModule,
-  WorkbenchAgentInstructions,
   WorkbenchAgentModuleId,
   type WorkbenchAgentPort,
 } from '../agent/WorkbenchAgentModule'
@@ -51,7 +54,7 @@ import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import { isRelativePathInsideRoot } from '../workspace/PathContainmentHelper'
 
 import { LoginConfirmation, WorkbenchCapabilityConfirmation } from './ConversationInteractions'
-import ProjectFeature from './projectFeature.json'
+import { WorkbenchConsoleCapability } from './WorkbenchConsoleCapability'
 import { createWorkbenchConsoleModule } from './WorkbenchConsoleModule'
 import {
   bindWorkbenchConversationExecution,
@@ -83,9 +86,6 @@ const ModelUsageBudget = Object.freeze({
   modelTokens: Number.MAX_SAFE_INTEGER,
 })
 const WorkerRunTimeoutMs = 4 * 60 * 60 * 1000
-const ProjectMemoryRecallInstruction =
-  '当新会话的第一条请求依赖过往背景，或当前对话不足以判断用户指的是谁、哪件事、哪个版本或哪条约定时，先从 velaros:system 导入 memory，用已有名称或主题作为 query 调用 memory.recall({query})，查找当前项目的相关记忆。按本轮用户说明核对结果，仍有影响执行的歧义时再向用户确认。'
-const ProjectFeatureInstructions = `${ProjectFeature.name} (${ProjectFeature.id})\n${ProjectFeature.instructions.join('\n')}`
 
 export interface WorkbenchConversationSessionApi {
   open(options: ConversationWorkspaceOptions): Promise<ConversationWorkspaceHandle>
@@ -224,7 +224,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       }, {
         resizeImage: options.resizeImage,
         readAttachment: (id, original, call) => {
-          if (session?.id !== call.invocation.sessionId)
+          if (!session || session.id !== call.invocation.sessionId)
             throw new AppError('PERMISSION', '上传图片仅限本会话任务读取')
           return session.readImageAttachment(id, original, call.signal)
         },
@@ -333,25 +333,16 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       storage = localContextStorage({
         path: join(options.dataDir, WorkbenchConversationContextFileName),
       })
-      const instructions = [options.instructions, ProjectFeatureInstructions].filter(Boolean)
-      instructions.push(sandbox
-        ? '工作区沙箱开启，本轮项目工具仅能访问当前项目。'
-        : '访问其他本地 Git 仓库时，直接用项目工具并将 projectRoot 设为仓库根目录的绝对路径。跨仓修改关闭时，第一个操作会请求聊天批准。被拒绝后停止跨仓访问。')
-      if (callWorkbench) {
-        if (enabled.workbenchAgent) instructions.push(WorkbenchAgentInstructions)
-        else instructions.push('需要操作 IDE 时，直接用 velaros:workbench 的 invoke 或 run。IDE 控制关闭时，第一个操作会请求聊天批准。被拒绝后停止 IDE 控制。')
-      }
       runtime = await createRuntime({
         binding,
         storage,
+        promptLanguage: process.env.NODE_ENV === 'development' ? 'zh' : 'en',
         resources: [project.resource],
         node,
         residentModules: callWorkbench
           ? [{ module: WorkbenchAgentModuleId, template: true }]
           : [],
-        instructions: [...instructions, ...(memory ? [ProjectMemoryRecallInstruction] : [])].join(
-          '\n'
-        ),
+        instructions: options.instructions,
         environment: () => {
           const environment: Record<string, string> = {
             ...options.environment?.(),
@@ -361,8 +352,6 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
             workspace: `project; ${sandbox ? 'workspace-write sandbox' : 'full local access'}`,
             home: homedir(),
           }
-          if (callWorkbench && enabled.workbenchAgent && !options.workbenchAgentEnabled)
-            environment.ideControl = WorkbenchAgentInstructions
           return environment
         },
         model: options.model,
@@ -388,7 +377,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           profiles: {
             worker: {
               description: `在当前项目内完成子任务；继承主任务的模型连接与推理设置。`,
-              instructions: instructions.join('\n'),
+              instructions: options.instructions,
               model: options.model,
               node: true,
               modules: modules.filter((module) => module !== workbenchModule).map((module) => module.binding.moduleId),
@@ -416,6 +405,90 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         onMetric: (metric) => windows.record(metric),
       })
+      runtime.registerWorkflow('workbench.project', ({ language }) => [
+        {
+          id: 'project-memory',
+          stage: 'orient',
+          when:
+            language === 'zh'
+              ? '本轮依赖此前的项目背景或约定'
+              : 'The request depends on prior project context or conventions',
+          use: { module: 'velaros:system', member: 'memory', operation: 'recall' },
+          guidance:
+            language === 'zh'
+              ? '用本轮涉及的名称或主题召回项目记忆，按当前用户说明核实。'
+              : 'Recall project memory using a name or topic from the request and verify it against current user instructions.',
+        },
+        {
+          id: 'semantic-lookup',
+          stage: 'investigate',
+          when:
+            language === 'zh'
+              ? '查找符号的定义、引用或调用关系'
+              : 'Find a definition, reference, or call relationship',
+          use: { module: 'velaros:code', operation: 'query' },
+          guidance:
+            language === 'zh'
+              ? '已知原文或文件名时用文本定位。按目标项目的绝对路径查询。'
+              : 'Use text search for known literals or file names. Query against the absolute project root.',
+        },
+        {
+          id: 'file-changes',
+          stage: 'execute',
+          when:
+            language === 'zh'
+              ? '修改源码、配置或文档'
+              : 'Change source, configuration, or documentation',
+          use: { module: 'velaros:project', operation: 'commit' },
+          guidance:
+            language === 'zh'
+              ? sandbox ? '沙箱限制在当前项目。' : '跨仓用绝对 projectRoot，遵循聊天审批。'
+              : sandbox ? 'Sandbox limits access to the current project.' : 'Use the absolute projectRoot and follow cross-project approvals.',
+        },
+        {
+          id: 'persistent-command',
+          stage: 'execute',
+          when: sandbox
+            ? (language === 'zh' ? '在项目沙箱内运行命令。' : 'Run commands in the project sandbox.')
+            : (language === 'zh' ? '启动交付后仍需运行的开发服务器。' : 'Start a development server that must stay running after handoff.'),
+          use: { module: WorkbenchConsoleCapability.specifier, operation: 'start' },
+          guidance: language === 'zh' ? '先 list 避免重复启动，再用 read 确认就绪。' : 'List tasks to avoid duplicate servers. Confirm readiness with read.',
+        },
+        {
+          id: 'transaction-receipt',
+          stage: 'verify',
+          when:
+            language === 'zh'
+              ? '核对项目事务实际写入的内容'
+              : 'Verify the files actually changed by a project transaction',
+          use: { module: 'velaros:project', operation: 'inspect' },
+          guidance:
+            language === 'zh'
+              ? '优先核对回执中的 diff、changedFiles，截断时按 changeRef 定向查看。缺失回执时先核实事务状态。'
+              : 'Check diff and changedFiles from the receipt. Inspect by changeRef if truncated, and check transaction state before retrying missing receipts.',
+        },
+      ])
+      if (callWorkbench)
+        runtime.registerWorkflow('workbench.editor', ({ language }) => [
+          {
+            id: 'editor',
+            stage: 'execute',
+            when:
+              language === 'zh'
+                ? '用户要求操作 IDE 编辑器或面板'
+                : 'Operate the IDE editor or panels',
+            use: { module: WorkbenchAgentModuleId, operation: 'invoke' },
+            guidance:
+              language === 'zh'
+                ? `单步用 invoke，多步用 run，具体参数从模块示例或 discover 查阅。${enabled.workbenchAgent ? '本轮 IDE 控制已启用。' : '第一个操作会请求聊天批准。'}`
+                : `Use invoke for one action and run for related actions. See the module example or discover for arguments. ${enabled.workbenchAgent ? 'IDE control is enabled.' : 'The first action requires approval in chat.'}`,
+            resources: Object.entries(WorkbenchAgentActions).map(([id, action]) => ({
+              id,
+              summary: action.summary,
+              input: { action: id },
+            })),
+          },
+        ])
       options.signal.throwIfAborted()
       await migrateWorkbenchAgentModuleBinding(storage, runtime, options.sessionId, binding, WorkbenchAgentModuleId, options.signal)
       session = await runtime.openSession(options.sessionId)

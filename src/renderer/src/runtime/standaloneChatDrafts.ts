@@ -11,7 +11,6 @@ export interface WorkbenchComposerContext {
   browserSelections: BrowserElementSelection[]
   selectedFileReferencePaths: string[]
   goalMode: boolean
-  planMode: boolean
   workbenchAgent?: boolean
   crossProjectEdits?: boolean
   reasoningLevel: ReasoningLevel
@@ -32,7 +31,6 @@ export const EmptyWorkbenchComposerContext: WorkbenchComposerContext = {
   browserSelections: [],
   selectedFileReferencePaths: [],
   goalMode: false,
-  planMode: false,
   crossProjectEdits: false,
   reasoningLevel: 'medium',
 }
@@ -201,7 +199,6 @@ export function useStandaloneChatDraft(
       setSelectedFileReferencePaths: (next: Update<string[]>) =>
         setContextField('selectedFileReferencePaths', next),
       setGoalMode: (next: Update<boolean>) => setContextField('goalMode', next),
-      setPlanMode: (next: Update<boolean>) => setContextField('planMode', next),
       setReasoningLevel: (next: Update<ReasoningLevel>) => setContextField('reasoningLevel', next),
     }),
     [setContextField]

@@ -118,7 +118,7 @@ export interface ConversationWorkspaceHandle {
 }
 
 export interface ConversationControlHandle {
-  session: Pick<VelarosSession, 'getGoal' | 'controlGoal'>
+  session: Pick<VelarosSession, 'getGoal' | 'getPlan' | 'controlGoal'>
   close(): Promise<void>
 }
 
