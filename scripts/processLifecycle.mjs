@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 
 const terminationReserveMilliseconds = 5_500
 const forceKillDelayMilliseconds = 1_500
@@ -52,19 +52,39 @@ function unrefUnclosedProcess(child) {
   child.unref()
 }
 
-function ownedGroupAlive(child) {
+function darwinGroupHasExited(child, deadlineAt) {
+  if (process.platform !== 'darwin' || (child.exitCode === null && child.signalCode === null))
+    return false
+  const timeout = Math.min(1_000, deadlineAt - Date.now())
+  if (timeout <= 0) return false
+
+  // Darwin also reports EPERM for a group containing only zombies. Check for any live member
+  // before accepting the error, so permission failures for a live descendant still fail cleanup.
+  const processes = execFileSync('/bin/ps', ['-A', '-o', 'pgid=', '-o', 'state='], {
+    encoding: 'utf8',
+    timeout,
+    killSignal: 'SIGKILL',
+  })
+  return !processes.split('\n').some((line) => {
+    const [group, state] = line.trim().split(/\s+/u)
+    return group === String(child.pid) && !state?.startsWith('Z')
+  })
+}
+
+function ownedGroupAlive(child, deadlineAt) {
   if (!child.pid || process.platform === 'win32') return false
   try {
     process.kill(-child.pid, 0)
     return true
   } catch (error) {
     if (error?.code === 'ESRCH') return false
+    if (error?.code === 'EPERM' && darwinGroupHasExited(child, deadlineAt)) return false
     throw error
   }
 }
 
 async function waitForOwnedGroupExit(child, deadlineAt) {
-  while (ownedGroupAlive(child))
+  while (ownedGroupAlive(child, deadlineAt))
     await withinDeadline(new Promise((resolve) => setTimeout(resolve, 25)), deadlineAt)
 }
 
@@ -119,6 +139,7 @@ async function terminateProcessTree(child, signal, deadlineAt) {
   try {
     process.kill(-pid, signal)
   } catch (error) {
+    if (error?.code === 'EPERM' && darwinGroupHasExited(child, deadlineAt)) return
     if (error?.code !== 'ESRCH') throw error
     // A closed root may already have a reused PID; never fall back to that bare number.
     if (child.exitCode === null && child.signalCode === null) child.kill(signal)
@@ -170,7 +191,7 @@ export class OwnedChildProcess {
     const escalation = setTimeout(
       () => {
         force = Promise.resolve().then(() => {
-          if (this.record && !ownedGroupAlive(this.child)) return
+          if (this.record && !ownedGroupAlive(this.child, deadlineAt)) return
           return terminateProcessTree(this.child, 'SIGKILL', deadlineAt)
         })
         void force.catch(() => {})
@@ -232,7 +253,7 @@ export class OwnedChildProcess {
     try {
       await Promise.race([this.closed, this.stopStarted, expired])
       if (this.stopping) await this.stopping
-      else if (this.timedOut || ownedGroupAlive(this.child)) await this.stop()
+      else if (this.timedOut || ownedGroupAlive(this.child, this.deadlineAt)) await this.stop()
     } catch (failure) {
       error = failure
     } finally {
