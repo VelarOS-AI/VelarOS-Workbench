@@ -25,6 +25,7 @@ export function toConversationInput(
     data: image.data,
     mediaType: image.mediaType,
     label: image.label?.trim() || `image-${index + 1}`,
+    preview: image.preview,
   }))
   if (!request.text.trim() && !images?.length)
     throw new AppError('VALIDATION', workbenchMainText('conversation.emptyMessage'))

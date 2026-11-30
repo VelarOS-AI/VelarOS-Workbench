@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   type IpcMainInvokeEvent,
+  nativeImage,
   nativeTheme,
   session,
   shell,
@@ -15,6 +16,7 @@ import {
 } from 'electron'
 
 import { createElectronBrowserRuntime } from '@velaros-ai/capabilities/browser/electron'
+import { createImageRasterResizer } from '@velaros-ai/capabilities/images/local'
 import { Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { createShellEnvironment } from '@velaros-ai/velaros/execution/local'
@@ -22,6 +24,7 @@ import type { ModelRuntimeCompositionApi } from '@velaros-ai/velaros/model'
 
 import productionAppIconPath from '../../resources/icons/icon.png?asset'
 import developmentAppIconPath from '../../resources/icons/icon-dev.png?asset'
+import type { AgentEditorSave, AgentProgress } from '../shared/workbenchAgent'
 import { getWorkbenchNativeAppearance } from '../shared/workbenchAppearance'
 import {
   normalizeWorkbenchBrowserPageUrl,
@@ -446,20 +449,21 @@ if (hasSingleInstanceLock)
       ? join(process.resourcesPath, 'node-runtime')
       : undefined
     const platformConversationRuntime = createWorkbenchConversationRuntime({
+      resizeImage: createImageRasterResizer(nativeImage.createFromBuffer),
       sessions: (request) => sessionPeers?.peers.forSession(request),
       workbenchAgent: (request, onPause, resumeEventId) => {
         const host = agentIpc?.host
         if (!host) return undefined
         if (resumeEventId) host.resumeFromChat(request.projectRoot, resumeEventId)
-        const progress: import('../shared/workbenchAgent').AgentProgress[] = []
-        const editorSaves: import('../shared/workbenchAgent').AgentEditorSave[] = []
+        const progress: AgentProgress[] = []
+        const editorSaves: AgentEditorSave[] = []
         const calls = new Set<Promise<unknown>>()
         const client = {
           id: randomUUID(), name: 'VelarOS', projectRoot: request.projectRoot,
           conversationId: request.sessionId,
           onPause,
-          onProgress: (entry: import('../shared/workbenchAgent').AgentProgress) => { progress.push(entry) },
-          onEditorSave: (save: import('../shared/workbenchAgent').AgentEditorSave) => { editorSaves.push(save) },
+          onProgress: (entry: AgentProgress) => { progress.push(entry) },
+          onEditorSave: (save: AgentEditorSave) => { editorSaves.push(save) },
         }
         return {
           call: async (method, input, signal, authorize) => {

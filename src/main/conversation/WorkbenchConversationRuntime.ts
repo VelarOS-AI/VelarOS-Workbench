@@ -93,6 +93,7 @@ interface ConversationTraceBoards {
 }
 
 interface WorkbenchConversationRuntimeOptions {
+  resizeImage?: ConversationWorkspaceOptions['resizeImage']
   sessions?(request: WorkbenchConversationSendRequest): SessionsSpacePort | undefined
   nodeExecutable?: string
   nodePackagesDirectory?: string
@@ -590,6 +591,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
       }
       run.handle = await open({
+        resizeImage: this.options.resizeImage,
         sessionId: request.sessionId,
         dataDir,
         workspace,

@@ -576,13 +576,17 @@ test(
 )
 
 test(
-  'delivers an image-only guidance message to the active model run',
+  'delivers the compressed preview of image-only guidance to the active model run',
   { timeout: 30_000 },
   async (t) => {
     const image = {
       data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+9sAAAAASUVORK5CYII=',
       mediaType: 'image/png',
       label: 'guidance.png',
+      preview: {
+        mediaType: 'image/png',
+        data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWAAAAABJRU5ErkJggg==',
+      },
     }
     const entered = Promise.withResolvers()
     const resume = Promise.withResolvers()
@@ -595,7 +599,8 @@ test(
         if (call === 2)
           assert.ok(
             frame.images.some(
-              (entry) => entry.data === image.data && entry.mediaType === image.mediaType
+              (entry) =>
+                entry.data === image.preview.data && entry.mediaType === image.preview.mediaType
             )
           )
         yield done(frame)

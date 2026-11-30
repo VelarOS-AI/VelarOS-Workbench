@@ -102,6 +102,7 @@ import {
   suppressWorkbenchActiveLine,
   workbenchActiveLineExtension,
 } from '@renderer/models/editor/workbenchCodeMirrorActiveLine'
+import { attachWorkbenchAgentReviews, clearWorkbenchAgentPlayback, workbenchAgentEditExtensions } from '@renderer/models/editor/workbenchCodeMirrorAgentEdits'
 import { getWorkbenchCodeMirrorAutocompleteTheme } from '@renderer/models/editor/workbenchCodeMirrorAutocompleteTheme'
 import { createWorkbenchBasicSyntaxExtension } from '@renderer/models/editor/workbenchCodeMirrorBasicSyntax'
 import {
@@ -190,7 +191,6 @@ import {
 import { workbenchEditorCoveredScrollMargins } from '@renderer/models/editor/workbenchEditorCoveredScrollMargins'
 import type { WorkbenchEditorCursorSnapshot } from '@renderer/models/editor/workbenchEditorCursorStore'
 import { rebuildWorkbenchEditorFileState } from '@renderer/models/editor/workbenchEditorFileStateRebuild'
-import { attachWorkbenchAgentReviews, clearWorkbenchAgentPlayback, workbenchAgentEditExtensions } from '@renderer/models/editor/workbenchCodeMirrorAgentEdits'
 import {
   type WorkbenchEditorFileState,
   workbenchEditorFileStateKey,

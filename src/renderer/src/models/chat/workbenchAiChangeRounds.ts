@@ -1,4 +1,4 @@
-import { isConversationTurnInputMessage, type ChatMessage } from '@velaros-ai/ui/conversation/contracts'
+import { type ChatMessage, isConversationTurnInputMessage } from '@velaros-ai/ui/conversation/contracts'
 
 import type {
   WorkbenchChatRunChangesSummary,

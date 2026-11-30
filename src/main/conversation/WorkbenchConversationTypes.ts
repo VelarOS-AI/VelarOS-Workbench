@@ -1,3 +1,4 @@
+import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
@@ -61,6 +62,7 @@ export interface ConversationRunConfiguration {
 
 /** 执行会话的模型、权限与取消边界。 */
 export interface ConversationWorkspaceOptions {
+  resizeImage?: ImageSpacePort['resizeImage']
   sessionId: string
   /** 这个会话在 Platform 数据区里的目录：上下文与运行状态都在这里。 */
   dataDir: string

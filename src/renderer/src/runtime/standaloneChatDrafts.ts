@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import { type BrowserElementSelection } from '@velaros-ai/capabilities/browser/contracts'
+import type { ChatVirtualPasteReference } from '@velaros-ai/ui/conversation/composer'
 import type { ReasoningLevel } from '@velaros-ai/ui/conversation/contracts'
 
 import { appendWorkbenchChatFileReferences } from '../models/chat/workbenchChatFileReferences'
@@ -19,6 +20,7 @@ export interface WorkbenchComposerContext {
 interface StandaloneChatDraft {
   value: string
   files: File[]
+  virtualPasteReferences: ChatVirtualPasteReference[]
   showThinkingProcess?: boolean
   context?: WorkbenchComposerContext
   fileReferencePaths?: string[]
@@ -48,7 +50,7 @@ export function snapshotWorkbenchComposerContext(
 
 const drafts = new Map<string, StandaloneChatDraft>()
 const listeners = new Map<string, Set<() => void>>()
-const EmptyDraft: StandaloneChatDraft = { value: '', files: [] }
+const EmptyDraft: StandaloneChatDraft = { value: '', files: [], virtualPasteReferences: [] }
 
 /** 草稿跟随项目和会话；异步发送的回调始终修改发起会话的那份。 */
 export function readStandaloneChatDraft(scope: string): StandaloneChatDraft {
@@ -63,6 +65,7 @@ export function updateStandaloneChatDraft(
   if (
     !next.value &&
     next.files.length === 0 &&
+    next.virtualPasteReferences.length === 0 &&
     !next.context &&
     !next.fileReferencePaths?.length &&
     !next.showThinkingProcess
@@ -110,12 +113,20 @@ export function appendStandaloneChatContext(
 /** 只收走已提交的内容，读取附件或登录期间新写的草稿继续保留。 */
 export function consumeStandaloneChatDraft(
   scope: string,
-  submitted: { value: string; files: readonly File[]; context: WorkbenchComposerContext }
+  submitted: {
+    value: string
+    files: readonly File[]
+    context: WorkbenchComposerContext
+    virtualPasteReferences?: readonly ChatVirtualPasteReference[]
+  }
 ): void {
   updateStandaloneChatDraft(scope, (current) => ({
     ...current,
     value: current.value.trim() === submitted.value.trim() ? '' : current.value,
     files: current.files.filter((file) => !submitted.files.includes(file)),
+    virtualPasteReferences: current.virtualPasteReferences.filter(
+      (reference) => !submitted.virtualPasteReferences?.includes(reference)
+    ),
     context: current.context
       ? {
           ...current.context,
@@ -213,6 +224,12 @@ export function useStandaloneChatDraft(
     },
     [scope]
   )
+  const setVirtualPasteReferences = useCallback(
+    (virtualPasteReferences: ChatVirtualPasteReference[]) => {
+      updateStandaloneChatDraft(scope, (current) => ({ ...current, virtualPasteReferences }))
+    },
+    [scope]
+  )
   const setShowThinkingProcess = useCallback(
     (enabled: boolean) => {
       updateStandaloneChatDraft(scope, (current) => ({ ...current, showThinkingProcess: enabled }))
@@ -231,5 +248,6 @@ export function useStandaloneChatDraft(
     ...contextSetters,
     setValue,
     setFiles,
+    setVirtualPasteReferences,
   }
 }

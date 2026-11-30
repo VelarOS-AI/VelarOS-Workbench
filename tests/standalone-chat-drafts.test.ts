@@ -19,12 +19,20 @@ test('async submission clears only the original project chat and preserves anoth
   const next = '/project-a\0next-chat'
   const otherProject = '/project-b\0chat'
   const file = new File(['export const x = 1'], 'source.ts')
-  updateStandaloneChatDraft(original, () => ({ value: 'original', files: [file] }))
-  updateStandaloneChatDraft(next, () => ({ value: 'next draft', files: [file] }))
-  updateStandaloneChatDraft(otherProject, () => ({ value: 'another project', files: [] }))
-  updateStandaloneChatDraft(original, () => ({ value: '', files: [] }))
-  assert.deepEqual(readStandaloneChatDraft(original), { value: '', files: [] })
-  assert.deepEqual(readStandaloneChatDraft(next), { value: 'next draft', files: [file] })
+  updateStandaloneChatDraft(original, (draft) => ({ ...draft, value: 'original', files: [file] }))
+  updateStandaloneChatDraft(next, (draft) => ({ ...draft, value: 'next draft', files: [file] }))
+  updateStandaloneChatDraft(otherProject, (draft) => ({ ...draft, value: 'another project' }))
+  updateStandaloneChatDraft(original, (draft) => ({ ...draft, value: '', files: [] }))
+  assert.deepEqual(readStandaloneChatDraft(original), {
+    value: '',
+    files: [],
+    virtualPasteReferences: [],
+  })
+  assert.deepEqual(readStandaloneChatDraft(next), {
+    value: 'next draft',
+    files: [file],
+    virtualPasteReferences: [],
+  })
   assert.equal(readStandaloneChatDraft(otherProject).value, 'another project')
   forgetStandaloneChatDraft(next)
   assert.equal(readStandaloneChatDraft(next).value, '')
@@ -42,7 +50,7 @@ test('delayed editor and browser references remain in their original project cha
     label: 'Save',
     attributes: { id: 'save' },
   } as BrowserElementSelection
-  updateStandaloneChatDraft(next, () => ({ value: 'next chat', files: [] }))
+  updateStandaloneChatDraft(next, (draft) => ({ ...draft, value: 'next chat' }))
   appendStandaloneChatContext(original, {
     filePaths: ['src/save.ts'],
     browserSelections: [selection],
@@ -69,6 +77,16 @@ test('an async send consumes only its submitted text, attachments and references
   const scope = '/async-draft\0chat'
   const sentFile = new File(['sent'], 'sent.ts')
   const nextFile = new File(['next'], 'next.ts')
+  const sentPaste = {
+    id: 'paste-1',
+    marker: '{{paste:paste-1}}',
+    title: 'sent',
+    text: 'sent',
+    charCount: 4,
+    lineCount: 1,
+    createdAt: 1,
+  }
+  const nextPaste = { ...sentPaste, title: 'next', text: 'next', createdAt: 2 }
   const sentContext = snapshotWorkbenchComposerContext({
     ...EmptyWorkbenchComposerContext,
     selectedFileReferencePaths: ['sent.ts'],
@@ -77,27 +95,37 @@ test('an async send consumes only its submitted text, attachments and references
   updateStandaloneChatDraft(scope, () => ({
     value: 'sent text',
     files: [sentFile],
+    virtualPasteReferences: [sentPaste],
     context: sentContext,
   }))
   updateStandaloneChatDraft(scope, (draft) => ({
     ...draft,
     value: 'new draft while attachment loads',
     files: [...draft.files, nextFile],
+    virtualPasteReferences: [nextPaste],
     context: { ...sentContext, selectedFileReferencePaths: ['sent.ts', 'next.ts'], planMode: true },
   }))
-  consumeStandaloneChatDraft(scope, { value: 'sent text', files: [sentFile], context: sentContext })
+  consumeStandaloneChatDraft(scope, {
+    value: 'sent text',
+    files: [sentFile],
+    context: sentContext,
+    virtualPasteReferences: [sentPaste],
+  })
   const remaining = readStandaloneChatDraft(scope)
   assert.equal(remaining.value, 'new draft while attachment loads')
   assert.deepEqual(remaining.files, [nextFile])
+  assert.deepEqual(remaining.virtualPasteReferences, [nextPaste])
   assert.deepEqual(remaining.context?.selectedFileReferencePaths, ['next.ts'])
   assert.equal(remaining.context?.planMode, true)
   consumeStandaloneChatDraft(scope, {
     value: remaining.value,
     files: remaining.files,
+    virtualPasteReferences: remaining.virtualPasteReferences,
     context: remaining.context!,
   })
   assert.equal(readStandaloneChatDraft(scope).value, '')
   assert.deepEqual(readStandaloneChatDraft(scope).files, [])
+  assert.deepEqual(readStandaloneChatDraft(scope).virtualPasteReferences, [])
   assert.equal(readStandaloneChatDraft(scope).context?.goalMode, true)
   forgetStandaloneChatDraft(scope)
 })

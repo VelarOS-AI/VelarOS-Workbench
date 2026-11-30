@@ -28,6 +28,7 @@ export interface WorkbenchQueuedDraft extends ChatInputQueuedDraft {
 interface WorkbenchQueueInput {
   value: string
   files: File[]
+  virtualPasteReferences?: ChatInputQueuedDraft['virtualPasteReferences']
   context?: WorkbenchComposerContext
   sendWithoutGuidance?: boolean
 }
@@ -71,6 +72,7 @@ export class StandaloneQueuedDraftStore {
           ...draft,
           id,
           files: [...draft.files],
+          virtualPasteReferences: draft.virtualPasteReferences && [...draft.virtualPasteReferences],
           context: draft.context && snapshotWorkbenchComposerContext(draft.context),
         },
       ],

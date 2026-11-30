@@ -27,6 +27,9 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     seeErrorInContent: 'See the error details in the conversation.',
   },
   chat: {
+    composerImageCountLimit: 'You can upload up to {max} images at once.',
+    composerImageBatchLimit: 'The encoded images exceed the {max} MiB batch limit.',
+    composerImageEmpty: '“{name}” is an empty image.',
     historySaveFailedTitle: 'Chat history was not saved',
     historySaveFailedDescription:
       'Browser storage could not be written (it may be full). You can keep chatting, but this history may be lost after a restart; a local backup was attempted.',

@@ -10,6 +10,7 @@ import {
   createProjectImagesModule,
   createProjectKernel,
   createProjectObservationProvider,
+  type ProjectImagesModuleOptions,
   type ProjectSpacePort,
   typeScriptProjects,
 } from '@velaros-ai/capabilities/project'
@@ -61,7 +62,8 @@ async function openProject(root: string, transactionStatePath: string) {
 export async function createWorkbenchConversationProject(
   root: string,
   dataDir: string,
-  authorizeCrossProject: (target: string, signal: AbortSignal) => Promise<void>
+  authorizeCrossProject: (target: string, signal: AbortSignal) => Promise<void>,
+  images: Pick<ProjectImagesModuleOptions, 'readAttachment' | 'resizeImage'>
 ) {
   const current = await openProject(root, join(dataDir, 'project-transactions.json'))
   const otherProjects = new Map<string, ReturnType<typeof openProject>>()
@@ -111,7 +113,7 @@ export async function createWorkbenchConversationProject(
     modules: [
       createProjectCapabilityModule(options),
       createProjectCodeModule(options),
-      createProjectImagesModule(options),
+      createProjectImagesModule({ ...options, ...images }),
     ],
     // 项目内核限制真实根；同一运行时授权的 worker 复用源，不固定父会话 ID。
     source: createProjectContextSource({ id: 'project', kernel: current.kernel }),

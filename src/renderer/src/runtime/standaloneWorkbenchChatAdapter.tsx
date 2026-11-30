@@ -20,6 +20,7 @@ import { useWorkbenchProviderModelCatalog } from '@renderer/hooks/useWorkbenchPr
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
 import { type BrowserElementSelection } from '@velaros-ai/capabilities/browser/contracts'
+import { imageUpload } from '@velaros-ai/capabilities/images/renderer'
 import {
   ChatConversationPane,
   ChatThinkingVisibilityProvider,
@@ -32,6 +33,8 @@ import {
   type ChatComposerControl,
   type ChatInputSendDraft,
   ChatSurfaceComposer,
+  type ChatVirtualPasteReference,
+  formatVirtualPasteReferencesForMessage,
 } from '@velaros-ai/ui/conversation/composer'
 import type { InteractionAnswer, ReasoningLevel } from '@velaros-ai/ui/conversation/contracts'
 import {
@@ -49,6 +52,7 @@ import {
   toOptional,
 } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import { UserImageLimits } from '@velaros-ai/velaros/kernel'
 
 import {
   ConversationCapabilityEnabledNotice,
@@ -113,7 +117,7 @@ import {
   useStandaloneChatDraft,
   type WorkbenchComposerContext,
 } from './standaloneChatDrafts'
-import { encodeBase64, saveWorkbenchChatImages } from './standaloneChatImageAttachments'
+import { saveWorkbenchChatImages } from './standaloneChatImageAttachments'
 import { createCoalescedChatPersistence, isSameIdentityList } from './standaloneChatPersistence'
 import {
   readStandaloneChatScrollPosition,
@@ -250,8 +254,6 @@ const activeRuns = hotStore?.activeRuns ?? new Map<string, ActiveConversationRun
 /** 停止要等主进程把这一轮收完（关运行时、释放脚本进程）；超过这么久还没回音就按停止失败收尾。 */
 const WorkbenchAgentStopSettlementTimeoutMs = 15_000
 /** 随消息发出的图片：单张上限与张数上限（再大的图描述成附件路径，由 Agent 自己看）。 */
-const MaxImageAttachmentBytes = 8 * 1_024 * 1_024
-const MaxImageAttachments = 8
 let idSequence = hotStore?.idSequence ?? 0
 let conversationEventSubscription: Nullable<() => void> = null
 
@@ -1243,6 +1245,8 @@ function StandaloneWorkbenchChatSessionSurface({
     setValue: setPrompt,
     files,
     setFiles,
+    virtualPasteReferences,
+    setVirtualPasteReferences,
     context: composerContext,
     setContext: setComposerContext,
     browserSelections,
@@ -1291,6 +1295,7 @@ function StandaloneWorkbenchChatSessionSurface({
       new Promise<boolean>((resolve) => {
         void submit(draft.value, draft.files, {
           context: draft.context ?? EmptyWorkbenchComposerContext,
+          virtualPasteReferences: draft.virtualPasteReferences,
           queued: true,
           sendWithoutGuidance: draft.sendWithoutGuidance,
           onAccepted: () => resolve(true),
@@ -1509,6 +1514,7 @@ function StandaloneWorkbenchChatSessionSurface({
       draft,
       value: prompt,
       files,
+      virtualPasteReferences,
       context: composerContext,
       answering: isAwaitingInput,
       canEnqueue: canSteerRun || engineRunActive,
@@ -1517,29 +1523,41 @@ function StandaloneWorkbenchChatSessionSurface({
       clear: () => {
         setPrompt('')
         setFiles([])
+        setVirtualPasteReferences([])
         setBrowserSelections([])
         setSelectedFileReferencePaths([])
       },
-      submit: (value, draftFiles) =>
+      submit: (value, draftFiles, references) =>
         new Promise<void>((resolve) => {
           void submit(value, draftFiles, {
             onAccepted: resolve,
+            virtualPasteReferences: references,
             sendWithoutGuidance: draft?.sendWithoutGuidance,
           }).finally(resolve)
         }),
     })
   }
 
-  /** 输入框里回答一句话的提问（卡片上照样写上这句回答）；送不到就把原文放回输入框。 */
-  async function answerPendingInput(value: string): Promise<void> {
-    const answer = value.trim()
+  /** 输入框里的文字回答和粘贴卡片在交付成功后一起清空。 */
+  async function answerPendingInput(
+    value: string,
+    references: readonly ChatVirtualPasteReference[]
+  ): Promise<void> {
+    const answer = formatVirtualPasteReferencesForMessage({ text: value, references })
     if (!answer) return
-    setPrompt('')
+    const sessionId = chat.sessionId
     const result = await window.velarosWorkbenchConversation
-      .input({ sessionId: chat.sessionId, projectRoot, answer })
+      .input({ sessionId, projectRoot, answer })
       .catch((error: unknown) => ({ ok: false as const, message: String(error) }))
-    if (result.ok) return
-    setPrompt((current) => current || value)
+    if (result.ok) {
+      consumeStandaloneChatDraft(runKey(projectRoot, sessionId), {
+        value,
+        files: [],
+        context: EmptyWorkbenchComposerContext,
+        virtualPasteReferences: references,
+      })
+      return
+    }
     workbenchMessage.warning({
       title: t('workbench.chatInteractionAnswerFailedTitle'),
       description: result.message,
@@ -1576,16 +1594,32 @@ function StandaloneWorkbenchChatSessionSurface({
   }
 
   async function sendRunGuidance(
-    text: string,
+    draftValue: string,
     selections: readonly BrowserElementSelection[] = [],
     referencedFilePaths: readonly string[] = [],
-    options?: { queued?: boolean; files?: readonly File[] }
+    options?: {
+      queued?: boolean
+      files?: readonly File[]
+      virtualPasteReferences?: readonly ChatVirtualPasteReference[]
+    }
   ): Promise<boolean> {
     const sessionId = chat.sessionId
     const run = findActiveRun(projectRoot, sessionId)
     if (!run) return false
     const draftFiles = options?.files ?? []
-    const { images, describedFiles } = await readImageAttachments(draftFiles)
+    const references = options?.virtualPasteReferences ?? []
+    const text = formatVirtualPasteReferencesForMessage({ text: draftValue, references })
+    let prepared: Awaited<ReturnType<typeof readImageAttachments>>
+    try {
+      prepared = await readImageAttachments(draftFiles, t)
+    } catch (error) {
+      workbenchMessage.warning({
+        title: t('workbench.chatGuidanceFilesTitle'),
+        description: AppError.getMessage(error),
+      })
+      return false
+    }
+    const { images, describedFiles } = prepared
     if (!isEmpty(describedFiles)) {
       workbenchMessage.warning({
         title: t('workbench.chatGuidanceFilesTitle'),
@@ -1622,17 +1656,6 @@ function StandaloneWorkbenchChatSessionSurface({
     ]
       .filter(Boolean)
       .join('\n\n')
-    if (!options?.queued) {
-      consumeStandaloneChatDraft(runKey(projectRoot, sessionId), {
-        value: text,
-        files: [...draftFiles],
-        context: {
-          ...composerContext,
-          browserSelections: [...selections],
-          selectedFileReferencePaths: [...referencedFilePaths],
-        },
-      })
-    }
     updateSession(projectRoot, sessionId, (state) => ({
       ...state,
       messages: [...state.messages, guidance],
@@ -1642,6 +1665,18 @@ function StandaloneWorkbenchChatSessionSurface({
       .guidance({ sessionId, projectRoot, inputId: guidance.id, text: guidanceText, images })
       .catch(() => ({ ok: false as const, message: '' }))
     if (delivered.ok) {
+      if (!options?.queued) {
+        consumeStandaloneChatDraft(runKey(projectRoot, sessionId), {
+          value: draftValue,
+          files: draftFiles,
+          virtualPasteReferences: references,
+          context: {
+            ...composerContext,
+            browserSelections: [...selections],
+            selectedFileReferencePaths: [...referencedFilePaths],
+          },
+        })
+      }
       // 只推进「引导中」：回执之前 input-applied 可能已经先到（已纳入），不能被拉回。
       // 回执到时这一轮已经收尾的，引导不会再被读走——直接记为已暂停。
       updateSession(projectRoot, sessionId, (state) => ({
@@ -1655,23 +1690,12 @@ function StandaloneWorkbenchChatSessionSurface({
       }))
       return true
     }
-    // 这一轮恰好收尾：撤回这条引导，原文放回输入框，由用户重新发送。
+    // 这一轮恰好收尾：撤回这条引导，草稿保留在输入框或队列。
     updateSession(projectRoot, sessionId, (state) => ({
       ...state,
       messages: state.messages.filter((message) => message.id !== guidance.id),
       revision: state.revision + 1,
     }))
-    if (!options?.queued) {
-      setPrompt((current) => current || text)
-      setFiles((current) => [...current, ...draftFiles.filter((file) => !current.includes(file))])
-      setBrowserSelections((current) => [
-        ...current,
-        ...selections.filter((selection) => !current.some((item) => item.id === selection.id)),
-      ])
-      setSelectedFileReferencePaths((current) =>
-        appendWorkbenchChatFileReferences(current, referencedFilePaths)
-      )
-    }
     workbenchMessage.warning({
       title: t('workbench.chatGuidanceRejectedTitle'),
       description: t('workbench.chatGuidanceRejectedDescription'),
@@ -1689,6 +1713,7 @@ function StandaloneWorkbenchChatSessionSurface({
     options?: {
       onAccepted?: () => void
       context?: WorkbenchComposerContext
+      virtualPasteReferences?: readonly ChatVirtualPasteReference[]
       /** 排队发送读取入队快照，不动用户正在编辑的下一条草稿。 */
       queued?: boolean
       sendWithoutGuidance?: boolean
@@ -1721,7 +1746,8 @@ function StandaloneWorkbenchChatSessionSurface({
       // 宿主续跑只接在一轮正常完成之后：运行中进来的话会被当成引导注入，冒充用户发言。
       if (systemNotice && readSession(projectRoot, chat.sessionId)?.status !== 'completed')
         return false
-      const text = draftValue.trim()
+      const references = options?.virtualPasteReferences ?? []
+      const text = formatVirtualPasteReferencesForMessage({ text: draftValue, references })
       const context = snapshotWorkbenchComposerContext(options?.context ?? composerContext)
       const selections = systemNotice ? [] : context.browserSelections
       const referencedFilePaths = systemNotice ? [] : context.selectedFileReferencePaths
@@ -1734,10 +1760,10 @@ function StandaloneWorkbenchChatSessionSurface({
         (text || draftFiles.length > 0 || selections.length > 0 || referencedFilePaths.length > 0)
       )
         return await sendRunGuidance(
-          text,
+          draftValue,
           selections,
           referencedFilePaths,
-          { files: draftFiles }
+          { files: draftFiles, virtualPasteReferences: references }
         )
       if (
         (!text &&
@@ -1813,7 +1839,7 @@ function StandaloneWorkbenchChatSessionSurface({
           }
         }
       }
-      const { images, describedFiles } = await readImageAttachments(draftFiles)
+      const { images, describedFiles } = await readImageAttachments(draftFiles, t)
       const attachmentContext = await buildAttachmentContext(describedFiles)
       conversationRecovery.assertSubmission(submission)
       const submittingSession = readSession(projectRoot, chat.sessionId)
@@ -1870,9 +1896,6 @@ function StandaloneWorkbenchChatSessionSurface({
         log.warn('聊天图片保存失败', { error })
       )
       conversationRecovery.assertSubmission(submission)
-      if (!systemNotice && !options?.queued) {
-        consumeStandaloneChatDraft(submissionKey, { value: draftValue, files: draftFiles, context })
-      }
       // 用户亲自发了话：目标自动续跑的连续轮数从头算。
       if (!systemNotice) goalAutoContinueRoundsRef.current.delete(chat.sessionId)
       const submittedMessage =
@@ -1967,7 +1990,17 @@ function StandaloneWorkbenchChatSessionSurface({
           kind: 'error',
           message: result.message || t('workbench.chatExecutionFailed'),
         })
-      if (result.ok) options?.onAccepted?.()
+      if (result.ok) {
+        if (!systemNotice && !options?.queued) {
+          consumeStandaloneChatDraft(submissionKey, {
+            value: draftValue,
+            files: draftFiles,
+            context,
+            virtualPasteReferences: references,
+          })
+        }
+        options?.onAccepted?.()
+      }
       return result.ok
     } catch (error) {
       if (run && !sending)
@@ -2242,6 +2275,8 @@ function StandaloneWorkbenchChatSessionSurface({
               shouldBlockStandaloneRunSubmission(chat.status, hasActiveRun, accountSignInPending)),
           onValueChange: setPrompt,
           onSend: (draft) => sendComposerDraft(draft),
+          virtualPasteReferences,
+          onVirtualPasteReferencesChange: setVirtualPasteReferences,
         },
         attachments: {
           files,
@@ -2267,7 +2302,11 @@ function StandaloneWorkbenchChatSessionSurface({
                     draft.value,
                     draft.context?.browserSelections,
                     draft.context?.selectedFileReferencePaths ?? [],
-                    { queued: true, files: draft.files }
+                    {
+                      queued: true,
+                      files: draft.files,
+                      virtualPasteReferences: draft.virtualPasteReferences,
+                    }
                   ))
                 )
                   queuedDrafts.remove(id)
@@ -2383,6 +2422,8 @@ function StandaloneWorkbenchChatSessionSurface({
       composerContext,
       setComposerContext,
       files,
+      virtualPasteReferences,
+      setVirtualPasteReferences,
       goalMode,
       hasActiveRun,
       fileReferenceOptions,
@@ -2566,31 +2607,45 @@ function describeWorkbenchAttachments(messageId: string, files: readonly File[])
   }))
 }
 
-async function readImageAttachments(files: readonly File[]): Promise<{
+async function readImageAttachments(
+  files: readonly File[],
+  t: ReturnType<typeof useWorkbenchI18n>['t']
+): Promise<{
   images: WorkbenchConversationImage[]
   describedFiles: File[]
 }> {
   const images: WorkbenchConversationImage[] = []
   const describedFiles: File[] = []
+  let totalBytes = 0
   for (const file of files) {
-    if (
-      !file.type.startsWith('image/') ||
-      file.size === 0 ||
-      file.size > MaxImageAttachmentBytes ||
-      images.length >= MaxImageAttachments
-    ) {
+    if (!file.type.startsWith('image/')) {
       describedFiles.push(file)
       continue
     }
-    try {
-      images.push({
-        data: encodeBase64(new Uint8Array(await file.arrayBuffer())),
-        mediaType: file.type,
-        label: file.name,
-      })
-    } catch {
-      describedFiles.push(file)
-    }
+    const bytes = Math.ceil(file.size / 3) * 4
+    totalBytes += bytes
+    if (images.length >= UserImageLimits.count)
+      throw new AppError('LIMIT', t('chat.composerImageCountLimit', { max: UserImageLimits.count }))
+    if (totalBytes > UserImageLimits.totalBytes)
+      throw new AppError(
+        'LIMIT',
+        t('chat.composerImageBatchLimit', { max: UserImageLimits.totalBytes / 1024 ** 2 })
+      )
+    if (!bytes) throw new AppError('VALIDATION', t('chat.composerImageEmpty', { name: file.name }))
+    if (bytes > UserImageLimits.imageBytes)
+      throw new AppError(
+        'LIMIT',
+        t('chat.composerImageTooLarge', {
+          name: file.name,
+          size: `${(file.size / 1024 ** 2).toFixed(1)} MiB`,
+          max: `${((UserImageLimits.imageBytes * 3) / 4 / 1024 ** 2).toFixed(0)} MiB`,
+        })
+      )
+    images.push({
+      ...(await imageUpload.prepare(file)),
+      mediaType: file.type,
+      label: file.name,
+    })
   }
   return { images, describedFiles }
 }

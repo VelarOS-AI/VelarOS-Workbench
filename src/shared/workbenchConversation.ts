@@ -52,6 +52,7 @@ export interface WorkbenchConversationImage {
   data: string
   mediaType: string
   label?: string
+  preview?: { data: string; mediaType: string }
 }
 
 /** 网上查资料（`velaros:web`）先用的搜索引擎；搜不通时 Platform 自动换另一个。 */

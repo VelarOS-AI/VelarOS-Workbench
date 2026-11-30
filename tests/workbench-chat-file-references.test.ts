@@ -71,7 +71,7 @@ void describe('Workbench chat file references', () => {
     // 运行中补发走引导通道：路径锚点折进引导正文。
     assert.match(
       adapter,
-      /return await sendRunGuidance\(\s*text,\s*selections,\s*referencedFilePaths,/u
+      /return await sendRunGuidance\(\s*draftValue,\s*selections,\s*referencedFilePaths,/u
     )
     assert.match(
       adapter,
@@ -84,7 +84,7 @@ void describe('Workbench chat file references', () => {
     )
     assert.match(
       adapter,
-      /if \(!systemNotice && !options\?\.queued\) \{\s*consumeStandaloneChatDraft\(submissionKey, \{ value: draftValue, files: draftFiles, context \}\)/u
+      /if \(!systemNotice && !options\?\.queued\) \{\s*consumeStandaloneChatDraft\(submissionKey, \{\s*value: draftValue,\s*files: draftFiles,\s*context,/u
     )
   })
 

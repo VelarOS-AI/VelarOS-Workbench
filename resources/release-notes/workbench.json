@@ -3,6 +3,28 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.61",
+      "releasedAt": "2026-11-30",
+      "title": {
+        "zh": "批量图片与长消息",
+        "en": "Image batches and long messages"
+      },
+      "added": {
+        "zh": [
+          "一次可附加最多 200 张图片。默认使用压缩预览，助手可以按需读取原图。",
+          "长消息默认折叠。粘贴长文本会生成可预览、可移除的卡片，发送时保留全文。"
+        ],
+        "en": [
+          "Attach up to 200 images at once. The assistant uses compressed previews and can read originals when needed.",
+          "Long messages collapse by default. Large pastes appear as cards you can open or remove, and send with their full text."
+        ]
+      },
+      "fixed": {
+        "zh": ["改进聊天中的文件引用草稿、AI 改动历史和图片预览位置。"],
+        "en": ["Improve chat file references, AI edit history, and image preview positioning."]
+      }
+    },
+    {
       "version": "0.4.55",
       "releasedAt": "2026-11-28",
       "title": {

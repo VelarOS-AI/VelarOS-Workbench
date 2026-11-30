@@ -105,3 +105,28 @@ test('answers bypass the queue and idle messages submit normally', async () => {
   assert.deepEqual(f.sent, ['follow up'])
   assert.equal(f.clears, 0)
 })
+
+test('a paste-only draft enters the queue and retains its full text', async () => {
+  const f = fixture()
+  const pastedText = 'A long line\n'.repeat(200)
+  f.options.context = EmptyWorkbenchComposerContext
+  f.options.draft = {
+    value: '',
+    files: [],
+    virtualPasteReferences: [
+      {
+        id: 'paste-1',
+        marker: '{{paste:paste-1}}',
+        title: 'A long line…',
+        text: pastedText,
+        charCount: pastedText.length,
+        lineCount: 201,
+        createdAt: 1,
+      },
+    ],
+  }
+  await sendWorkbenchComposerDraft(f.options)
+  const [item] = f.store.snapshot('session').drafts
+  assert.equal(item?.virtualPasteReferences?.[0]?.text, pastedText)
+  assert.equal(f.clears, 1)
+})

@@ -9,6 +9,7 @@ import { z } from 'zod'
 import type { InteractionAnswer } from '@velaros-ai/ui/conversation/contracts'
 import { isArray, isNonBlankString, isPlainObject, isString, Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import { UserImageLimits } from '@velaros-ai/velaros/kernel'
 
 import {
   ConversationScriptNotice,
@@ -53,7 +54,6 @@ const Locales = new Set(['zh-CN', 'en-US'])
 const ExecutionModes = new Set<WorkbenchExecutionMode>(['goal', 'plan'])
 const GoalActions = new Set(['resume', 'pause', 'block', 'complete', 'cancel', 'remove'])
 /** 一条消息最多带这么多张图。 */
-const MaxImages = 16
 /** 外部引擎的模型名最长这么多字。 */
 const MaxEngineModelChars = 200
 
@@ -510,7 +510,7 @@ function parseEngine(raw: unknown): WorkbenchConversationEngineSelection {
 }
 
 function parseImages(raw: unknown): WorkbenchConversationImage[] {
-  if (!isArray(raw) || raw.length > MaxImages) return invalid()
+  if (!isArray(raw) || raw.length > UserImageLimits.count) return invalid()
   return raw.map((image) => {
     if (
       !isPlainObject(image) ||
@@ -520,6 +520,15 @@ function parseImages(raw: unknown): WorkbenchConversationImage[] {
       return invalid()
     const parsed: WorkbenchConversationImage = { data: image.data, mediaType: image.mediaType }
     if (isString(image.label)) parsed.label = image.label
+    if (image.preview !== undefined) {
+      if (
+        !isPlainObject(image.preview) ||
+        !isNonBlankString(image.preview.data) ||
+        !isNonBlankString(image.preview.mediaType)
+      )
+        return invalid()
+      parsed.preview = { data: image.preview.data, mediaType: image.preview.mediaType }
+    }
     return parsed
   })
 }

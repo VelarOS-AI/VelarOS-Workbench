@@ -26,6 +26,9 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     seeErrorInContent: '请查看会话中的错误详情。',
   },
   chat: {
+    composerImageCountLimit: '一次最多上传 {max} 张图片。',
+    composerImageBatchLimit: '图片编码后合计超过 {max} MiB。',
+    composerImageEmpty: '“{name}”是一张空图片。',
     historySaveFailedTitle: '聊天历史未能保存',
     historySaveFailedDescription:
       '浏览器存储写入失败（可能已满）。当前对话仍可继续，但重启后可能丢失；已尝试写入本地备份。',

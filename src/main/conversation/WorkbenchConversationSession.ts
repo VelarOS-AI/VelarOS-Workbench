@@ -221,6 +221,13 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           signal
         )
         if (refusal) throw new AppError('PERMISSION', refusal)
+      }, {
+        resizeImage: options.resizeImage,
+        readAttachment: (id, original, call) => {
+          if (session?.id !== call.invocation.sessionId)
+            throw new AppError('PERMISSION', '上传图片仅限本会话任务读取')
+          return session.readImageAttachment(id, original, call.signal)
+        },
       })
       const modules: Array<NonNullable<Parameters<typeof createRuntime>[0]['modules']>[number]> = [
         ...project.modules,
