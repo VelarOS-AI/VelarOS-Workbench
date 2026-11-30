@@ -113,7 +113,7 @@ describe('Workbench inline completion', () => {
     ).toBe('remote-b')
     expect(
       createStandaloneWorkbenchModelSelectorProviders('openai', 'stale', [])[0]?.models
-    ).toEqual([])
+    ).toEqual([{ value: 'stale', label: 'stale', disabled: true }])
   })
 
   test('uses the remote provider catalog while retaining configured selections', () => {

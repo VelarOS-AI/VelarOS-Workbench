@@ -36,7 +36,7 @@ void describe('Workbench chat composer parity', () => {
     assert.match(adapter, /canEnqueue: canSteerRun \|\| engineRunActive,/)
     assert.match(
       adapter,
-      /return await sendRunGuidance\(\s*text,\s*selections,\s*referencedFilePaths,/
+      /return await sendRunGuidance\(\s*draftValue,\s*selections,\s*referencedFilePaths,\s*\{ files: draftFiles, virtualPasteReferences: references \}/
     )
     // 引导走会话通道；运行时读进上下文后回执 input-applied，那条引导记为已纳入。
     assert.match(
@@ -47,7 +47,7 @@ void describe('Workbench chat composer parity', () => {
     // 等一句话回答时输入框就是回答：直接交给主进程，不另起一轮。
     assert.match(adapter, /answer: answerPendingInput,/)
     assert.match(adapter, /answering: isAwaitingInput,/)
-    assert.match(adapter, /\.input\(\{ sessionId: chat\.sessionId, projectRoot, answer \}\)/)
+    assert.match(adapter, /\.input\(\{ sessionId, projectRoot, answer \}\)/)
     // 中止 / 失败后的下一条消息续接被打断的那一轮，而不是另起新一轮。
     assert.match(adapter, /const continuesInterruptedRun =\s*!options\?\.sendWithoutGuidance && isInterruptedRunStatus\(/)
     assert.match(

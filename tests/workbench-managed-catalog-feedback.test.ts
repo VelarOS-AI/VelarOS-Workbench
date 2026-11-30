@@ -124,7 +124,9 @@ describe('managed catalog feedback shared by settings and composer', () => {
         []
       )
       expect(unavailable).toHaveLength(1)
-      expect(unavailable[0]?.models).toEqual([])
+      expect(unavailable[0]?.models).toEqual([
+        { value: config.model, label: config.model, disabled: true },
+      ])
       expect(config.model).toBe('previous-model')
 
       request = Promise.resolve({
