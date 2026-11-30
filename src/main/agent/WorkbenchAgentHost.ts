@@ -9,6 +9,7 @@ import { z } from 'zod'
 import {
   type AgentAction,
   type AgentControlState,
+  type AgentEditorSave,
   agentError,
   type AgentEvent,
   type AgentInput,
@@ -20,7 +21,6 @@ import {
   type AgentPause,
   type AgentProgress,
   type AgentRendererReceipt,
-  type AgentEditorSave,
   type AgentRendererRequest,
   type AgentReply,
   type AgentSettlement,

@@ -8,8 +8,8 @@ import type {
 } from '@velaros-ai/velaros/kernel'
 
 import {
-  agentError,
   type AgentEditorSave,
+  agentError,
   type AgentMethod,
   type AgentProgress,
   type AgentReply,
