@@ -5,6 +5,7 @@ import {
   getIndentation,
   highlightingFor,
   indentUnit,
+  syntaxTree,
 } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { highlightTree, type Tag, tags } from '@lezer/highlight'
@@ -22,7 +23,7 @@ const theme = 'dark-modern'
 const palette = getWorkbenchCodeTokenPalette(theme)
 
 function editorState(path: string, doc: string): EditorState {
-  return EditorState.create({
+  const state = EditorState.create({
     doc,
     extensions: [
       resolveWorkbenchCodeMirrorLanguage(path, '').extension,
@@ -30,11 +31,16 @@ function editorState(path: string, doc: string): EditorState {
       indentUnit.of('  '),
     ],
   })
+  const tree = ensureSyntaxTree(state, state.doc.length, 1_000)
+  if (!tree) throw new Error('The complete document did not parse')
+  // Publish the completed parse to the immutable state read by folding and indentation.
+  const parsed = state.update({}).state
+  expect(syntaxTree(parsed)).toBe(tree)
+  return parsed
 }
 
 function expectHighlights(state: EditorState, examples: Record<string, Tag>): void {
-  const tree = ensureSyntaxTree(state, state.doc.length, 1_000)
-  if (!tree) throw new Error('The complete document did not parse')
+  const tree = syntaxTree(state)
   const ranges: Array<{ from: number; to: number; classes: string }> = []
   highlightTree(tree, { style: (styles) => highlightingFor(state, styles) }, (from, to, classes) =>
     ranges.push({ from, to, classes })
