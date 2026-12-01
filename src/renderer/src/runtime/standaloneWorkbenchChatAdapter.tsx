@@ -2153,7 +2153,7 @@ function StandaloneWorkbenchChatSessionSurface({
     !isRunActive &&
     !providerCatalog.loading &&
     (preset.managedByCloud
-      ? managedModelState.status !== 'loading' && !selectedManagedProvider?.enabled
+      ? managedModelState.status === 'ready' && !selectedManagedProvider?.enabled
       : !preset.apiKeyOptional && !modelConfig.apiKey.trim())
   const planScope = `${projectRoot}\0${chat.sessionId}`
   const [planSnapshot, setPlanSnapshot] =
