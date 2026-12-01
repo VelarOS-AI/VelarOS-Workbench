@@ -174,7 +174,10 @@ import {
   refreshStandaloneWorkbenchManagedModels,
   useStandaloneWorkbenchManagedModels,
 } from './standaloneWorkbenchManagedModels'
-import { createStandaloneWorkbenchModelSelectorProviders } from './standaloneWorkbenchModelCatalog'
+import {
+  createStandaloneWorkbenchModelSelectorProviders,
+  getStandaloneWorkbenchModelProviderPreset,
+} from './standaloneWorkbenchModelCatalog'
 import {
   getStandaloneWorkbenchModelConfig,
   selectStandaloneWorkbenchAgentModel,
@@ -2144,6 +2147,14 @@ function StandaloneWorkbenchChatSessionSurface({
     t,
   ])
   const isRunActive = isActiveChatRun(chat.status)
+  const preset = getStandaloneWorkbenchModelProviderPreset(modelConfig.provider)
+  const needsModelSetup =
+    !engine &&
+    !isRunActive &&
+    !providerCatalog.loading &&
+    (preset.managedByCloud
+      ? managedModelState.status !== 'loading' && !selectedManagedProvider?.enabled
+      : !preset.apiKeyOptional && !modelConfig.apiKey.trim())
   const planScope = `${projectRoot}\0${chat.sessionId}`
   const [planSnapshot, setPlanSnapshot] =
     useState<Nullable<{ scope: string; plan: Nullable<TaskPlan> }>>(null)
@@ -2273,7 +2284,7 @@ function StandaloneWorkbenchChatSessionSurface({
     t,
   ])
   useEffect(() => {
-    if (engine || sessionModel || modelConfig.model.trim() || isRunActive || providerCatalog.loading || providerCatalog.error)
+    if (engine || needsModelSetup || sessionModel || modelConfig.model.trim() || isRunActive || providerCatalog.loading || providerCatalog.error)
       return
     const provider = modelSelector?.providers.find((entry) => entry.value === modelConfig.provider)
     if (
@@ -2288,6 +2299,7 @@ function StandaloneWorkbenchChatSessionSurface({
     modelConfig.model,
     modelConfig.provider,
     modelSelector,
+    needsModelSetup,
     providerCatalog.error,
     providerCatalog.loading,
     sessionModel,
@@ -2366,6 +2378,10 @@ function StandaloneWorkbenchChatSessionSurface({
             storeReasoningLevel(value)
           },
         },
+        thinkingVisibility: {
+          value: showThinkingProcess,
+          onChange: setShowThinkingProcess,
+        },
         features: {
           // Electron 里没有语音识别服务（与 Desktop 相同）。
           voiceInput: false,
@@ -2394,6 +2410,18 @@ function StandaloneWorkbenchChatSessionSurface({
         },
       },
       modelSelector,
+      modelSetup: needsModelSetup
+        ? {
+            onOpen: () => {
+              void window.velarosWorkbenchSettingsWindow.open().catch((error: unknown) => {
+                workbenchMessage.error({
+                  title: t('workbench.settingsTitle'),
+                  description: AppError.getMessage(error),
+                })
+              })
+            },
+          }
+        : undefined,
       capabilityControls: [
         ...(!engine ? [{
           id: 'workbench-control',
@@ -2416,16 +2444,6 @@ function StandaloneWorkbenchChatSessionSurface({
           onChange: (value: boolean | string) =>
             setComposerContext((current) => ({ ...current, crossProjectEdits: value === true })),
         }] : []),
-        {
-          id: 'thinking-visibility',
-          kind: 'toggle',
-          placement: 'model-menu',
-          label: t('chat.composerThinkingVisibility'),
-          value: showThinkingProcess,
-          onChange: (value) => {
-            if (typeof value === 'boolean') setShowThinkingProcess(value)
-          },
-        },
       ],
       slots: {
         contextUsageIndicator: (
@@ -2465,6 +2483,7 @@ function StandaloneWorkbenchChatSessionSurface({
       queuedDrafts.errorMessage,
       reasoningLevel,
       modelSelector,
+      needsModelSetup,
       engine,
       engineLabel,
       engineRunActive,
