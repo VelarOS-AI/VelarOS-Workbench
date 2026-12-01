@@ -15,8 +15,16 @@
         ]
       },
       "fixed": {
-        "zh": ["项目会话会将所选思考深度传给工作树。"],
-        "en": ["Project conversations now pass the selected thinking depth to the workflow."]
+        "zh": [
+          "项目会话会将所选思考深度传给工作树。",
+          "统一项目记忆，更新对话中的 Widget 时保留交互状态。",
+          "模型的协议重试提示与运行语言一致。"
+        ],
+        "en": [
+          "Project conversations now pass the selected thinking depth to the workflow.",
+          "Project memory is unified, and conversation widgets preserve interaction state through updates.",
+          "Protocol retries use the runtime language."
+        ]
       }
     },
     {
