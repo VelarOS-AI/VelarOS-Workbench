@@ -83,6 +83,7 @@ test(
         config: {
           appId,
           productName,
+          publish: null,
           compression: 'store',
           electronVersion: '41.10.2',
           directories: { output },
