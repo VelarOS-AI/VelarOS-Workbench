@@ -29,22 +29,29 @@ function matches(state: EditorState, find: WorkbenchEditorFindRequest): string[]
 }
 
 function stateWithQuery(find: WorkbenchEditorFindRequest, selection = 0): EditorState {
-  const state = EditorState.create({ doc, selection: { anchor: selection }, extensions: workbenchEditorFindExtension })
+  const state = EditorState.create({
+    doc,
+    selection: { anchor: selection },
+    extensions: workbenchEditorFindExtension,
+  })
   return state.update({ effects: setSearchQuery.of(buildWorkbenchEditorSearchQuery(find)) }).state
 }
 
 describe('in-file find', () => {
   test('matches case-insensitively by default and honours case, whole word and regex options', () => {
     const state = EditorState.create({ doc })
-    expect(matches(state, request({}))).toEqual(['6:calc', '17:Calc', '30:calc', '50:calc', '57:calc'])
-    expect(matches(state, request({ caseSensitive: true })).length).toBe(4)
-    expect(matches(state, request({ wholeWord: true }))).toEqual(['6:calc', '30:calc', '57:calc'])
-    expect(matches(state, request({ query: 'c(al)c\\b', regexp: true, caseSensitive: true }))).toEqual([
+    expect(matches(state, request({}))).toEqual([
       '6:calc',
+      '17:Calc',
       '30:calc',
       '50:calc',
       '57:calc',
     ])
+    expect(matches(state, request({ caseSensitive: true })).length).toBe(4)
+    expect(matches(state, request({ wholeWord: true }))).toEqual(['6:calc', '30:calc', '57:calc'])
+    expect(
+      matches(state, request({ query: 'c(al)c\\b', regexp: true, caseSensitive: true }))
+    ).toEqual(['6:calc', '30:calc', '50:calc', '57:calc'])
   })
 
   test('treats plain queries literally', () => {
@@ -54,10 +61,17 @@ describe('in-file find', () => {
 
   test('counts matches and reports which one is selected', () => {
     let state = stateWithQuery(request({ wholeWord: true }))
-    expect(readWorkbenchEditorFindStatus(state)).toEqual({ total: 3, current: 0, limited: false, invalid: false })
+    expect(readWorkbenchEditorFindStatus(state)).toEqual({
+      total: 3,
+      current: 0,
+      limited: false,
+      invalid: false,
+    })
     state = state.update({ selection: { anchor: 30, head: 34 } }).state
     expect(readWorkbenchEditorFindStatus(state).current).toBe(2)
-    expect(readWorkbenchEditorFindStatus(stateWithQuery(request({ query: '(', regexp: true }))).invalid).toBe(true)
+    expect(
+      readWorkbenchEditorFindStatus(stateWithQuery(request({ query: '(', regexp: true }))).invalid
+    ).toBe(true)
     expect(readWorkbenchEditorFindStatus(stateWithQuery(request({ query: '' }))).total).toBe(0)
   })
 

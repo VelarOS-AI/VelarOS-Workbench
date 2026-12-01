@@ -1,6 +1,11 @@
 import type * as ts from 'typescript'
 
-import { type WorkbenchLanguageServiceCallHierarchyCall, type WorkbenchLanguageServiceCallHierarchyDirection, type WorkbenchLanguageServiceCallHierarchyItem, type WorkbenchLanguageServiceLocation } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCallHierarchyCall,
+  type WorkbenchLanguageServiceCallHierarchyDirection,
+  type WorkbenchLanguageServiceCallHierarchyItem,
+  type WorkbenchLanguageServiceLocation,
+} from '@shared/contracts/workbench'
 
 import { mapTypeScriptSymbolKind, rangeFromTextSpanInContent } from './TypeScriptLanguageFeatures'
 
@@ -87,7 +92,10 @@ function toSites(
 export function buildTypeScriptCallHierarchy(
   context: TypeScriptCallHierarchyContext,
   direction: WorkbenchLanguageServiceCallHierarchyDirection
-): { item: Nullable<WorkbenchLanguageServiceCallHierarchyItem>; calls: WorkbenchLanguageServiceCallHierarchyCall[] } {
+): {
+  item: Nullable<WorkbenchLanguageServiceCallHierarchyItem>
+  calls: WorkbenchLanguageServiceCallHierarchyCall[]
+} {
   const { service } = context
   const prepared = firstItem(service.prepareCallHierarchy(context.fileName, context.offset))
   const item = prepared ? toItem(context, prepared) : null
@@ -96,16 +104,24 @@ export function buildTypeScriptCallHierarchy(
   const declarationOffset = prepared.selectionSpan.start
   const calls: WorkbenchLanguageServiceCallHierarchyCall[] = []
   if (direction === 'incoming') {
-    for (const call of service.provideCallHierarchyIncomingCalls(prepared.file, declarationOffset)) {
+    for (const call of service.provideCallHierarchyIncomingCalls(
+      prepared.file,
+      declarationOffset
+    )) {
       const caller = toItem(context, call.from)
       // 调用处在调用方自己的文件里。
-      if (caller) calls.push({ item: caller, sites: toSites(context, call.from.file, call.fromSpans) })
+      if (caller)
+        calls.push({ item: caller, sites: toSites(context, call.from.file, call.fromSpans) })
     }
   } else {
-    for (const call of service.provideCallHierarchyOutgoingCalls(prepared.file, declarationOffset)) {
+    for (const call of service.provideCallHierarchyOutgoingCalls(
+      prepared.file,
+      declarationOffset
+    )) {
       const callee = toItem(context, call.to)
       // 调用处在被问的这个函数的文件里。
-      if (callee) calls.push({ item: callee, sites: toSites(context, prepared.file, call.fromSpans) })
+      if (callee)
+        calls.push({ item: callee, sites: toSites(context, prepared.file, call.fromSpans) })
     }
   }
 

@@ -64,38 +64,50 @@ void describe('editor tab horizontal scrolling', () => {
   void test('reveals a newly selected tab on either side of the visible tab range', () => {
     const viewport = { scrollWidth: 1200, clientWidth: 500 }
 
-    assert.equal(resolveActiveEditorTabScroll({
-      ...viewport,
-      scrollLeft: 400,
-      tabStart: 180,
-      tabWidth: 120,
-    }), 180)
-    assert.equal(resolveActiveEditorTabScroll({
-      ...viewport,
-      scrollLeft: 200,
-      tabStart: 760,
-      tabWidth: 140,
-    }), 400)
+    assert.equal(
+      resolveActiveEditorTabScroll({
+        ...viewport,
+        scrollLeft: 400,
+        tabStart: 180,
+        tabWidth: 120,
+      }),
+      180
+    )
+    assert.equal(
+      resolveActiveEditorTabScroll({
+        ...viewport,
+        scrollLeft: 200,
+        tabStart: 760,
+        tabWidth: 140,
+      }),
+      400
+    )
   })
 
   void test('preserves the current tab scroll when the selected tab is already visible', () => {
-    assert.equal(resolveActiveEditorTabScroll({
-      scrollLeft: 240,
-      scrollWidth: 1200,
-      clientWidth: 500,
-      tabStart: 360,
-      tabWidth: 140,
-    }), null)
+    assert.equal(
+      resolveActiveEditorTabScroll({
+        scrollLeft: 240,
+        scrollWidth: 1200,
+        clientWidth: 500,
+        tabStart: 360,
+        tabWidth: 140,
+      }),
+      null
+    )
   })
 
   void test('clamps active-tab following to the real tab row edges', () => {
-    assert.equal(resolveActiveEditorTabScroll({
-      scrollLeft: 500,
-      scrollWidth: 1000,
-      clientWidth: 400,
-      tabStart: 950,
-      tabWidth: 120,
-    }), 600)
+    assert.equal(
+      resolveActiveEditorTabScroll({
+        scrollLeft: 500,
+        scrollWidth: 1000,
+        clientWidth: 400,
+        tabStart: 950,
+        tabWidth: 120,
+      }),
+      600
+    )
   })
 
   void test('keeps the previously visible active tab in view as the sidebar grows', () => {

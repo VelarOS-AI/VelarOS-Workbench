@@ -7,9 +7,7 @@ export interface WorkbenchMessageFingerprintInput {
 const DEFAULT_DEDUPE_WINDOW_MS = 4000
 const PRUNE_MIN_INTERVAL_MS = 30_000
 
-export function makeWorkbenchMessageFingerprint(
-  options: WorkbenchMessageFingerprintInput
-): string {
+export function makeWorkbenchMessageFingerprint(options: WorkbenchMessageFingerprintInput): string {
   return JSON.stringify([options.tone ?? 'info', options.title, options.description ?? ''])
 }
 

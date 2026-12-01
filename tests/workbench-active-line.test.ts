@@ -59,10 +59,16 @@ void describe('Workbench active-line visibility', () => {
     // Selection updates preserve the idle state and leave the gutter marker hidden.
     view.dispatch({ selection: { anchor: 2 } })
     assert.equal(isWorkbenchActiveLineSuppressed(view), true)
-    assert.equal(state.facet(gutterLineClass).some((markers) => markers.size > 0), false)
+    assert.equal(
+      state.facet(gutterLineClass).some((markers) => markers.size > 0),
+      false
+    )
 
     revealWorkbenchActiveLine(view)
     assert.equal(isWorkbenchActiveLineSuppressed(view), false)
-    assert.equal(state.facet(gutterLineClass).some((markers) => markers.size > 0), true)
+    assert.equal(
+      state.facet(gutterLineClass).some((markers) => markers.size > 0),
+      true
+    )
   })
 })

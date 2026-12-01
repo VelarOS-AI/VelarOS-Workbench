@@ -260,7 +260,7 @@ button.statusBarItem:hover {
   background: var(--workbench-hover);
 }
 
-.logicGraphLayerTabs button[data-active='true'] {
+.logicGraphLayerTabs button[data-active="true"] {
   border-color: color-mix(in oklab, var(--primary) 32%, var(--workbench-border));
   color: var(--workbench-text);
   background: color-mix(in oklab, var(--primary) 10%, var(--workbench-toolbar));
@@ -300,7 +300,7 @@ button.statusBarItem:hover {
   cursor: pointer;
 }
 
-.logicGraphDirection button[data-active='true'] {
+.logicGraphDirection button[data-active="true"] {
   color: var(--workbench-text);
   background: var(--chrome-rail-selected-bg);
 }
@@ -359,7 +359,7 @@ button.statusBarItem:hover {
   font-size: var(--ui-font-caption);
 }
 
-.logicGraphStatus span[data-active='true'] {
+.logicGraphStatus span[data-active="true"] {
   color: var(--status-green, #38a169);
 }
 
@@ -398,7 +398,7 @@ button.statusBarItem:hover {
   background-size: 22px 22px;
 }
 
-.logicGraphViewport[data-panning='true'] {
+.logicGraphViewport[data-panning="true"] {
   cursor: grabbing;
   user-select: none;
 }
@@ -433,36 +433,36 @@ button.statusBarItem:hover {
   fill: none;
   stroke: color-mix(in oklab, var(--workbench-text) 28%, transparent);
   stroke-width: 1.25;
-  marker-end: url('#logic-graph-arrow');
+  marker-end: url("#logic-graph-arrow");
 }
 
-.logicGraphEdges path[data-kind='calls'] {
+.logicGraphEdges path[data-kind="calls"] {
   stroke: color-mix(in oklab, #2eaa72 68%, var(--workbench-text));
 }
 
-.logicGraphEdges path[data-kind='writes'] {
+.logicGraphEdges path[data-kind="writes"] {
   stroke: color-mix(in oklab, #e05252 68%, var(--workbench-text));
 }
 
-.logicGraphEdges path[data-kind='reads'],
-.logicGraphEdges path[data-kind='derives'] {
+.logicGraphEdges path[data-kind="reads"],
+.logicGraphEdges path[data-kind="derives"] {
   stroke: color-mix(in oklab, #9867d8 64%, var(--workbench-text));
 }
 
-.logicGraphEdges path[data-kind='imports'] {
+.logicGraphEdges path[data-kind="imports"] {
   stroke: color-mix(in oklab, #4f8cff 68%, var(--workbench-text));
 }
 
-.logicGraphEdges path[data-kind='crossesCapability'] {
+.logicGraphEdges path[data-kind="crossesCapability"] {
   stroke: color-mix(in oklab, #d99122 72%, var(--workbench-text));
   stroke-dasharray: 5 3;
 }
 
-.logicGraphEdges path[data-active='true'] {
+.logicGraphEdges path[data-active="true"] {
   stroke-width: 2.25;
 }
 
-.logicGraphEdges path[data-cycle='true'] {
+.logicGraphEdges path[data-cycle="true"] {
   stroke: var(--status-amber);
   stroke-width: 2;
   stroke-dasharray: 6 3;
@@ -484,11 +484,11 @@ button.statusBarItem:hover {
   transition: opacity 120ms ease;
 }
 
-.logicGraphNodes g[data-dragging='true'] {
+.logicGraphNodes g[data-dragging="true"] {
   cursor: grabbing;
 }
 
-.logicGraphNodes g[data-related='false'] {
+.logicGraphNodes g[data-related="false"] {
   opacity: 0.16;
 }
 
@@ -498,80 +498,80 @@ button.statusBarItem:hover {
   stroke-width: 1;
 }
 
-.logicGraphNodes g[data-kind='module'] rect {
+.logicGraphNodes g[data-kind="module"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 82%, #4f8cff 18%);
   stroke: color-mix(in oklab, var(--workbench-border) 58%, #4f8cff 42%);
 }
 
-.logicGraphNodes g[data-kind='component'] rect {
+.logicGraphNodes g[data-kind="component"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 84%, #38a6b8 16%);
   stroke: color-mix(in oklab, var(--workbench-border) 62%, #38a6b8 38%);
 }
 
-.logicGraphNodes g[data-kind='class'] rect {
+.logicGraphNodes g[data-kind="class"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 85%, #6874d8 15%);
   stroke: color-mix(in oklab, var(--workbench-border) 64%, #6874d8 36%);
 }
 
-.logicGraphNodes g[data-kind='type'] rect {
+.logicGraphNodes g[data-kind="type"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 87%, #7b8294 13%);
   stroke-dasharray: 3 2;
 }
 
-.logicGraphNodes g[data-kind='enum'] rect {
+.logicGraphNodes g[data-kind="enum"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 85%, #8b70b8 15%);
   stroke: color-mix(in oklab, var(--workbench-border) 66%, #8b70b8 34%);
   stroke-dasharray: 3 2;
 }
 
-.logicGraphNodes g[data-kind='state'] rect {
+.logicGraphNodes g[data-kind="state"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 82%, #b26cff 18%);
   stroke: color-mix(in oklab, var(--workbench-border) 56%, #a45de0 44%);
 }
 
-.logicGraphNodes g[data-kind='computed'] rect {
+.logicGraphNodes g[data-kind="computed"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 84%, #d45f9f 16%);
   stroke: color-mix(in oklab, var(--workbench-border) 60%, #d45f9f 40%);
 }
 
-.logicGraphNodes g[data-kind='member'] rect {
+.logicGraphNodes g[data-kind="member"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 87%, #8f69c2 13%);
   stroke: color-mix(in oklab, var(--workbench-border) 68%, #8f69c2 32%);
 }
 
-.logicGraphNodes g[data-kind='variable'] rect {
+.logicGraphNodes g[data-kind="variable"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 88%, #6d77b5 12%);
   stroke: color-mix(in oklab, var(--workbench-border) 70%, #6d77b5 30%);
 }
 
-.logicGraphNodes g[data-kind='function'] rect {
+.logicGraphNodes g[data-kind="function"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 84%, #4fbf8f 16%);
   stroke: color-mix(in oklab, var(--workbench-border) 62%, #4fbf8f 38%);
 }
 
-.logicGraphNodes g[data-kind='method'] rect {
+.logicGraphNodes g[data-kind="method"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 86%, #36a58f 14%);
   stroke: color-mix(in oklab, var(--workbench-border) 68%, #36a58f 32%);
 }
 
-.logicGraphNodes g[data-kind='action'] rect {
+.logicGraphNodes g[data-kind="action"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 81%, #45b86f 19%);
   stroke: color-mix(in oklab, var(--workbench-border) 54%, #45b86f 46%);
   stroke-width: 1.35;
 }
 
-.logicGraphNodes g[data-kind='capability'] rect {
+.logicGraphNodes g[data-kind="capability"] rect {
   fill: color-mix(in oklab, var(--workbench-toolbar) 84%, #e7a23b 16%);
   stroke: color-mix(in oklab, var(--workbench-border) 58%, #d99122 42%);
   stroke-dasharray: 5 2;
 }
 
-.logicGraphNodes g[data-cycle='true'] rect {
+.logicGraphNodes g[data-cycle="true"] rect {
   stroke: var(--status-amber);
   stroke-width: 2;
 }
 
-.logicGraphNodes g[data-selected='true'] rect,
+.logicGraphNodes g[data-selected="true"] rect,
 .logicGraphNodes g:focus rect {
   stroke: var(--primary);
   stroke-width: 2;
@@ -761,7 +761,7 @@ button.statusBarItem:hover {
   background: var(--chrome-rail-hover-bg);
 }
 
-.logicGraphScopeTreeRow[data-active='true'] {
+.logicGraphScopeTreeRow[data-active="true"] {
   color: var(--workbench-text);
   background: var(--workbench-selection-bg);
 }
@@ -785,7 +785,7 @@ button.statusBarItem:hover {
   text-align: right;
 }
 
-.logicGraphScopeTreeRow[data-kind='symbol'] {
+.logicGraphScopeTreeRow[data-kind="symbol"] {
   color: color-mix(in oklab, var(--muted-foreground) 86%, var(--workbench-text) 14%);
 }
 
@@ -863,11 +863,11 @@ button.statusBarItem:hover {
 }
 
 .logicGraphRelationSelect:hover,
-.logicGraphRelationSelect[data-state='open'] {
+.logicGraphRelationSelect[data-state="open"] {
   background: var(--workbench-hover);
 }
 
-.logicGraphEditorStage[data-inspector-open='true'] .logicGraphFloatingActions {
+.logicGraphEditorStage[data-inspector-open="true"] .logicGraphFloatingActions {
   right: calc(min(284px, 36%) + 8px);
 }
 
@@ -957,7 +957,7 @@ button.statusBarItem:hover {
   font-size: 10px;
 }
 
-.logicGraphEditorStatus span[data-warning='true'] {
+.logicGraphEditorStatus span[data-warning="true"] {
   color: var(--status-amber);
 }
 

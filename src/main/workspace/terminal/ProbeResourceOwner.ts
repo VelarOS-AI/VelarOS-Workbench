@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 
-import {
-  nodePtyFactory,
-  type WorkbenchPtyExit,
-  type WorkbenchPtyFactory,
-} from './WorkbenchPty'
+import { nodePtyFactory, type WorkbenchPtyExit, type WorkbenchPtyFactory } from './WorkbenchPty'
 
 interface ProbeResource {
   id: string
@@ -31,7 +27,10 @@ export class ProbeResourceOwner {
   private readonly acknowledgements = new Map<string, Acknowledgement>()
   private readonly failures = new Set<unknown>()
   private readonly cleanupJobs = new Set<Promise<unknown>>()
-  private readonly forcePlans = new Map<readonly number[], ReturnType<typeof Promise.withResolvers<void>>>()
+  private readonly forcePlans = new Map<
+    readonly number[],
+    ReturnType<typeof Promise.withResolvers<void>>
+  >()
   private readonly expired = Promise.withResolvers<never>()
   private deadlineAt: number
   private deadlineTimer: NodeJS.Timeout
@@ -43,7 +42,8 @@ export class ProbeResourceOwner {
   public readonly ptyFactory: WorkbenchPtyFactory = {
     readCwd: nodePtyFactory.readCwd,
     processTree: {
-      list: (pid) => this.trackWork(Promise.resolve().then(() => nodePtyFactory.processTree.list(pid))),
+      list: (pid) =>
+        this.trackWork(Promise.resolve().then(() => nodePtyFactory.processTree.list(pid))),
       signal: (pids, signal) => {
         // TerminalSessions always schedules an independent force call after SIGTERM.
         // onExit does not cancel it. Register before delegating, not when its timer fires.
@@ -52,7 +52,9 @@ export class ProbeResourceOwner {
           void force.promise.catch(() => {}) // close awaits this same result.
           this.forcePlans.set(pids, force)
         }
-        const work = this.trackWork(Promise.resolve().then(() => nodePtyFactory.processTree.signal(pids, signal)))
+        const work = this.trackWork(
+          Promise.resolve().then(() => nodePtyFactory.processTree.signal(pids, signal))
+        )
         void work.then(
           () => {
             if (signal === 'SIGKILL') {
@@ -85,8 +87,12 @@ export class ProbeResourceOwner {
       return {
         ...pty,
         kill: (signal) => {
-          try { pty.kill(signal) }
-          catch (error) { this.failures.add(error); throw error }
+          try {
+            pty.kill(signal)
+          } catch (error) {
+            this.failures.add(error)
+            throw error
+          }
         },
       }
     },
@@ -132,7 +138,11 @@ export class ProbeResourceOwner {
     return this.closing
   }
 
-  private claim(kind: ProbeResource['kind'], pid: number | null, temporaryRoot: string): ProbeResource {
+  private claim(
+    kind: ProbeResource['kind'],
+    pid: number | null,
+    temporaryRoot: string
+  ): ProbeResource {
     const id = randomUUID()
     // Sending starts in a microtask, after the local owner is in the ledger.
     const accepted = Promise.resolve().then(() =>
@@ -150,8 +160,11 @@ export class ProbeResourceOwner {
   private async closeOwnedResources(): Promise<void> {
     try {
       if (this.cleanup) {
-        try { await this.withBudget(this.cleanup(), 'Probe service cleanup') }
-        catch (error) { this.failures.add(error) }
+        try {
+          await this.withBudget(this.cleanup(), 'Probe service cleanup')
+        } catch (error) {
+          this.failures.add(error)
+        }
       }
       const resources = [...this.resources.values()]
       // A concurrent stop may still be awaiting list(). Its later SIGTERM/force must
@@ -165,10 +178,13 @@ export class ProbeResourceOwner {
       }
       await this.collectFailures([
         ...resources.map((resource) => resource.accepted),
-        ...resources.flatMap((resource) => resource.exited ? [resource.exited] : []),
+        ...resources.flatMap((resource) => (resource.exited ? [resource.exited] : [])),
       ])
       if (this.failures.size)
-        throw new AggregateError([...this.failures], `Probe cleanup incomplete: ${this.describeResources()}`)
+        throw new AggregateError(
+          [...this.failures],
+          `Probe cleanup incomplete: ${this.describeResources()}`
+        )
       if (this.deadlineExpired || Date.now() >= this.deadlineAt)
         throw new Error(`Probe cleanup deadline exceeded: ${this.describeResources()}`)
 
@@ -180,7 +196,10 @@ export class ProbeResourceOwner {
         }
       }
       if (this.root) {
-        await this.withBudget(rm(this.root.temporaryRoot, { recursive: true, force: true }), 'Probe temporary-root cleanup')
+        await this.withBudget(
+          rm(this.root.temporaryRoot, { recursive: true, force: true }),
+          'Probe temporary-root cleanup'
+        )
         await this.release(this.root)
       }
     } catch (error) {
@@ -207,22 +226,27 @@ export class ProbeResourceOwner {
   }
 
   private describeResources(): string {
-    return JSON.stringify([...this.resources.values()].map((resource) => ({
-      id: resource.id,
-      kind: resource.kind,
-      pid: resource.pid,
-      temporaryRoot: resource.temporaryRoot,
-      exitObserved: !!resource.exit,
-    })))
+    return JSON.stringify(
+      [...this.resources.values()].map((resource) => ({
+        id: resource.id,
+        kind: resource.kind,
+        pid: resource.pid,
+        temporaryRoot: resource.temporaryRoot,
+        exitObserved: !!resource.exit,
+      }))
+    )
   }
 
   private armDeadline(): NodeJS.Timeout {
-    return setTimeout(() => {
-      this.deadlineExpired = true
-      const error = new Error('Probe cleanup deadline exceeded')
-      this.expired.reject(error)
-      this.requestStop(error)
-    }, Math.max(0, this.deadlineAt - Date.now()))
+    return setTimeout(
+      () => {
+        this.deadlineExpired = true
+        const error = new Error('Probe cleanup deadline exceeded')
+        this.expired.reject(error)
+        this.requestStop(error)
+      },
+      Math.max(0, this.deadlineAt - Date.now())
+    )
   }
 
   private trackWork<T>(work: Promise<T>): Promise<T> {
@@ -238,27 +262,31 @@ export class ProbeResourceOwner {
   }
 
   private async collectFailures(work: Array<Promise<unknown>>): Promise<void> {
-    const results = await Promise.allSettled(work.map((promise) =>
-      this.withBudget(promise, 'Probe PTY exit and signal cleanup')
-    ))
-    for (const result of results)
-      if (result.status === 'rejected') this.failures.add(result.reason)
+    const results = await Promise.allSettled(
+      work.map((promise) => this.withBudget(promise, 'Probe PTY exit and signal cleanup'))
+    )
+    for (const result of results) if (result.status === 'rejected') this.failures.add(result.reason)
   }
 
   private async withBudget<T>(promise: Promise<T>, label: string): Promise<T> {
     try {
       const value = await Promise.race([promise, this.expired.promise])
-      if (this.deadlineExpired || Date.now() > this.deadlineAt) throw new Error('Probe deadline exceeded')
+      if (this.deadlineExpired || Date.now() > this.deadlineAt)
+        throw new Error('Probe deadline exceeded')
       return value
+    } catch (error) {
+      throw new Error(label, { cause: error })
     }
-    catch (error) { throw new Error(label, { cause: error }) }
   }
 
   private async exchange(key: string, message: object): Promise<void> {
     const acknowledgement = Promise.withResolvers<void>()
     this.acknowledgements.set(key, acknowledgement)
     try {
-      await this.withBudget(Promise.all([this.send(message), acknowledgement.promise]), `Probe ${key} acknowledgement`)
+      await this.withBudget(
+        Promise.all([this.send(message), acknowledgement.promise]),
+        `Probe ${key} acknowledgement`
+      )
     } finally {
       this.acknowledgements.delete(key)
     }
@@ -270,7 +298,7 @@ export class ProbeResourceOwner {
         reject(new Error('Probe parent disconnected'))
         return
       }
-      process.send(message, (error) => error ? reject(error) : resolve())
+      process.send(message, (error) => (error ? reject(error) : resolve()))
     })
   }
 
@@ -281,7 +309,9 @@ export class ProbeResourceOwner {
 
   private startCleanup(): void {
     if (this.cleanup)
-      void this.close().catch((error: unknown) => console.error('[WorkbenchProbe] stop cleanup failed', error))
+      void this.close().catch((error: unknown) =>
+        console.error('[WorkbenchProbe] stop cleanup failed', error)
+      )
   }
 
   private readonly onDisconnect = (): void => {
@@ -302,7 +332,8 @@ export class ProbeResourceOwner {
       if (message.type === 'probe-stop') this.requestStop(new Error('Runtime probe was stopped'))
     } else if (
       (message.type === 'probe-accepted' || message.type === 'probe-released') &&
-      'id' in message && typeof message.id === 'string'
+      'id' in message &&
+      typeof message.id === 'string'
     ) {
       const action = message.type === 'probe-accepted' ? 'accepted' : 'released'
       this.acknowledgements.get(`${action}:${message.id}`)?.resolve()

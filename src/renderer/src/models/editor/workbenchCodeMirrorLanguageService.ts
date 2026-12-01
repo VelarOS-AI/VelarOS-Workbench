@@ -1,6 +1,13 @@
 import { type EditorState, Text } from '@codemirror/state'
 
-import { type WorkbenchLanguageServiceDiagnostic, type WorkbenchLanguageServiceEditFormat, type WorkbenchLanguageServiceOpenFile, type WorkbenchLanguageServicePositionRequest, type WorkbenchLanguageServiceRange, type WorkbenchLanguageServiceTextEdit } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceDiagnostic,
+  type WorkbenchLanguageServiceEditFormat,
+  type WorkbenchLanguageServiceOpenFile,
+  type WorkbenchLanguageServicePositionRequest,
+  type WorkbenchLanguageServiceRange,
+  type WorkbenchLanguageServiceTextEdit,
+} from '@shared/contracts/workbench'
 import {
   getWorkbenchPathExtension,
   resolveBuiltinWorkbenchLanguageService,
@@ -135,8 +142,10 @@ export function applyWorkbenchLanguageServiceEditsToContent(
   edits: readonly WorkbenchLanguageServiceTextEdit[]
 ): string {
   // 从后往前套，前面的位置不受影响；按行、再按列比较（很长的行也不会排错）。
-  const sorted = [...edits].sort((left, right) =>
-    right.range.startLine - left.range.startLine || right.range.startColumn - left.range.startColumn
+  const sorted = [...edits].sort(
+    (left, right) =>
+      right.range.startLine - left.range.startLine ||
+      right.range.startColumn - left.range.startColumn
   )
 
   let nextContent = content
@@ -144,8 +153,7 @@ export function applyWorkbenchLanguageServiceEditsToContent(
     const range = languageServiceRangeToOffsets(nextContent, edit.range)
     if (!range) continue
 
-    nextContent =
-      nextContent.slice(0, range.from) + edit.newText + nextContent.slice(range.to)
+    nextContent = nextContent.slice(0, range.from) + edit.newText + nextContent.slice(range.to)
   }
 
   return nextContent

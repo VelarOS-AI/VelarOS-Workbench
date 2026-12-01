@@ -38,10 +38,12 @@ const withoutInput = new Set<AgentMethod>(['discover', 'acquire', 'release'])
 const declarations: Record<AgentMethod, string> = {
   discover: 'discover(): Promise<Reply<{ actions: Action[] }>>',
   acquire: 'acquire(): Promise<Reply<{ active: true }>>',
-  inspect: 'inspect(input?: { sections?: Section[]; limit?: number; after?: string }): Promise<Reply<{ items: StateItem[]; next: string | null }>>',
+  inspect:
+    'inspect(input?: { sections?: Section[]; limit?: number; after?: string }): Promise<Reply<{ items: StateItem[]; next: string | null }>>',
   invoke: 'invoke(input: Step): Promise<Reply<any>>',
   run: 'run(input: { steps: Step[] }): Promise<Reply<any[]>>',
-  watch: 'watch(input?: { after?: string; waitMs?: number; limit?: number }): Promise<Reply<{ events: Array<{ cursor: string; at: string; event: { kind: string; reason?: string } }>; next: string }>>',
+  watch:
+    'watch(input?: { after?: string; waitMs?: number; limit?: number }): Promise<Reply<{ events: Array<{ cursor: string; at: string; event: { kind: string; reason?: string } }>; next: string }>>',
   release: 'release(): Promise<Reply<{ released: true }>>',
 }
 
@@ -58,9 +60,13 @@ const WorkbenchAgentUsage = [
 ]
 
 function operationSchema(method: AgentMethod): OperationSchema {
-  const { $schema: _dialect, definitions: _definitions, ...schema } = z.toJSONSchema(
-    WorkbenchAgentMethods[method], { target: 'draft-7' }
-  ) as OperationSchema & { $schema?: string }
+  const {
+    $schema: _dialect,
+    definitions: _definitions,
+    ...schema
+  } = z.toJSONSchema(WorkbenchAgentMethods[method], { target: 'draft-7' }) as OperationSchema & {
+    $schema?: string
+  }
   // The host validates dynamic action arguments against their registered schema.
   if (method === 'invoke')
     return {
@@ -151,9 +157,15 @@ export function createWorkbenchAgentModule(
     call.recordEffect(mutating.has(method) ? 'unknown' : 'none')
     const result = await callWorkbench(method, input, call.signal, authorize)
     if (result.ok)
-      call.recordEffect(method === 'invoke' || method === 'run'
-        ? (result.effects?.length ? 'committed' : 'none')
-        : mutating.has(method) ? 'committed' : 'none')
+      call.recordEffect(
+        method === 'invoke' || method === 'run'
+          ? result.effects?.length
+            ? 'committed'
+            : 'none'
+          : mutating.has(method)
+            ? 'committed'
+            : 'none'
+      )
     else if (!result.error.details?.outcome) call.recordEffect('none')
     return result
   }

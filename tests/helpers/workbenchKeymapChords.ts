@@ -103,7 +103,10 @@ export interface KeymapTestKeyEvent {
  * 美式键盘上按下这组键时浏览器给的事件：`key` 是打出来的字，`code` 是物理键位。macOS 上按着 ⌥ 打出来的是
  * 别的字符（⌥Z 是 Ω），这里不逐个列，给一个不是 ASCII 的字符。
  */
-export function keymapTestKeyEvent(chord: KeymapTestChord, platform: KeymapTestPlatform): KeymapTestKeyEvent {
+export function keymapTestKeyEvent(
+  chord: KeymapTestChord,
+  platform: KeymapTestPlatform
+): KeymapTestKeyEvent {
   const modifiers = {
     altKey: chord.alt,
     ctrlKey: chord.ctrl,
@@ -129,6 +132,9 @@ export function keymapTestKeyEvent(chord: KeymapTestChord, platform: KeymapTestP
   return { ...modifiers, key, code }
 }
 
-export function keymapTestEventFor(chord: string, platform: KeymapTestPlatform): KeymapTestKeyEvent {
+export function keymapTestEventFor(
+  chord: string,
+  platform: KeymapTestPlatform
+): KeymapTestKeyEvent {
   return keymapTestKeyEvent(parseKeymapTestChord(chord, platform), platform)
 }

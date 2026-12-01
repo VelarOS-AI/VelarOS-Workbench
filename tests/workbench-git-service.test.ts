@@ -225,7 +225,10 @@ void describe('Workbench Git service', () => {
       )
       const merged = await service.commit(root, 'en-US')
       assert.equal(merged.commit.message, "Merge branch 'feature'")
-      assert.equal((await git(root, ['rev-list', '--parents', '-n', '1', 'HEAD'])).trim().split(' ').length, 3)
+      assert.equal(
+        (await git(root, ['rev-list', '--parents', '-n', '1', 'HEAD'])).trim().split(' ').length,
+        3
+      )
       assert.equal(await git(root, ['show', 'HEAD:clean.txt']), 'edited while merging\n')
       assert.equal(merged.summary.status?.isClean, true)
     })
@@ -378,21 +381,21 @@ void describe('Workbench Git service', () => {
       remotes: ['upstream'],
       branch: 'main',
       config: [],
-      expectedRemote: 'upstream'
+      expectedRemote: 'upstream',
     },
     {
       name: 'no implicit remote when more than one is available',
       remotes: ['origin', 'upstream'],
       branch: 'topic',
       config: [],
-      expectedRemote: null
+      expectedRemote: null,
     },
     {
       name: 'the default remote for the selected branch',
       remotes: ['origin', 'upstream'],
       branch: 'topic',
       config: [['remote.pushDefault', 'origin']],
-      expectedRemote: 'origin'
+      expectedRemote: 'origin',
     },
     {
       name: 'the branch remote ahead of the default remote',
@@ -400,10 +403,10 @@ void describe('Workbench Git service', () => {
       branch: 'topic2',
       config: [
         ['remote.pushDefault', 'origin'],
-        ['branch.topic2.pushRemote', 'upstream']
+        ['branch.topic2.pushRemote', 'upstream'],
       ],
-      expectedRemote: 'upstream'
-    }
+      expectedRemote: 'upstream',
+    },
   ] as const) {
     void test(`the first push uses ${scenario.name}`, async () => {
       await withTempDirectory(async (base) => {

@@ -5,7 +5,13 @@ import {
   useEffect,
   useRef,
 } from 'react'
-import { CaretDownIcon, CaretRightIcon, CaretUpIcon, SelectionIcon, XIcon } from '@phosphor-icons/react'
+import {
+  CaretDownIcon,
+  CaretRightIcon,
+  CaretUpIcon,
+  SelectionIcon,
+  XIcon,
+} from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type {
   WorkbenchEditorFindOptions,
@@ -96,14 +102,18 @@ export function EditorFindBar({
    */
   const handleSharedKeys = (event: ReactKeyboardEvent<HTMLInputElement>): boolean => {
     const primary = isApplePlatform ? event.metaKey : event.ctrlKey
-    const optionShortcut = isApplePlatform ? event.altKey && event.metaKey : event.altKey && !event.ctrlKey
+    const optionShortcut = isApplePlatform
+      ? event.altKey && event.metaKey
+      : event.altKey && !event.ctrlKey
     if (event.key === 'Escape') {
       onClose()
     } else if (primary && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
       queryInputRef.current?.focus()
       queryInputRef.current?.select()
     } else if (
-      isApplePlatform ? primary && event.altKey && event.code === 'KeyF' : primary && event.code === 'KeyH'
+      isApplePlatform
+        ? primary && event.altKey && event.code === 'KeyF'
+        : primary && event.code === 'KeyH'
     ) {
       if (replaceOpen) replaceInputRef.current?.focus()
       else onToggleReplace()

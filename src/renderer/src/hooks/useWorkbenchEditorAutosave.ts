@@ -81,59 +81,60 @@ export function useWorkbenchEditorAutosave({
     }
   }
 
-  const runAutosave = useMemoizedFn(async (
-    scheduledTabs: ReadonlyMap<string, WorkbenchOpenEditorTab>
-  ): Promise<void> => {
-    const project = activeProjectLatest.current
-    if (!project || autosaveRunningRef.current) return
+  const runAutosave = useMemoizedFn(
+    async (scheduledTabs: ReadonlyMap<string, WorkbenchOpenEditorTab>): Promise<void> => {
+      const project = activeProjectLatest.current
+      if (!project || autosaveRunningRef.current) return
 
-    const dueTabs = selectDueWorkbenchEditorAutosaveTabs(
-      [...scheduledTabs.values()].filter(
-        (tab) =>
-          openTabsByPathLatest.current.get(tab.path) === tab && !heldPathsLatest.current.has(tab.path)
-      ),
-      failuresLatest.current,
-      Date.now()
-    )
-    if (isEmpty(dueTabs)) return
-
-    autosaveRunningRef.current = true
-    try {
-      const results = await Promise.all(
-        dueTabs.map(async (tab) => ({
-          path: tab.path,
-          result: await saveEditorTabLatest.current(tab, { silent: true }),
-        }))
+      const dueTabs = selectDueWorkbenchEditorAutosaveTabs(
+        [...scheduledTabs.values()].filter(
+          (tab) =>
+            openTabsByPathLatest.current.get(tab.path) === tab &&
+            !heldPathsLatest.current.has(tab.path)
+        ),
+        failuresLatest.current,
+        Date.now()
       )
-      if (activeProjectLatest.current?.id !== project.id) return
+      if (isEmpty(dueTabs)) return
 
-      const now = Date.now()
-      setFailures((current) =>
-        results.reduce<WorkbenchEditorAutosaveFailures>((next, { path, result }) => {
-          if (result.status === 'saved') return clearWorkbenchEditorAutosaveFailure(next, path)
-          if (result.status === 'failed')
-            return recordWorkbenchEditorAutosaveFailure(next, path, result.error.message, now)
-          return next
-        }, current)
-      )
+      autosaveRunningRef.current = true
+      try {
+        const results = await Promise.all(
+          dueTabs.map(async (tab) => ({
+            path: tab.path,
+            result: await saveEditorTabLatest.current(tab, { silent: true }),
+          }))
+        )
+        if (activeProjectLatest.current?.id !== project.id) return
 
-      for (const { path, result } of results) {
-        if (result.status === 'saved') {
-          forgetNotifiedFailures(path)
-          continue
+        const now = Date.now()
+        setFailures((current) =>
+          results.reduce<WorkbenchEditorAutosaveFailures>((next, { path, result }) => {
+            if (result.status === 'saved') return clearWorkbenchEditorAutosaveFailure(next, path)
+            if (result.status === 'failed')
+              return recordWorkbenchEditorAutosaveFailure(next, path, result.error.message, now)
+            return next
+          }, current)
+        )
+
+        for (const { path, result } of results) {
+          if (result.status === 'saved') {
+            forgetNotifiedFailures(path)
+            continue
+          }
+          if (result.status !== 'failed') continue
+
+          log.warn('编辑器自动保存失败', { path, error: result.error.message })
+          const noticeKey = buildWorkbenchEditorAutosaveNoticeKey(path, result.error.message)
+          if (notifiedFailureKeysRef.current.has(noticeKey)) continue
+          notifiedFailureKeysRef.current.add(noticeKey)
+          onAutosaveFailedLatest.current(path, result.error.message)
         }
-        if (result.status !== 'failed') continue
-
-        log.warn('编辑器自动保存失败', { path, error: result.error.message })
-        const noticeKey = buildWorkbenchEditorAutosaveNoticeKey(path, result.error.message)
-        if (notifiedFailureKeysRef.current.has(noticeKey)) continue
-        notifiedFailureKeysRef.current.add(noticeKey)
-        onAutosaveFailedLatest.current(path, result.error.message)
+      } finally {
+        autosaveRunningRef.current = false
       }
-    } finally {
-      autosaveRunningRef.current = false
     }
-  })
+  )
 
   useEffect(() => {
     if (!activeProject || isSavingFile) return undefined

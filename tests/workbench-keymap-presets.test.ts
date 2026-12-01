@@ -72,9 +72,11 @@ function differences(
 ): Partial<WorkbenchKeyboardShortcutMap> {
   const workbench = getWorkbenchKeymapPresetShortcuts('workbench', platform)
   const shortcuts = getWorkbenchKeymapPresetShortcuts(preset, platform)
-  return Object.fromEntries(Actions.flatMap((action) =>
-    shortcuts[action] === workbench[action] ? [] : [[action, shortcuts[action]]]
-  ))
+  return Object.fromEntries(
+    Actions.flatMap((action) =>
+      shortcuts[action] === workbench[action] ? [] : [[action, shortcuts[action]]]
+    )
+  )
 }
 
 void describe('keymap presets: app-wide shortcuts', () => {
@@ -238,7 +240,11 @@ void describe('keymap presets: app-wide shortcuts', () => {
           const shortcut = shortcuts[action]
           if (!shortcut) continue
           assert.equal(
-            getWorkbenchKeyboardShortcut(keymapTestEventFor(shortcut, platform), shortcuts, platform),
+            getWorkbenchKeyboardShortcut(
+              keymapTestEventFor(shortcut, platform),
+              shortcuts,
+              platform
+            ),
             action,
             `${preset} ${platform} ${shortcut}`
           )
@@ -299,7 +305,10 @@ void describe('keymap presets: stored settings', () => {
         },
         somethingElse: true,
       }),
-      { preset: 'jetbrains', overrides: { 'quick-open': 'Mod+E', 'toggle-actions': 'Mod+Alt+KeyA' } }
+      {
+        preset: 'jetbrains',
+        overrides: { 'quick-open': 'Mod+E', 'toggle-actions': 'Mod+Alt+KeyA' },
+      }
     )
     assert.deepEqual(normalizeWorkbenchKeymapSettings({ preset: 'vim', overrides: 'Mod+P' }), {
       preset: 'vim',
@@ -315,7 +324,10 @@ void describe('keymap presets: stored settings', () => {
     })
     assert.equal(WORKBENCH_KEYMAP_STORAGE_KEY, 'velaros.workbench.keymap.v2')
     assert.deepEqual(readWorkbenchKeymapSettings(storage), DEFAULT_WORKBENCH_KEYMAP_SETTINGS)
-    assert.deepEqual(readWorkbenchKeyboardShortcutMap(storage), DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP)
+    assert.deepEqual(
+      readWorkbenchKeyboardShortcutMap(storage),
+      DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP
+    )
 
     // 那种形状就算放到新的键下也不认：没有方案、没有改过的键。
     assert.deepEqual(normalizeWorkbenchKeymapSettings(oldKeymap), DEFAULT_WORKBENCH_KEYMAP_SETTINGS)
@@ -366,7 +378,10 @@ void describe('keymap presets: stored settings', () => {
     // 别的窗口存的：只有存储事件，设置从存储里读（照样逐项校验）。
     storage.setItem(
       WORKBENCH_KEYMAP_STORAGE_KEY,
-      JSON.stringify({ preset: 'jetbrains', overrides: { 'quick-open': 'Mod+E', nonsense: 'Mod+X' } })
+      JSON.stringify({
+        preset: 'jetbrains',
+        overrides: { 'quick-open': 'Mod+E', nonsense: 'Mod+X' },
+      })
     )
     target.dispatchEvent(Object.assign(new Event('storage'), { key: WORKBENCH_KEYMAP_STORAGE_KEY }))
     assert.deepEqual(heard.at(-1), { preset: 'jetbrains', overrides: { 'quick-open': 'Mod+E' } })
@@ -382,7 +397,12 @@ void describe('keymap presets: stored settings', () => {
 
 void describe('keymap presets: the user keys on top of a preset', () => {
   void test('a changed key stays when the preset changes; the rest follows the preset', () => {
-    const changed = setWorkbenchKeymapShortcut(DEFAULT_WORKBENCH_KEYMAP_SETTINGS, 'quick-open', 'Mod+E', Mac)
+    const changed = setWorkbenchKeymapShortcut(
+      DEFAULT_WORKBENCH_KEYMAP_SETTINGS,
+      'quick-open',
+      'Mod+E',
+      Mac
+    )
     assert.deepEqual(changed, { preset: 'workbench', overrides: { 'quick-open': 'Mod+E' } })
 
     for (const preset of WORKBENCH_KEYMAP_PRESET_IDS) {
@@ -393,7 +413,9 @@ void describe('keymap presets: the user keys on top of a preset', () => {
       })
     }
     assert.equal(
-      resolveWorkbenchKeyboardShortcutMap({ ...changed, preset: 'jetbrains' }, Mac)['command-palette'],
+      resolveWorkbenchKeyboardShortcutMap({ ...changed, preset: 'jetbrains' }, Mac)[
+        'command-palette'
+      ],
       'Mod+Shift+A'
     )
   })
@@ -401,17 +423,28 @@ void describe('keymap presets: the user keys on top of a preset', () => {
   void test('reset returns to the default of the chosen preset', () => {
     const vscode = { preset: 'vscode' as const, overrides: {} }
     const changed = setWorkbenchKeymapShortcut(vscode, 'toggle-problems', 'Mod+Shift+I', Mac)
-    assert.equal(resolveWorkbenchKeyboardShortcutMap(changed, Mac)['toggle-problems'], 'Mod+Shift+I')
+    assert.equal(
+      resolveWorkbenchKeyboardShortcutMap(changed, Mac)['toggle-problems'],
+      'Mod+Shift+I'
+    )
 
     const reset = resetWorkbenchKeymapShortcut(changed, 'toggle-problems')
     assert.deepEqual(reset, vscode)
     assert.equal(resolveWorkbenchKeyboardShortcutMap(reset, Mac)['toggle-problems'], 'Mod+Shift+M')
 
     // 录回方案的默认键就等于重置：不记成改过的，以后换方案它跟着方案走。
-    assert.deepEqual(setWorkbenchKeymapShortcut(changed, 'toggle-problems', 'Mod+Shift+M', Mac), vscode)
+    assert.deepEqual(
+      setWorkbenchKeymapShortcut(changed, 'toggle-problems', 'Mod+Shift+M', Mac),
+      vscode
+    )
     // 同一个键在另一个方案里不是默认键，那就是改过的。
     assert.deepEqual(
-      setWorkbenchKeymapShortcut(DEFAULT_WORKBENCH_KEYMAP_SETTINGS, 'toggle-problems', 'Mod+Shift+M', Mac),
+      setWorkbenchKeymapShortcut(
+        DEFAULT_WORKBENCH_KEYMAP_SETTINGS,
+        'toggle-problems',
+        'Mod+Shift+M',
+        Mac
+      ),
       { preset: 'workbench', overrides: { 'toggle-problems': 'Mod+Shift+M' } }
     )
     // 解析不了的键不收。
@@ -421,9 +454,10 @@ void describe('keymap presets: the user keys on top of a preset', () => {
     const chat = setWorkbenchKeymapShortcut(jetbrains, 'toggle-actions', 'Mod+Shift+J', Mac)
     assert.equal(resolveWorkbenchKeyboardShortcutMap(chat, Mac)['toggle-actions'], 'Mod+Shift+J')
     assert.equal(
-      resolveWorkbenchKeyboardShortcutMap(resetWorkbenchKeymapShortcut(chat, 'toggle-actions'), Mac)[
-        'toggle-actions'
-      ],
+      resolveWorkbenchKeyboardShortcutMap(
+        resetWorkbenchKeymapShortcut(chat, 'toggle-actions'),
+        Mac
+      )['toggle-actions'],
       ''
     )
   })
@@ -459,9 +493,19 @@ void describe('keymap presets: keys written by their physical position', () => {
     const keymap = getWorkbenchKeymapPresetShortcuts('vscode', Mac)
     assert.equal(keymap['save-all'], 'Mod+Alt+KeyS')
     // ⌥S 打出来的是 ß。
-    const event = { key: 'ß', code: 'KeyS', metaKey: true, altKey: true, ctrlKey: false, shiftKey: false }
+    const event = {
+      key: 'ß',
+      code: 'KeyS',
+      metaKey: true,
+      altKey: true,
+      ctrlKey: false,
+      shiftKey: false,
+    }
     assert.equal(getWorkbenchKeyboardShortcut(event, keymap, Mac), 'save-all')
-    assert.equal(getWorkbenchKeyboardShortcut({ ...event, altKey: false, key: 's' }, keymap, Mac), 'save-current')
+    assert.equal(
+      getWorkbenchKeyboardShortcut({ ...event, altKey: false, key: 's' }, keymap, Mac),
+      'save-current'
+    )
 
     assert.equal(formatWorkbenchShortcutHint('Mod+Alt+KeyS', Mac), '⌥⌘S')
     assert.equal(formatWorkbenchShortcutForPlatform('Mod+Alt+KeyS', Mac), 'Cmd+Alt+S')
@@ -494,7 +538,14 @@ void describe('keymap presets: keys written by their physical position', () => {
     // 方向键、功能键不受影响。
     assert.equal(
       shortcutFromWorkbenchKeyboardEvent(
-        { key: 'ArrowLeft', code: 'ArrowLeft', metaKey: true, altKey: true, ctrlKey: false, shiftKey: false },
+        {
+          key: 'ArrowLeft',
+          code: 'ArrowLeft',
+          metaKey: true,
+          altKey: true,
+          ctrlKey: false,
+          shiftKey: false,
+        },
         Mac
       ),
       'Mod+Alt+ArrowLeft'

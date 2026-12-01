@@ -10,18 +10,18 @@ files:
   - build/electron/**/*
   - package.json
   - LICENSE
-  - '!node_modules/@velaros-ai/**/*.{ts,tsx,mts,cts,tsbuildinfo}'
-  - '!node_modules/@velaros-ai/**/{test,tests,spec,fixtures}/**/*'
-  - '!node_modules/@velaros-ai/**/*.{test,spec}.{js,mjs,cjs}'
-  - '!node_modules/gpt-tokenizer/cjs/**/*'
-  - '!node_modules/gpt-tokenizer/data/**/*'
-  - '!node_modules/gpt-tokenizer/dist/**/*'
-  - '!node_modules/gpt-tokenizer/src/**/*'
-  - '!node_modules/gpt-tokenizer/esm/**/*.map'
-  - '!node_modules/gpt-tokenizer/esm/bpeRanks/cl100k_base.js'
-  - '!node_modules/gpt-tokenizer/esm/bpeRanks/p50k_base.js'
-  - '!node_modules/gpt-tokenizer/esm/bpeRanks/p50k_edit.js'
-  - '!node_modules/gpt-tokenizer/esm/bpeRanks/r50k_base.js'
+  - "!node_modules/@velaros-ai/**/*.{ts,tsx,mts,cts,tsbuildinfo}"
+  - "!node_modules/@velaros-ai/**/{test,tests,spec,fixtures}/**/*"
+  - "!node_modules/@velaros-ai/**/*.{test,spec}.{js,mjs,cjs}"
+  - "!node_modules/gpt-tokenizer/cjs/**/*"
+  - "!node_modules/gpt-tokenizer/data/**/*"
+  - "!node_modules/gpt-tokenizer/dist/**/*"
+  - "!node_modules/gpt-tokenizer/src/**/*"
+  - "!node_modules/gpt-tokenizer/esm/**/*.map"
+  - "!node_modules/gpt-tokenizer/esm/bpeRanks/cl100k_base.js"
+  - "!node_modules/gpt-tokenizer/esm/bpeRanks/p50k_base.js"
+  - "!node_modules/gpt-tokenizer/esm/bpeRanks/p50k_edit.js"
+  - "!node_modules/gpt-tokenizer/esm/bpeRanks/r50k_base.js"
 
 asar: true
 # 伪终端的原生二进制与 spawn-helper 可执行文件必须是磁盘上的真文件，asar 里的不能 exec。
@@ -50,7 +50,7 @@ extraResources:
       - LICENSE.txt
       - lib/lib*.d.ts
       - lib/typescript.js
-      - 'lib/*/diagnosticMessages.generated.json'
+      - "lib/*/diagnosticMessages.generated.json"
 
 mac:
   category: public.app-category.developer-tools
@@ -104,7 +104,7 @@ linux:
   category: Development
   syncDesktopName: true
   executableArgs:
-    - '%F'
+    - "%F"
   target:
     - AppImage
     - deb

@@ -22,8 +22,19 @@ export const agentRef = z.strictObject({
 export const agentJsonObject = z.record(z.string(), z.json())
 export const agentMode = z.enum(['read', 'preview', 'apply'])
 const agentView = z.strictObject({
-  show: z.boolean().optional().describe('Show the operation in the IDE. Searches and commands run in the background by default.'),
-  holdMs: z.number().int().min(0).max(10_000).optional().describe('Pause after the operation. A visible action defaults to 1200 ms.'),
+  show: z
+    .boolean()
+    .optional()
+    .describe(
+      'Show the operation in the IDE. Searches and commands run in the background by default.'
+    ),
+  holdMs: z
+    .number()
+    .int()
+    .min(0)
+    .max(10_000)
+    .optional()
+    .describe('Pause after the operation. A visible action defaults to 1200 ms.'),
 })
 export type AgentView = z.infer<typeof agentView>
 export const agentSections = z.enum([
@@ -38,28 +49,56 @@ export const agentSections = z.enum([
 
 const invokeInput = z.strictObject({
   action: id.describe('Registered action ID from discover(), such as editor.open.'),
-  target: agentRef.optional().describe('Copy the full reference returned by Workbench when the action requires one.'),
-  args: agentJsonObject.optional().describe('Action-specific arguments. See the action inputSchema in discover(). Omit for actions with no arguments.'),
-  mode: agentMode.optional().describe('Read or apply by default, based on the action. Set preview to review a supported change before applying it.'),
-  view: agentView.optional().describe('Optional IDE presentation. For example, { show: true, holdMs: 1800 }.'),
+  target: agentRef
+    .optional()
+    .describe('Copy the full reference returned by Workbench when the action requires one.'),
+  args: agentJsonObject
+    .optional()
+    .describe(
+      'Action-specific arguments. See the action inputSchema in discover(). Omit for actions with no arguments.'
+    ),
+  mode: agentMode
+    .optional()
+    .describe(
+      'Read or apply by default, based on the action. Set preview to review a supported change before applying it.'
+    ),
+  view: agentView
+    .optional()
+    .describe('Optional IDE presentation. For example, { show: true, holdMs: 1800 }.'),
 })
 
 export const WorkbenchAgentMethods = {
   discover: z.strictObject({}),
   acquire: z.strictObject({}),
   inspect: z.strictObject({
-    sections: z.array(agentSections).min(1).max(7).optional()
-      .describe('Snapshot sections. Defaults to editors, layout and focus. Use controls or commands for clickable controls and IDE commands.'),
+    sections: z
+      .array(agentSections)
+      .min(1)
+      .max(7)
+      .optional()
+      .describe(
+        'Snapshot sections. Defaults to editors, layout and focus. Use controls or commands for clickable controls and IDE commands.'
+      ),
     after: id.optional().describe('Pass the previous snapshot’s next cursor to continue it.'),
     limit: pageSize.optional(),
   }),
   invoke: invokeInput,
   run: z.strictObject({
-    steps: z.array(invokeInput).min(1).max(30).describe('Steps run in order. Consecutive edits or saves targeting different files may run together. A failed group stops the remaining steps.'),
+    steps: z
+      .array(invokeInput)
+      .min(1)
+      .max(30)
+      .describe(
+        'Steps run in order. Consecutive edits or saves targeting different files may run together. A failed group stops the remaining steps.'
+      ),
   }),
   watch: z.strictObject({
-    after: id.optional().describe('Pass next from the previous watch result. Omit to read the current event buffer.'),
-    waitMs: maxWait.optional().describe('Wait this many milliseconds if there are no newer events.'),
+    after: id
+      .optional()
+      .describe('Pass next from the previous watch result. Omit to read the current event buffer.'),
+    waitMs: maxWait
+      .optional()
+      .describe('Wait this many milliseconds if there are no newer events.'),
     limit: pageSize.optional(),
   }),
   release: z.strictObject({}),
@@ -68,11 +107,15 @@ export const WorkbenchAgentMethods = {
 export type AgentMethod = keyof typeof WorkbenchAgentMethods
 export const WorkbenchAgentMethodDescriptions: Record<AgentMethod, string> = {
   discover: 'List action IDs, argument schemas, target types and results. No arguments.',
-  acquire: 'Open a control scope only for JavaScript workflows that need to use one action result in another. Call release() in finally.',
-  inspect: 'Read IDE state. Omit sections for editors, layout and focus. Use { sections: ["controls", "commands"] } for UI controls and commands.',
-  invoke: 'Enter control, execute one action, and automatically exit. Example: { action: "editor.open", args: { path: "src/main.ts" } }.',
+  acquire:
+    'Open a control scope only for JavaScript workflows that need to use one action result in another. Call release() in finally.',
+  inspect:
+    'Read IDE state. Omit sections for editors, layout and focus. Use { sections: ["controls", "commands"] } for UI controls and commands.',
+  invoke:
+    'Enter control, execute one action, and automatically exit. Example: { action: "editor.open", args: { path: "src/main.ts" } }.',
   run: 'Enter control for a batch of steps and automatically exit. Consecutive edits or saves on distinct files may run together. Results are in input order.',
-  watch: 'Read control and action events. Omit after on the first call, then pass the previous next cursor. Stop on USER_ESCAPE.',
+  watch:
+    'Read control and action events. Omit after on the first call, then pass the previous next cursor. Stop on USER_ESCAPE.',
   release: 'Return control to the user. No arguments.',
 }
 export type AgentInput<K extends AgentMethod> = z.infer<(typeof WorkbenchAgentMethods)[K]>
@@ -132,9 +175,14 @@ export const WorkbenchAgentActions = {
   'editor.open': action(
     'Open a project file in the visible editor.',
     z.strictObject({
-      path: z.string().min(1).max(4096).describe('File path relative to the open project, e.g. src/main.ts.'),
+      path: z
+        .string()
+        .min(1)
+        .max(4096)
+        .describe('File path relative to the open project, e.g. src/main.ts.'),
       group: agentRef.optional(),
-      location: editorPosition.optional()
+      location: editorPosition
+        .optional()
         .describe('One-based line and column. Omit to open the tab without specifying a position.'),
       preview: z.boolean().optional(),
     }),
@@ -163,13 +211,26 @@ export const WorkbenchAgentActions = {
     'Apply edits immediately to a live buffer. Each review block can be undone in the editor.',
     z.strictObject({
       edits: z
-        .array(z.union([
-          z.strictObject({ from: offset, to: offset, text: z.string().max(128_000) }),
-          z.strictObject({ oldText: z.string().min(1).max(128_000), newText: z.string().max(128_000) }),
-        ]))
+        .array(
+          z.union([
+            z.strictObject({ from: offset, to: offset, text: z.string().max(128_000) }),
+            z.strictObject({
+              oldText: z.string().min(1).max(128_000),
+              newText: z.string().max(128_000),
+            }),
+          ])
+        )
         .min(1)
-        .max(100).describe('Ordered, non-overlapping edits. Pass { oldText, newText } for a unique buffer excerpt or { from, to, text } for UTF-16 offsets.'),
-      review: z.boolean().optional().describe('Show a diff block with Undo for each change. Defaults to the IDE Control setting.'),
+        .max(100)
+        .describe(
+          'Ordered, non-overlapping edits. Pass { oldText, newText } for a unique buffer excerpt or { from, to, text } for UTF-16 offsets.'
+        ),
+      review: z
+        .boolean()
+        .optional()
+        .describe(
+          'Show a diff block with Undo for each change. Defaults to the IDE Control setting.'
+        ),
     }),
     z.strictObject({
       document: agentRef,
@@ -193,15 +254,34 @@ export const WorkbenchAgentActions = {
   'editor.demonstrate': action(
     'Play a scripted coding demonstration in the visible editor. Use only when the user wants to watch the writing process.',
     z.strictObject({
-      steps: z.array(z.union([
-        z.strictObject({
-          text: z.string().max(4000).describe('Text to type, including comments and newlines.'),
-          at: editorPosition.optional().describe('One-based position in the buffer after previous steps. Defaults to the current caret.'),
-          replace: offset.optional().describe('How many UTF-16 code units to replace after the insertion point. Defaults to zero.'),
-          intervalMs: z.number().int().min(16).max(500).optional().describe('Milliseconds per character. Defaults to 55.'),
-        }),
-        z.strictObject({ pauseMs: z.number().int().min(1).max(10_000) }),
-      ])).min(1).max(40),
+      steps: z
+        .array(
+          z.union([
+            z.strictObject({
+              text: z.string().max(4000).describe('Text to type, including comments and newlines.'),
+              at: editorPosition
+                .optional()
+                .describe(
+                  'One-based position in the buffer after previous steps. Defaults to the current caret.'
+                ),
+              replace: offset
+                .optional()
+                .describe(
+                  'How many UTF-16 code units to replace after the insertion point. Defaults to zero.'
+                ),
+              intervalMs: z
+                .number()
+                .int()
+                .min(16)
+                .max(500)
+                .optional()
+                .describe('Milliseconds per character. Defaults to 55.'),
+            }),
+            z.strictObject({ pauseMs: z.number().int().min(1).max(10_000) }),
+          ])
+        )
+        .min(1)
+        .max(40),
     }),
     z.strictObject({ document: agentRef, completedSteps: z.number().int(), changed: z.boolean() }),
     ['apply'],
@@ -257,7 +337,11 @@ export const WorkbenchAgentActions = {
     z.strictObject({
       key: settingKey,
       value: settingValue,
-      expectedRevision: id.optional().describe('Use revision from settings.read if the setting must still have the value you read.'),
+      expectedRevision: id
+        .optional()
+        .describe(
+          'Use revision from settings.read if the setting must still have the value you read.'
+        ),
     }),
     setting.extend({ before: settingValue, changed: z.boolean() }),
     ['preview', 'apply'],
@@ -431,9 +515,7 @@ export type AgentSettlement =
       error: AgentError
     }
 
-export type AgentOperation =
-  | { id: string; status: 'queued' | 'running' }
-  | AgentSettlement
+export type AgentOperation = { id: string; status: 'queued' | 'running' } | AgentSettlement
 
 export type AgentPause = { eventId: string; reason: 'USER_ESCAPE' }
 export type AgentEvent =
@@ -458,7 +540,15 @@ export interface AgentStateItem {
 export type AgentRendererRequest = { token: string; leaseId: string; projectRoot: string } & (
   | { kind: 'show'; clientName: string }
   | { kind: 'inspect'; sections: NonNullable<AgentInput<'inspect'>['sections']> }
-  | { kind: 'invoke'; action: AgentAction; mode: AgentMode; target?: AgentRef; args: AgentObject; conversationId?: string; view?: AgentView }
+  | {
+      kind: 'invoke'
+      action: AgentAction
+      mode: AgentMode
+      target?: AgentRef
+      args: AgentObject
+      conversationId?: string
+      view?: AgentView
+    }
   | { kind: 'settings'; key: AgentSettingKey }
 )
 

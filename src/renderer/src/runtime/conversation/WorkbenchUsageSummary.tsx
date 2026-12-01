@@ -1,6 +1,10 @@
 import { type ReactElement, useMemo } from 'react'
 
-import { ChatTaskUsagePopover, type ChatTaskUsageTotals,summarizeChatCacheRates } from '@velaros-ai/ui/conversation'
+import {
+  ChatTaskUsagePopover,
+  type ChatTaskUsageTotals,
+  summarizeChatCacheRates,
+} from '@velaros-ai/ui/conversation'
 
 import { useWorkbenchI18n } from '../../i18n/WorkbenchLocalizationProvider'
 import {

@@ -28,7 +28,7 @@ export class ConversationCommandOutputBoard {
   private static readonly FlushMs = 200
   /** 终端控制序列：CSI、OSC、选字符集与其余两字节的 ESC 序列。 */
   private static readonly ControlSequence =
-    // eslint-disable-next-line no-control-regex -- 要去掉的就是终端控制字符（ESC、BEL）开头的序列
+    // 要去掉的就是终端控制字符（ESC、BEL）开头的序列
     /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[()#][0-9A-Za-z]|\u001b[0-~]/gu
 
   private readonly executions = new Map<string, RunningOutput>()

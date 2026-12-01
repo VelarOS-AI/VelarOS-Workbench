@@ -20,7 +20,8 @@ function isScriptRuntimeModule(specifier) {
 
 /** 从包自己的查找路径解析依赖，保留 workspace 链接的实际版本身份。 */
 export function installedPackage(name, parent, optional = false) {
-  const lookup = createRequire(join(parent, 'package.json')).resolve.paths(`${name}/package.json`) ?? []
+  const lookup =
+    createRequire(join(parent, 'package.json')).resolve.paths(`${name}/package.json`) ?? []
   for (const directory of lookup) {
     const path = join(directory, name, 'package.json')
     if (!existsSync(path)) continue
@@ -52,7 +53,9 @@ function externalPackages(root) {
       ),
     ])
     const bundled = record.manifest.bundledDependencies ?? record.manifest.bundleDependencies ?? []
-    const bundledNames = new Set(bundled === true ? required : Array.isArray(bundled) ? bundled : [])
+    const bundledNames = new Set(
+      bundled === true ? required : Array.isArray(bundled) ? bundled : []
+    )
     for (const dependency of new Set([...required, ...bundledNames]))
       if (dependency.startsWith('@velaros-ai/') || bundledNames.has(dependency))
         record.dependencies.push(load(dependency, record.root))
@@ -122,11 +125,11 @@ function packageFiles(record) {
       else if (entry.isFile() && !SourceOnly.test(relative)) result.add(relative)
     }
   }
-  const publishedFiles = record.manifest.files ?? (
-    record.name.startsWith('@velaros-ai/')
+  const publishedFiles =
+    record.manifest.files ??
+    (record.name.startsWith('@velaros-ai/')
       ? ['dist']
-      : [mappedTarget(record.manifest.exports, '.') ?? record.manifest.main ?? 'index.js']
-  )
+      : [mappedTarget(record.manifest.exports, '.') ?? record.manifest.main ?? 'index.js'])
   for (const item of publishedFiles) {
     // 打包器可提升捆绑依赖；按 Node 解析路径单独校验包身份和资源。
     if (item === 'node_modules' || item.startsWith('node_modules/')) continue

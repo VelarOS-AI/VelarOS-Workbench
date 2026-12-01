@@ -28,8 +28,12 @@ test('failed preference writes preserve the visible choice and the same update c
     analytics.resolveNotice('declined')
     updates.setAutomaticDownloads(false)
     updates.setChannel('canary')
-    const storedAnalytics = JSON.parse(await readFile(join(storage, 'product-analytics-preferences.json'), 'utf8'))
-    const storedUpdate = JSON.parse(await readFile(join(storage, 'update-preferences.json'), 'utf8'))
+    const storedAnalytics = JSON.parse(
+      await readFile(join(storage, 'product-analytics-preferences.json'), 'utf8')
+    )
+    const storedUpdate = JSON.parse(
+      await readFile(join(storage, 'update-preferences.json'), 'utf8')
+    )
     assert.equal(storedAnalytics.consentDecision, 'declined')
     assert.equal(storedAnalytics.enabled, false)
     assert.equal(storedUpdate.automaticDownloads, false)

@@ -22,7 +22,9 @@ export function buildWorkbenchTerminalFindPattern(
 ): RegExp | 'invalid' | null {
   if (!query) return null
   const body = options.regexp ? query : query.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&')
-  const source = options.wholeWord ? String.raw`(?<![\p{L}\p{N}_])(?:${body})(?![\p{L}\p{N}_])` : body
+  const source = options.wholeWord
+    ? String.raw`(?<![\p{L}\p{N}_])(?:${body})(?![\p{L}\p{N}_])`
+    : body
   try {
     return new RegExp(source, options.caseSensitive ? 'gu' : 'giu')
   } catch {

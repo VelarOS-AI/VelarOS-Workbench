@@ -129,10 +129,12 @@ export function findWorkbenchImportFoldRange(doc: Text): Nullable<WorkbenchImpor
 }
 
 /** import 区在折叠栏上有自己的开合标记：展开后还能再收起，和打开文件时的自动折叠是同一个区间。 */
-export const workbenchImportFoldExtension: Extension = foldService.of((state, _lineStart, lineEnd) => {
-  const range = findWorkbenchImportFoldRange(state.doc)
-  return range?.from === lineEnd ? range : null
-})
+export const workbenchImportFoldExtension: Extension = foldService.of(
+  (state, _lineStart, lineEnd) => {
+    const range = findWorkbenchImportFoldRange(state.doc)
+    return range?.from === lineEnd ? range : null
+  }
+)
 
 /** 打开文件时收起 import 区。 */
 export function foldWorkbenchImportBlock(view: EditorView): void {

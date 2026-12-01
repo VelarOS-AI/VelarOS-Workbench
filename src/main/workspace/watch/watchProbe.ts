@@ -25,7 +25,11 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 /** 写一个文件，等到 `seen` 成立；迟迟等不到就原样重写。 */
-async function writeUntilSeen(file: string, content: string, seen: () => boolean): Promise<boolean> {
+async function writeUntilSeen(
+  file: string,
+  content: string,
+  seen: () => boolean
+): Promise<boolean> {
   await writeFile(file, content)
   const startedAt = Date.now()
   let wroteAt = startedAt
@@ -121,9 +125,10 @@ try {
     () => findPathEvent(secondEvents, 'node_modules', beforeDependencyWrite) !== undefined
   )
   assert(
-    dependencySeen && secondEvents
-      .slice(beforeDependencyWrite)
-      .every((candidate) => candidate.paths.every((path) => path === 'node_modules')),
+    dependencySeen &&
+      secondEvents
+        .slice(beforeDependencyWrite)
+        .every((candidate) => candidate.paths.every((path) => path === 'node_modules')),
     'writes in dependency directories must be reported as the directory itself'
   )
 
@@ -135,12 +140,16 @@ try {
   })
   const beforeBuildWrite = secondEvents.length
   assert(
-    await writeUntilSeen(join(root, 'build', 'out.js'), 'built', () => rawPaths.has('build/out.js')),
+    await writeUntilSeen(join(root, 'build', 'out.js'), 'built', () =>
+      rawPaths.has('build/out.js')
+    ),
     'raw observers must see writes in generated directories'
   )
   await new Promise((resolve) => setTimeout(resolve, 80))
   assert(
-    secondEvents.slice(beforeBuildWrite).every((candidate) => !candidate.paths.includes('build/out.js')),
+    secondEvents
+      .slice(beforeBuildWrite)
+      .every((candidate) => !candidate.paths.includes('build/out.js')),
     'subscribers must keep generated directories filtered'
   )
   observation.stop()

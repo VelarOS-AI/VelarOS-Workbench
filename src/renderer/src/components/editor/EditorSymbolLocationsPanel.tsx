@@ -67,7 +67,9 @@ export function EditorSymbolLocationsPanel({
   useEffect(() => {
     if (!focusList || !placed) return
     const rows = [...(bodyRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
-    ;(rows.find((row) => row.dataset['active'] === 'true') ?? rows[0])?.focus({ preventScroll: true })
+    ;(rows.find((row) => row.dataset['active'] === 'true') ?? rows[0])?.focus({
+      preventScroll: true,
+    })
   }, [focusList, placed])
 
   useLayoutEffect(() => {

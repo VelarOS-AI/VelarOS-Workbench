@@ -12,14 +12,17 @@ void describe('Workbench external navigation', () => {
   void test('denies the retired console window even with its former frame name', () => {
     let handler: WorkbenchWindowOpenHandler | undefined
     installWorkbenchExternalNavigation(
-      (next) => { handler = next },
-      async () => { throw new Error('Unexpected external navigation') }
+      (next) => {
+        handler = next
+      },
+      async () => {
+        throw new Error('Unexpected external navigation')
+      }
     )
     assert.ok(handler)
-    assert.deepEqual(
-      handler({ url: 'about:blank', frameName: 'workbench-agent-console' }),
-      { action: 'deny' }
-    )
+    assert.deepEqual(handler({ url: 'about:blank', frameName: 'workbench-agent-console' }), {
+      action: 'deny',
+    })
   })
 
   void test('only hands validated external destinations to the system browser', async () => {
@@ -103,7 +106,10 @@ void test('normalizes supported URLs and rejects unsafe destinations', () => {
   assert.equal(normalizeWorkbenchExternalUrl('HTTP://Example.COM'), 'http://example.com/')
   assert.equal(normalizeWorkbenchExternalUrl('mailto:user@example.com'), 'mailto:user@example.com')
   assert.equal(normalizeWorkbenchExternalUrl('https://user:secret@example.com'), null)
-  assert.equal(normalizeWorkbenchExternalUrl('https://example.com/path\twith-control-character'), null)
+  assert.equal(
+    normalizeWorkbenchExternalUrl('https://example.com/path\twith-control-character'),
+    null
+  )
   assert.equal(normalizeWorkbenchExternalUrl('custom://example.com'), null)
   assert.equal(normalizeWorkbenchExternalUrl(''), null)
 })

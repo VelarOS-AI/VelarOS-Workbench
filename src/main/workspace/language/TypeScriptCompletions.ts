@@ -176,10 +176,11 @@ export function buildTypeScriptCompletionItems({
 
   // Unchecked JavaScript includes names collected from the entire file. Those are
   // only useful as a fallback when TypeScript cannot identify any receiver members.
-  const candidates = completions.isMemberCompletion &&
+  const candidates =
+    completions.isMemberCompletion &&
     completions.entries.some((entry) => entry.kind !== ts.ScriptElementKind.warning)
-    ? completions.entries.filter((entry) => entry.kind !== ts.ScriptElementKind.warning)
-    : completions.entries
+      ? completions.entries.filter((entry) => entry.kind !== ts.ScriptElementKind.warning)
+      : completions.entries
   const entries = candidates.slice(0, MaxCompletionItems)
   const items = entries.map((entry): WorkbenchLanguageServiceCompletionItem => {
     const range = entry.replacementSpan
@@ -194,7 +195,9 @@ export function buildTypeScriptCompletionItems({
       detail: entry.labelDetails?.detail,
       returnType: entry.source ? undefined : description,
       source: source ?? (entry.source ? description : undefined),
-      deprecated: entry.kindModifiers?.split(',').includes(ts.ScriptElementKindModifier.deprecatedModifier) || undefined,
+      deprecated:
+        entry.kindModifiers?.split(',').includes(ts.ScriptElementKindModifier.deprecatedModifier) ||
+        undefined,
       resolvePreview: (kind !== 'keyword' && kind !== 'text' && !entry.isSnippet) || undefined,
       insertText: entry.insertText ?? entry.name,
       range: range ?? undefined,
@@ -236,7 +239,10 @@ export function resolveTypeScriptCompletionItem({
   relativePath: string
   item: WorkbenchLanguageServiceCompletionResolveData
   format?: WorkbenchLanguageServiceEditFormat
-}): Pick<WorkbenchLanguageServiceCompletionResolveResult, 'additionalTextEdits' | 'signature' | 'signatureParts' | 'documentation'> {
+}): Pick<
+  WorkbenchLanguageServiceCompletionResolveResult,
+  'additionalTextEdits' | 'signature' | 'signatureParts' | 'documentation'
+> {
   const details = service.getCompletionEntryDetails(
     fileName,
     offset,

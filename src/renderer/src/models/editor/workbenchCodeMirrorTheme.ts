@@ -233,7 +233,9 @@ const deferredSyntaxThemes: Record<WorkbenchThemeId, Extension> = {
   'light-modern': createWorkbenchSyntaxPresentation(createWorkbenchHighlightStyle('light-modern')),
   'warm-paper': createWorkbenchSyntaxPresentation(createWorkbenchHighlightStyle('warm-paper')),
   'dark-modern': createWorkbenchSyntaxPresentation(createWorkbenchHighlightStyle('dark-modern')),
-  'midnight-blue': createWorkbenchSyntaxPresentation(createWorkbenchHighlightStyle('midnight-blue')),
+  'midnight-blue': createWorkbenchSyntaxPresentation(
+    createWorkbenchHighlightStyle('midnight-blue')
+  ),
 }
 
 /** 只把编辑器当前主题的色值传给样式表。 */
@@ -256,7 +258,10 @@ export function getWorkbenchCodeMirrorLintTheme(theme: WorkbenchThemeId): Extens
   ]
 }
 
-export function getWorkbenchCodeMirrorTheme(theme: WorkbenchThemeId, deferTyping = false): Extension {
+export function getWorkbenchCodeMirrorTheme(
+  theme: WorkbenchThemeId,
+  deferTyping = false
+): Extension {
   if (deferTyping) return deferredSyntaxThemes[theme]
   switch (theme) {
     case 'warm-paper':

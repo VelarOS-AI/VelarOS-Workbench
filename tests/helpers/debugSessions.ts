@@ -43,18 +43,23 @@ export function createDebugCliQueryOwner(): {
   }
   const closeQueries = async (): Promise<void> => {
     const errors: unknown[] = []
-    await Promise.all([...queries].map(async (query) => {
-      try {
-        query.stop()
-      } catch (error) {
-        errors.push(error)
-      }
-      await query.settled
-      if (queries.has(query)) {
-        errors.push(new Error(`Debug test CLI query remains open: ${JSON.stringify(query.diagnostics())}`))
-      }
-    }))
-    if (errors.length > 0) throw new AggregateError(errors, 'Failed to close debug test CLI queries')
+    await Promise.all(
+      [...queries].map(async (query) => {
+        try {
+          query.stop()
+        } catch (error) {
+          errors.push(error)
+        }
+        await query.settled
+        if (queries.has(query)) {
+          errors.push(
+            new Error(`Debug test CLI query remains open: ${JSON.stringify(query.diagnostics())}`)
+          )
+        }
+      })
+    )
+    if (errors.length > 0)
+      throw new AggregateError(errors, 'Failed to close debug test CLI queries')
   }
   return { registerCliQuery, closeQueries }
 }
@@ -93,14 +98,18 @@ export function createProcessDebugLauncher(): {
       NODE_OPTIONS: '',
       ...options.env,
     }
-    const plan = await buildWorkbenchDebugLaunchPlan(options.target, {
-      projectRoot: options.projectRoot,
-      cwd: options.cwd,
-      env,
-      signal: options.signal,
-      pathResolver: new PathResolver(),
-      registerCliQuery,
-    }, options.port)
+    const plan = await buildWorkbenchDebugLaunchPlan(
+      options.target,
+      {
+        projectRoot: options.projectRoot,
+        cwd: options.cwd,
+        env,
+        signal: options.signal,
+        pathResolver: new PathResolver(),
+        registerCliQuery,
+      },
+      options.port
+    )
     const spec = plan.process
     const child = spawn(spec.file, spec.argv, {
       cwd: options.cwd,
@@ -266,7 +275,8 @@ export async function createDebugTestProject(
       (await waitForEvent([type], timeoutMs)) as DebuggerEventOf<typeof type>,
     nextStop: async (timeoutMs = 15_000) =>
       (await waitForEvent(['paused', 'ended'], timeoutMs)) as
-        DebuggerEventOf<'paused'> | DebuggerEventOf<'ended'>,
+        | DebuggerEventOf<'paused'>
+        | DebuggerEventOf<'ended'>,
     dispose: async () => {
       const errors: unknown[] = []
       try {

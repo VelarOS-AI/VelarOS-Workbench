@@ -73,7 +73,8 @@ export function useWorkbenchProjectRunSettings(
   )
 
   const setConfigurationId = useCallback(
-    (configurationId: string): boolean => save({ command: '', configurationId: configurationId.trim() }),
+    (configurationId: string): boolean =>
+      save({ command: '', configurationId: configurationId.trim() }),
     [save]
   )
 

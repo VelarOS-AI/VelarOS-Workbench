@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 
-import { type WorkbenchLanguageServiceEditFormat, type WorkbenchLanguageServiceTextEdit } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceEditFormat,
+  type WorkbenchLanguageServiceTextEdit,
+} from '@shared/contracts/workbench'
 
 /**
  * 文档格式化：**项目 Prettier 优先，内置规则回退**。
@@ -184,9 +187,9 @@ function tokenizeWorkbenchJson(content: string): Nullable<WorkbenchJsonToken[]> 
       token = { kind: 'comment', text: content.slice(index, end + 2), newlineBefore }
     } else {
       const text =
-        readJsonString(content, index)
-        ?? readJsonPattern(JsonNumberPattern, content, index)
-        ?? readJsonPattern(JsonLiteralPattern, content, index)
+        readJsonString(content, index) ??
+        readJsonPattern(JsonNumberPattern, content, index) ??
+        readJsonPattern(JsonLiteralPattern, content, index)
       if (!text) return null
       token = { kind: 'value', text, newlineBefore }
     }

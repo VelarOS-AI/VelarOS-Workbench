@@ -5,7 +5,7 @@
   flex-direction: column;
   color: var(--foreground-secondary);
   background: var(--background);
-  font: 13px/1.5 var(--font-sans);
+  font: 13px / 1.5 var(--font-sans);
 }
 .workbench-project-loading__header {
   display: flex;

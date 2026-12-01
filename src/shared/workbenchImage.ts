@@ -1,8 +1,4 @@
-export const WorkbenchImageMediaTypes = [
-  'image/png',
-  'image/svg+xml',
-  'image/webp',
-] as const
+export const WorkbenchImageMediaTypes = ['image/png', 'image/svg+xml', 'image/webp'] as const
 
 export type WorkbenchImageMediaType = (typeof WorkbenchImageMediaTypes)[number]
 

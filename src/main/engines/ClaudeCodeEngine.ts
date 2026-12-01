@@ -105,7 +105,10 @@ export class ClaudeCodeEngine implements WorkbenchAgentEngine {
       if (modelsResult.status === 'rejected') {
         if (loginResult.status === 'rejected') {
           const failures = [modelsResult.reason, loginResult.reason]
-          throw new AggregateError(failures, failures.map((error) => AppError.getMessage(error)).join('\n'))
+          throw new AggregateError(
+            failures,
+            failures.map((error) => AppError.getMessage(error)).join('\n')
+          )
         }
         throw modelsResult.reason
       }
@@ -137,7 +140,12 @@ export class ClaudeCodeEngine implements WorkbenchAgentEngine {
   public async run(input: WorkbenchEngineRunInput): Promise<WorkbenchEngineRunResult> {
     const ownedInput = { ...input, signal: AbortSignal.any([input.signal, this.lifetime.signal]) }
     ownedInput.signal.throwIfAborted()
-    const command = await resolveEngineCommand(this.environment, 'claude', this.label, ownedInput.signal)
+    const command = await resolveEngineCommand(
+      this.environment,
+      'claude',
+      this.label,
+      ownedInput.signal
+    )
     try {
       return await this.runOnce(command, ownedInput, ownedInput.resume)
     } catch (error) {
@@ -156,9 +164,14 @@ export class ClaudeCodeEngine implements WorkbenchAgentEngine {
         ...[...this.running].map((transport) => transport.close(this.lifetime.signal.reason)),
         ...this.probes,
       ]).then((results) => {
-        const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
+        const failures = results.flatMap((result) =>
+          result.status === 'rejected' ? [result.reason] : []
+        )
         if (failures.length)
-          throw new AggregateError(failures, failures.map((error) => AppError.getMessage(error)).join('\n'))
+          throw new AggregateError(
+            failures,
+            failures.map((error) => AppError.getMessage(error)).join('\n')
+          )
       })
     }
     return this.closing
@@ -216,9 +229,11 @@ export class ClaudeCodeEngine implements WorkbenchAgentEngine {
     let interruptAccepted = false
     let interruptTimer: ReturnType<typeof setTimeout> | undefined
     const close = (): void => {
-      void transport.close(signal.reason).catch((error: unknown) =>
-        log.warn('关闭 Claude Code 进程失败', { error: AppError.getMessage(error) })
-      )
+      void transport
+        .close(signal.reason)
+        .catch((error: unknown) =>
+          log.warn('关闭 Claude Code 进程失败', { error: AppError.getMessage(error) })
+        )
     }
     const stop = (): void => {
       void transport.interrupt().then(() => {
@@ -251,9 +266,13 @@ export class ClaudeCodeEngine implements WorkbenchAgentEngine {
         translator.apply(message)
       }
       const exit = await transport.exited
-      if (signal.aborted && interruptAccepted && result?.subtype === 'error_during_execution' &&
+      if (
+        signal.aborted &&
+        interruptAccepted &&
+        result?.subtype === 'error_during_execution' &&
         !isNonBlankString(result.result) &&
-        !(isArray(result.errors) && result.errors.some(isNonBlankString)))
+        !(isArray(result.errors) && result.errors.some(isNonBlankString))
+      )
         return { status: 'aborted' }
       if (!result) {
         if (resume && !started && !signal.aborted) throw new ClaudeCodeResumeLost()

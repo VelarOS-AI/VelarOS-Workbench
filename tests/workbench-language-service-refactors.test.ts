@@ -45,7 +45,11 @@ const Files = {
   'src/util/alpha.ts': 'export const alpha = 1\n',
 }
 
-function refactorsAt(project: LanguageProjectFixture, content: string, range: WorkbenchLanguageServiceRange) {
+function refactorsAt(
+  project: LanguageProjectFixture,
+  content: string,
+  range: WorkbenchLanguageServiceRange
+) {
   return project.services.getCodeActions({
     projectRoot: project.projectRoot,
     path: 'src/main.ts',
@@ -104,18 +108,26 @@ void describe('TypeScript refactorings', () => {
         ['refactor.extract.constant', 'refactor.extract.function', 'refactor.move.newFile']
       )
       // 要再问用户一步的（移到某个已有文件，得挑目标）不列。
-      assert.equal(refactors.some((refactor) => /^Move to file$/u.test(refactor.title)), false)
+      assert.equal(
+        refactors.some((refactor) => /^Move to file$/u.test(refactor.title)),
+        false
+      )
 
       // 两类一起要：修复在前，重构在后。选中的语句里有个没用到的变量（有修复），整句也能抽成函数（有重构）。
       const unused = Main.replace('const doubled = total * 2', 'const doubled = a * 2')
-      const both = (await project.services.getCodeActions({
-        ...request,
-        content: unused,
-        range: rangeOf(unused, 'const total = a + b'),
-        categories: ['quickfix', 'refactor'],
-      })).actions
+      const both = (
+        await project.services.getCodeActions({
+          ...request,
+          content: unused,
+          range: rangeOf(unused, 'const total = a + b'),
+          categories: ['quickfix', 'refactor'],
+        })
+      ).actions
       const categories = both.map((candidate) => candidate.category ?? 'quickfix')
-      assert.ok(categories.includes('quickfix') && categories.includes('refactor'), categories.join(','))
+      assert.ok(
+        categories.includes('quickfix') && categories.includes('refactor'),
+        categories.join(',')
+      )
       assert.ok(categories.lastIndexOf('quickfix') < categories.indexOf('refactor'))
     } finally {
       await project.dispose()
@@ -142,7 +154,12 @@ void describe('TypeScript refactorings', () => {
       const location = resolved.renameLocation
       assert.ok(location)
       assert.equal(after.slice(location.offset, location.offset! + 'newLocal'.length), 'newLocal')
-      assert.ok(after.split('\n')[location.line - 1]!.slice(location.column - 1).startsWith('newLocal'))
+      assert.ok(
+        after
+          .split('\n')
+          [location.line - 1]!.slice(location.column - 1)
+          .startsWith('newLocal')
+      )
     } finally {
       await project.dispose()
     }

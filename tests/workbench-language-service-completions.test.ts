@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 
-import { autocompletion, type Completion, CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import {
+  autocompletion,
+  type Completion,
+  CompletionContext,
+  type CompletionResult,
+} from '@codemirror/autocomplete'
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, test } from 'bun:test'
@@ -132,7 +137,10 @@ void describe('LSP snippets become CodeMirror snippets', () => {
 void describe('language service completions in CodeMirror', () => {
   void test('hides unchanged automatic suggestions and leaves manual completion available', async () => {
     const state = stateWithCursor('break§')
-    const source = hideUnchangedWorkbenchCompletions(() => ({ from: 0, options: [{ label: 'break' }] }))
+    const source = hideUnchangedWorkbenchCompletions(() => ({
+      from: 0,
+      options: [{ label: 'break' }],
+    }))
     assert.equal(await source(new CompletionContext(state, 5, false)), null)
     assert.equal((await source(new CompletionContext(state, 5, true)))?.options.length, 1)
   })
@@ -145,8 +153,10 @@ void describe('language service completions in CodeMirror', () => {
     ]
     const view = new FakeEditorView(stateWithCursor('console.§'))
     const result = completionResult(view.state, 'src/main.js', methods)
-    assert.ok((result.options.find((option) => option.label === 'log')?.boost ?? 0) >
-      (result.options.find((option) => option.label === 'warn')?.boost ?? 0))
+    assert.ok(
+      (result.options.find((option) => option.label === 'log')?.boost ?? 0) >
+        (result.options.find((option) => option.label === 'warn')?.boost ?? 0)
+    )
     accept(view, result, 'log')
     assert.equal(view.state.doc.toString(), 'console.log()')
     assert.equal(view.state.selection.main.head, 'console.log('.length)
@@ -370,7 +380,10 @@ void describe('language service completions in CodeMirror', () => {
       result: { items: [{ label: 'log', kind: 'method' }] },
       localResult: { from: 'console.'.length, options: [{ label: 'loaded' }] },
     })
-    assert.deepEqual(result?.options.map((option) => option.label), ['log'])
+    assert.deepEqual(
+      result?.options.map((option) => option.label),
+      ['log']
+    )
   })
 
   void test('clangd label padding does not affect filtering or insertion', () => {

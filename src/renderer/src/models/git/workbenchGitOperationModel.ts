@@ -1,5 +1,15 @@
-import { type SystemWorkspaceGitOperationResult, type WorkspaceGitBranch, type WorkspaceGitLogEntry } from '@shared/contracts/system'
-import { type WorkspaceGitOperationAction, type WorkspaceGitOperationKind, type WorkspaceGitOperationRequest, type WorkspaceGitOperationState, type WorkspaceGitRef } from '@shared/contracts/workspaceGit'
+import {
+  type SystemWorkspaceGitOperationResult,
+  type WorkspaceGitBranch,
+  type WorkspaceGitLogEntry,
+} from '@shared/contracts/system'
+import {
+  type WorkspaceGitOperationAction,
+  type WorkspaceGitOperationKind,
+  type WorkspaceGitOperationRequest,
+  type WorkspaceGitOperationState,
+  type WorkspaceGitRef,
+} from '@shared/contracts/workspaceGit'
 
 import { type WorkbenchI18nContextValue } from '../../i18n/WorkbenchLocalizationProvider'
 
@@ -70,7 +80,10 @@ function shortenSubject(subject: string): string {
 }
 
 /** 操作在句子里的名字：「合并」「变基」「拣选」「撤销提交」。 */
-export function getWorkbenchGitOperationName(kind: WorkspaceGitOperationKind, t: Translate): string {
+export function getWorkbenchGitOperationName(
+  kind: WorkspaceGitOperationKind,
+  t: Translate
+): string {
   return t(OperationNameKeys[kind])
 }
 
@@ -218,9 +231,7 @@ export function describeWorkbenchGitOperationBanner(
     details.push(t('workbench.gitOperationCommit', { sha: operation.detail }))
   }
   if (operation.step !== null && operation.total !== null)
-    details.push(
-      t('workbench.gitOperationStep', { step: operation.step, total: operation.total })
-    )
+    details.push(t('workbench.gitOperationStep', { step: operation.step, total: operation.total }))
   return {
     title: t('workbench.gitOperationInProgress', { operation: name }),
     detail: details.length > 0 ? details.join(' · ') : null,

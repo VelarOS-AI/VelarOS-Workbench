@@ -34,16 +34,16 @@
   inset: 0;
 }
 
-.progressButton[aria-disabled='true'] {
+.progressButton[aria-disabled="true"] {
   cursor: default;
 }
 
-.host[data-phase='downloaded'] .progressButton {
+.host[data-phase="downloaded"] .progressButton {
   background: var(--workbench-theme-color);
   color: var(--primary-foreground);
 }
 
-.host[data-phase='downloaded'] .fill {
+.host[data-phase="downloaded"] .fill {
   background: transparent;
 }
 

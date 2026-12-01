@@ -101,7 +101,12 @@ export function useWorkbenchEditorConfig({
       .catch((error: unknown) => {
         if (cancelled) return
         const appError = AppError.from(error)
-        log.warn('读取 .editorconfig 失败', { projectRoot, path, code: appError.code, error: appError })
+        log.warn('读取 .editorconfig 失败', {
+          projectRoot,
+          path,
+          code: appError.code,
+          error: appError,
+        })
         setState(null)
       })
     return () => {

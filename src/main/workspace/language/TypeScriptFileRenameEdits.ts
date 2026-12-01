@@ -1,4 +1,8 @@
-import { type WorkbenchLanguageServiceFileEdit, type WorkbenchLanguageServiceRange, type WorkbenchLanguageServiceTextEdit } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceFileEdit,
+  type WorkbenchLanguageServiceRange,
+  type WorkbenchLanguageServiceTextEdit,
+} from '@shared/contracts/workbench'
 
 import {
   mapTypeScriptFileChanges,
@@ -12,8 +16,14 @@ export interface TypeScriptFileRename {
   fileName: string
 }
 
-function rangesOverlap(left: WorkbenchLanguageServiceRange, right: WorkbenchLanguageServiceRange): boolean {
-  const startsBeforeEnd = (a: WorkbenchLanguageServiceRange, b: WorkbenchLanguageServiceRange): boolean =>
+function rangesOverlap(
+  left: WorkbenchLanguageServiceRange,
+  right: WorkbenchLanguageServiceRange
+): boolean {
+  const startsBeforeEnd = (
+    a: WorkbenchLanguageServiceRange,
+    b: WorkbenchLanguageServiceRange
+  ): boolean =>
     a.startLine < b.endLine || (a.startLine === b.endLine && a.startColumn < b.endColumn)
   return startsBeforeEnd(left, right) && startsBeforeEnd(right, left)
 }

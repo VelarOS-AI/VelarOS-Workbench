@@ -177,8 +177,12 @@ test('peers reject asks and tells before preparation while retaining directory r
   try {
     retiring = true
     const signal = new AbortController().signal
-    await assert.rejects(f.ports.a.ask({ to: 'b', task: 'review src' }, signal), { code: 'CANCELLED' })
-    await assert.rejects(f.ports.a.tell({ to: 'b', message: 'new guidance' }, signal), { code: 'CANCELLED' })
+    await assert.rejects(f.ports.a.ask({ to: 'b', task: 'review src' }, signal), {
+      code: 'CANCELLED',
+    })
+    await assert.rejects(f.ports.a.tell({ to: 'b', message: 'new guidance' }, signal), {
+      code: 'CANCELLED',
+    })
     assert.equal(admissions, 2)
     assert.equal(f.prepared.length, 0)
     assert.equal(f.sent.length, 0)
@@ -193,13 +197,11 @@ test('peers reject asks and tells before preparation while retaining directory r
 test('peers use the project catalog, inherit execution settings and return only their own input outcome', async () => {
   const f = await fixture()
   try {
-    assert.deepEqual((await f.ports.a.list()).filter((peer) => peer.self), [
-      { id: 'a', title: 'a', running: false, self: true },
-    ])
-    const answer = f.ports.a.ask(
-      { to: 'b', task: 'review src' },
-      new AbortController().signal
+    assert.deepEqual(
+      (await f.ports.a.list()).filter((peer) => peer.self),
+      [{ id: 'a', title: 'a', running: false, self: true }]
     )
+    const answer = f.ports.a.ask({ to: 'b', task: 'review src' }, new AbortController().signal)
     await until(() => f.sent.length === 1)
     const request = f.sent[0]!
     assert.equal(request.sandbox, true)
@@ -261,7 +263,9 @@ test('tell rejects idle targets and withdraws preparation if the target ends bef
   })
   try {
     const signal = new AbortController().signal
-    await assert.rejects(f.ports.a.tell({ to: 'b', message: 'idle' }, signal), { code: 'UNAVAILABLE' })
+    await assert.rejects(f.ports.a.tell({ to: 'b', message: 'idle' }, signal), {
+      code: 'UNAVAILABLE',
+    })
     await assert.rejects(f.ports.a.tell({ to: 'a', message: 'self' }, signal), { code: 'CONFLICT' })
     await assert.rejects(f.ports.a.tell({ to: 'foreign', message: 'removed' }, signal), {
       code: 'NOT_FOUND',
@@ -272,7 +276,9 @@ test('tell rejects idle targets and withdraws preparation if the target ends bef
       f.complete(f.request('b'))
       f.running.add('b')
     }
-    await assert.rejects(f.ports.a.tell({ to: 'b', message: 'late' }, signal), { code: 'UNAVAILABLE' })
+    await assert.rejects(f.ports.a.tell({ to: 'b', message: 'late' }, signal), {
+      code: 'UNAVAILABLE',
+    })
     assert.equal(f.guidancePreparations.length, 1)
     assert.equal(f.cancelled.length, 1)
     assert.equal(f.acceptedGuidance.length, 0)
@@ -338,10 +344,9 @@ test('rejects cross-project and self targets and detects indirect waiting cycles
     await assert.rejects(f.ports.a.ask({ to: 'foreign', task: 'other' }, controller.signal), {
       code: 'NOT_FOUND',
     })
-    await assert.rejects(
-      f.ports.a.ask({ to: '', task: 'no target' }, controller.signal),
-      { code: 'NOT_FOUND' }
-    )
+    await assert.rejects(f.ports.a.ask({ to: '', task: 'no target' }, controller.signal), {
+      code: 'NOT_FOUND',
+    })
     f.running.add('a')
     f.running.add('b')
     f.running.add('c')

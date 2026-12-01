@@ -198,7 +198,10 @@ void describe('test blocks in a test file', () => {
     assert.equal(visible.at(-1)?.pattern, '^outer (?:> )?inner (?:> )?second$')
 
     assert.equal(findWorkbenchTestBlockAt(state, markerAt)?.title, 'second')
-    assert.equal(findWorkbenchTestBlockAt(state, source.indexOf("describe('inner'") + 3)?.title, 'inner')
+    assert.equal(
+      findWorkbenchTestBlockAt(state, source.indexOf("describe('inner'") + 3)?.title,
+      'inner'
+    )
     assert.equal(findWorkbenchTestBlockAt(state, source.indexOf('\n\n') + 1)?.title, 'outer')
     assert.equal(findWorkbenchTestBlockAt(parse("const a = 1\nit('x', () => {})"), 3), null)
   })
@@ -342,9 +345,9 @@ void describe('test runner of a project', () => {
       "loader.require('vitest')",
       "require.resolve('vitest')",
       "prerequire('vitest')",
-      "require(`vitest`)",
+      'require(`vitest`)',
       "require('vitest' + suffix)",
-      "require(moduleName)",
+      'require(moduleName)',
       "require('vitest'",
       "import { it } from 'vitest",
     ]) {
@@ -353,16 +356,24 @@ void describe('test runner of a project', () => {
       assert.equal(pickWorkbenchTestRunner({ vitest: 1, jest: 3 }, imported), 'jest', source)
     }
     assert.equal(
-      readWorkbenchTestRunnerImport("/* from 'vitest' */\nconst { jest } = require('@jest/globals')"),
+      readWorkbenchTestRunnerImport(
+        "/* from 'vitest' */\nconst { jest } = require('@jest/globals')"
+      ),
       'jest'
     )
   })
 
   void test('keeps the source budget and uses complete imports despite unrelated unfinished code', () => {
     const imported = "import { it } from 'vitest'"
-    assert.equal(readWorkbenchTestRunnerImport(' '.repeat(20_000 - imported.length) + imported), 'vitest')
+    assert.equal(
+      readWorkbenchTestRunnerImport(' '.repeat(20_000 - imported.length) + imported),
+      'vitest'
+    )
     assert.equal(readWorkbenchTestRunnerImport(' '.repeat(20_000) + imported), null)
-    assert.equal(readWorkbenchTestRunnerImport(' '.repeat(20_001 - imported.length) + imported), null)
+    assert.equal(
+      readWorkbenchTestRunnerImport(' '.repeat(20_001 - imported.length) + imported),
+      null
+    )
     assert.equal(
       readWorkbenchTestRunnerImport("import { jest } from '@jest/globals';\nconst unfinished = ("),
       'jest'
@@ -374,7 +385,10 @@ void describe('test runner of a project', () => {
       readWorkbenchTestPackageManager(['yarn.lock'], '{"packageManager":"pnpm@9.12.0"}'),
       'pnpm'
     )
-    assert.equal(readWorkbenchTestPackageManager(['bun.lock'], '{"packageManager":"deno@2"}'), 'bun')
+    assert.equal(
+      readWorkbenchTestPackageManager(['bun.lock'], '{"packageManager":"deno@2"}'),
+      'bun'
+    )
     assert.equal(readWorkbenchTestPackageManager(['yarn.lock'], null), 'yarn')
     assert.equal(readWorkbenchTestPackageManager(['package-lock.json'], '{}'), 'npm')
     assert.equal(readWorkbenchTestPackageManager(['package.json'], '{}'), null)
@@ -395,7 +409,11 @@ void describe('test runner of a project', () => {
         filePath: 'src/math.test.ts',
         pattern,
       }).launch?.process,
-      { kind: 'package-manager', program: 'npx', argv: ['--no-install', 'vitest', 'run', 'src/math.test.ts', '-t', pattern] }
+      {
+        kind: 'package-manager',
+        program: 'npx',
+        argv: ['--no-install', 'vitest', 'run', 'src/math.test.ts', '-t', pattern],
+      }
     )
     assert.deepEqual(
       buildWorkbenchTestRunCommand({
@@ -403,7 +421,14 @@ void describe('test runner of a project', () => {
         filePath: 'packages/core/src/my file.test.ts',
         pattern: "^it's here$",
       }).launch,
-      { cwd: 'packages/core', process: { kind: 'package-manager', program: 'pnpm', argv: ['exec', 'jest', '--runTestsByPath', 'src/my file.test.ts', '-t', "^it's here$"] } }
+      {
+        cwd: 'packages/core',
+        process: {
+          kind: 'package-manager',
+          program: 'pnpm',
+          argv: ['exec', 'jest', '--runTestsByPath', 'src/my file.test.ts', '-t', "^it's here$"],
+        },
+      }
     )
     // 整个文件：不带 -t。
     assert.deepEqual(
@@ -411,14 +436,22 @@ void describe('test runner of a project', () => {
         project: project('vitest', 'bun'),
         filePath: 'math.test.ts',
       }).launch?.process,
-      { kind: 'package-manager', program: 'bunx', argv: ['--no-install', 'vitest', 'run', 'math.test.ts'] }
+      {
+        kind: 'package-manager',
+        program: 'bunx',
+        argv: ['--no-install', 'vitest', 'run', 'math.test.ts'],
+      }
     )
     assert.deepEqual(
       buildWorkbenchTestRunCommand({
         project: project('jest', 'yarn'),
         filePath: 'src/math.test.js',
       }).launch?.process,
-      { kind: 'package-manager', program: 'yarn', argv: ['run', 'jest', '--runTestsByPath', 'src/math.test.js'] }
+      {
+        kind: 'package-manager',
+        program: 'yarn',
+        argv: ['run', 'jest', '--runTestsByPath', 'src/math.test.js'],
+      }
     )
     // 生成参数跨平台原样传递，不能把引号或百分号改成正则里的任意字符。
     assert.deepEqual(
@@ -427,7 +460,18 @@ void describe('test runner of a project', () => {
         filePath: 'src/math.test.ts',
         pattern: '^says "hi" 100% $(echo marker) `literal`$',
       }).launch?.process,
-      { kind: 'package-manager', program: 'npx', argv: ['--no-install', 'vitest', 'run', 'src/math.test.ts', '-t', '^says "hi" 100% $(echo marker) `literal`$'] }
+      {
+        kind: 'package-manager',
+        program: 'npx',
+        argv: [
+          '--no-install',
+          'vitest',
+          'run',
+          'src/math.test.ts',
+          '-t',
+          '^says "hi" 100% $(echo marker) `literal`$',
+        ],
+      }
     )
   })
 
@@ -441,7 +485,20 @@ void describe('test runner of a project', () => {
       }),
       {
         kind: 'inspect-process',
-        process: { kind: 'package-manager', program: 'pnpm', argv: ['exec', 'vitest', 'run', 'src/math.test.ts', '-t', '^math (?:> )?adds$', '--no-file-parallelism', '--testTimeout=0'] },
+        process: {
+          kind: 'package-manager',
+          program: 'pnpm',
+          argv: [
+            'exec',
+            'vitest',
+            'run',
+            'src/math.test.ts',
+            '-t',
+            '^math (?:> )?adds$',
+            '--no-file-parallelism',
+            '--testTimeout=0',
+          ],
+        },
       }
     )
     // Jest 不认：由 node 带着检查器起它的可执行入口，--runInBand 让测试留在这个进程里。包管理器不参与。
@@ -454,7 +511,14 @@ void describe('test runner of a project', () => {
       {
         kind: 'node-package-bin',
         packageName: 'jest',
-        argv: ['--runInBand', '--runTestsByPath', 'src/my file.test.js', '-t', "^it's here$", '--testTimeout=100000000'],
+        argv: [
+          '--runInBand',
+          '--runTestsByPath',
+          'src/my file.test.js',
+          '-t',
+          "^it's here$",
+          '--testTimeout=100000000',
+        ],
       }
     )
     // 整个文件：不带 -t。
@@ -498,11 +562,14 @@ void describe('finding the test runner for a file', () => {
       'packages/plain/package.json': JSON.stringify({ name: 'plain' }),
     })
 
-    assert.deepEqual(await detectWorkbenchTestRunner('packages/core/src/deep/math.test.ts', probe), {
-      evidence: { vitest: 2 },
-      packageDir: 'packages/core',
-      packageManager: 'pnpm',
-    })
+    assert.deepEqual(
+      await detectWorkbenchTestRunner('packages/core/src/deep/math.test.ts', probe),
+      {
+        evidence: { vitest: 2 },
+        packageDir: 'packages/core',
+        packageManager: 'pnpm',
+      }
+    )
     // 自己的 package.json 没提运行器：往上找到根的 Jest，在根目录跑。
     assert.deepEqual(await detectWorkbenchTestRunner('packages/plain/a.test.js', probe), {
       evidence: { jest: 2 },
@@ -524,7 +591,10 @@ void describe('finding the test runner for a file', () => {
 
   void test('stops climbing once the runner and the package manager are known', async () => {
     const probe = probeOf({
-      'app/package.json': JSON.stringify({ packageManager: 'yarn@4.5.0', scripts: { test: 'vitest' } }),
+      'app/package.json': JSON.stringify({
+        packageManager: 'yarn@4.5.0',
+        scripts: { test: 'vitest' },
+      }),
       'app/vitest.config.ts': '',
       'package.json': JSON.stringify({ devDependencies: { jest: '1' } }),
     })
@@ -551,7 +621,10 @@ void describe('finding the test runner for a file', () => {
     assert.equal(
       await detectWorkbenchTestRunner(
         'tests/a.test.ts',
-        probeOf({ 'package.json': JSON.stringify({ scripts: { test: 'bun test' } }), 'bun.lock': '' })
+        probeOf({
+          'package.json': JSON.stringify({ scripts: { test: 'bun test' } }),
+          'bun.lock': '',
+        })
       ),
       null
     )

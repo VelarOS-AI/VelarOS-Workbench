@@ -92,7 +92,11 @@ class WorkbenchMarkdownWorkspace implements IWorkspace {
   public hasMarkdownDocument(resource: URI): boolean {
     if (this.cancelled) return false
     const absolutePath = this.absolutePath(resource)
-    return !!absolutePath && isMarkdownPath(absolutePath) && (this.overlays.has(resource.toString()) || existsSync(absolutePath))
+    return (
+      !!absolutePath &&
+      isMarkdownPath(absolutePath) &&
+      (this.overlays.has(resource.toString()) || existsSync(absolutePath))
+    )
   }
 
   public async openMarkdownDocument(resource: URI): Promise<ITextDocument | undefined> {

@@ -31,7 +31,7 @@ import {
 } from '../../shared/workbenchAgent'
 import { isPathInsideRoot } from '../workspace/PathContainmentHelper'
 
-// eslint-disable-next-line no-control-regex -- Match a complete terminal OSC title before stripping VT codes.
+// Match a complete terminal OSC title before stripping VT codes.
 const OscSequence = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/gu
 
 type RendererCommand<T = AgentRendererRequest> = T extends AgentRendererRequest
@@ -81,9 +81,10 @@ function groupWorkbenchActions(actions: readonly PreparedAction[]): PreparedActi
   const groups: PreparedAction[][] = []
   const files = new Set<string>()
   for (const action of actions) {
-    const path = action.action === 'editor.applyEdits' || action.action === 'editor.save'
-      ? action.target?.id
-      : undefined
+    const path =
+      action.action === 'editor.applyEdits' || action.action === 'editor.save'
+        ? action.target?.id
+        : undefined
     if (!path || !files.size || files.has(path)) {
       groups.push([])
       files.clear()
@@ -136,7 +137,9 @@ export function fail(
 }
 
 function inputError(error: z.ZodError): string {
-  return error.issues.map(({ path, message }) => path.length ? `${path.join('.')}: ${message}` : message).join('; ')
+  return error.issues
+    .map(({ path, message }) => (path.length ? `${path.join('.')}: ${message}` : message))
+    .join('; ')
 }
 
 function offsetFromCursor(cursor: string | undefined, prefix: string): number {
@@ -164,8 +167,7 @@ export class WorkbenchAgentHost {
       signal.throwIfAborted()
       this.prune()
       const result = WorkbenchAgentMethods[method].safeParse(raw ?? {})
-      if (!result.success)
-        fail('INVALID_ARGUMENT', `${method}: ${inputError(result.error)}`)
+      if (!result.success) fail('INVALID_ARGUMENT', `${method}: ${inputError(result.error)}`)
       const input = result.data
       switch (method) {
         case 'discover':
@@ -178,8 +180,13 @@ export class WorkbenchAgentHost {
         case 'inspect': {
           const query = input as AgentInput<'inspect'>
           const previous = this.leases.get(client.id)
-          if (query.after && previous?.scoped && previous.finishedAt && !previous.pause &&
-              this.options.window(client.projectRoot)?.ownerId === previous.window.ownerId)
+          if (
+            query.after &&
+            previous?.scoped &&
+            previous.finishedAt &&
+            !previous.pause &&
+            this.options.window(client.projectRoot)?.ownerId === previous.window.ownerId
+          )
             return { ok: true, value: await this.inspect(previous, query, signal) }
           return {
             ok: true,
@@ -192,7 +199,9 @@ export class WorkbenchAgentHost {
         case 'run':
           return await this.run(
             client,
-            method === 'invoke' ? [input as AgentInput<'invoke'>] : (input as AgentInput<'run'>).steps,
+            method === 'invoke'
+              ? [input as AgentInput<'invoke'>]
+              : (input as AgentInput<'run'>).steps,
             method === 'run',
             signal,
             authorize
@@ -361,13 +370,19 @@ export class WorkbenchAgentHost {
     const mode = input.mode ?? (descriptor.modes.includes('read') ? 'read' : 'apply')
     if (!descriptor.modes.includes(mode))
       fail('INVALID_ARGUMENT', `${action}: mode must be ${descriptor.modes.join(' or ')}.`)
-    if (descriptor.targets.length === 0 ? target : !target || !descriptor.targets.includes(target.kind))
-      fail('INVALID_ARGUMENT', descriptor.targets.length
-        ? `${action}: pass a ${descriptor.targets.join(' or ')} reference as target.`
-        : `${action}: omit target.`)
+    if (
+      descriptor.targets.length === 0
+        ? target
+        : !target || !descriptor.targets.includes(target.kind)
+    )
+      fail(
+        'INVALID_ARGUMENT',
+        descriptor.targets.length
+          ? `${action}: pass a ${descriptor.targets.join(' or ')} reference as target.`
+          : `${action}: omit target.`
+      )
     const parsed = descriptor.input.safeParse(input.args ?? {})
-    if (!parsed.success)
-      fail('INVALID_ARGUMENT', `${action} args: ${inputError(parsed.error)}`)
+    if (!parsed.success) fail('INVALID_ARGUMENT', `${action} args: ${inputError(parsed.error)}`)
     return { action: id, args: parsed.data, mode, target, view: input.view }
   }
 
@@ -381,8 +396,10 @@ export class WorkbenchAgentHost {
     const actions = steps.map((step) => this.prepareAction(step))
     const paused = this.paused.get(this.options.window(client.projectRoot)?.ownerId ?? -1)?.pause
     if (paused) throw new WorkbenchAgentFailure(this.pauseError(paused))
-    const writes = actions.filter(({ action, mode }) =>
-      mode === 'apply' && WorkbenchAgentActions[action].effects.some((effect) => effect !== 'window')
+    const writes = actions.filter(
+      ({ action, mode }) =>
+        mode === 'apply' &&
+        WorkbenchAgentActions[action].effects.some((effect) => effect !== 'window')
     )
     if (authorize && writes.length) await authorize(writes, signal)
     return this.withControl(client, signal, async (lease) => {
@@ -395,14 +412,21 @@ export class WorkbenchAgentHost {
         for (const [index, result] of results.entries()) {
           client.onProgress?.({
             ...this.progressInput(group[index]),
-            status: result.status === 'succeeded' ? 'succeeded'
-              : result.error.code === 'PAUSED' || result.error.code === 'CANCELLED' ? 'interrupted' : 'failed',
+            status:
+              result.status === 'succeeded'
+                ? 'succeeded'
+                : result.error.code === 'PAUSED' || result.error.code === 'CANCELLED'
+                  ? 'interrupted'
+                  : 'failed',
             effects: result.effects,
-            details: result.status === 'succeeded' ? undefined : {
-              ...result.error.details,
-              code: result.error.code,
-              outcome: result.outcome,
-            },
+            details:
+              result.status === 'succeeded'
+                ? undefined
+                : {
+                    ...result.error.details,
+                    code: result.error.code,
+                    outcome: result.outcome,
+                  },
           })
           if (result.status === 'succeeded') {
             completed.push({ value: result.value, effects: result.effects })
@@ -415,7 +439,9 @@ export class WorkbenchAgentHost {
             for (const remaining of actions.slice(start + group.length))
               client.onProgress({ ...this.progressInput(remaining), status: 'not_started' })
           }
-          const outcome = results.some((entry) => entry.status !== 'succeeded' && entry.outcome === 'unknown')
+          const outcome = results.some(
+            (entry) => entry.status !== 'succeeded' && entry.outcome === 'unknown'
+          )
             ? 'unknown'
             : result.outcome === 'partial' || completed.some(({ effects }) => effects.length > 0)
               ? 'partial'
@@ -442,16 +468,26 @@ export class WorkbenchAgentHost {
     })
   }
 
-  private progressInput({ action, target, args, mode }: PreparedAction): Pick<AgentProgress, 'action' | 'target' | 'args' | 'mode'> {
+  private progressInput({
+    action,
+    target,
+    args,
+    mode,
+  }: PreparedAction): Pick<AgentProgress, 'action' | 'target' | 'args' | 'mode'> {
     if (action === 'editor.applyEdits') {
       const { edits } = WorkbenchAgentActions[action].input.parse(args)
       return {
         action,
         mode,
         target: target?.id,
-        args: { edits: edits.map((edit): AgentObject => 'from' in edit
-          ? { from: edit.from, to: edit.to, insertedLength: edit.text.length }
-          : { oldText: edit.oldText.slice(0, 150), insertedLength: edit.newText.length }) },
+        args: {
+          edits: edits.map(
+            (edit): AgentObject =>
+              'from' in edit
+                ? { from: edit.from, to: edit.to, insertedLength: edit.text.length }
+                : { oldText: edit.oldText.slice(0, 150), insertedLength: edit.newText.length }
+          ),
+        },
       }
     }
     if (action === 'editor.annotate') {
@@ -460,7 +496,9 @@ export class WorkbenchAgentHost {
         action,
         mode,
         target: target?.id,
-        args: { annotations: annotations.map(({ startLine, endLine }) => ({ startLine, endLine })) },
+        args: {
+          annotations: annotations.map(({ startLine, endLine }) => ({ startLine, endLine })),
+        },
       }
     }
     if (action === 'editor.demonstrate') {
@@ -469,9 +507,14 @@ export class WorkbenchAgentHost {
         action,
         mode,
         target: target?.id,
-        args: { steps: steps.map((step): AgentObject => 'text' in step
-          ? { text: step.text.slice(0, 160), length: step.text.length }
-          : { pauseMs: step.pauseMs }) },
+        args: {
+          steps: steps.map(
+            (step): AgentObject =>
+              'text' in step
+                ? { text: step.text.slice(0, 160), length: step.text.length }
+                : { pauseMs: step.pauseMs }
+          ),
+        },
       }
     }
     return { action, mode, target: target?.id, args }
@@ -479,12 +522,20 @@ export class WorkbenchAgentHost {
 
   private invokeGroup(lease: LeaseState, actions: readonly PreparedAction[], caller: AbortSignal) {
     const before = lease.pending
-    const result = Promise.all(actions.map(({ action, ...input }) => {
-      const operationId = randomUUID()
-      this.emit(lease, { kind: 'operation.changed', operation: { id: operationId, status: 'queued' } })
-      return before.then(() => this.execute(lease, operationId, action, input, caller))
-    }))
-    lease.pending = result.then(() => {}, () => {})
+    const result = Promise.all(
+      actions.map(({ action, ...input }) => {
+        const operationId = randomUUID()
+        this.emit(lease, {
+          kind: 'operation.changed',
+          operation: { id: operationId, status: 'queued' },
+        })
+        return before.then(() => this.execute(lease, operationId, action, input, caller))
+      })
+    )
+    lease.pending = result.then(
+      () => {},
+      () => {}
+    )
     return result
   }
 
@@ -509,7 +560,8 @@ export class WorkbenchAgentHost {
         const path = WorkbenchAgentActions['editor.open'].input.parse(input.args).path
         if (
           path.split(/[\\/]/u).some((part) => part === '..' || !part) ||
-          path.includes(':') || hasWorkbenchAgentControlCharacters(path)
+          path.includes(':') ||
+          hasWorkbenchAgentControlCharacters(path)
         )
           fail('FORBIDDEN', 'Use a path relative to the Workbench project.')
         const root = await realpath(lease.window.projectRoot)
@@ -524,7 +576,11 @@ export class WorkbenchAgentHost {
       const receipt = await this.send(
         lease,
         {
-          kind: 'invoke', action: id, mode: input.mode, target: input.target, args: input.args,
+          kind: 'invoke',
+          action: id,
+          mode: input.mode,
+          target: input.target,
+          args: input.args,
           conversationId: lease.client.conversationId,
           view: input.view,
         },
@@ -555,10 +611,13 @@ export class WorkbenchAgentHost {
     } catch (error) {
       const details = error instanceof WorkbenchAgentFailure ? error.error : undefined
       const failure = lease.pause
-        ? { ...this.pauseError(lease.pause), details: {
-            ...details?.details,
-            ...lease.pause,
-          } }
+        ? {
+            ...this.pauseError(lease.pause),
+            details: {
+              ...details?.details,
+              ...lease.pause,
+            },
+          }
         : deadline.aborted
           ? agentError('DEADLINE_EXCEEDED', 'Workbench operation timed out.', 'lookup')
           : signal.aborted
@@ -574,8 +633,12 @@ export class WorkbenchAgentHost {
               : signal.aborted
                 ? 'cancelled'
                 : 'failed',
-        outcome: error instanceof WorkbenchAgentFailure ? error.outcome
-          : dispatched && signal.aborted ? 'unknown' : 'none',
+        outcome:
+          error instanceof WorkbenchAgentFailure
+            ? error.outcome
+            : dispatched && signal.aborted
+              ? 'unknown'
+              : 'none',
         effects: [],
         error: failure,
       })
@@ -654,7 +717,12 @@ export class WorkbenchAgentHost {
     this.options.control(
       lease.window,
       lease.pause
-        ? { kind: 'paused', leaseId: lease.id, clientName: lease.client.name, resumeInChat: Boolean(lease.client.onPause) }
+        ? {
+            kind: 'paused',
+            leaseId: lease.id,
+            clientName: lease.client.name,
+            resumeInChat: Boolean(lease.client.onPause),
+          }
         : { kind: 'closed', leaseId: lease.id }
     )
   }

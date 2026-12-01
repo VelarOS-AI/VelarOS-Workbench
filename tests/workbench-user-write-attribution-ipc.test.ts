@@ -39,13 +39,22 @@ interface RecordedWrite {
 
 function createSink() {
   const writes: RecordedWrite[] = []
-  return { writes, sink: { recordUserWrites: (request: RecordedWrite) => void writes.push(request) } }
+  return {
+    writes,
+    sink: { recordUserWrites: (request: RecordedWrite) => void writes.push(request) },
+  }
 }
 
-async function invoke(channel: string, request: unknown): Promise<{ ok: boolean; value?: unknown }> {
+async function invoke(
+  channel: string,
+  request: unknown
+): Promise<{ ok: boolean; value?: unknown }> {
   const handler = ipcHandlers.get(channel)
   assert.ok(handler, channel)
-  return (await handler({ sender: { isDestroyed: () => false, send: () => undefined } }, request)) as {
+  return (await handler(
+    { sender: { isDestroyed: () => false, send: () => undefined } },
+    request
+  )) as {
     ok: boolean
     value?: unknown
   }
@@ -70,11 +79,16 @@ void describe('user writes reported to the run attribution', () => {
         sink
       )
 
-      assert.equal((await invoke(WorkbenchFsChannels.saveFile, {
-        projectRoot: root,
-        path: 'src/a.ts',
-        content: 'saved in the editor\n',
-      })).ok, true)
+      assert.equal(
+        (
+          await invoke(WorkbenchFsChannels.saveFile, {
+            projectRoot: root,
+            path: 'src/a.ts',
+            content: 'saved in the editor\n',
+          })
+        ).ok,
+        true
+      )
       const syncEvent: { returnValue?: { ok: boolean } } = {}
       ipcListeners.get(WorkbenchFsChannels.saveFileSync)?.(syncEvent, {
         projectRoot: root,
@@ -82,29 +96,49 @@ void describe('user writes reported to the run attribution', () => {
         content: 'saved before closing\n',
       })
       assert.equal(syncEvent.returnValue?.ok, true)
-      assert.equal((await invoke(WorkbenchFsChannels.createEntry, {
-        projectRoot: root,
-        parentPath: 'src',
-        name: 'b.ts',
-        type: 'file',
-      })).ok, true)
-      assert.equal((await invoke(WorkbenchFsChannels.renameEntry, {
-        projectRoot: root,
-        path: 'src/b.ts',
-        newName: 'c.ts',
-      })).ok, true)
-      assert.equal((await invoke(WorkbenchFsChannels.deleteEntry, {
-        projectRoot: root,
-        path: 'src/c.ts',
-      })).ok, true)
+      assert.equal(
+        (
+          await invoke(WorkbenchFsChannels.createEntry, {
+            projectRoot: root,
+            parentPath: 'src',
+            name: 'b.ts',
+            type: 'file',
+          })
+        ).ok,
+        true
+      )
+      assert.equal(
+        (
+          await invoke(WorkbenchFsChannels.renameEntry, {
+            projectRoot: root,
+            path: 'src/b.ts',
+            newName: 'c.ts',
+          })
+        ).ok,
+        true
+      )
+      assert.equal(
+        (
+          await invoke(WorkbenchFsChannels.deleteEntry, {
+            projectRoot: root,
+            path: 'src/c.ts',
+          })
+        ).ok,
+        true
+      )
       // 保存被拒（文件在磁盘上已经变了）：什么都没写，也就不报。
-      assert.equal((await invoke(WorkbenchFsChannels.saveFile, {
-        projectRoot: root,
-        path: 'src/a.ts',
-        content: 'stale\n',
-        expectedModifiedAt: 1,
-        expectedSize: 1,
-      })).ok, false)
+      assert.equal(
+        (
+          await invoke(WorkbenchFsChannels.saveFile, {
+            projectRoot: root,
+            path: 'src/a.ts',
+            content: 'stale\n',
+            expectedModifiedAt: 1,
+            expectedSize: 1,
+          })
+        ).ok,
+        false
+      )
 
       assert.deepEqual(writes, [
         { workspaceRoot: root, paths: ['src/a.ts'] },
@@ -121,45 +155,63 @@ void describe('user writes reported to the run attribution', () => {
 
   void test('the workspace channel only reads: write operations are refused before reaching the provider', async () => {
     // 这条通道上已没有会写文件的操作（应用 / 撤销改动随旧 Agent 栈退役），也就没有用户写入要报。
-    const { registerWorkbenchWorkspaceIpc } = await import('../src/main/workspace/WorkbenchWorkspaceIpc')
+    const { registerWorkbenchWorkspaceIpc } = await import(
+      '../src/main/workspace/WorkbenchWorkspaceIpc'
+    )
     const invoked: string[] = []
     let retiring = false
-    const dispose = registerWorkbenchWorkspaceIpc({
-      invoke: async (request: { operation: string }) => {
-        invoked.push(request.operation)
-        return { files: [] }
-      },
-      projectRules: async () => {
-        throw new Error('unused')
-      },
-      dispose: async () => undefined,
-    } as never, {
-      assertProjectForWebContents: (_sender: unknown, requestedRoot: string): void => {
-        assert.equal(requestedRoot, '/work/app')
-        if (retiring) throw new AppError('CANCELLED', 'Project is retiring.')
-      },
-    })
+    const dispose = registerWorkbenchWorkspaceIpc(
+      {
+        invoke: async (request: { operation: string }) => {
+          invoked.push(request.operation)
+          return { files: [] }
+        },
+        projectRules: async () => {
+          throw new Error('unused')
+        },
+        dispose: async () => undefined,
+      } as never,
+      {
+        assertProjectForWebContents: (_sender: unknown, requestedRoot: string): void => {
+          assert.equal(requestedRoot, '/work/app')
+          if (retiring) throw new AppError('CANCELLED', 'Project is retiring.')
+        },
+      }
+    )
     try {
       for (const operation of ['project:list', 'project:read', 'project:rules']) {
         assert.deepEqual(
-          await invoke(WorkbenchWorkspaceChannels.invoke, { projectRoot: '/work/app', operation, input: {} }),
+          await invoke(WorkbenchWorkspaceChannels.invoke, {
+            projectRoot: '/work/app',
+            operation,
+            input: {},
+          }),
           { ok: true, output: { files: [] } }
         )
       }
       for (const operation of ['project:apply-edit', 'project:rollback', 'project:run-batch']) {
-        const result = await invoke(WorkbenchWorkspaceChannels.invoke, {
+        const result = (await invoke(WorkbenchWorkspaceChannels.invoke, {
           projectRoot: '/work/app',
           operation,
           input: {},
-        }) as { ok: boolean; error?: { code: string } }
-        assert.deepEqual([result.ok, result.error?.code], [false, 'WORKSPACE_REQUEST_INVALID'], operation)
+        })) as { ok: boolean; error?: { code: string } }
+        assert.deepEqual(
+          [result.ok, result.error?.code],
+          [false, 'WORKSPACE_REQUEST_INVALID'],
+          operation
+        )
       }
       retiring = true
       assert.deepEqual(
         await invoke(WorkbenchWorkspaceChannels.invoke, {
-          projectRoot: '/work/app', operation: 'project:read', input: { path: 'late.ts' },
+          projectRoot: '/work/app',
+          operation: 'project:read',
+          input: { path: 'late.ts' },
         }),
-        { ok: false, error: { code: 'CANCELLED', message: 'Project is retiring.', retryable: false } }
+        {
+          ok: false,
+          error: { code: 'CANCELLED', message: 'Project is retiring.', retryable: false },
+        }
       )
       assert.deepEqual(invoked, ['project:list', 'project:read', 'project:rules'])
     } finally {

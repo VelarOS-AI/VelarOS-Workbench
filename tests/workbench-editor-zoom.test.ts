@@ -81,13 +81,24 @@ void describe('Workbench editor zoom', () => {
     const metrics = getWorkbenchEditorMetrics(preferences)
 
     assert.equal(style['--workbench-editor-font-size'], `${Math.round(12.5 * scale * 100) / 100}px`)
-    assert.equal(style['--workbench-editor-line-height'], `${Math.round(20.25 * scale * 100) / 100}px`)
+    assert.equal(
+      style['--workbench-editor-line-height'],
+      `${Math.round(20.25 * scale * 100) / 100}px`
+    )
     assert.equal(metrics.fontSize, style['--workbench-editor-font-size'])
     assert.equal(metrics.lineHeight, style['--workbench-editor-line-height'])
   })
 
   void test('removes Electron page zoom roles and routes the focused window command', async () => {
-    const [menuSource, windowSource, rendererSource, zoomSource, historySource, presentationSource, kernelSource] = await Promise.all([
+    const [
+      menuSource,
+      windowSource,
+      rendererSource,
+      zoomSource,
+      historySource,
+      presentationSource,
+      kernelSource,
+    ] = await Promise.all([
       readFile('src/main/projects/ProjectHubMenu.ts', 'utf8'),
       readFile('src/main/projects/WorkbenchEditorZoom.ts', 'utf8'),
       readFile('src/renderer/src/hooks/useStandaloneWorkbenchPageModel.tsx', 'utf8'),

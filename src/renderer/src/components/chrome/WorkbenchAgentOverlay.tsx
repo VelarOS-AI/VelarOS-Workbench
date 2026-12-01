@@ -1,4 +1,11 @@
-import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
 
@@ -58,7 +65,9 @@ function WorkbenchAgentBanner({ clientName }: { clientName: string }): ReactElem
           )
         )
       }}
-      onLostPointerCapture={() => { drag.current = null }}
+      onLostPointerCapture={() => {
+        drag.current = null
+      }}
       onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => {
         event.preventDefault()
@@ -81,7 +90,8 @@ export function WorkbenchAgentOverlay({
 }): ReactElement {
   const chinese = locale === 'zh-CN'
   const [anchor, setAnchor] = useState<{ left: number; top: number; width: number }>()
-  const statusVisible = control?.kind === 'active' || (control?.kind === 'paused' && !control.resumeInChat)
+  const statusVisible =
+    control?.kind === 'active' || (control?.kind === 'paused' && !control.resumeInChat)
   useLayoutEffect(() => {
     const pane = editorPaneRef.current
     if (!statusVisible || !pane) return undefined

@@ -1,7 +1,10 @@
 import { isEmpty } from '@velaros-ai/velaros/core'
 
 import { type WorkbenchDirectoryEntry } from '@shared/contracts/workbench'
-import { getWorkbenchPathExtension, WorkbenchCppFileExtensions } from '@shared/workbenchLanguageServices'
+import {
+  getWorkbenchPathExtension,
+  WorkbenchCppFileExtensions,
+} from '@shared/workbenchLanguageServices'
 
 export const ROOT_PATH = '.'
 
@@ -24,22 +27,34 @@ export function fileLanguage(path: Nullable<string>): string {
   if (extension === 'h') return 'C / C++'
   if (WorkbenchCppFileExtensions.includes(extension)) return 'C++'
   switch (extension) {
-    case 'c': return 'C'
-    case 'java': return 'Java'
+    case 'c':
+      return 'C'
+    case 'java':
+      return 'Java'
     case 'gradle':
-    case 'groovy': return 'Groovy'
+    case 'groovy':
+      return 'Groovy'
     case 'cs':
-    case 'csx': return 'C#'
-    case 'go': return 'Go'
-    case 'rs': return 'Rust'
-    case 'vue': return 'Vue'
-    case 'dart': return 'Dart'
-    case 'swift': return 'Swift'
+    case 'csx':
+      return 'C#'
+    case 'go':
+      return 'Go'
+    case 'rs':
+      return 'Rust'
+    case 'vue':
+      return 'Vue'
+    case 'dart':
+      return 'Dart'
+    case 'swift':
+      return 'Swift'
     case 'kt':
-    case 'kts': return 'Kotlin'
+    case 'kts':
+      return 'Kotlin'
     case 'wat':
-    case 'wast': return 'WebAssembly'
-    case 'wasm': return 'WebAssembly Binary'
+    case 'wast':
+      return 'WebAssembly'
+    case 'wasm':
+      return 'WebAssembly Binary'
     case 'glsl':
     case 'vert':
     case 'frag':
@@ -48,10 +63,14 @@ export function fileLanguage(path: Nullable<string>): string {
     case 'tese':
     case 'comp':
     case 'vsh':
-    case 'fsh': return 'GLSL'
-    case 'less': return 'Less'
-    case 'sass': return 'Sass'
-    case 'scss': return 'SCSS'
+    case 'fsh':
+      return 'GLSL'
+    case 'less':
+      return 'Less'
+    case 'sass':
+      return 'Sass'
+    case 'scss':
+      return 'SCSS'
     case 'ts':
     case 'tsx':
       return 'TypeScript'

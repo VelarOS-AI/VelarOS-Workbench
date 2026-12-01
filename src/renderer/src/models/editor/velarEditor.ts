@@ -7,7 +7,13 @@ import {
 } from '@codemirror/language'
 import { javascript as JavaScriptParser } from '@codemirror/legacy-modes/mode/javascript'
 import { type EditorState, type Extension, Prec, RangeSetBuilder } from '@codemirror/state'
-import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  Decoration,
+  type DecorationSet,
+  type EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from '@codemirror/view'
 import { type Highlighter, highlightTree } from '@lezer/highlight'
 import type { WorkbenchEditorLanguageContribution } from '@renderer/models/editor/workbenchEditorLanguageContributions'
 
@@ -64,20 +70,9 @@ const FrameworkDeclarationKeywords = new Set([
   'state',
 ])
 
-const BuiltinValueTypes = new Set([
-  'bool',
-  'number',
-  'string',
-  'unknown',
-])
+const BuiltinValueTypes = new Set(['bool', 'number', 'string', 'unknown'])
 
-const BuiltinClassTypes = new Set([
-  'Error',
-  'List',
-  'Map',
-  'Promise',
-  'Set',
-])
+const BuiltinClassTypes = new Set(['Error', 'List', 'Map', 'Promise', 'Set'])
 
 function isExtensionContextualKeyword(stream: StringStream, word: string): boolean {
   if (!ExtensionContextualKeywords.has(word)) return false
@@ -86,10 +81,11 @@ function isExtensionContextualKeyword(stream: StringStream, word: string): boole
   const declarationStart = before.length === 0 || before === 'export'
 
   if (word === 'component' || word === 'server')
-    return declarationStart
-      && /^[A-Za-z_$][\w$]*(?:\s*(?:\(|<|:)|\s*$)/u.test(after)
-  if (word === 'state' || word === 'computed' || word === 'resource' || word === 'action') return declarationStart && /^[A-Za-z_$][\w$]*\s*(?::|\(|=)/u.test(after)
-  if (word === 'watch') return before.length === 0 && !after.startsWith('(') && /:\s*(?:\/\/.*)?$/u.test(after)
+    return declarationStart && /^[A-Za-z_$][\w$]*(?:\s*(?:\(|<|:)|\s*$)/u.test(after)
+  if (word === 'state' || word === 'computed' || word === 'resource' || word === 'action')
+    return declarationStart && /^[A-Za-z_$][\w$]*\s*(?::|\(|=)/u.test(after)
+  if (word === 'watch')
+    return before.length === 0 && !after.startsWith('(') && /:\s*(?:\/\/.*)?$/u.test(after)
   if (word === 'expose') return before.length === 0 && after.startsWith('{')
   if (word === 'exposes') return /\bcomponent\b/u.test(before) && /^[A-Za-z_$]/u.test(after)
   if (word === 'look' || word === 'keyframes') return after.startsWith(':')
@@ -208,8 +204,7 @@ function beginString(
   raw: boolean,
   interpolated: boolean
 ): string {
-  const regexp = raw
-    && isLikelyVelarRawRegularExpressionLiteral(stream.string.slice(stream.pos))
+  const regexp = raw && isLikelyVelarRawRegularExpressionLiteral(stream.string.slice(stream.pos))
   const quote = stream.next()
   if (!quote) return 'string'
   state.stringQuote = quote
@@ -316,24 +311,26 @@ const VelarParser: StreamParser<VelarStreamState> = {
       state.lineIndent = stream.indentation()
       state.nextIndent = state.lineIndent
       if (
-        state.lookBlockIndent !== null
-        && stream.string.trim().length > 0
-        && state.lineIndent <= state.lookBlockIndent
+        state.lookBlockIndent !== null &&
+        stream.string.trim().length > 0 &&
+        state.lineIndent <= state.lookBlockIndent
       ) {
         state.lookBlockIndent = null
       }
       if (state.embeddedJavaScript) {
         const tail = stream.string.slice(state.lineIndent)
-        state.embeddedJavaScriptClosing = state.lineIndent === state.embeddedJavaScriptIndent
-          && (state.embeddedJavaScriptChecked
+        state.embeddedJavaScriptClosing =
+          state.lineIndent === state.embeddedJavaScriptIndent &&
+          (state.embeddedJavaScriptChecked
             ? /^`:\s*(?:\/\/.*)?$/u.test(tail)
             : /^`\s*(?:\/\/.*)?$/u.test(tail))
       }
       if (state.stringQuote && !state.layoutString) resetString(state)
       if (state.layoutString && state.interpolationDepth === 0) {
         const blank = stream.string.trim().length === 0
-        const closing = state.lineIndent === state.layoutIndent
-          && stream.string.slice(state.lineIndent).startsWith(state.stringQuote ?? '\0')
+        const closing =
+          state.lineIndent === state.layoutIndent &&
+          stream.string.slice(state.lineIndent).startsWith(state.stringQuote ?? '\0')
         if (closing) {
           if (state.lineIndent > 0) stream.match(/^\s+/u)
           stream.next()
@@ -396,10 +393,7 @@ const VelarParser: StreamParser<VelarStreamState> = {
         state.jsxExpressionDepth = state.jsxTagExpressionDepth + 1
         return 'punctuation'
       }
-      if (
-        state.jsxTagNameExpected
-        && stream.match(/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/u)
-      ) {
+      if (state.jsxTagNameExpected && stream.match(/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/u)) {
         state.jsxTagNameExpected = false
         return 'tag'
       }
@@ -485,7 +479,11 @@ const VelarParser: StreamParser<VelarStreamState> = {
     if (quote === '"' || quote === "'" || quote === '`')
       return beginString(stream, state, false, quote === '`')
 
-    if (stream.match(/^0(?:[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*|[bB][01](?:_?[01])*|[oO][0-7](?:_?[0-7])*)/u))
+    if (
+      stream.match(
+        /^0(?:[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*|[bB][01](?:_?[01])*|[oO][0-7](?:_?[0-7])*)/u
+      )
+    )
       return 'number'
     if (stream.match(/^(?:\d(?:_?\d)*(?:\.\d(?:_?\d)*)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?/u))
       return 'number'
@@ -500,9 +498,9 @@ const VelarParser: StreamParser<VelarStreamState> = {
           : 'propertyName'
       }
       if (
-        state.objectDepth > 0
-        && state.objectKeyExpected
-        && /^\s*(?::|[,}])/u.test(stream.string.slice(stream.pos))
+        state.objectDepth > 0 &&
+        state.objectKeyExpected &&
+        /^\s*(?::|[,}])/u.test(stream.string.slice(stream.pos))
       ) {
         state.objectKeyExpected = false
         return 'propertyName'
@@ -510,11 +508,12 @@ const VelarParser: StreamParser<VelarStreamState> = {
       if (state.objectDepth > 0 && state.objectKeyExpected) state.objectKeyExpected = false
       if (nextIdentifierStyle) return nextIdentifierStyle
       if (
-        state.lookBlockIndent !== null
-        && state.lineIndent > state.lookBlockIndent
-        && stream.string.slice(state.lineIndent, stream.start).trim().length === 0
-        && /^\s*=/u.test(stream.string.slice(stream.pos))
-      ) return 'propertyName'
+        state.lookBlockIndent !== null &&
+        state.lineIndent > state.lookBlockIndent &&
+        stream.string.slice(state.lineIndent, stream.start).trim().length === 0 &&
+        /^\s*=/u.test(stream.string.slice(stream.pos))
+      )
+        return 'propertyName'
       if (Keywords.has(word) || isExtensionContextualKeyword(stream, word)) {
         if (word === 'def') state.nextIdentifierStyle = 'variableName.definition.function'
         else if (word === 'class') state.nextIdentifierStyle = 'className.definition'
@@ -523,12 +522,12 @@ const VelarParser: StreamParser<VelarStreamState> = {
         else if (word === 'type' || word === 'enum' || word === 'interface')
           state.nextIdentifierStyle = 'typeName.definition'
         else if (
-          word === 'const'
-          || word === 'let'
-          || word === 'var'
-          || word === 'state'
-          || word === 'computed'
-          || word === 'resource'
+          word === 'const' ||
+          word === 'let' ||
+          word === 'var' ||
+          word === 'state' ||
+          word === 'computed' ||
+          word === 'resource'
         )
           state.nextIdentifierStyle = 'variableName.definition'
         if (word === 'look') state.pendingLookBlock = true
@@ -638,7 +637,9 @@ export function findVelarEmbeddedJavaScriptRanges(
       const embeddedBefore = state.embeddedJavaScript
       VelarParser.token(stream, state)
       if (stream.pos <= stream.start)
-        throw new Error('VelarScript editor parser did not advance while locating embedded JavaScript')
+        throw new Error(
+          'VelarScript editor parser did not advance while locating embedded JavaScript'
+        )
 
       if (!embeddedBefore && state.embeddedJavaScript) {
         bodyStart = boundary.nextStart
@@ -680,7 +681,11 @@ export function buildVelarEmbeddedJavaScriptHighlightDecorations(
   visibleRanges: readonly VelarEmbeddedJavaScriptRange[] = [{ from: 0, to: state.doc.length }],
   parsedRanges = parseVelarEmbeddedJavaScriptRanges(state.doc.toString())
 ): DecorationSet {
-  const decorations: Array<{ readonly from: number; readonly to: number; readonly value: Decoration }> = []
+  const decorations: Array<{
+    readonly from: number
+    readonly to: number
+    readonly value: Decoration
+  }> = []
   const marks = new Map<string, Decoration>()
 
   for (const embedded of parsedRanges) {
@@ -719,37 +724,39 @@ export function buildVelarEmbeddedJavaScriptHighlightDecorations(
   return builder.finish()
 }
 
-const velarEmbeddedJavaScriptHighlighting = Prec.highest(ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet
-    private parsedRanges: readonly ParsedVelarEmbeddedJavaScriptRange[]
+const velarEmbeddedJavaScriptHighlighting = Prec.highest(
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet
+      private parsedRanges: readonly ParsedVelarEmbeddedJavaScriptRange[]
 
-    constructor(view: EditorView) {
-      this.parsedRanges = parseVelarEmbeddedJavaScriptRanges(view.state.doc.toString())
-      this.decorations = this.build(view)
-    }
+      constructor(view: EditorView) {
+        this.parsedRanges = parseVelarEmbeddedJavaScriptRanges(view.state.doc.toString())
+        this.decorations = this.build(view)
+      }
 
-    public update(update: ViewUpdate): void {
-      if (update.docChanged)
-        this.parsedRanges = parseVelarEmbeddedJavaScriptRanges(update.state.doc.toString())
-      if (
-        update.docChanged
-        || update.viewportChanged
-        || update.transactions.some((transaction) => transaction.reconfigured)
-      )
-        this.decorations = this.build(update.view)
-    }
+      public update(update: ViewUpdate): void {
+        if (update.docChanged)
+          this.parsedRanges = parseVelarEmbeddedJavaScriptRanges(update.state.doc.toString())
+        if (
+          update.docChanged ||
+          update.viewportChanged ||
+          update.transactions.some((transaction) => transaction.reconfigured)
+        )
+          this.decorations = this.build(update.view)
+      }
 
-    private build(view: EditorView): DecorationSet {
-      return buildVelarEmbeddedJavaScriptHighlightDecorations(
-        view.state,
-        view.visibleRanges,
-        this.parsedRanges
-      )
-    }
-  },
-  { decorations: (plugin) => plugin.decorations }
-))
+      private build(view: EditorView): DecorationSet {
+        return buildVelarEmbeddedJavaScriptHighlightDecorations(
+          view.state,
+          view.visibleRanges,
+          this.parsedRanges
+        )
+      }
+    },
+    { decorations: (plugin) => plugin.decorations }
+  )
+)
 
 export function velarScript(): Extension {
   return [StreamLanguage.define(VelarParser), velarEmbeddedJavaScriptHighlighting]
@@ -773,7 +780,12 @@ export const VelarWorkbenchEditorLanguage = {
       { id: 'check', label: 'Check', command: 'velar', args: ['check'] },
       { id: 'run', label: 'Run Core Project', command: 'velar', args: ['run'] },
       { id: 'format', label: 'Format Project', command: 'velar', args: ['format'] },
-      { id: 'format-check', label: 'Check Formatting', command: 'velar', args: ['format', '--check'] },
+      {
+        id: 'format-check',
+        label: 'Check Formatting',
+        command: 'velar',
+        args: ['format', '--check'],
+      },
       { id: 'dev', label: 'Dev Server', command: 'velar', args: ['dev'] },
       { id: 'test', label: 'Test', command: 'velar', args: ['test'] },
       { id: 'test-browser', label: 'Browser Test', command: 'velar', args: ['test', '--browser'] },

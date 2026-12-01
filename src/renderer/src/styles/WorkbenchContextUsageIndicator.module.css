@@ -14,10 +14,10 @@
   display: contents;
 }
 
-.gauge [class*='_iconRing'] {
+.gauge [class*="_iconRing"] {
   box-shadow: none;
 }
 
-.gauge [class*='_iconOnly'] {
+.gauge [class*="_iconOnly"] {
   border-color: transparent;
 }

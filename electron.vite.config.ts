@@ -6,7 +6,10 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 
-import { isolateLinkedPackageWatcher, linkedPackageWatchIgnore } from './scripts/linkedPackageWatchPolicy'
+import {
+  isolateLinkedPackageWatcher,
+  linkedPackageWatchIgnore,
+} from './scripts/linkedPackageWatchPolicy'
 import mainExternalEsmPlatformPackages from './scripts/release/mainExternalEsmPlatformPackages.json'
 
 /**
@@ -32,15 +35,13 @@ function workbenchCssModuleName(name: string, filename: string): string {
   if (
     /^(?:0[1-9]|1[0-5])-[\w-]+\.module\.css$/u.test(
       relative(sharedWorkbenchStyleRoot, normalizedFilename)
-    )
-    || normalizedFilename === standaloneWorkbenchChatStyle
-  ) return `wb_${name}`
+    ) ||
+    normalizedFilename === standaloneWorkbenchChatStyle
+  )
+    return `wb_${name}`
 
   // 编号样式段和聊天壳共享类名；其余组件与 UI 包按文件隔离，避免 root/icon 等常见名称冲突。
-  const fileHash = createHash('sha256')
-    .update(normalizedFilename)
-    .digest('hex')
-    .slice(0, 8)
+  const fileHash = createHash('sha256').update(normalizedFilename).digest('hex').slice(0, 8)
   return `velar_${fileHash}_${name}`
 }
 

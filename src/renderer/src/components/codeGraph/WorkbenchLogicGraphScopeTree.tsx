@@ -1,9 +1,4 @@
-import {
-  type MouseEvent,
-  type ReactElement,
-  type ReactNode,
-  useMemo,
-} from 'react'
+import { type MouseEvent, type ReactElement, type ReactNode, useMemo } from 'react'
 import {
   CaretDownIcon,
   CaretRightIcon,
@@ -239,9 +234,8 @@ function ScopeTreeBranch({
     <>
       {nodes.map((node) => {
         const expandable = node.children.length > 0
-        const expanded = expandable && (
-          expansionOverrides.get(node.key) ?? node.kind === 'directory'
-        )
+        const expanded =
+          expandable && (expansionOverrides.get(node.key) ?? node.kind === 'directory')
         return (
           <div key={node.key}>
             <button

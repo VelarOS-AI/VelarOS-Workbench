@@ -3,20 +3,20 @@
   background: var(--surface-interaction-card);
 }
 
-.card[data-goal-status='paused'] {
+.card[data-goal-status="paused"] {
   background: color-mix(in srgb, var(--status-amber) 5%, transparent);
 }
 
-.card[data-goal-status='complete'] {
+.card[data-goal-status="complete"] {
   background: color-mix(in srgb, var(--status-green) 5%, transparent);
 }
 
-.card[data-goal-status='blocked'] {
+.card[data-goal-status="blocked"] {
   background: color-mix(in srgb, var(--status-red) 5.5%, transparent);
 }
 
-.card[data-goal-status='cancelled'],
-.card[data-goal-status='removed'] {
+.card[data-goal-status="cancelled"],
+.card[data-goal-status="removed"] {
   background: color-mix(in srgb, var(--background-panel) 90%, transparent);
 }
 

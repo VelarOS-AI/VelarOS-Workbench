@@ -14,10 +14,7 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import { WorkbenchFileWatcher } from '../src/main/workspace/watch/WorkbenchFileWatcher'
 import { isSameOrChildPath } from '../src/renderer/src/models/shared/workbenchUtils'
 import { type SystemWorkspaceFilesChangedEvent } from '../src/shared/contracts/system'
-import {
-  WorkbenchWatchChannels,
-  type WorkbenchWatchStatus,
-} from '../src/shared/workbenchWatch'
+import { WorkbenchWatchChannels, type WorkbenchWatchStatus } from '../src/shared/workbenchWatch'
 
 /**
  * 文件监听不会悄悄停掉：出错后按退避间隔重启，恢复时补发一次整个根目录的变更；起不来就把「不可用」

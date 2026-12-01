@@ -13,7 +13,10 @@ import { shouldRequestWorkbenchLanguageServiceCompletions } from '../src/rendere
 import { getWorkbenchCodeHighlightSpecs } from '../src/renderer/src/models/editor/workbenchCodeMirrorTheme'
 import { resolveWorkbenchFilePresentation } from '../src/renderer/src/models/files/workbenchFilePresentation'
 import { fileLanguage } from '../src/renderer/src/models/shared/workbenchUtils'
-import { getWorkbenchLanguageServiceDocumentId, resolveBuiltinWorkbenchLanguageService } from '../src/shared/workbenchLanguageServices'
+import {
+  getWorkbenchLanguageServiceDocumentId,
+  resolveBuiltinWorkbenchLanguageService,
+} from '../src/shared/workbenchLanguageServices'
 
 const samples = [
   ['Hello.java', 'Java', 'java', 'public class Hello { String name = "world"; }'],
@@ -88,7 +91,9 @@ test('Vue template attribute names are highlighted whole and their values retain
     { tag: tags.propertyName, class: 'property' },
   ])
   const highlighted = new Map<string, string>()
-  highlightTree(tree, style, (from, to, classes) => highlighted.set(content.slice(from, to), classes))
+  highlightTree(tree, style, (from, to, classes) =>
+    highlighted.set(content.slice(from, to), classes)
+  )
   for (const attribute of attributes) {
     const name = attribute.split('=')[0]!
     assert.equal(highlighted.get(name), 'attribute', name)
@@ -189,7 +194,9 @@ test('C and C++ share a clangd service and select syntax and document ids by fil
     const tree = ensureSyntaxTree(state, content.length, 1_000)
     assert.ok(tree)
     let hasKeywords = false
-    highlightTree(tree, highlighter, (_from, _to, classes) => { if (classes === 'keyword') hasKeywords = true })
+    highlightTree(tree, highlighter, (_from, _to, classes) => {
+      if (classes === 'keyword') hasKeywords = true
+    })
     assert.ok(hasKeywords, file)
   }
   assert.equal(resolveWorkbenchCodeMirrorLanguage(null, 'c++').languageId, 'cpp')
@@ -197,13 +204,15 @@ test('C and C++ share a clangd service and select syntax and document ids by fil
 
 test('C and C++ complete their own keywords without clangd and request pointer members from clangd', async () => {
   for (const [path, keyword, otherKeyword] of [
-    ['main.c', 'restrict', 'namespace'], ['main.cpp', 'namespace', 'restrict'],
+    ['main.c', 'restrict', 'namespace'],
+    ['main.cpp', 'namespace', 'restrict'],
   ] as const) {
     const support = resolveWorkbenchCodeMirrorLanguage(path, '')
     const source = resolveWorkbenchOfflineCodeCompletion(path)
     assert.ok(source)
     const state = EditorState.create({ doc: keyword.slice(0, 2), extensions: support.extension })
-    const options = (await source(new CompletionContext(state, state.doc.length, false)))?.options ?? []
+    const options =
+      (await source(new CompletionContext(state, state.doc.length, false)))?.options ?? []
     assert.ok(options.some((option) => option.label === keyword))
     assert.ok(!options.some((option) => option.label === otherKeyword))
     const comment = EditorState.create({ doc: `// ${keyword}`, extensions: support.extension })

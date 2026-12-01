@@ -6,7 +6,11 @@ import { join } from 'node:path'
 import { describe, mock, test } from 'bun:test'
 
 import type { WorkbenchContentSearchWorkerOptions } from '../src/main/workspace/ContentSearchWorkerHost'
-import { type WorkbenchReplaceContentFileRequest, type WorkbenchReplaceContentRequest, type WorkbenchReplaceContentResult } from '../src/shared/contracts/workbench'
+import {
+  type WorkbenchReplaceContentFileRequest,
+  type WorkbenchReplaceContentRequest,
+  type WorkbenchReplaceContentResult,
+} from '../src/shared/contracts/workbench'
 import type { WorkbenchFsCallResult } from '../src/shared/workbenchFs'
 import { WorkbenchFsChannels } from '../src/shared/workbenchFs'
 
@@ -34,11 +38,13 @@ const { registerWorkbenchFsIpc } = await import('../src/main/workspace/Workbench
 
 /** 「第一行\r\n中文测试\r\n」的 GBK 字节，CRLF 换行。 */
 const GbkCrlf = Uint8Array.from([
-  0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0xb2, 0xe2, 0xca, 0xd4, 0x0d, 0x0a,
+  0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0xb2, 0xe2, 0xca, 0xd4,
+  0x0d, 0x0a,
 ])
 /** 「第一行\r\n中文示例\r\n」的 GBK 字节。 */
 const GbkCrlfReplaced = Uint8Array.from([
-  0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0xca, 0xbe, 0xc0, 0xfd, 0x0d, 0x0a,
+  0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0xca, 0xbe, 0xc0, 0xfd,
+  0x0d, 0x0a,
 ])
 
 type Parts = ReturnType<typeof createWorkbenchAppParts>
@@ -63,7 +69,10 @@ async function withProject(
   }
 }
 
-async function snapshot(root: string, path: string): Promise<Pick<WorkbenchReplaceContentFileRequest, 'expectedModifiedAt' | 'expectedSize'>> {
+async function snapshot(
+  root: string,
+  path: string
+): Promise<Pick<WorkbenchReplaceContentFileRequest, 'expectedModifiedAt' | 'expectedSize'>> {
   const fileStats = await stat(join(root, path))
   return { expectedModifiedAt: fileStats.mtimeMs, expectedSize: fileStats.size }
 }
@@ -85,7 +94,10 @@ void describe('project replace in files that are not open', () => {
     await withProject(
       {
         'gbk.txt': GbkCrlf,
-        'bom.ts': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('let 测试 = 1\r\n', 'utf8')]),
+        'bom.ts': Buffer.concat([
+          Buffer.from([0xef, 0xbb, 0xbf]),
+          Buffer.from('let 测试 = 1\r\n', 'utf8'),
+        ]),
       },
       async ({ root, parts }) => {
         const result = await replace(parts, root, {
@@ -117,7 +129,10 @@ void describe('project replace in files that are not open', () => {
           files: [{ path: 'a.ts', matches: [{ line: 2, column: 1, endLine: 2, endColumn: 19 }] }],
         })
         assert.deepEqual(swapped.files, [{ path: 'a.ts', replacedCount: 1 }])
-        assert.equal(await readFile(join(root, 'a.ts'), 'utf8'), 'call(alpha, beta)\ncall(delta, gamma)\ncall(x, y)\n')
+        assert.equal(
+          await readFile(join(root, 'a.ts'), 'utf8'),
+          'call(alpha, beta)\ncall(delta, gamma)\ncall(x, y)\n'
+        )
 
         const all = await replace(parts, root, {
           query: 'CALL',
@@ -137,10 +152,19 @@ void describe('project replace in files that are not open', () => {
 
   void test('records the text before and after the replacement in local history', async () => {
     await withProject({ 'notes.md': 'old text\n' }, async ({ root, parts }) => {
-      await replace(parts, root, { query: 'old', replacement: 'new', files: [{ path: 'notes.md' }] })
+      await replace(parts, root, {
+        query: 'old',
+        replacement: 'new',
+        files: [{ path: 'notes.md' }],
+      })
       const history = parts.files.listLocalHistory({ projectRoot: root, path: 'notes.md' })
       const contents = history.entries.map(
-        (entry) => parts.files.readLocalHistorySnapshot({ projectRoot: root, path: 'notes.md', id: entry.id }).content
+        (entry) =>
+          parts.files.readLocalHistorySnapshot({
+            projectRoot: root,
+            path: 'notes.md',
+            id: entry.id,
+          }).content
       )
       assert.deepEqual(contents, ['new text\n', 'old text\n'])
     })
@@ -248,7 +272,12 @@ void describe('project replace in files that are not open', () => {
 
       for (const invalid of [
         { projectRoot: root, query: 'x', replacement: 'y', files: 'a.ts' },
-        { projectRoot: root, query: 'x', replacement: 'y', files: [{ path: 'a.ts', expectedModifiedAt: 1 }] },
+        {
+          projectRoot: root,
+          query: 'x',
+          replacement: 'y',
+          files: [{ path: 'a.ts', expectedModifiedAt: 1 }],
+        },
         {
           projectRoot: root,
           query: 'x',

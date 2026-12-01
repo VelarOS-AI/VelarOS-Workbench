@@ -58,10 +58,12 @@ export function describeWorkbenchProcessTarget(process: WorkbenchProcessTarget):
     return [process.program, ...process.argv.map(displayArgument)].join(' ')
 
   if (process.kind === 'python-script')
-    return ['python3', displayArgument(process.script), ...process.argv.map(displayArgument)].join(' ')
+    return ['python3', displayArgument(process.script), ...process.argv.map(displayArgument)].join(
+      ' '
+    )
 
   const script =
-    process.kind === 'node-package-bin' ? process.binName ?? process.packageName : process.script
+    process.kind === 'node-package-bin' ? (process.binName ?? process.packageName) : process.script
   const prefix = `node ${displayArgument(script)}`
   if (process.argv) return [prefix, ...process.argv.map(displayArgument)].join(' ')
   return process.args ? `${prefix} ${process.args}` : prefix
@@ -100,7 +102,9 @@ export function workbenchRunCommandKey(
       ? [target.kind, processIdentity(target.process)]
       : target?.kind === 'inspect-command'
         ? [target.kind, target.command]
-        : target ? processIdentity(target) : null
+        : target
+          ? processIdentity(target)
+          : null
   return JSON.stringify([
     launch?.configurationId ?? null,
     debug ?? (launch?.process ? processIdentity(launch.process) : ['shell', command]),
@@ -117,7 +121,7 @@ export function readWorkbenchGeneratedRunLaunch(
   const input = value.process
   const argv =
     Array.isArray(input.argv) && input.argv.every((argument) => typeof argument === 'string')
-      ? [...input.argv] as string[]
+      ? ([...input.argv] as string[])
       : null
   let process: WorkbenchProcessTarget
   if (input.kind === 'package-manager') {
@@ -143,7 +147,9 @@ export function readWorkbenchGeneratedRunLaunch(
     const arguments_: Nullable<WorkbenchNodeArguments> =
       argv && input.args === undefined
         ? { argv }
-        : typeof input.args === 'string' && input.argv === undefined ? { args: input.args } : null
+        : typeof input.args === 'string' && input.argv === undefined
+          ? { args: input.args }
+          : null
     if (!arguments_) return null
     if (input.kind === 'node-script') {
       if (typeof input.script !== 'string' || !input.script) return null

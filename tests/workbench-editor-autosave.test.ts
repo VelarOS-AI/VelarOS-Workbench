@@ -61,12 +61,16 @@ void describe('editor autosave', () => {
 
     // 失败的文件在退避期内不重试，其它改过的标签照常到点就存。
     assert.deepEqual(
-      selectDueWorkbenchEditorAutosaveTabs([link, other], failures, now + 1000).map((item) => item.path),
+      selectDueWorkbenchEditorAutosaveTabs([link, other], failures, now + 1000).map(
+        (item) => item.path
+      ),
       ['other.ts']
     )
     // 退避期过了，失败的文件再试一次。
     assert.deepEqual(
-      selectDueWorkbenchEditorAutosaveTabs([link, other], failures, now + 5000).map((item) => item.path),
+      selectDueWorkbenchEditorAutosaveTabs([link, other], failures, now + 5000).map(
+        (item) => item.path
+      ),
       ['link.ts', 'other.ts']
     )
   })
@@ -99,7 +103,10 @@ void describe('editor autosave', () => {
       resolveNextWorkbenchEditorAutosaveAt([failing, tab('fresh.ts', 'edited')], failures, now),
       now + WORKBENCH_EDITOR_AUTOSAVE_DELAY_MS
     )
-    assert.equal(resolveNextWorkbenchEditorAutosaveAt([tab('clean.ts', 'on disk')], failures, now), null)
+    assert.equal(
+      resolveNextWorkbenchEditorAutosaveAt([tab('clean.ts', 'on disk')], failures, now),
+      null
+    )
   })
 
   void test('only complete, modified tabs without a pending external change are autosaved', () => {
@@ -121,7 +128,10 @@ void describe('editor autosave', () => {
     const mixedEol = tab('a.ts', 'on disk', { textIssue: 'mixed-eol' })
     assert.equal(isWorkbenchEditorTabAutosavable(mixedEol), false)
     assert.equal(
-      isWorkbenchEditorTabAutosavable({ ...mixedEol, textConversion: { encoding: 'utf-8', eol: 'lf' } }),
+      isWorkbenchEditorTabAutosavable({
+        ...mixedEol,
+        textConversion: { encoding: 'utf-8', eol: 'lf' },
+      }),
       true
     )
   })
@@ -141,7 +151,13 @@ void describe('editor autosave', () => {
 
     assert.deepEqual([...pruned.keys()], ['still-failing.ts'])
     // 没有要撤的记录时原样返回，不触发多余的重渲染。
-    assert.equal(pruneWorkbenchEditorAutosaveFailures(pruned, new Map([['still-failing.ts', tab('still-failing.ts', 'x')]])), pruned)
+    assert.equal(
+      pruneWorkbenchEditorAutosaveFailures(
+        pruned,
+        new Map([['still-failing.ts', tab('still-failing.ts', 'x')]])
+      ),
+      pruned
+    )
   })
 
   void test('notifies once per file and reason', () => {
@@ -164,7 +180,10 @@ void describe('editor autosave', () => {
     assert.doesNotMatch(hook, /\.find\(\s*\(tab\) => !tab\.file\.truncated/u)
     assert.match(hook, /selectDueWorkbenchEditorAutosaveTabs\(/u)
     assert.match(hook, /dueTabs\.map\(async \(tab\)/u)
-    assert.match(hook, /recordWorkbenchEditorAutosaveFailure\(next, path, result\.error\.message, now\)/u)
+    assert.match(
+      hook,
+      /recordWorkbenchEditorAutosaveFailure\(next, path, result\.error\.message, now\)/u
+    )
     assert.match(hook, /notifiedFailureKeysRef\.current\.has\(noticeKey\)/u)
     assert.doesNotMatch(hook, /log\.debug/u)
     assert.match(controller, /workbench\.autosaveFailedTitle/u)

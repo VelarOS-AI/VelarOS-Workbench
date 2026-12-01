@@ -153,7 +153,8 @@ export interface WorkbenchConversationAnswerRequest extends WorkbenchConversatio
   answer: InteractionAnswer
 }
 
-export interface WorkbenchConversationUpdateGoalRequest extends WorkbenchConversationSessionRequest {
+export interface WorkbenchConversationUpdateGoalRequest
+  extends WorkbenchConversationSessionRequest {
   action: ChatGoalLifecycleAction
   baseRevision: number
 }
@@ -204,7 +205,12 @@ export interface ConversationThinkingProjection {
 export const ConversationScriptNotice = 'conversation-script'
 export type ConversationScriptKind = 'execute' | 'observe' | 'blobs'
 export type ConversationScriptStatus =
-  'writing' | 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+  | 'writing'
+  | 'queued'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
 /** 一段脚本（模型写的 execute / observe 程序）；discarded 表示这一回合协议没通过，卡片撤下。 */
 export interface ConversationScriptProjection {
   /** `conversation:script:${runId}:${turnId}:${index}`，追踪补上的是 `…:${executionId}` 或 `…:observe`。 */
@@ -231,7 +237,11 @@ export const ConversationScriptPreviewLimits = { inputChars: 2_000, outputChars:
 
 export const ConversationAgentNotice = 'conversation-agent'
 export type ConversationAgentStatus =
-  'running' | 'awaiting_input' | 'completed' | 'failed' | 'aborted'
+  | 'running'
+  | 'awaiting_input'
+  | 'completed'
+  | 'failed'
+  | 'aborted'
 /** 一次子任务（`velaros:agents`）派发或续跑：挂在派发它的那张脚本卡后面。 */
 export interface ConversationAgentProjection {
   /** `conversation:agent:${executionId}:${jobId}:${n}` */

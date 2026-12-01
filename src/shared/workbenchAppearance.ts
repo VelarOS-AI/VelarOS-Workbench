@@ -28,7 +28,14 @@ import {
 
 export type WorkbenchThemeId = 'light-modern' | 'dark-modern' | 'warm-paper' | 'midnight-blue'
 export type WorkbenchAccent =
-  'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'rose' | 'violet' | 'slate'
+  | 'blue'
+  | 'teal'
+  | 'green'
+  | 'amber'
+  | 'orange'
+  | 'rose'
+  | 'violet'
+  | 'slate'
 export type WorkbenchColorTokens = Record<`--${string}`, string>
 type Scale = readonly string[]
 

@@ -364,8 +364,9 @@ export class WorkbenchBrowserService {
     const record = this.refs.get(runtimeId)!
     const current = record.page
     if (
-      current && !current.close
-      && (!webContents || !current.webContents || current.webContents === webContents)
+      current &&
+      !current.close &&
+      (!webContents || !current.webContents || current.webContents === webContents)
     ) {
       if (webContents) current.webContents = webContents
       return current
@@ -390,7 +391,10 @@ export class WorkbenchBrowserService {
       page.preparing.delete(completion.promise)
       const current = this.refs.get(runtimeId)?.page
       if (
-        !current || current.preparing !== page.preparing || current.close || current.preparing.size
+        !current ||
+        current.preparing !== page.preparing ||
+        current.close ||
+        current.preparing.size
       )
         return
       // 裸 callback 不带 page 身份；整组实际准备结束后再读公开当前页快照。

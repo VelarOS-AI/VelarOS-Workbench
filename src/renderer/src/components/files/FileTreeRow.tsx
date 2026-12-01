@@ -10,11 +10,7 @@ import {
   useEffect,
   useRef,
 } from 'react'
-import {
-  ArrowBendUpRightIcon,
-  CaretDownIcon,
-  CaretRightIcon,
-} from '@phosphor-icons/react'
+import { ArrowBendUpRightIcon, CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
 import { type FileTreeNodeData } from '@renderer/models/files/fileTree.model'
 import { isWorkbenchTestDirectoryPath } from '@renderer/models/files/workbenchTestFile'
 import { keepFocusOutsideTreeAfterRename } from '@renderer/models/files/workbenchTreeRenameFocus'
@@ -189,7 +185,11 @@ export const FileTreeRow = memo(function FileTreeRow({
       ) : (
         <>
           <span className={styles.treeSpacer} />
-          <WorkbenchTreeEntryIcon path={entry.path} fileName={entry.name} fileKind={node.data.fileKind} />
+          <WorkbenchTreeEntryIcon
+            path={entry.path}
+            fileName={entry.name}
+            fileKind={node.data.fileKind}
+          />
         </>
       )}
       {node.isEditing ? (

@@ -69,7 +69,8 @@ function selectParentNode(
   if (!selectedNode || selectedNode.depth === 0) return null
 
   for (let index = selectedIndex - 1; index >= 0; index -= 1) {
-    if (nodes[index].depth === selectedNode.depth - 1) return { kind: 'select', path: nodes[index].entry.path }
+    if (nodes[index].depth === selectedNode.depth - 1)
+      return { kind: 'select', path: nodes[index].entry.path }
   }
 
   return null
@@ -85,7 +86,8 @@ export function getWorkbenchTreeKeyboardAction({
 
   const selectedIndex = getSelectedNodeIndex(visibleNodes, selectedPath)
   if (selectedIndex === -1) {
-    if (key === 'ArrowUp' || key === 'End') return selectNodeAtIndex(visibleNodes, visibleNodes.length - 1)
+    if (key === 'ArrowUp' || key === 'End')
+      return selectNodeAtIndex(visibleNodes, visibleNodes.length - 1)
 
     if (key === 'ArrowDown' || key === 'Home') return selectNodeAtIndex(visibleNodes, 0)
 
@@ -113,7 +115,8 @@ export function getWorkbenchTreeKeyboardAction({
   if (!selectedNode) return null
 
   if (key === 'Enter') {
-    if (selectedNode.entry.type === 'file') return { kind: 'open-file', path: selectedNode.entry.path }
+    if (selectedNode.entry.type === 'file')
+      return { kind: 'open-file', path: selectedNode.entry.path }
 
     return { kind: 'toggle-directory', path: selectedNode.entry.path }
   }
@@ -121,7 +124,8 @@ export function getWorkbenchTreeKeyboardAction({
   if (key === 'ArrowRight') {
     if (selectedNode.entry.type !== 'directory') return null
 
-    if (!expandedPaths.has(selectedNode.entry.path)) return { kind: 'toggle-directory', path: selectedNode.entry.path }
+    if (!expandedPaths.has(selectedNode.entry.path))
+      return { kind: 'toggle-directory', path: selectedNode.entry.path }
 
     const nextNode = visibleNodes[effectiveIndex + 1]
     return nextNode && nextNode.depth > selectedNode.depth
@@ -130,7 +134,8 @@ export function getWorkbenchTreeKeyboardAction({
   }
 
   if (key === 'ArrowLeft') {
-    if (selectedNode.entry.type === 'directory' && expandedPaths.has(selectedNode.entry.path)) return { kind: 'toggle-directory', path: selectedNode.entry.path }
+    if (selectedNode.entry.type === 'directory' && expandedPaths.has(selectedNode.entry.path))
+      return { kind: 'toggle-directory', path: selectedNode.entry.path }
 
     return selectParentNode(visibleNodes, effectiveIndex)
   }

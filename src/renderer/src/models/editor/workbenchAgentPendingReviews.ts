@@ -1,6 +1,9 @@
 import type { AgentEditUndoNotice } from '@shared/workbenchAgent'
 
-export type WorkbenchAgentReviewSource = Pick<AgentEditUndoNotice, 'projectRoot' | 'sessionId' | 'path'>
+export type WorkbenchAgentReviewSource = Pick<
+  AgentEditUndoNotice,
+  'projectRoot' | 'sessionId' | 'path'
+>
 
 export interface WorkbenchAgentReview {
   id: string

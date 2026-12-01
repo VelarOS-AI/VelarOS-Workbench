@@ -12,7 +12,7 @@
   flex: 1;
   grid-template-columns: minmax(110px, min(28%, 210px)) minmax(0, 1fr);
 }
-.body[data-empty='true'] {
+.body[data-empty="true"] {
   grid-template-columns: minmax(0, 1fr);
 }
 .taskList {
@@ -40,7 +40,7 @@
   cursor: pointer;
 }
 .taskItem:hover,
-.taskItem[aria-pressed='true'] {
+.taskItem[aria-pressed="true"] {
   background: var(--workbench-hover);
 }
 .taskItem code,
@@ -167,7 +167,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
-  .body[data-empty='true'] {
+  .body[data-empty="true"] {
     grid-template-rows: minmax(0, 1fr);
   }
   .taskList {

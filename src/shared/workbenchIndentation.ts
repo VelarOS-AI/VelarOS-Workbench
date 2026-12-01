@@ -20,7 +20,9 @@ export const DefaultWorkbenchTabSize = 4
  * 按正文识别缩进：缩进用制表符的行多就是制表符；否则看相邻两行缩进「加深」了几格，出现最多的那个宽度就是一级缩进
  * （退格可能一次退好几级，只看加深）。没有缩进过的行时识别不出来。
  */
-export function detectWorkbenchIndentation(content: string): Nullable<WorkbenchDetectedIndentation> {
+export function detectWorkbenchIndentation(
+  content: string
+): Nullable<WorkbenchDetectedIndentation> {
   let tabLines = 0
   let spaceLines = 0
   let previousSpaces: Nullable<number> = 0
@@ -44,7 +46,8 @@ export function detectWorkbenchIndentation(content: string): Nullable<WorkbenchD
       if (spaces) spaceLines += 1
       if (spaces !== null && previousSpaces !== null && spaces > previousSpaces) {
         const increase = spaces - previousSpaces
-        if (DetectableSpaceSizes.includes(increase)) increases.set(increase, (increases.get(increase) ?? 0) + 1)
+        if (DetectableSpaceSizes.includes(increase))
+          increases.set(increase, (increases.get(increase) ?? 0) + 1)
       }
       previousSpaces = spaces
     }

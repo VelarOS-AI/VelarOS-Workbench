@@ -10,14 +10,18 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { ConversationRenderSlotsProvider, useConversationRenderSlots } =
-  await import('@velaros-ai/ui/conversation')
-const { WorkbenchLocalizationProvider } =
-  await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
-const { standaloneWorkbenchConversationRenderSlots } =
-  await import('../src/renderer/src/runtime/conversation/standaloneWorkbenchConversationRenderSlots')
-const { WorkbenchRunChangesScopeContext } =
-  await import('../src/renderer/src/runtime/conversation/WorkbenchRunChangesCard')
+const { ConversationRenderSlotsProvider, useConversationRenderSlots } = await import(
+  '@velaros-ai/ui/conversation'
+)
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
+const { standaloneWorkbenchConversationRenderSlots } = await import(
+  '../src/renderer/src/runtime/conversation/standaloneWorkbenchConversationRenderSlots'
+)
+const { WorkbenchRunChangesScopeContext } = await import(
+  '../src/renderer/src/runtime/conversation/WorkbenchRunChangesCard'
+)
 
 type SlotMessage = Parameters<
   ReturnType<typeof useConversationRenderSlots>['messageFileChangeSummary']

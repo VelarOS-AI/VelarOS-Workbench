@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { expect, test } from 'bun:test'
 
 import { WorkbenchNativeAppearance } from '../src/main/projects/WorkbenchNativeAppearance'
-import { getWorkbenchColorTokens, getWorkbenchNativeAppearance } from '../src/shared/workbenchAppearance'
+import {
+  getWorkbenchColorTokens,
+  getWorkbenchNativeAppearance,
+} from '../src/shared/workbenchAppearance'
 
 test('native chrome follows the app theme across windows and the next launch', () => {
   const directory = mkdtempSync(join(tmpdir(), 'wb-native-appearance-'))

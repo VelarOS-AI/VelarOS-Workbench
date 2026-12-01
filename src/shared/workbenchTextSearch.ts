@@ -229,7 +229,8 @@ export function previewWorkbenchTextSearchReplacement(
 
   matcher.pattern.lastIndex = 0
   const match = matcher.pattern.exec(matchedText)
-  const groups = match && match.index === 0 && match[0].length === matchedText.length ? match : [matchedText]
+  const groups =
+    match && match.index === 0 && match[0].length === matchedText.length ? match : [matchedText]
   return expandWorkbenchTextSearchReplacement(matcher.query, replacement, groups)
 }
 
@@ -288,8 +289,9 @@ function moveLineCursor(content: string, cursor: LineCursor, position: number): 
 /** 与 CodeMirror 一样：匹配两头各自要么不挨着词字符，要么本身不是词字符。 */
 function isWholeWordMatch(content: string, from: number, to: number): boolean {
   return (
-    (!isWordCharacter(characterBefore(content, from)) || !isWordCharacter(characterAt(content, from)))
-    && (!isWordCharacter(characterAt(content, to)) || !isWordCharacter(characterBefore(content, to)))
+    (!isWordCharacter(characterBefore(content, from)) ||
+      !isWordCharacter(characterAt(content, from))) &&
+    (!isWordCharacter(characterAt(content, to)) || !isWordCharacter(characterBefore(content, to)))
   )
 }
 
@@ -311,7 +313,9 @@ function characterBefore(text: string, index: number): string {
 }
 
 function codePointLength(text: string, index: number): number {
-  return isHighSurrogate(text.charCodeAt(index)) && isLowSurrogate(text.charCodeAt(index + 1)) ? 2 : 1
+  return isHighSurrogate(text.charCodeAt(index)) && isLowSurrogate(text.charCodeAt(index + 1))
+    ? 2
+    : 1
 }
 
 function skipLowSurrogate(text: string, index: number): number {
@@ -331,8 +335,16 @@ function isLowSurrogate(code: number): boolean {
 }
 
 function isWhitespace(code: number): boolean {
-  return code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c || code === 0x0d || code === 0xa0
-    || code === 0xfeff || code === 0x3000
+  return (
+    code === 0x20 ||
+    code === 0x09 ||
+    code === 0x0b ||
+    code === 0x0c ||
+    code === 0x0d ||
+    code === 0xa0 ||
+    code === 0xfeff ||
+    code === 0x3000
+  )
 }
 
 /**

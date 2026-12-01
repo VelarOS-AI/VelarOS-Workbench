@@ -19,10 +19,13 @@ function source(path: string): string {
 
 void describe('Workbench console output highlighting', () => {
   void test('keeps the foreground through style-only SGR codes and resets it with 39', () => {
-    assert.deepEqual(highlightWorkbenchConsoleOutput('\u001B[31mred\u001B[1m bold\u001B[39m plain'), [
-      { text: 'red bold', kind: 'ansiRed' },
-      { text: ' plain', kind: 'plain' },
-    ])
+    assert.deepEqual(
+      highlightWorkbenchConsoleOutput('\u001B[31mred\u001B[1m bold\u001B[39m plain'),
+      [
+        { text: 'red bold', kind: 'ansiRed' },
+        { text: ' plain', kind: 'plain' },
+      ]
+    )
   })
 
   void test('renders indexed and true-color foregrounds without treating payloads as ANSI codes', () => {
@@ -41,10 +44,9 @@ void describe('Workbench console output highlighting', () => {
   })
 
   void test('does not reinterpret extended background palette values as foreground colors', () => {
-    assert.deepEqual(
-      highlightWorkbenchConsoleOutput('\u001B[48;5;31mbackground only\u001B[0m'),
-      [{ text: 'background only', kind: 'plain' }]
-    )
+    assert.deepEqual(highlightWorkbenchConsoleOutput('\u001B[48;5;31mbackground only\u001B[0m'), [
+      { text: 'background only', kind: 'plain' },
+    ])
   })
 
   void test('keeps colored URLs clickable', () => {

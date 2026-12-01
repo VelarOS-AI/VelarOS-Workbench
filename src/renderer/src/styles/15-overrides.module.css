@@ -1,7 +1,7 @@
 @reference "./index.css";
 
-.root [data-slot='button']:hover,
-.root [data-slot='button']:active {
+.root [data-slot="button"]:hover,
+.root [data-slot="button"]:active {
   transform: none;
 }
 
@@ -21,7 +21,7 @@
   transform: none;
 }
 
-.workbenchShell .panelHeader > [data-slot='button'],
+.workbenchShell .panelHeader > [data-slot="button"],
 .workbenchShell .panelActions button,
 .workbenchShell .treeOptionsMenu button,
 .workbenchShell .editorTabContextMenu button {
@@ -38,7 +38,7 @@
   background: transparent;
 }
 
-.workbenchShell .panelHeader > [data-slot='button'],
+.workbenchShell .panelHeader > [data-slot="button"],
 .workbenchShell .panelActions button {
   width: 26px;
   height: 26px;
@@ -111,10 +111,10 @@
   background: transparent;
 }
 
-.workbenchShell .panelHeader > [data-slot='button']:hover,
-.workbenchShell .panelActions button:hover:not([data-active='true']),
+.workbenchShell .panelHeader > [data-slot="button"]:hover,
+.workbenchShell .panelActions button:hover:not([data-active="true"]),
 .workbenchShell .editorTabActionButton:hover,
-.workbenchShell .editorTabActionButton[aria-expanded='true'],
+.workbenchShell .editorTabActionButton[aria-expanded="true"],
 .workbenchShell .editorTabClose:hover,
 .workbenchShell .editorTabListClose:hover,
 .workbenchShell .workbenchContextMenuItem:hover,
@@ -124,30 +124,30 @@
   background: var(--workbench-hover);
 }
 
-.workbenchShell .panelActions [data-active='true'] {
+.workbenchShell .panelActions [data-active="true"] {
   color: var(--workbench-text);
   background: var(--chrome-rail-selected-bg);
   font-weight: 600;
 }
 
-.workbenchShell .panelActions button[data-active='true']:hover {
+.workbenchShell .panelActions button[data-active="true"]:hover {
   color: var(--workbench-text);
   background: var(--chrome-rail-selected-bg);
 }
 
-.workbenchShell .leftToolButton:hover:not([data-active='true']),
+.workbenchShell .leftToolButton:hover:not([data-active="true"]),
 .workbenchShell .rightToolButton:hover:not(.rightToolButtonActive),
-.workbenchShell .bottomToolRailButton:hover:not([data-active='true']) {
+.workbenchShell .bottomToolRailButton:hover:not([data-active="true"]) {
   color: var(--workbench-text);
   background: var(--chrome-rail-hover-bg);
 }
 
-.workbenchShell .leftToolButton[data-active='true'],
-.workbenchShell .leftToolButton[data-active='true']:hover,
+.workbenchShell .leftToolButton[data-active="true"],
+.workbenchShell .leftToolButton[data-active="true"]:hover,
 .workbenchShell .rightToolButtonActive,
 .workbenchShell .rightToolButtonActive:hover,
-.workbenchShell .bottomToolRailButton[data-active='true'],
-.workbenchShell .bottomToolRailButton[data-active='true']:hover {
+.workbenchShell .bottomToolRailButton[data-active="true"],
+.workbenchShell .bottomToolRailButton[data-active="true"]:hover {
   color: var(--workbench-text);
   background: var(--chrome-rail-selected-bg);
   font-weight: 600;
@@ -183,13 +183,13 @@
     border-left: 0;
   }
 
-  .ideRightPane[data-open='false'],
-  .rightToolPanel[data-open='false'] {
+  .ideRightPane[data-open="false"],
+  .rightToolPanel[data-open="false"] {
     min-height: 0;
   }
 
-  .ideRightPane[data-open='false'] .rightToolStrip,
-  .rightToolPanel[data-open='false'] + .rightToolRail .rightToolStrip {
+  .ideRightPane[data-open="false"] .rightToolStrip,
+  .rightToolPanel[data-open="false"] + .rightToolRail .rightToolStrip {
     flex-direction: column;
     justify-content: flex-start;
   }

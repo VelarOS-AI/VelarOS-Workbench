@@ -40,7 +40,13 @@ describe('main-process text follows the interface language', () => {
     expect(getWorkbenchMainLocale()).toBe('en-US')
     installProjectHubMenu(windows as never)
     expect(labelsSince(0)).toEqual(
-      expect.arrayContaining(['File', 'New Project…', 'Recent Projects', 'No Recent Projects', 'View'])
+      expect.arrayContaining([
+        'File',
+        'New Project…',
+        'Recent Projects',
+        'No Recent Projects',
+        'View',
+      ])
     )
 
     const beforeSwitch = builtTemplates.length
@@ -71,7 +77,9 @@ describe('main-process text follows the interface language', () => {
 
     setWorkbenchMainLocale('en-US')
     expect(messageOf(() => paths.normalizeEntryName(''))).toBe('Enter a name.')
-    expect(messageOf(() => paths.resolveProjectRootSync(' '))).toBe('Choose a project folder first.')
+    expect(messageOf(() => paths.resolveProjectRootSync(' '))).toBe(
+      'Choose a project folder first.'
+    )
     setWorkbenchMainLocale('zh-CN')
     expect(messageOf(() => paths.normalizeEntryName(''))).toBe('名称不能为空。')
   })

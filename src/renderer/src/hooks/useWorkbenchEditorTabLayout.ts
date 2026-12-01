@@ -61,7 +61,11 @@ export function useWorkbenchEditorTabLayout() {
    * 最后在哪一组要看它）。
    */
   const moveOpenFileToGroup = useMemoizedFn(
-    (path: string, groupIndex: number, beforePath?: Nullable<string>): WorkbenchEditorGroupsLayout => {
+    (
+      path: string,
+      groupIndex: number,
+      beforePath?: Nullable<string>
+    ): WorkbenchEditorGroupsLayout => {
       commitLayout(moveWorkbenchEditorTabToGroup(layoutRef.current, path, groupIndex, beforePath))
       return layoutRef.current
     }

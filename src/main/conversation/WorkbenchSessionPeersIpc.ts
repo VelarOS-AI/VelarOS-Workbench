@@ -117,7 +117,10 @@ export function registerWorkbenchSessionPeersIpc(options: {
       try {
         send(sender, { type: 'cancel', task, message })
       } catch (error) {
-        Log.tag('WorkbenchSessionPeersIpc').warn('投递准备已撤销，窗口未收到通知', { inputId: task.inputId, error })
+        Log.tag('WorkbenchSessionPeersIpc').warn('投递准备已撤销，窗口未收到通知', {
+          inputId: task.inputId,
+          error,
+        })
       }
     },
   })

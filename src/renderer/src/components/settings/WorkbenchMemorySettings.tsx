@@ -1,11 +1,4 @@
-import {
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrainIcon, EyeIcon, EyeSlashIcon, TrashIcon } from '@phosphor-icons/react'
 import {
   useWorkbenchI18n,
@@ -112,7 +105,7 @@ export function WorkbenchMemorySettings({
     if (viewOwnerRef.current !== owner || owner.removal !== removal) return
     owner.removal = null
     setRemovingId(null)
-    setConfirmingId((current) => current === removal.entryId ? null : current)
+    setConfirmingId((current) => (current === removal.entryId ? null : current))
     if (!result.ok) {
       setError({ kind: 'remove', message: result.message })
       return

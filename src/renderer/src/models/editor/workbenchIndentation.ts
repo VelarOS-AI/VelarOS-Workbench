@@ -9,7 +9,10 @@ import {
 import type { WorkbenchEditorConfigProperties } from './workbenchEditorConfig'
 
 // 识别逻辑在 shared：语言服务的 worker 也用它看别的文件的缩进。
-export { detectWorkbenchIndentation, type WorkbenchDetectedIndentation } from '@shared/workbenchIndentation'
+export {
+  detectWorkbenchIndentation,
+  type WorkbenchDetectedIndentation,
+} from '@shared/workbenchIndentation'
 
 /** 一个文件的缩进：用空格还是制表符、一级几格，以及制表符显示多宽。 */
 export interface WorkbenchIndentation {
@@ -61,11 +64,18 @@ export function resolveWorkbenchIndentation({
   editorConfig: Nullable<WorkbenchEditorConfigProperties>
   override?: Nullable<WorkbenchIndentationOverride>
 }): WorkbenchIndentation {
-  if (override) return { style: override.style, size: override.size, tabSize: override.size, source: 'override' }
+  if (override)
+    return {
+      style: override.style,
+      size: override.size,
+      tabSize: override.size,
+      source: 'override',
+    }
   const fallback = defaultWorkbenchIndentation(path)
   const configured = !!editorConfig && (!!editorConfig.indentStyle || !!editorConfig.indentSize)
   const style = editorConfig?.indentStyle ?? detected?.style ?? fallback.style
-  const configuredSize = editorConfig?.indentSize === 'tab' ? editorConfig.tabWidth : editorConfig?.indentSize
+  const configuredSize =
+    editorConfig?.indentSize === 'tab' ? editorConfig.tabWidth : editorConfig?.indentSize
   const source = configured ? 'editorconfig' : detected ? 'detected' : 'default'
 
   if (style === 'tab') {
@@ -73,7 +83,9 @@ export function resolveWorkbenchIndentation({
     return { style, size: tabSize, tabSize, source }
   }
   const size =
-    configuredSize ?? (detected?.style === 'space' ? detected.size : undefined) ?? (fallback.style === 'space' ? fallback.size : 2)
+    configuredSize ??
+    (detected?.style === 'space' ? detected.size : undefined) ??
+    (fallback.style === 'space' ? fallback.size : 2)
   return { style, size, tabSize: editorConfig?.tabWidth ?? size, source }
 }
 
@@ -112,12 +124,14 @@ export function buildWorkbenchIndentationConversion(
     if (!indent) continue
     let columns = 0
     for (const char of indent)
-      columns = char === '\t' ? (Math.floor(columns / currentTabSize) + 1) * currentTabSize : columns + 1
+      columns =
+        char === '\t' ? (Math.floor(columns / currentTabSize) + 1) * currentTabSize : columns + 1
     const next =
       target.style === 'tab'
         ? '\t'.repeat(Math.floor(columns / target.size)) + ' '.repeat(columns % target.size)
         : ' '.repeat(columns)
-    if (next !== indent) changes.push({ from: line.from, to: line.from + indent.length, insert: next })
+    if (next !== indent)
+      changes.push({ from: line.from, to: line.from + indent.length, insert: next })
   }
   return changes
 }

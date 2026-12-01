@@ -84,7 +84,9 @@ function parseFileUrl(url: string): Nullable<Omit<WorkbenchTerminalFileLink, 'st
   const match = /^file:\/\/[^/]*(\/.*?)(?::(\d+)(?::(\d+))?)?$/iu.exec(url)
   if (!match) return null
   const path = decodeFileUrlPath(match[1]!)
-  return path ? { path, ...withLocation(toPositiveNumber(match[2]), toPositiveNumber(match[3])) } : null
+  return path
+    ? { path, ...withLocation(toPositiveNumber(match[2]), toPositiveNumber(match[3])) }
+    : null
 }
 
 /** `file://` 网址里的路径：解开 URL 编码；Windows 的 `/C:/x` 去掉开头的斜杠。 */
@@ -98,7 +100,10 @@ function decodeFileUrlPath(encoded: string): Nullable<string> {
   }
 }
 
-function withLocation(line: number | undefined, column: number | undefined): Pick<WorkbenchTerminalFileLink, 'line' | 'column'> {
+function withLocation(
+  line: number | undefined,
+  column: number | undefined
+): Pick<WorkbenchTerminalFileLink, 'line' | 'column'> {
   if (line === undefined) return {}
   return column === undefined ? { line } : { line, column }
 }
@@ -120,7 +125,10 @@ export function parseWorkbenchTerminalCwdReport(data: string): Nullable<string> 
 /**
  * 按目录把路径解析成绝对路径（统一用 `/`，折掉 `.`、`..`）。`~` 开头的解析不了（renderer 不知道家目录），给 null。
  */
-export function resolveWorkbenchTerminalLinkPath(directory: string, path: string): Nullable<string> {
+export function resolveWorkbenchTerminalLinkPath(
+  directory: string,
+  path: string
+): Nullable<string> {
   const normalized = path.replaceAll('\\', '/')
   if (normalized.startsWith('~')) return null
   const absolute =
@@ -141,9 +149,15 @@ export function resolveWorkbenchTerminalLinkPath(directory: string, path: string
  * 绝对路径相对项目根的路径；不在项目里给 null。macOS 上 `/tmp` 就是 `/private/tmp`，两种写法都认；
  * Windows 的盘符与路径不分大小写。
  */
-export function toWorkbenchProjectRelativePath(projectRoot: string, absolutePath: string): Nullable<string> {
+export function toWorkbenchProjectRelativePath(
+  projectRoot: string,
+  absolutePath: string
+): Nullable<string> {
   const root = projectRoot.replaceAll('\\', '/').replace(/\/+$/u, '')
-  const roots = [root, root.startsWith('/private/') ? root.slice('/private'.length) : `/private${root}`]
+  const roots = [
+    root,
+    root.startsWith('/private/') ? root.slice('/private'.length) : `/private${root}`,
+  ]
   const caseInsensitive = /^[A-Za-z]:\//u.test(root)
   for (const candidate of roots) {
     const prefix = `${candidate}/`
@@ -158,7 +172,11 @@ export function toWorkbenchProjectRelativePath(projectRoot: string, absolutePath
  * 一个终端路径可能指的项目文件，按先后试：先按 shell 当前目录，再按项目根（`cd` 进子目录后打印的项目
  * 相对路径）。`git diff` 的 `a/`、`b/` 前缀也试一下去掉的。
  */
-export function listWorkbenchTerminalLinkCandidates(projectRoot: string, cwd: string, path: string): string[] {
+export function listWorkbenchTerminalLinkCandidates(
+  projectRoot: string,
+  cwd: string,
+  path: string
+): string[] {
   const normalized = path.replaceAll('\\', '/')
   const paths = /^[ab]\/./u.test(normalized) ? [normalized, normalized.slice(2)] : [normalized]
   const candidates: string[] = []

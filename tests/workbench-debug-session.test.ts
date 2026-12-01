@@ -65,7 +65,8 @@ function createHarness(options: { startResults?: Array<'ok' | 'fail' | 'hold'> }
       started += 1
       const sessionId = `debug-${started}`
       const result = startResults[started - 1] ?? 'ok'
-      if (result === 'fail') return { ok: false, message: '要调试的脚本不是文件：src', code: 'VALIDATION' }
+      if (result === 'fail')
+        return { ok: false, message: '要调试的脚本不是文件：src', code: 'VALIDATION' }
       if (result === 'hold') await new Promise<void>((resolve) => held.push(resolve))
       return {
         ok: true,
@@ -81,7 +82,13 @@ function createHarness(options: { startResults?: Array<'ok' | 'fail' | 'hold'> }
     stop: async (request) => {
       calls.push(['stop', request])
       // 主进程结束了会话之后才回：这期间先把「结束了」推过来。
-      listener({ type: 'ended', sessionId: request.sessionId, reason: 'stopped', exitCode: null, message: null })
+      listener({
+        type: 'ended',
+        sessionId: request.sessionId,
+        reason: 'stopped',
+        exitCode: null,
+        message: null,
+      })
       return { ok: true, value: undefined }
     },
     control: async (request) => {
@@ -119,7 +126,10 @@ function createHarness(options: { startResults?: Array<'ok' | 'fail' | 'hold'> }
     },
     evaluate: async (request) => {
       calls.push(['evaluate', request])
-      return { ok: true, value: { value: { type: 'number', text: '5', objectId: null }, error: null } }
+      return {
+        ok: true,
+        value: { value: { type: 'number', text: '5', objectId: null }, error: null },
+      }
     },
     onEvent: (next) => {
       listener = next
@@ -136,7 +146,8 @@ function createHarness(options: { startResults?: Array<'ok' | 'fail' | 'hold'> }
       return () => breakpointListeners.delete(next)
     },
     publishStatus: (status) => statuses.push(status),
-    revealLocation: (location) => revealed.push(`${location.path}:${location.line}:${location.column}`),
+    revealLocation: (location) =>
+      revealed.push(`${location.path}:${location.line}:${location.column}`),
     openPanel: () => {
       panelOpened += 1
     },
@@ -210,7 +221,8 @@ void describe('debug session in the window', () => {
       breakpoints: [{ path: 'src/a.ts', line: 3, verified: false, resolvedLine: null }],
     })
     assert.equal(
-      session.getSnapshot().breakpointStatuses.get(workbenchBreakpointKey('src\\a.ts', 3))?.verified,
+      session.getSnapshot().breakpointStatuses.get(workbenchBreakpointKey('src\\a.ts', 3))
+        ?.verified,
       false
     )
 
@@ -241,7 +253,10 @@ void describe('debug session in the window', () => {
       topFrame: false,
     })
     assert.equal(readWorkbenchDebugPausedLine(session.getSnapshot(), Root, 'src/main.ts'), null)
-    assert.equal(readWorkbenchDebugPausedLine(session.getSnapshot(), '/projects/other', 'src/a.ts'), null)
+    assert.equal(
+      readWorkbenchDebugPausedLine(session.getSnapshot(), '/projects/other', 'src/a.ts'),
+      null
+    )
 
     // 在调用栈里选外层的一帧：变量与求值按它来，文件带到眼前。项目之外的帧能选，但没有文件可开。
     session.selectFrame(2)
@@ -265,7 +280,10 @@ void describe('debug session in the window', () => {
     assert.deepEqual((await session.getVariables('f1-scope'))?.variables[0]?.name, 'n')
     assert.equal(await session.getVariables('gone'), null)
     assert.deepEqual(harness.calls.slice(1), [
-      ['evaluate', { sessionId: 'debug-1', expression: 'n + 3', frameId: 'f1', sideEffectFree: false }],
+      [
+        'evaluate',
+        { sessionId: 'debug-1', expression: 'n + 3', frameId: 'f1', sideEffectFree: false },
+      ],
       ['evaluate', { sessionId: 'debug-1', expression: 'n', frameId: 'f1', sideEffectFree: true }],
       ['getVariables', { sessionId: 'debug-1', objectId: 'f1-scope' }],
       ['getVariables', { sessionId: 'debug-1', objectId: 'gone' }],
@@ -290,17 +308,32 @@ void describe('debug session in the window', () => {
       line: 4,
       topFrame: true,
     })
-    assert.deepEqual(harness.calls.at(-1), ['control', { sessionId: 'debug-1', action: 'step-over' }])
+    assert.deepEqual(harness.calls.at(-1), [
+      'control',
+      { sessionId: 'debug-1', action: 'step-over' },
+    ])
     // 单步走出来的停顿把位置带到眼前，但不去动底部的面板（用户可能正看着输出）。
     assert.deepEqual(harness.revealed.at(-1), 'src/a.ts:4:3')
     assert.equal(harness.panelOpened(), 1)
 
     // 别的会话（上一次调试的尾巴）的事件不算数。
-    harness.emit({ type: 'ended', sessionId: 'debug-0', reason: 'exited', exitCode: 1, message: null })
+    harness.emit({
+      type: 'ended',
+      sessionId: 'debug-0',
+      reason: 'exited',
+      exitCode: 1,
+      message: null,
+    })
     assert.ok(session.getSnapshot().session)
 
     // 程序退出：回到没有在调试，记着是怎么结束的。
-    harness.emit({ type: 'ended', sessionId: 'debug-1', reason: 'exited', exitCode: 3, message: null })
+    harness.emit({
+      type: 'ended',
+      sessionId: 'debug-1',
+      reason: 'exited',
+      exitCode: 3,
+      message: null,
+    })
     assert.deepEqual(session.getSnapshot(), {
       session: null,
       pause: null,
@@ -345,7 +378,10 @@ void describe('debug session in the window', () => {
     await tick()
     harness.setBreakpoints([{ path: 'src/b.ts', line: 8 }])
     harness.setExceptionPause(false)
-    assert.deepEqual(harness.calls.map(([method]) => method), ['start'])
+    assert.deepEqual(
+      harness.calls.map(([method]) => method),
+      ['start']
+    )
 
     harness.release()
     await starting
@@ -354,9 +390,8 @@ void describe('debug session in the window', () => {
       ['setBreakpoints', { sessionId: 'debug-1', breakpoints: [{ path: 'src/b.ts', line: 8 }] }],
     ])
     assert.equal(
-      harness.session
-        .getSnapshot()
-        .breakpointStatuses.get(workbenchBreakpointKey('src/b.ts', 8))?.verified,
+      harness.session.getSnapshot().breakpointStatuses.get(workbenchBreakpointKey('src/b.ts', 8))
+        ?.verified,
       true
     )
   })
@@ -368,7 +403,8 @@ void describe('debug session in the window', () => {
     let attempts = 0
     harness.bridge.setBreakpoints = async (request) => {
       attempts += 1
-      if (attempts === 1) return { ok: false, code: 'UNAVAILABLE', message: 'Inspector unavailable' }
+      if (attempts === 1)
+        return { ok: false, code: 'UNAVAILABLE', message: 'Inspector unavailable' }
       return sendBreakpoints(request)
     }
 
@@ -381,9 +417,8 @@ void describe('debug session in the window', () => {
     await tick()
     assert.equal(attempts, 2)
     assert.equal(
-      harness.session
-        .getSnapshot()
-        .breakpointStatuses.get(workbenchBreakpointKey('src/b.ts', 8))?.verified,
+      harness.session.getSnapshot().breakpointStatuses.get(workbenchBreakpointKey('src/b.ts', 8))
+        ?.verified,
       true
     )
   })
@@ -395,7 +430,8 @@ void describe('debug session in the window', () => {
     let attempts = 0
     harness.bridge.setExceptionPause = async (request) => {
       attempts += 1
-      if (attempts === 1) return { ok: false, code: 'UNAVAILABLE', message: 'Inspector unavailable' }
+      if (attempts === 1)
+        return { ok: false, code: 'UNAVAILABLE', message: 'Inspector unavailable' }
       return sendExceptionPause(request)
     }
 
@@ -432,7 +468,13 @@ void describe('debug session in the window', () => {
 
     // 程序自己退出、用户结束的：不去动底部的面板。
     await harness.start()
-    harness.emit({ type: 'ended', sessionId: 'debug-2', reason: 'exited', exitCode: 0, message: null })
+    harness.emit({
+      type: 'ended',
+      sessionId: 'debug-2',
+      reason: 'exited',
+      exitCode: 0,
+      message: null,
+    })
     assert.equal(harness.panelOpened(), 1)
   })
 
@@ -453,7 +495,9 @@ void describe('debug session in the window', () => {
     const [second, third] = await Promise.all([harness.start(), harness.start()])
     assert.deepEqual([second.sessionId, third.sessionId], ['debug-2', 'debug-3'])
     assert.deepEqual(
-      harness.calls.map(([method, request]) => `${method}:${(request as { sessionId?: string }).sessionId ?? ''}`),
+      harness.calls.map(
+        ([method, request]) => `${method}:${(request as { sessionId?: string }).sessionId ?? ''}`
+      ),
       ['start:', 'stop:debug-1', 'start:', 'stop:debug-2', 'start:']
     )
     assert.equal(harness.session.getSnapshot().session?.sessionId, 'debug-3')

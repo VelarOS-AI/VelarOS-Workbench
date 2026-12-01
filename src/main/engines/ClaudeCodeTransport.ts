@@ -100,9 +100,10 @@ export class ClaudeCodeTransport {
         const stderr = [spawnError?.message, this.stderrTail.trim()]
           .filter(isNonBlankString)
           .join('\n')
-        const reason = !stderr && this.closeReason !== undefined
-          ? this.closeReason
-          : new AppError('UNAVAILABLE', describeExit(code, signal, stderr))
+        const reason =
+          !stderr && this.closeReason !== undefined
+            ? this.closeReason
+            : new AppError('UNAVAILABLE', describeExit(code, signal, stderr))
         for (const request of this.pending.values()) request.reject(reason)
         this.pending.clear()
         for (const controller of this.inbound.values()) controller.abort(reason)

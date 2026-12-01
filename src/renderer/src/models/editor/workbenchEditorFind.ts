@@ -51,7 +51,6 @@ const findScopeField = StateField.define<Nullable<FindScope>>({
     ),
 })
 
-
 /** 查找范围之外的匹配不算（这个函数的身份参与查询比较，得是同一个）。 */
 function insideFindScope(_match: string, state: EditorState, from: number, to: number): boolean {
   const scope = state.field(findScopeField, false)
@@ -88,7 +87,10 @@ export function buildWorkbenchEditorSearchQuery(request: WorkbenchEditorFindRequ
 }
 
 /** 打开（或更新）查找：面板没开就先开，再换上查找栏的查找词与选项。 */
-export function applyWorkbenchEditorFind(view: EditorView, request: WorkbenchEditorFindRequest): void {
+export function applyWorkbenchEditorFind(
+  view: EditorView,
+  request: WorkbenchEditorFindRequest
+): void {
   // 打开面板时 CodeMirror 会拿选中文字当查找词，所以先开面板、再设查找词。
   if (!searchPanelOpen(view.state)) openSearchPanel(view)
   const query = buildWorkbenchEditorSearchQuery(request)

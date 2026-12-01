@@ -52,12 +52,14 @@ export class WorkbenchSessionPeers {
     this.requests.set(key(request), { ...request })
     return {
       list: async () =>
-        this.members(request).map((member): SessionPeer => ({
-          id: member.sessionId,
-          title: member.title,
-          running: this.options.runtime.isRunning({ ...request, sessionId: member.sessionId }),
-          self: member.sessionId === request.sessionId,
-        })),
+        this.members(request).map(
+          (member): SessionPeer => ({
+            id: member.sessionId,
+            title: member.title,
+            running: this.options.runtime.isRunning({ ...request, sessionId: member.sessionId }),
+            self: member.sessionId === request.sessionId,
+          })
+        ),
       ask: (input, signal) => this.ask(request, input, signal),
       tell: (input, signal) => this.tell(request, input, signal),
     }
@@ -160,8 +162,7 @@ export class WorkbenchSessionPeers {
     if (!to || !members.some((member) => member.sessionId === to))
       throw new AppError('NOT_FOUND', '目标会话必须在当前项目的会话列表中。')
     const request =
-      this.requests.get(key({ ...from, sessionId: to })) ??
-      this.requests.get(key(from))
+      this.requests.get(key({ ...from, sessionId: to })) ?? this.requests.get(key(from))
     if (!request) throw new AppError('UNAVAILABLE', '会话执行配置暂不可用。')
     const title = members.find((member) => member.sessionId === from.sessionId)?.title
     return {

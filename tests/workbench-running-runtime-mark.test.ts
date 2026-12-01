@@ -11,10 +11,9 @@ shareHostReactWithLinkedUi()
 const { ConversationRenderSlotsProvider, useConversationRenderSlots } = await import(
   '@velaros-ai/ui/conversation'
 )
-const {
-  WorkbenchChatProvider,
-  WorkbenchChatSessionSurface,
-} = await import('../src/renderer/src/composition/WorkbenchChatProvider')
+const { WorkbenchChatProvider, WorkbenchChatSessionSurface } = await import(
+  '../src/renderer/src/composition/WorkbenchChatProvider'
+)
 const { standaloneWorkbenchConversationRenderSlots } = await import(
   '../src/renderer/src/runtime/conversation/standaloneWorkbenchConversationRenderSlots'
 )

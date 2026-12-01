@@ -101,21 +101,24 @@ class WorkbenchActiveLineGutterMarker extends GutterMarker {
 }
 
 const activeLineGutterMarker = new WorkbenchActiveLineGutterMarker()
-const activeLineGutterExtension = gutterLineClass.compute(['selection', activeLineSuppressed], (state) => {
-  if (state.field(activeLineSuppressed) || hasWorkbenchMultilineTextSelection(state))
-    return RangeSet.empty
+const activeLineGutterExtension = gutterLineClass.compute(
+  ['selection', activeLineSuppressed],
+  (state) => {
+    if (state.field(activeLineSuppressed) || hasWorkbenchMultilineTextSelection(state))
+      return RangeSet.empty
 
-  const lineStarts = new Set<number>()
-  for (const range of state.selection.ranges) {
-    lineStarts.add(state.doc.lineAt(range.head).from)
+    const lineStarts = new Set<number>()
+    for (const range of state.selection.ranges) {
+      lineStarts.add(state.doc.lineAt(range.head).from)
+    }
+
+    return RangeSet.of(
+      [...lineStarts]
+        .sort((left, right) => left - right)
+        .map((lineStart) => activeLineGutterMarker.range(lineStart))
+    )
   }
-
-  return RangeSet.of(
-    [...lineStarts]
-      .sort((left, right) => left - right)
-      .map((lineStart) => activeLineGutterMarker.range(lineStart))
-  )
-})
+)
 
 const activeLineInteractionExtension = EditorView.domEventHandlers({
   mousedown: (event, view) => {

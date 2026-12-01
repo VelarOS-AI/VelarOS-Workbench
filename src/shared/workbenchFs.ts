@@ -89,7 +89,8 @@ export const WorkbenchFsChannels = {
  * 编辑器冲突分支（保存撞外部修改）依赖它区分处理。
  */
 export type WorkbenchFsCallResult<TValue> =
-  { ok: true; value: TValue } | { ok: false; message: string; code?: ErrorCode }
+  | { ok: true; value: TValue }
+  | { ok: false; message: string; code?: ErrorCode }
 
 /** preload 通过 contextBridge 暴露给 renderer 的项目工作区桥面。 */
 export interface WorkbenchFsBridge {

@@ -59,11 +59,9 @@ export function highlightWorkbenchCodeSnippet(options: {
   }
   const highlighted = highlight(options.path, options.text, options.theme)
   const tokens = options.match
-    ? markRanges(
-        highlighted,
-        highlighted.map((token) => token.text).join(''),
-        [[options.match.start, options.match.end]]
-      )
+    ? markRanges(highlighted, highlighted.map((token) => token.text).join(''), [
+        [options.match.start, options.match.end],
+      ])
     : markQuery(highlighted, query)
   snippetCache.set(key, tokens)
   if (snippetCache.size > MaxCachedSnippets) {
@@ -73,7 +71,11 @@ export function highlightWorkbenchCodeSnippet(options: {
   return tokens
 }
 
-function highlight(path: string, text: string, theme: WorkbenchThemeId): WorkbenchCodeSnippetToken[] {
+function highlight(
+  path: string,
+  text: string,
+  theme: WorkbenchThemeId
+): WorkbenchCodeSnippetToken[] {
   const head = text.startsWith(Ellipsis) ? Ellipsis : ''
   const tail = text.length > head.length && text.endsWith(Ellipsis) ? Ellipsis : ''
   const code = text.slice(head.length, text.length - tail.length)
@@ -86,7 +88,8 @@ function highlight(path: string, text: string, theme: WorkbenchThemeId): Workben
       code,
       language.parser.parse(code),
       highlighterFor(theme),
-      (piece, classes) => tokens.push(classes ? { text: piece, style: styleOf(classes, specs) } : { text: piece }),
+      (piece, classes) =>
+        tokens.push(classes ? { text: piece, style: styleOf(classes, specs) } : { text: piece }),
       () => tokens.push({ text: ' ' })
     )
   }
@@ -99,7 +102,10 @@ function highlighterFor(theme: WorkbenchThemeId): Highlighter {
   const cached = highlighterCache.get(theme)
   if (cached) return cached
   const highlighter = tagHighlighter(
-    getWorkbenchCodeHighlightSpecs(theme).map((spec, index) => ({ tag: spec.tag, class: `s${index}` }))
+    getWorkbenchCodeHighlightSpecs(theme).map((spec, index) => ({
+      tag: spec.tag,
+      class: `s${index}`,
+    }))
   )
   highlighterCache.set(theme, highlighter)
   return highlighter
@@ -122,13 +128,20 @@ function styleOf(
 }
 
 /** 把查询词（不分大小写）所在的部分切出来标上 `match`，着色不变。 */
-function markQuery(tokens: WorkbenchCodeSnippetToken[], query: string): WorkbenchCodeSnippetToken[] {
+function markQuery(
+  tokens: WorkbenchCodeSnippetToken[],
+  query: string
+): WorkbenchCodeSnippetToken[] {
   if (!query) return tokens
   const text = tokens.map((token) => token.text).join('')
   const haystack = text.toLowerCase()
   const needle = query.toLowerCase()
   const ranges: Array<[number, number]> = []
-  for (let from = haystack.indexOf(needle); from >= 0; from = haystack.indexOf(needle, from + needle.length))
+  for (
+    let from = haystack.indexOf(needle);
+    from >= 0;
+    from = haystack.indexOf(needle, from + needle.length)
+  )
     ranges.push([from, from + needle.length])
   return markRanges(tokens, text, ranges)
 }
@@ -164,7 +177,8 @@ function languageFor(path: string): Nullable<Language> {
   const key = resolveWorkbenchCodeMirrorLanguageToken(path, '')
   if (languageCache.has(key)) return languageCache.get(key) ?? null
   const support = resolveWorkbenchCodeMirrorLanguage(path, '')
-  const language = support.mode === 'builtin' ? findWorkbenchCodeMirrorLanguage(support.extension) : null
+  const language =
+    support.mode === 'builtin' ? findWorkbenchCodeMirrorLanguage(support.extension) : null
   languageCache.set(key, language)
   return language
 }

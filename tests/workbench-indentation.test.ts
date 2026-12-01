@@ -113,11 +113,16 @@ describe('indentation detection', () => {
       '}',
     ].join('\n')
     expect(detectWorkbenchIndentation(fourSpaces)).toEqual({ style: 'space', size: 4 })
-    expect(detectWorkbenchIndentation('a {\n  b {\n    c\n  }\n}\n')).toEqual({ style: 'space', size: 2 })
+    expect(detectWorkbenchIndentation('a {\n  b {\n    c\n  }\n}\n')).toEqual({
+      style: 'space',
+      size: 2,
+    })
   })
 
   test('prefers tabs when most indented lines use them, and gives up without indented lines', () => {
-    expect(detectWorkbenchIndentation('func main() {\n\tfmt.Println()\n\tif x {\n\t\treturn\n\t}\n}\n')).toEqual({
+    expect(
+      detectWorkbenchIndentation('func main() {\n\tfmt.Println()\n\tif x {\n\t\treturn\n\t}\n}\n')
+    ).toEqual({
       style: 'tab',
       size: 4,
     })
@@ -141,17 +146,29 @@ describe('indentation detection', () => {
       source: 'detected',
     })
     expect(
-      resolveWorkbenchIndentation({ path: 'a.ts', detected, editorConfig: { indentStyle: 'tab', tabWidth: 8 } })
+      resolveWorkbenchIndentation({
+        path: 'a.ts',
+        detected,
+        editorConfig: { indentStyle: 'tab', tabWidth: 8 },
+      })
     ).toEqual({ style: 'tab', size: 8, tabSize: 8, source: 'editorconfig' })
     expect(
       resolveWorkbenchIndentation({ path: 'a.ts', detected: null, editorConfig: { indentSize: 3 } })
     ).toEqual({ style: 'space', size: 3, tabSize: 3, source: 'editorconfig' })
-    expect(resolveWorkbenchIndentation({ path: 'tool.py', detected: null, editorConfig: null }).size).toBe(4)
-    const makefile = resolveWorkbenchIndentation({ path: 'Makefile', detected: null, editorConfig: null })
+    expect(
+      resolveWorkbenchIndentation({ path: 'tool.py', detected: null, editorConfig: null }).size
+    ).toBe(4)
+    const makefile = resolveWorkbenchIndentation({
+      path: 'Makefile',
+      detected: null,
+      editorConfig: null,
+    })
     expect(workbenchIndentUnit(makefile)).toBe('\t')
-    expect(workbenchIndentUnit(resolveWorkbenchIndentation({ path: 'a.ts', detected: null, editorConfig: null }))).toBe(
-      '  '
-    )
+    expect(
+      workbenchIndentUnit(
+        resolveWorkbenchIndentation({ path: 'a.ts', detected: null, editorConfig: null })
+      )
+    ).toBe('  ')
   })
 })
 
@@ -170,7 +187,9 @@ describe('indentation chosen in the status bar', () => {
   test('converts leading whitespace between spaces and tabs, keeping the columns', () => {
     const convert = (doc: string, style: 'space' | 'tab', size: number, tabSize: number) => {
       const state = EditorState.create({ doc })
-      return state.update({ changes: buildWorkbenchIndentationConversion(state, { style, size }, tabSize) }).state.doc.toString()
+      return state
+        .update({ changes: buildWorkbenchIndentationConversion(state, { style, size }, tabSize) })
+        .state.doc.toString()
     }
     expect(convert('a\n    b\n        c\n     d', 'tab', 4, 4)).toBe('a\n\tb\n\t\tc\n\t d')
     expect(convert('a\n\tb\n\t\tc\n\t  d', 'space', 4, 4)).toBe('a\n    b\n        c\n      d')

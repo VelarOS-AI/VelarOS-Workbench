@@ -261,7 +261,9 @@ function useWorkbenchDebugEditorExtension({
         readVerified: (line) => {
           const snapshot = session.getSnapshot()
           if (snapshot.session?.projectRoot !== projectRoot) return null
-          return snapshot.breakpointStatuses.get(workbenchBreakpointKey(path, line))?.verified ?? null
+          return (
+            snapshot.breakpointStatuses.get(workbenchBreakpointKey(path, line))?.verified ?? null
+          )
         },
         subscribeVerified: session.subscribe,
       }),

@@ -143,8 +143,9 @@ describe('Workbench update preferences startup', () => {
         },
       },
     }))
-    const { installWorkbenchUpdateRuntime } =
-      await import('../src/main/updates/WorkbenchUpdateRuntime')
+    const { installWorkbenchUpdateRuntime } = await import(
+      '../src/main/updates/WorkbenchUpdateRuntime'
+    )
     const invoke = (channel: string, value?: unknown): Promise<unknown> =>
       Promise.resolve().then(() => {
         const handler = handlers.get(channel)

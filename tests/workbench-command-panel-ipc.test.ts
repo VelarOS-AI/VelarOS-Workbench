@@ -28,7 +28,9 @@ mock.module('electron', () => ({
   },
 }))
 
-async function registerCommandPanelIpc(root: string): Promise<(request: unknown) => Promise<unknown>> {
+async function registerCommandPanelIpc(
+  root: string
+): Promise<(request: unknown) => Promise<unknown>> {
   const { registerWorkbenchFsIpc } = await import('../src/main/workspace/WorkbenchFsIpc')
   const { CommandHelper } = await import('../src/main/workspace/CommandHelper')
   const { CommandRunner } = await import('../src/main/workspace/CommandRunner')
@@ -36,14 +38,18 @@ async function registerCommandPanelIpc(root: string): Promise<(request: unknown)
   registerWorkbenchFsIpc(
     {} as never,
     { commands: new CommandRunner(new PathResolver(), new CommandHelper()) } as never,
-    { assertProjectForWebContents: (_sender: unknown, requestedRoot: string) => {
-      assert.equal(requestedRoot, root)
-    } } as never
+    {
+      assertProjectForWebContents: (_sender: unknown, requestedRoot: string) => {
+        assert.equal(requestedRoot, root)
+      },
+    } as never
   )
   const handler = ipcHandlers.get(WorkbenchFsChannels.runCommand)
   assert.ok(handler)
   const sender = Object.assign(new EventEmitter(), {
-    id: 1, isDestroyed: () => false, send: () => undefined,
+    id: 1,
+    isDestroyed: () => false,
+    send: () => undefined,
   })
   return async (request) => handler({ sender }, request)
 }
@@ -56,38 +62,58 @@ void describe('Workbench command panel IPC', () => {
       let commandSignal: AbortSignal | undefined
       let retiring = false
       let starts = 0
-      const owner = registerWorkbenchFsIpc({} as never, {
-        commands: { runCommand: (_request: unknown, _output: unknown, signal: AbortSignal) => {
-          starts += 1
-          commandSignal = signal
-          return work.promise
-        } },
-      } as never, {
-        assertProjectForWebContents: (_sender: unknown, requestedRoot: string) => {
-          assert.equal(requestedRoot, '/project')
-          if (retiring) throw new AppError('CANCELLED', 'Project is retiring.')
-        },
-      } as never)
-      const sender = Object.assign(new EventEmitter(), { id: 22, isDestroyed: () => false, send: () => undefined })
-      const pending = ipcHandlers.get(WorkbenchFsChannels.runCommand)!({ sender }, { projectRoot: '/project', command: 'build' })
+      const owner = registerWorkbenchFsIpc(
+        {} as never,
+        {
+          commands: {
+            runCommand: (_request: unknown, _output: unknown, signal: AbortSignal) => {
+              starts += 1
+              commandSignal = signal
+              return work.promise
+            },
+          },
+        } as never,
+        {
+          assertProjectForWebContents: (_sender: unknown, requestedRoot: string) => {
+            assert.equal(requestedRoot, '/project')
+            if (retiring) throw new AppError('CANCELLED', 'Project is retiring.')
+          },
+        } as never
+      )
+      const sender = Object.assign(new EventEmitter(), {
+        id: 22,
+        isDestroyed: () => false,
+        send: () => undefined,
+      })
+      const pending = ipcHandlers.get(WorkbenchFsChannels.runCommand)!(
+        { sender },
+        { projectRoot: '/project', command: 'build' }
+      )
       if (reason === 'render-process-gone') sender.emit(reason)
       if (reason === 'project') retiring = true
       const closing = owner.cancelCommandsForSender(sender.id)
       assert.equal(commandSignal?.aborted, true)
       let closed = false
-      void closing.then(() => { closed = true })
+      void closing.then(() => {
+        closed = true
+      })
       await Promise.resolve()
       assert.equal(closed, false)
       work.resolve({ success: false })
       await closing
       await pending
       if (reason === 'project') {
-        const refused = await ipcHandlers.get(WorkbenchFsChannels.runCommand)!(
-          { sender }, { projectRoot: '/project', command: 'late build' }
-        ) as { ok: boolean; code?: string }
+        const refused = (await ipcHandlers.get(WorkbenchFsChannels.runCommand)!(
+          { sender },
+          { projectRoot: '/project', command: 'late build' }
+        )) as { ok: boolean; code?: string }
         assert.equal(refused.ok, false)
         assert.equal(refused.code, 'CANCELLED')
-        assert.equal(starts, 1, 'retirement still rejects work after the command owner drain finishes')
+        assert.equal(
+          starts,
+          1,
+          'retirement still rejects work after the command owner drain finishes'
+        )
       }
       assert.equal(sender.listenerCount('destroyed'), 0)
       assert.equal(sender.listenerCount('render-process-gone'), 0)

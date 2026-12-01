@@ -117,8 +117,14 @@ export function EditorGroupsPanel({
   diff,
 }: EditorGroupsPanelProps): ReactElement {
   const { t } = useWorkbenchI18n()
-  const { focusedGroup, splitRatio, focusRequest, onFocusGroup, onSplitRatioChange, onMoveTabToGroup } =
-    layout
+  const {
+    focusedGroup,
+    splitRatio,
+    focusRequest,
+    onFocusGroup,
+    onSplitRatioChange,
+    onMoveTabToGroup,
+  } = layout
   const containerRef = useRef<HTMLDivElement>(null)
   // 各打开文件的编辑器状态（撤销历史、光标、折叠、滚动位置）放在这里，两组的编辑器共用：编辑器切到预览、
   // 对比视图时会卸载，挂回来接着用；标签挪到另一组，那边的编辑器接着用；标签关掉就丢。
@@ -182,9 +188,8 @@ export function EditorGroupsPanel({
   // 状态栏缩进菜单的操作只交给当时的当前组，并且只交一次：编辑器按请求的 id 去重，但它卸载重挂（对比视图
   // 关掉、右边那组新开出来）之后不记得做过，留着这个请求就会在别的文件上再做一遍。
   const indentationRequest = globalWorkspace?.indentationRequest ?? null
-  const [indentationDelivery, setIndentationDelivery] = useState<
-    Nullable<{ request: WorkbenchIndentationRequest; groupIndex: number }>
-  >(null)
+  const [indentationDelivery, setIndentationDelivery] =
+    useState<Nullable<{ request: WorkbenchIndentationRequest; groupIndex: number }>>(null)
   const seenIndentationRequestIdRef = useRef(indentationRequest?.id ?? null)
   useEffect(() => {
     if (!indentationRequest || seenIndentationRequestIdRef.current === indentationRequest.id) return
@@ -260,7 +265,8 @@ export function EditorGroupsPanel({
     const drag = readWorkbenchEditorTabDrag(event.dataTransfer.types)
     if (!drag) return null
     const { target } = event
-    const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+    const element =
+      target instanceof Element ? target : target instanceof Node ? target.parentElement : null
     return element?.closest('[role="tablist"]') ? null : drag
   }
 
@@ -321,9 +327,7 @@ export function EditorGroupsPanel({
                   : undefined
               }
               role={isSplit ? 'group' : undefined}
-              style={
-                isSplit ? { flexGrow: index === 0 ? splitRatio : 1 - splitRatio } : undefined
-              }
+              style={isSplit ? { flexGrow: index === 0 ? splitRatio : 1 - splitRatio } : undefined}
               // 点进这一组、焦点落进这一组、在这一组里按键：全局动作交给它。（按键也算：别处把当前组换走了
               // 而键盘焦点还留在这一组的编辑器里时，接着打字它就又是当前组。）
               onMouseDownCapture={() => focusGroup(index)}

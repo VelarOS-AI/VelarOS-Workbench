@@ -41,9 +41,29 @@ const Root = '/projects/shop'
 
 void describe('breakpoints of a project', () => {
   void test('only JavaScript and TypeScript files take breakpoints', () => {
-    for (const path of ['src/a.js', 'src/a.mjs', 'a.cjs', 'a.jsx', 'a.ts', 'a.mts', 'a.cts', 'a.tsx', 'A.TS'])
+    for (const path of [
+      'src/a.js',
+      'src/a.mjs',
+      'a.cjs',
+      'a.jsx',
+      'a.ts',
+      'a.mts',
+      'a.cts',
+      'a.tsx',
+      'A.TS',
+    ])
       assert.equal(isWorkbenchDebuggableFilePath(path), true, path)
-    for (const path of ['a.py', 'a.json', 'a.d.ts.map', 'ts', 'notes.md', 'a.vel', '', null, undefined])
+    for (const path of [
+      'a.py',
+      'a.json',
+      'a.d.ts.map',
+      'ts',
+      'notes.md',
+      'a.vel',
+      '',
+      null,
+      undefined,
+    ])
       assert.equal(isWorkbenchDebuggableFilePath(path), false, String(path))
   })
 
@@ -151,7 +171,9 @@ void describe('breakpoints of a project', () => {
     // 最早的那个项目又动了一下：它变成最近的。
     toggleWorkbenchBreakpoint('/projects/p10', 'a.ts', 2, storage)
 
-    const stored = Object.keys(JSON.parse(storage.values.get(WORKBENCH_BREAKPOINTS_STORAGE_KEY)!) as object)
+    const stored = Object.keys(
+      JSON.parse(storage.values.get(WORKBENCH_BREAKPOINTS_STORAGE_KEY)!) as object
+    )
     assert.equal(stored.length <= 65, true)
     assert.deepEqual(readWorkbenchBreakpoints('/projects/p0', storage), [])
     assert.deepEqual(readWorkbenchBreakpointLines('/projects/p10', 'a.ts', storage), [1, 2])

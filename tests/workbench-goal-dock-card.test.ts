@@ -55,9 +55,6 @@ void describe('Workbench goal card', () => {
   })
 
   void test('leaves Desktop-only conversation cards out', () => {
-    assert.equal(
-      renderCardContent({ kind: 'project-auto-approval', notice: {} as never }),
-      ''
-    )
+    assert.equal(renderCardContent({ kind: 'project-auto-approval', notice: {} as never }), '')
   })
 })

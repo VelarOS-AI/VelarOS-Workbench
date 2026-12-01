@@ -18,7 +18,10 @@ const MaxRefinedHunkChars = 16_000
  * 整篇替换会让编辑器里按位置记的东西（光标、讲解气泡、AI 选区、行内评论）全部失去位置——它们都落在
  * 被替换的区间里，只能塌到开头或结尾。拆成最小改动后，只改了缩进、引号、分号的行都还在原处。
  */
-export function buildWorkbenchMinimalTextChanges(before: string, after: string): WorkbenchTextChange[] {
+export function buildWorkbenchMinimalTextChanges(
+  before: string,
+  after: string
+): WorkbenchTextChange[] {
   if (before === after) return []
   const deadline = Date.now() + DiffBudgetMs
   const parts = diffLines(before, after, { timeout: DiffBudgetMs })

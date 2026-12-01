@@ -15,18 +15,21 @@ import { InstalledToolchainSession } from './InstalledToolchainSession'
 const languagePathResolver = {
   async resolveProjectRoot(input: string): Promise<string> {
     const root = await realpath(resolve(input))
-    if (!(await stat(root)).isDirectory()) throw new Error('The language project root must be a directory')
+    if (!(await stat(root)).isDirectory())
+      throw new Error('The language project root must be a directory')
     return root
   },
   assertAllowedProjectPath(projectRoot: string, absolutePath: string, inputPath: string): void {
-    if (!isInside(projectRoot, absolutePath)) throw new Error(`Language path escapes the project: ${inputPath}`)
+    if (!isInside(projectRoot, absolutePath))
+      throw new Error(`Language path escapes the project: ${inputPath}`)
   },
   isAllowedProjectPath(projectRoot: string, absolutePath: string): boolean {
     return isInside(projectRoot, absolutePath)
   },
   toProjectRelativePath(projectRoot: string, absolutePath: string): string {
     const value = relative(projectRoot, absolutePath)
-    if (!isInside(projectRoot, absolutePath)) throw new Error(`Language path escapes the project: ${absolutePath}`)
+    if (!isInside(projectRoot, absolutePath))
+      throw new Error(`Language path escapes the project: ${absolutePath}`)
     return (value || '.').replaceAll('\\', '/')
   },
 }
@@ -47,9 +50,10 @@ function semanticTokenText(
 
 const releaseInput = process.argv[2]
 const librariesInput = process.argv[3]
-if (!releaseInput) throw new Error(
-  'Usage: bun run test:velar:installed -- /absolute/path/to/release [/absolute/path/to/VelarScript-Libraries]'
-)
+if (!releaseInput)
+  throw new Error(
+    'Usage: bun run test:velar:installed -- /absolute/path/to/release [/absolute/path/to/VelarScript-Libraries]'
+  )
 if (!isAbsolute(releaseInput)) throw new Error('The Velar release directory must be absolute')
 if (librariesInput && !isAbsolute(librariesInput))
   throw new Error('The VelarScript-Libraries directory must be absolute')
@@ -73,8 +77,8 @@ for (const [index, directory] of libraryPackageDirectories.entries()) {
   }
   assert.equal(packageJson.name, `@velarscript-labs/${libraryPackageNames[index]}`)
 }
-const nodeExecutable = process.env.VELAR_WORKBENCH_TEST_NODE
-  ?? (process.platform === 'win32' ? 'node.exe' : 'node')
+const nodeExecutable =
+  process.env.VELAR_WORKBENCH_TEST_NODE ?? (process.platform === 'win32' ? 'node.exe' : 'node')
 
 const manifest = JSON.parse(
   await readFile(join(releaseDirectory, 'velar-toolchain-release.json'), 'utf8')
@@ -84,22 +88,31 @@ const manifest = JSON.parse(
   mode: string
   version: string
   publish: { performed: boolean }
-  packages: Array<{ name: string; version: string; fileName: string; sizeBytes: number; sha256: string }>
+  packages: Array<{
+    name: string
+    version: string
+    fileName: string
+    sizeBytes: number
+    sha256: string
+  }>
 }
 assert.equal(manifest.formatVersion, 1)
 assert.equal(manifest.kind, 'velar-toolchain-release')
 assert.ok(manifest.mode === 'rehearse' || manifest.mode === 'candidate')
 assert.equal(manifest.publish.performed, false)
-assert.deepEqual(manifest.packages.map((item) => item.name), [
-  '@velarscript/cli',
-  '@velarscript/compiler',
-  '@velarscript/core',
-  '@velarscript/desktop',
-  '@velarscript/node',
-  '@velarscript/server',
-  '@velarscript/web',
-  'create-velar',
-])
+assert.deepEqual(
+  manifest.packages.map((item) => item.name),
+  [
+    '@velarscript/cli',
+    '@velarscript/compiler',
+    '@velarscript/core',
+    '@velarscript/desktop',
+    '@velarscript/node',
+    '@velarscript/server',
+    '@velarscript/web',
+    'create-velar',
+  ]
+)
 const compiler = manifest.packages.find((item) => item.name === '@velarscript/compiler')
 const core = manifest.packages.find((item) => item.name === '@velarscript/core')
 const desktop = manifest.packages.find((item) => item.name === '@velarscript/desktop')
@@ -144,50 +157,70 @@ process.on('SIGINT', onSigint)
 process.on('SIGTERM', onSigterm)
 try {
   await writeFile(join(temporary, 'package.json'), '{"private":true}\n', 'utf8')
-  await runNpm([
-    'install',
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-    '--prefix',
-    temporary,
-    ...manifest.packages.map((item) => join(releaseDirectory, item.fileName)),
-  ], temporary)
+  await runNpm(
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      '--prefix',
+      temporary,
+      ...manifest.packages.map((item) => join(releaseDirectory, item.fileName)),
+    ],
+    temporary
+  )
   const installedCli = join(temporary, 'node_modules', '@velarscript', 'cli', 'dist', 'cli.js')
   await run(nodeExecutable, [installedCli, 'create', projectRoot], temporary)
-  await runNpm([
-    'install',
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-    ...manifest.packages.map((item) => join(releaseDirectory, item.fileName)),
-    ...libraryPackageDirectories,
-  ], projectRoot)
+  await runNpm(
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      ...manifest.packages.map((item) => join(releaseDirectory, item.fileName)),
+      ...libraryPackageDirectories,
+    ],
+    projectRoot
+  )
   const sdkRoot = join(projectRoot, 'node_modules', 'typed-sdk')
   await mkdir(sdkRoot, { recursive: true })
-  await writeFile(join(sdkRoot, 'package.json'), '{"name":"typed-sdk","type":"module","exports":{".":{"types":"./index.d.ts","default":"./index.js"},"./client":{"types":"./client.d.ts","default":"./index.js"}},"types":"./index.d.ts"}\n', 'utf8')
-  await writeFile(join(sdkRoot, 'index.js'), 'export class Client { static get version() { return "1"; } constructor(name) { this._name = name; } get name() { return this._name; } request(path) { return path; } static connect(name) { return new Client(name); } }\n', 'utf8')
-  await writeFile(join(sdkRoot, 'client.d.ts'), 'declare class Client { constructor(name: string); get name(): string; static get version(): string; request(path: string, timeoutMs?: number): string; static connect(name: string): Client; }\nexport {Client};\n', 'utf8')
+  await writeFile(
+    join(sdkRoot, 'package.json'),
+    '{"name":"typed-sdk","type":"module","exports":{".":{"types":"./index.d.ts","default":"./index.js"},"./client":{"types":"./client.d.ts","default":"./index.js"}},"types":"./index.d.ts"}\n',
+    'utf8'
+  )
+  await writeFile(
+    join(sdkRoot, 'index.js'),
+    'export class Client { static get version() { return "1"; } constructor(name) { this._name = name; } get name() { return this._name; } request(path) { return path; } static connect(name) { return new Client(name); } }\n',
+    'utf8'
+  )
+  await writeFile(
+    join(sdkRoot, 'client.d.ts'),
+    'declare class Client { constructor(name: string); get name(): string; static get version(): string; request(path: string, timeoutMs?: number): string; static connect(name: string): Client; }\nexport {Client};\n',
+    'utf8'
+  )
   await writeFile(join(sdkRoot, 'index.d.ts'), 'export {Client} from "./client.js";\n', 'utf8')
 
-  const externalLibraryImports = libraryPackageDirectories.length > 0
-    ? [
-        'import {simplex2} from "@velarscript-labs/noise"',
-        'import {TextBuffer} from "@velarscript-labs/text-buffer"',
-        'import {parseYaml} from "@velarscript-labs/yaml"',
-      ]
-    : []
-  const externalLibraryProbe = libraryPackageDirectories.length > 0
-    ? [
-        'const libraryBuffer = TextBuffer("Velar\\nWorkbench")',
-        'const libraryNoise = simplex2("workbench")(1, 2)',
-        'const libraryYaml = parseYaml("enabled: true")',
-        'print(libraryBuffer.lineCount)',
-        'print(libraryNoise)',
-        'print(libraryYaml)',
-        '',
-      ]
-    : []
+  const externalLibraryImports =
+    libraryPackageDirectories.length > 0
+      ? [
+          'import {simplex2} from "@velarscript-labs/noise"',
+          'import {TextBuffer} from "@velarscript-labs/text-buffer"',
+          'import {parseYaml} from "@velarscript-labs/yaml"',
+        ]
+      : []
+  const externalLibraryProbe =
+    libraryPackageDirectories.length > 0
+      ? [
+          'const libraryBuffer = TextBuffer("Velar\\nWorkbench")',
+          'const libraryNoise = simplex2("workbench")(1, 2)',
+          'const libraryYaml = parseYaml("enabled: true")',
+          'print(libraryBuffer.lineCount)',
+          'print(libraryNoise)',
+          'print(libraryYaml)',
+          '',
+        ]
+      : []
   const source = [
     ...externalLibraryImports,
     'import {NavLink, RouteContext, Router, domId, route} from "velar/web"',
@@ -327,7 +360,11 @@ try {
     '    return <Router routes={[ticketRoute]} fallback={MissingPage} />',
     '',
   ].join('\n')
-  await writeFile(join(projectRoot, 'src', 'page.vel'), 'export component Page:\n    return <h1>Page</h1>\n', 'utf8')
+  await writeFile(
+    join(projectRoot, 'src', 'page.vel'),
+    'export component Page:\n    return <h1>Page</h1>\n',
+    'utf8'
+  )
   await writeFile(join(projectRoot, 'src', 'main.vel'), source, 'utf8')
   const installedProjectCli = join(
     projectRoot,
@@ -360,26 +397,53 @@ try {
   assert.equal(resolved.service?.id, 'velarscript')
   assert.equal(resolved.service?.runtime, 'lsp-server')
 
-  const diagnostics = await services.getDiagnostics({ projectRoot, path: 'src/main.vel', content: source })
-  assert.ok(diagnostics.diagnostics.some((item) => typeof item.code === 'string' && item.code.startsWith('VEL4')))
-  assert.ok(!diagnostics.diagnostics.some((item) => typeof item.code === 'string' && item.code.startsWith('VEL2')))
+  const diagnostics = await services.getDiagnostics({
+    projectRoot,
+    path: 'src/main.vel',
+    content: source,
+  })
+  assert.ok(
+    diagnostics.diagnostics.some(
+      (item) => typeof item.code === 'string' && item.code.startsWith('VEL4')
+    )
+  )
+  assert.ok(
+    !diagnostics.diagnostics.some(
+      (item) => typeof item.code === 'string' && item.code.startsWith('VEL2')
+    )
+  )
   assert.ok(!diagnostics.diagnostics.some((item) => item.code === 'VEL5029'))
   const semanticTokens = await services.getSemanticTokens({
     projectRoot,
     path: 'src/main.vel',
     content: source,
   })
-  assert.ok(semanticTokens.tokens.some((token) => token.type === 'function' && token.modifiers.includes('declaration')))
+  assert.ok(
+    semanticTokens.tokens.some(
+      (token) => token.type === 'function' && token.modifiers.includes('declaration')
+    )
+  )
   assert.ok(semanticTokens.tokens.some((token) => token.type === 'property'))
-  assert.ok(semanticTokens.tokens.some((token) =>
-    semanticTokenText(source, token) === 'detach' && token.type === 'keyword'))
-  assert.ok(semanticTokens.tokens.some((token) =>
-    semanticTokenText(source, token) === 'Choice'
-      && token.modifiers.includes('frameworkDefinition')))
-  assert.ok(semanticTokens.tokens.some((token) =>
-    semanticTokenText(source, token) === 'total'
-      && token.modifiers.includes('declaration')
-      && !token.modifiers.includes('frameworkDefinition')))
+  assert.ok(
+    semanticTokens.tokens.some(
+      (token) => semanticTokenText(source, token) === 'detach' && token.type === 'keyword'
+    )
+  )
+  assert.ok(
+    semanticTokens.tokens.some(
+      (token) =>
+        semanticTokenText(source, token) === 'Choice' &&
+        token.modifiers.includes('frameworkDefinition')
+    )
+  )
+  assert.ok(
+    semanticTokens.tokens.some(
+      (token) =>
+        semanticTokenText(source, token) === 'total' &&
+        token.modifiers.includes('declaration') &&
+        !token.modifiers.includes('frameworkDefinition')
+    )
+  )
   const fixSource = 'const same = 1 === 1\n'
   await writeFile(join(projectRoot, 'src', 'fix.vel'), fixSource, 'utf8')
   const fixDiagnostics = await services.getDiagnostics({
@@ -416,8 +480,10 @@ try {
   assert.ok(completions.items.some((item) => item.label === 'resource'))
   assert.ok(completions.items.some((item) => item.label === 'action'))
   assert.ok(completions.items.some((item) => item.label === 'assert'))
-  assert.match(completions.items.find((item) => item.label === 'ScoreCard')?.documentation ?? '',
-    /Tracks a score and its ordered history/u)
+  assert.match(
+    completions.items.find((item) => item.label === 'ScoreCard')?.documentation ?? '',
+    /Tracks a score and its ordered history/u
+  )
   assert.ok(completions.items.some((item) => item.label === 'velar/collections'))
   assert.ok(completions.items.some((item) => item.label === 'Promise'))
   assert.ok(!completions.items.some((item) => item.label === 'velar/async'))
@@ -431,7 +497,9 @@ try {
   assert.ok(completions.items.some((item) => item.label === 'velar/realtime'))
   assert.ok(completions.items.some((item) => item.label === 'velar/test'))
   assert.ok(completions.items.some((item) => item.label === 'velar/web-test'))
-  const narrowedCountLine = source.split('\n').findIndex((line) => line.includes('print(narrowedCount)'))
+  const narrowedCountLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('print(narrowedCount)'))
   const narrowedCountColumn = source.split('\n')[narrowedCountLine]!.indexOf('narrowedCount')
   const semanticCompletions = await services.getCompletions({
     projectRoot,
@@ -443,8 +511,11 @@ try {
   assert.ok(semanticCompletions.items.some((item) => item.label === 'ticketLabel'))
   assert.ok(semanticCompletions.items.some((item) => item.label === 'refresh'))
   assert.ok(semanticCompletions.items.some((item) => item.label === 'route'))
-  const pageValuesMemberLine = source.split('\n').findIndex((line) => line.includes('print(pageValues.size)'))
-  const pageValuesMemberColumn = source.split('\n')[pageValuesMemberLine]!.indexOf('pageValues.') + 'pageValues.'.length
+  const pageValuesMemberLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('print(pageValues.size)'))
+  const pageValuesMemberColumn =
+    source.split('\n')[pageValuesMemberLine]!.indexOf('pageValues.') + 'pageValues.'.length
   const memberCompletions = await services.getCompletions({
     projectRoot,
     path: 'src/main.vel',
@@ -457,7 +528,9 @@ try {
   assert.ok(memberCompletions.items.some((item) => item.label === 'extend'))
   assert.ok(!memberCompletions.items.some((item) => item.label === 'push'))
   assert.ok(memberCompletions.items.some((item) => item.label === 'map'))
-  const sdkMemberLine = source.split('\n').findIndex((line) => line.includes('print(sdkClient.name)'))
+  const sdkMemberLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('print(sdkClient.name)'))
   const sdkMemberSource = source.split('\n')[sdkMemberLine]!
   const sdkMemberColumn = sdkMemberSource.indexOf('sdkClient.') + 'sdkClient.'.length
   const sdkMemberCompletions = await services.getCompletions({
@@ -468,7 +541,9 @@ try {
   })
   assert.ok(sdkMemberCompletions.items.some((item) => item.label === 'name'))
   assert.ok(sdkMemberCompletions.items.some((item) => item.label === 'request'))
-  const sdkCallLine = source.split('\n').findIndex((line) => line.includes('sdkClient.request("/status"'))
+  const sdkCallLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('sdkClient.request("/status"'))
   const sdkCallSource = source.split('\n')[sdkCallLine]!
   const sdkCallColumn = sdkCallSource.indexOf('sdkClient.request(') + 'sdkClient.request('.length
   const sdkSignature = await services.getSignatureHelp({
@@ -477,7 +552,10 @@ try {
     content: source,
     position: { line: sdkCallLine + 1, column: sdkCallColumn + 1 },
   })
-  assert.equal(sdkSignature.signatureHelp?.signatures[0]?.label, 'request(string, number = default) -> string')
+  assert.equal(
+    sdkSignature.signatureHelp?.signatures[0]?.label,
+    'request(string, number = default) -> string'
+  )
   const sdkClientColumn = sdkCallSource.indexOf('sdkClient')
   const sdkHover = await services.getHover({
     projectRoot,
@@ -495,12 +573,17 @@ try {
     content: source,
     position: { line: pageValuesLine + 1, column: sliceSecondArgumentColumn + 1 },
   })
-  assert.equal(memberSignature.signatureHelp?.signatures[0]?.label,
-    'slice(start: number = default, end: number = default) -> List<number>')
+  assert.equal(
+    memberSignature.signatureHelp?.signatures[0]?.label,
+    'slice(start: number = default, end: number = default) -> List<number>'
+  )
   assert.equal(memberSignature.signatureHelp?.activeParameter, 1)
-  const routeParamsLine = source.split('\n').findIndex((line) => line.includes('route.params.get("id")'))
+  const routeParamsLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('route.params.get("id")'))
   const routeParamsSource = source.split('\n')[routeParamsLine]!
-  const routeParamsMemberColumn = routeParamsSource.indexOf('route.params.') + 'route.params.'.length
+  const routeParamsMemberColumn =
+    routeParamsSource.indexOf('route.params.') + 'route.params.'.length
   const routeParamsCompletions = await services.getCompletions({
     projectRoot,
     path: 'src/main.vel',
@@ -508,16 +591,23 @@ try {
     position: { line: routeParamsLine + 1, column: routeParamsMemberColumn + 1 },
   })
   for (const label of ['size', 'get', 'keys', 'set']) {
-    assert.ok(routeParamsCompletions.items.some((item) => item.label === label), `missing route.params.${label} completion`)
+    assert.ok(
+      routeParamsCompletions.items.some((item) => item.label === label),
+      `missing route.params.${label} completion`
+    )
   }
-  const routeParamsCallColumn = routeParamsSource.indexOf('route.params.get("') + 'route.params.get('.length
+  const routeParamsCallColumn =
+    routeParamsSource.indexOf('route.params.get("') + 'route.params.get('.length
   const routeParamsSignature = await services.getSignatureHelp({
     projectRoot,
     path: 'src/main.vel',
     content: source,
     position: { line: routeParamsLine + 1, column: routeParamsCallColumn + 1 },
   })
-  assert.equal(routeParamsSignature.signatureHelp?.signatures[0]?.label, 'get(key: string) -> string?')
+  assert.equal(
+    routeParamsSignature.signatureHelp?.signatures[0]?.label,
+    'get(key: string) -> string?'
+  )
   assert.equal(routeParamsSignature.signatureHelp?.activeParameter, 0)
   const domIdLine = source.split('\n').findIndex((line) => line.includes('domId("dialog-title")'))
   const domIdSource = source.split('\n')[domIdLine]!
@@ -528,7 +618,10 @@ try {
     content: source,
     position: { line: domIdLine + 1, column: domIdArgumentColumn + 1 },
   })
-  assert.equal(domIdSignature.signatureHelp?.signatures[0]?.label, 'domId(prefix: string = default) -> string')
+  assert.equal(
+    domIdSignature.signatureHelp?.signatures[0]?.label,
+    'domId(prefix: string = default) -> string'
+  )
   assert.equal(domIdSignature.signatureHelp?.activeParameter, 0)
   const domIdHover = await services.getHover({
     projectRoot,
@@ -545,7 +638,9 @@ try {
     position: { line: routeParamsLine + 1, column: routeParamsHoverColumn + 1 },
   })
   assert.match(routeParamsHover.hover?.displayText ?? '', /field params: Map<string, string>/u)
-  const scoreCardUseLine = source.split('\n').findIndex((line) => line.includes('print(scoreCard.total)'))
+  const scoreCardUseLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('print(scoreCard.total)'))
   const scoreCardUseSource = source.split('\n')[scoreCardUseLine]!
   const scoreCardMemberColumn = scoreCardUseSource.indexOf('scoreCard.total') + 'scoreCard.'.length
   const scoreCardCompletions = await services.getCompletions({
@@ -554,12 +649,21 @@ try {
     content: source,
     position: { line: scoreCardUseLine + 1, column: scoreCardMemberColumn + 1 },
   })
-  assert.ok(scoreCardCompletions.items.some((item) => item.label === 'total' && item.detail === 'number'))
-  assert.ok(scoreCardCompletions.items.some((item) => item.label === 'summary' && item.detail === 'string'))
-  assert.match(scoreCardCompletions.items.find((item) => item.label === 'summary')?.documentation ?? '', /Summarizes the public score/u)
+  assert.ok(
+    scoreCardCompletions.items.some((item) => item.label === 'total' && item.detail === 'number')
+  )
+  assert.ok(
+    scoreCardCompletions.items.some((item) => item.label === 'summary' && item.detail === 'string')
+  )
+  assert.match(
+    scoreCardCompletions.items.find((item) => item.label === 'summary')?.documentation ?? '',
+    /Summarizes the public score/u
+  )
   assert.ok(!scoreCardCompletions.items.some((item) => item.label === 'history'))
   assert.ok(!scoreCardCompletions.items.some((item) => item.label === 'category'))
-  const privateHistoryLine = source.split('\n').findIndex((line) => line.includes('self.history.append'))
+  const privateHistoryLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('self.history.append'))
   const privateHistorySource = source.split('\n')[privateHistoryLine]!
   const privateHistoryColumn = privateHistorySource.indexOf('self.history') + 'self.'.length
   const privateHistoryCompletions = await services.getCompletions({
@@ -568,17 +672,28 @@ try {
     content: source,
     position: { line: privateHistoryLine + 1, column: privateHistoryColumn + 1 },
   })
-  assert.ok(privateHistoryCompletions.items.some((item) => item.label === 'history' && item.detail === 'List<number>'))
-  const scoreCardStaticLine = source.split('\n').findIndex((line) => line.includes('print(ScoreCard.category)'))
+  assert.ok(
+    privateHistoryCompletions.items.some(
+      (item) => item.label === 'history' && item.detail === 'List<number>'
+    )
+  )
+  const scoreCardStaticLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('print(ScoreCard.category)'))
   const scoreCardStaticSource = source.split('\n')[scoreCardStaticLine]!
-  const scoreCardStaticColumn = scoreCardStaticSource.indexOf('ScoreCard.category') + 'ScoreCard.'.length
+  const scoreCardStaticColumn =
+    scoreCardStaticSource.indexOf('ScoreCard.category') + 'ScoreCard.'.length
   const scoreCardStaticCompletions = await services.getCompletions({
     projectRoot,
     path: 'src/main.vel',
     content: source,
     position: { line: scoreCardStaticLine + 1, column: scoreCardStaticColumn + 1 },
   })
-  assert.ok(scoreCardStaticCompletions.items.some((item) => item.label === 'category' && item.detail === 'string'))
+  assert.ok(
+    scoreCardStaticCompletions.items.some(
+      (item) => item.label === 'category' && item.detail === 'string'
+    )
+  )
   assert.ok(!scoreCardStaticCompletions.items.some((item) => item.label === 'total'))
   const scoreCardDefinition = await services.getDefinition({
     projectRoot,
@@ -586,22 +701,37 @@ try {
     content: source,
     position: { line: scoreCardUseLine + 1, column: scoreCardMemberColumn + 1 },
   })
-  const scoreCardTotalDeclarationLine = source.split('\n').findIndex((line) => line.includes('let total: number = 0'))
+  const scoreCardTotalDeclarationLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('let total: number = 0'))
   assert.equal(scoreCardDefinition.locations[0]?.path, 'src/main.vel')
-  assert.equal(scoreCardDefinition.locations[0]?.range?.startLine, scoreCardTotalDeclarationLine + 1)
-  const scoreCardSummaryLine = source.split('\n').findIndex((line) => line.includes('print(scoreCard.summary)'))
+  assert.equal(
+    scoreCardDefinition.locations[0]?.range?.startLine,
+    scoreCardTotalDeclarationLine + 1
+  )
+  const scoreCardSummaryLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('print(scoreCard.summary)'))
   const scoreCardSummarySource = source.split('\n')[scoreCardSummaryLine]!
-  const scoreCardSummaryColumn = scoreCardSummarySource.indexOf('scoreCard.summary') + 'scoreCard.'.length
+  const scoreCardSummaryColumn =
+    scoreCardSummarySource.indexOf('scoreCard.summary') + 'scoreCard.'.length
   const scoreCardSummaryDefinition = await services.getDefinition({
     projectRoot,
     path: 'src/main.vel',
     content: source,
     position: { line: scoreCardSummaryLine + 1, column: scoreCardSummaryColumn + 1 },
   })
-  const scoreCardSummaryDeclarationLine = source.split('\n').findIndex((line) => line.includes('get summary() -> string'))
+  const scoreCardSummaryDeclarationLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('get summary() -> string'))
   assert.equal(scoreCardSummaryDefinition.locations[0]?.path, 'src/main.vel')
-  assert.equal(scoreCardSummaryDefinition.locations[0]?.range?.startLine, scoreCardSummaryDeclarationLine + 1)
-  const scoreCardClassLine = source.split('\n').findIndex((line) => line.includes('class ScoreCard'))
+  assert.equal(
+    scoreCardSummaryDefinition.locations[0]?.range?.startLine,
+    scoreCardSummaryDeclarationLine + 1
+  )
+  const scoreCardClassLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('class ScoreCard'))
   const scoreCardClassColumn = source.split('\n')[scoreCardClassLine]!.indexOf('ScoreCard')
   const scoreCardClassHover = await services.getHover({
     projectRoot,
@@ -610,7 +740,10 @@ try {
     position: { line: scoreCardClassLine + 1, column: scoreCardClassColumn + 1 },
   })
   assert.match(scoreCardClassHover.hover?.displayText ?? '', /class ScoreCard/u)
-  assert.match(scoreCardClassHover.hover?.documentation ?? '', /Tracks a score and its ordered history/u)
+  assert.match(
+    scoreCardClassHover.hover?.documentation ?? '',
+    /Tracks a score and its ordered history/u
+  )
   const asyncArrowLine = source.split('\n').findIndex((line) => line.includes('const loadTicket:'))
   const asyncArrowParameterLine = source.split('\n').findIndex((line) => line.includes('ticketId,'))
   const asyncArrowParameterColumn = source.split('\n')[asyncArrowParameterLine]!.indexOf('ticketId')
@@ -621,7 +754,9 @@ try {
     position: { line: asyncArrowParameterLine + 1, column: asyncArrowParameterColumn + 1 },
   })
   assert.match(asyncArrowParameterHover.hover?.displayText ?? '', /parameter ticketId: string/u)
-  const asyncCallLine = source.split('\n').findIndex((line) => line.includes('const loadedTicket ='))
+  const asyncCallLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const loadedTicket ='))
   const asyncCallSource = source.split('\n')[asyncCallLine]!
   const asyncCallColumn = asyncCallSource.indexOf('loadTicket(') + 'loadTicket('.length
   const asyncCallSignature = await services.getSignatureHelp({
@@ -630,16 +765,24 @@ try {
     content: source,
     position: { line: asyncCallLine + 1, column: asyncCallColumn + 1 },
   })
-  assert.equal(asyncCallSignature.signatureHelp?.signatures[0]?.label, 'loadTicket(string) -> Promise<string>')
+  assert.equal(
+    asyncCallSignature.signatureHelp?.signatures[0]?.label,
+    'loadTicket(string) -> Promise<string>'
+  )
   assert.equal(asyncCallSignature.signatureHelp?.activeParameter, 0)
   const asyncArrowHover = await services.getHover({
     projectRoot,
     path: 'src/main.vel',
     content: source,
-    position: { line: asyncArrowLine + 1, column: source.split('\n')[asyncArrowLine]!.indexOf('loadTicket') + 1 },
+    position: {
+      line: asyncArrowLine + 1,
+      column: source.split('\n')[asyncArrowLine]!.indexOf('loadTicket') + 1,
+    },
   })
   assert.match(asyncArrowHover.hover?.displayText ?? '', /\(string\) -> Promise<string>/u)
-  const treeMemberLine = source.split('\n').findIndex((line) => line.includes('tree.children[0].label'))
+  const treeMemberLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('tree.children[0].label'))
   const treeMemberSource = source.split('\n')[treeMemberLine]!
   const treeChildrenColumn = treeMemberSource.indexOf('tree.children') + 'tree.'.length
   const treeMemberDefinition = await services.getDefinition({
@@ -648,7 +791,9 @@ try {
     content: source,
     position: { line: treeMemberLine + 1, column: treeChildrenColumn + 1 },
   })
-  const treeChildrenDeclarationLine = source.split('\n').findIndex((line) => line.includes('children: List<TreeNode>'))
+  const treeChildrenDeclarationLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('children: List<TreeNode>'))
   assert.equal(treeMemberDefinition.locations[0]?.path, 'src/main.vel')
   assert.equal(treeMemberDefinition.locations[0]?.range?.startLine, treeChildrenDeclarationLine + 1)
   const treeMemberRename = await services.getRename({
@@ -661,7 +806,9 @@ try {
   assert.equal(treeMemberRename.changes.length, 1)
   assert.equal(treeMemberRename.changes[0]?.edits.length, 4)
   assert.ok(treeMemberRename.changes[0]?.edits.every((edit) => edit.newText === 'nodes'))
-  const choiceDeclarationLine = source.split('\n').findIndex((line) => line.includes('component Choice(show: bool'))
+  const choiceDeclarationLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('component Choice(show: bool'))
   const choiceUseLine = source.split('\n').findIndex((line) => line.includes('<Choice show={true}'))
   const choiceUseSource = source.split('\n')[choiceUseLine]!
   const choiceShowColumn = choiceUseSource.indexOf('show={true}')
@@ -683,9 +830,14 @@ try {
     position: { line: choiceUseLine + 1, column: choiceTagColumn + 1 },
   })
   assert.ok(choiceTagCompletions.items.some((item) => item.label === 'Choice'))
-  assert.deepEqual(choiceTagCompletions.items.map((item) => item.label), ['Choice'])
+  assert.deepEqual(
+    choiceTagCompletions.items.map((item) => item.label),
+    ['Choice']
+  )
   assert.ok(!choiceTagCompletions.items.some((item) => item.label === 'while'))
-  const choiceBodyLine = source.split('\n').findIndex((line) => line.includes('return <div>{show ? <button'))
+  const choiceBodyLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('return <div>{show ? <button'))
   const choiceBodySource = source.split('\n')[choiceBodyLine]!
   const nativeClosingColumn = choiceBodySource.indexOf('</button>') + '</bu'.length
   const nativeClosingCompletions = await services.getCompletions({
@@ -694,8 +846,13 @@ try {
     content: source,
     position: { line: choiceBodyLine + 1, column: nativeClosingColumn + 1 },
   })
-  assert.deepEqual(nativeClosingCompletions.items.map((item) => item.label), ['button'])
-  const inlineChartLine = source.split('\n').findIndex((line) => line.includes('return <svg aria-label="Traffic"'))
+  assert.deepEqual(
+    nativeClosingCompletions.items.map((item) => item.label),
+    ['button']
+  )
+  const inlineChartLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('return <svg aria-label="Traffic"'))
   const inlineChartSource = source.split('\n')[inlineChartLine]!
   const svgTagColumn = inlineChartSource.indexOf('<svg') + '<sv'.length
   const svgTagCompletions = await services.getCompletions({
@@ -704,7 +861,10 @@ try {
     content: source,
     position: { line: inlineChartLine + 1, column: svgTagColumn + 1 },
   })
-  assert.deepEqual(svgTagCompletions.items.map((item) => item.label), ['svg'])
+  assert.deepEqual(
+    svgTagCompletions.items.map((item) => item.label),
+    ['svg']
+  )
   const svgAttributeColumn = inlineChartSource.indexOf('viewBox')
   const svgAttributeCompletions = await services.getCompletions({
     projectRoot,
@@ -721,8 +881,13 @@ try {
     content: source,
     position: { line: inlineChartLine + 1, column: foreignObjectTagColumn + 1 },
   })
-  assert.deepEqual(foreignObjectCompletions.items.map((item) => item.label), ['foreignObject'])
-  const draftLiteralLine = source.split('\n').findIndex((line) => line.includes('const shorthandDraft: FormDraft'))
+  assert.deepEqual(
+    foreignObjectCompletions.items.map((item) => item.label),
+    ['foreignObject']
+  )
+  const draftLiteralLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const shorthandDraft: FormDraft'))
   const draftLiteralSource = source.split('\n')[draftLiteralLine]!
   const draftFieldColumn = draftLiteralSource.indexOf('{label') + 1
   const draftFieldCompletions = await services.getCompletions({
@@ -770,22 +935,34 @@ try {
     projectRoot,
     path: 'src/main.vel',
     content: source,
-    position: { line: source.split('\n').findIndex((line) => line.includes('import("./page.vel")')) + 1, column: 24 },
+    position: {
+      line: source.split('\n').findIndex((line) => line.includes('import("./page.vel")')) + 1,
+      column: 24,
+    },
   })
   assert.equal(definition.locations[0]?.path, 'src/page.vel')
   const signature = await services.getSignatureHelp({
     projectRoot,
     path: 'src/main.vel',
     content: source,
-    position: { line: source.split('\n').findIndex((line) => line.includes('total(1, 2, 3)')) + 1, column: 28 },
+    position: {
+      line: source.split('\n').findIndex((line) => line.includes('total(1, 2, 3)')) + 1,
+      column: 28,
+    },
   })
-  assert.equal(signature.signatureHelp?.signatures[0]?.label, 'total(first: number, ...number) -> number')
+  assert.equal(
+    signature.signatureHelp?.signatures[0]?.label,
+    'total(first: number, ...number) -> number'
+  )
   assert.equal(signature.signatureHelp?.activeParameter, 2)
   const hover = await services.getHover({
     projectRoot,
     path: 'src/main.vel',
     content: source,
-    position: { line: source.split('\n').findIndex((line) => line.includes('const tags: Set<string>')) + 1, column: 8 },
+    position: {
+      line: source.split('\n').findIndex((line) => line.includes('const tags: Set<string>')) + 1,
+      column: 8,
+    },
   })
   assert.match(hover.hover?.displayText ?? '', /Set<string>/u)
   const pageValuesColumn = source.split('\n')[pageValuesLine]!.indexOf('pageValues')
@@ -803,12 +980,20 @@ try {
     ranges: [{ from: 0, to: source.length }],
     syncOpenFiles: true,
   })
-  assert.ok(inlayHints.hints.some((hint) => hint.position.line === pageValuesLine + 1
-    && hint.text === ': List<number>'))
-  const answerInRangeLine = source.split('\n').findIndex((line) => line.includes('const answerInRange'))
+  assert.ok(
+    inlayHints.hints.some(
+      (hint) => hint.position.line === pageValuesLine + 1 && hint.text === ': List<number>'
+    )
+  )
+  const answerInRangeLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const answerInRange'))
   const answerInRangeColumn = source.split('\n')[answerInRangeLine]!.indexOf('answerInRange')
-  assert.ok(inlayHints.hints.some((hint) => hint.position.line === answerInRangeLine + 1
-    && hint.text === ': bool'))
+  assert.ok(
+    inlayHints.hints.some(
+      (hint) => hint.position.line === answerInRangeLine + 1 && hint.text === ': bool'
+    )
+  )
   const answerInRangeHover = await services.getHover({
     projectRoot,
     path: 'src/main.vel',
@@ -816,7 +1001,9 @@ try {
     position: { line: answerInRangeLine + 1, column: answerInRangeColumn + 1 },
   })
   assert.match(answerInRangeHover.hover?.displayText ?? '', /bool/u)
-  const patternReadyLine = source.split('\n').findIndex((line) => line.includes('const patternReady'))
+  const patternReadyLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const patternReady'))
   const patternReadyColumn = source.split('\n')[patternReadyLine]!.indexOf('patternReady')
   const patternReadyHover = await services.getHover({
     projectRoot,
@@ -825,8 +1012,12 @@ try {
     position: { line: patternReadyLine + 1, column: patternReadyColumn + 1 },
   })
   assert.match(patternReadyHover.hover?.displayText ?? '', /bool/u)
-  const firstPatternGroupLine = source.split('\n').findIndex((line) => line.includes('const firstPatternGroup'))
-  const firstPatternGroupColumn = source.split('\n')[firstPatternGroupLine]!.indexOf('firstPatternGroup')
+  const firstPatternGroupLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const firstPatternGroup'))
+  const firstPatternGroupColumn = source
+    .split('\n')
+    [firstPatternGroupLine]!.indexOf('firstPatternGroup')
   const firstPatternGroupHover = await services.getHover({
     projectRoot,
     path: 'src/main.vel',
@@ -858,14 +1049,22 @@ try {
     content: source,
     position: { line: treeLine + 1, column: treeColumn + 1 },
   })
-  assert.ok(treeHighlights.highlights.length >= 4,
-    'the declaration and same-document tree references must be highlighted')
+  assert.ok(
+    treeHighlights.highlights.length >= 4,
+    'the declaration and same-document tree references must be highlighted'
+  )
   assert.ok(treeHighlights.highlights.every((highlight) => highlight.kind === 'read'))
   assert.ok(!inlayHints.hints.some((hint) => hint.position.line === treeLine + 1))
-  const resourceDeclarationLine = source.split('\n').findIndex((line) => line.includes('resource ticketLabel'))
-  assert.ok(!inlayHints.hints.some((hint) => hint.position.line === resourceDeclarationLine + 1),
-    'resource handle shapes must not be presented as source annotations')
-  const firstTreeLabelLine = source.split('\n').findIndex((line) => line.includes('const firstTreeLabel'))
+  const resourceDeclarationLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('resource ticketLabel'))
+  assert.ok(
+    !inlayHints.hints.some((hint) => hint.position.line === resourceDeclarationLine + 1),
+    'resource handle shapes must not be presented as source annotations'
+  )
+  const firstTreeLabelLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const firstTreeLabel'))
   const firstTreeLabelColumn = source.split('\n')[firstTreeLabelLine]!.indexOf('firstTreeLabel')
   const firstTreeLabelHover = await services.getHover({
     projectRoot,
@@ -900,7 +1099,10 @@ try {
     content: source,
     position: { line: enumLine + 1, column: memberColumn + 1 },
   })
-  assert.deepEqual(enumCompletions.items.map((item) => item.label), ['todo', 'doing', 'is', 'parse', 'values'])
+  assert.deepEqual(
+    enumCompletions.items.map((item) => item.label),
+    ['todo', 'doing', 'is', 'parse', 'values']
+  )
   const enumHover = await services.getHover({
     projectRoot,
     path: 'src/main.vel',
@@ -924,7 +1126,9 @@ try {
     position: { line: routeTypeLine + 1, column: routeTypeColumn + 1 },
   })
   assert.match(routeTypeHover.hover?.displayText ?? '', /RouteContext/u)
-  const dialogTypeLine = source.split('\n').findIndex((line) => line.includes('dialog: DialogElement'))
+  const dialogTypeLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('dialog: DialogElement'))
   const dialogTypeColumn = source.split('\n')[dialogTypeLine]!.indexOf('DialogElement')
   const dialogTypeHover = await services.getHover({
     projectRoot,
@@ -962,7 +1166,9 @@ try {
     position: { line: draftLine + 1, column: draftColumn + 1 },
   })
   assert.match(draftHover.hover?.displayText ?? '', /FormDraft/u)
-  const shorthandDraftLine = source.split('\n').findIndex((line) => line.includes('const shorthandDraft'))
+  const shorthandDraftLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('const shorthandDraft'))
   const shorthandDraftColumn = source.split('\n')[shorthandDraftLine]!.indexOf('shorthandDraft')
   const shorthandDraftHover = await services.getHover({
     projectRoot,
@@ -991,7 +1197,9 @@ try {
   })
   assert.match(aliasHover.hover?.displayText ?? '', /type ChooseHandler/u)
   assert.match(aliasHover.hover?.displayText ?? '', /\(string\) -> null/u)
-  const callbackLine = source.split('\n').findIndex((line) => line.includes('onChoose: ChooseHandler'))
+  const callbackLine = source
+    .split('\n')
+    .findIndex((line) => line.includes('onChoose: ChooseHandler'))
   const callbackColumn = source.split('\n')[callbackLine]!.indexOf('onChoose')
   const callbackHover = await services.getHover({
     projectRoot,
@@ -1047,12 +1255,16 @@ try {
   // treating the Web template as the whole language surface.
   const coreProjectRoot = join(projectRoot, 'core-server')
   await mkdir(join(coreProjectRoot, 'src'), { recursive: true })
-  await writeFile(join(coreProjectRoot, 'velar.json'), JSON.stringify({
-    formatVersion: 2,
-    entry: 'src/main.vel',
-    outDir: 'dist',
-    extensions: [],
-  }), 'utf8')
+  await writeFile(
+    join(coreProjectRoot, 'velar.json'),
+    JSON.stringify({
+      formatVersion: 2,
+      entry: 'src/main.vel',
+      outDir: 'dist',
+      extensions: [],
+    }),
+    'utf8'
+  )
   const coreSource = [
     'import {RequestBodyTooLargeError, ServeRequest, ServeResponse} from "velar/serve"',
     'import {ByteOrder, Bytes, uint16Buffer} from "velar/binary"',
@@ -1104,7 +1316,9 @@ try {
     position: { line: payloadLine + 1, column: payloadColumn + 1 },
   })
   assert.match(payloadHover.hover?.displayText ?? '', /Bytes/u)
-  const bodyLine = coreSource.split('\n').findIndex((line) => line.includes('request.text(maxBytes='))
+  const bodyLine = coreSource
+    .split('\n')
+    .findIndex((line) => line.includes('request.text(maxBytes='))
   const bodySource = coreSource.split('\n')[bodyLine]!
   const requestMemberColumn = bodySource.indexOf('request.text') + 'request.'.length
   const requestMembers = await services.getCompletions({
@@ -1114,7 +1328,10 @@ try {
     position: { line: bodyLine + 1, column: requestMemberColumn + 1 },
   })
   for (const label of ['method', 'path', 'query', 'headers', 'text', 'json']) {
-    assert.ok(requestMembers.items.some((item) => item.label === label), `missing ServeRequest.${label} completion`)
+    assert.ok(
+      requestMembers.items.some((item) => item.label === label),
+      `missing ServeRequest.${label} completion`
+    )
   }
   const textCallColumn = bodySource.indexOf('request.text(') + 'request.text('.length
   const textSignature = await services.getSignatureHelp({
@@ -1123,8 +1340,10 @@ try {
     content: coreSource,
     position: { line: bodyLine + 1, column: textCallColumn + 1 },
   })
-  assert.equal(textSignature.signatureHelp?.signatures[0]?.label,
-    'text(maxBytes: number = default) -> Promise<string>')
+  assert.equal(
+    textSignature.signatureHelp?.signatures[0]?.label,
+    'text(maxBytes: number = default) -> Promise<string>'
+  )
   assert.equal(textSignature.signatureHelp?.activeParameter, 0)
   const limitLine = coreSource.split('\n').findIndex((line) => line.includes('const acceptedLimit'))
   const limitColumn = coreSource.split('\n')[limitLine]!.indexOf('acceptedLimit')
@@ -1140,27 +1359,35 @@ try {
   // The explicit Node launch here does not exercise project-local bin discovery.
   const desktopProjectRoot = join(projectRoot, 'desktop-app')
   await mkdir(join(desktopProjectRoot, 'src'), { recursive: true })
-  await writeFile(join(desktopProjectRoot, 'package.json'), JSON.stringify({
-    name: 'workbench-desktop-probe',
-    version: '0.1.0',
-    private: true,
-    type: 'module',
-  }), 'utf8')
-  await writeFile(join(desktopProjectRoot, 'velar.json'), JSON.stringify({
-    formatVersion: 2,
-    entry: 'src/main.vel',
-    extensions: ['@velarscript/desktop'],
-    desktop: {
-      productName: 'Workbench Desktop Probe',
-      identifier: 'ai.velaros.workbench.desktop-probe',
-      permissions: {
-        files: ['project'],
-        processes: [],
-        network: [],
-        environment: ['LANG'],
+  await writeFile(
+    join(desktopProjectRoot, 'package.json'),
+    JSON.stringify({
+      name: 'workbench-desktop-probe',
+      version: '0.1.0',
+      private: true,
+      type: 'module',
+    }),
+    'utf8'
+  )
+  await writeFile(
+    join(desktopProjectRoot, 'velar.json'),
+    JSON.stringify({
+      formatVersion: 2,
+      entry: 'src/main.vel',
+      extensions: ['@velarscript/desktop'],
+      desktop: {
+        productName: 'Workbench Desktop Probe',
+        identifier: 'ai.velaros.workbench.desktop-probe',
+        permissions: {
+          files: ['project'],
+          processes: [],
+          network: [],
+          environment: ['LANG'],
+        },
       },
-    },
-  }), 'utf8')
+    }),
+    'utf8'
+  )
   const desktopSource = [
     'import {platform, projectDirectory} from "velar/desktop"',
     'import {exists} from "velar/fs"',
@@ -1186,7 +1413,12 @@ try {
   assert.deepEqual(desktopDiagnostics.diagnostics, [])
   if (process.platform === 'darwin') {
     await run(nodeExecutable, [installedCli, 'package', desktopProjectRoot], projectRoot)
-    const desktopBuild = JSON.parse(await readFile(join(desktopProjectRoot, 'dist', 'desktop', 'velar-desktop-build.json'), 'utf8')) as {
+    const desktopBuild = JSON.parse(
+      await readFile(
+        join(desktopProjectRoot, 'dist', 'desktop', 'velar-desktop-build.json'),
+        'utf8'
+      )
+    ) as {
       applicationBundle: string
       runtime: {
         kind: string
@@ -1213,7 +1445,10 @@ try {
     )
     assert.ok(desktopBuild.sizes.applicationBytes < desktopBuild.sizeBudgetBytes)
     const application = join(desktopProjectRoot, 'dist', 'desktop', desktopBuild.applicationBundle)
-    const hostConfigurationText = await readFile(join(application, 'Contents', 'Resources', 'desktop.json'), 'utf8')
+    const hostConfigurationText = await readFile(
+      join(application, 'Contents', 'Resources', 'desktop.json'),
+      'utf8'
+    )
     const hostConfiguration = JSON.parse(hostConfigurationText) as Record<string, unknown>
     assert.equal(hostConfiguration.nodeExecutableHint, undefined)
     const smoke = await run(
@@ -1221,8 +1456,8 @@ try {
       ['--headless-smoke'],
       projectRoot,
       {
-      ...process.env,
-      VELAR_DESKTOP_PROJECT_ROOT: desktopProjectRoot,
+        ...process.env,
+        VELAR_DESKTOP_PROJECT_ROOT: desktopProjectRoot,
       }
     )
     const smokeReport = JSON.parse(smoke.stdout) as {
@@ -1243,7 +1478,9 @@ try {
     await session.finish({
       failed,
       failure,
-      disposeLanguageServices: async () => { await services?.dispose() },
+      disposeLanguageServices: async () => {
+        await services?.dispose()
+      },
       unregister: () => removeService?.(),
     })
   } finally {

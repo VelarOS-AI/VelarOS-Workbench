@@ -423,13 +423,14 @@ export function EditorPanel({
   const [externalConflictDialogOpen, setExternalConflictDialogOpen] = useState(false)
   const [dismissedExternalConflictKey, setDismissedExternalConflictKey] =
     useState<Nullable<string>>(null)
-  const [tabContextMenu, setTabContextMenu] = useState<
-    Nullable<{
-      path: string
-      x: number
-      y: number
-    }>
-  >(null)
+  const [tabContextMenu, setTabContextMenu] =
+    useState<
+      Nullable<{
+        path: string
+        x: number
+        y: number
+      }>
+    >(null)
   const cursorPosition = useRef({ line: 1, column: 1 })
   const { symbolLocations } = group
   const activeDiagnosticIndex = useRef(-1)
@@ -562,12 +563,7 @@ export function EditorPanel({
         column: diagnostic.range.startColumn,
       })
     },
-    [
-      applyDiagnosticSelection,
-      onCursorPositionLatest,
-      selectedFilePath,
-      sortedFileDiagnostics,
-    ]
+    [applyDiagnosticSelection, onCursorPositionLatest, selectedFilePath, sortedFileDiagnostics]
   )
   const goToLineTarget = useMemo(
     () => parseWorkbenchGoToLineInput(goToLineInput, editorLineCount),
@@ -637,10 +633,7 @@ export function EditorPanel({
     })
   }, [markdownPreviewActive, navigationRequest, selectedFilePath])
   const codeEditorVisible =
-    !!selectedFile &&
-    !selectedImagePreview &&
-    !hasEditorOverlayTab &&
-    !markdownPreviewActive
+    !!selectedFile && !selectedImagePreview && !hasEditorOverlayTab && !markdownPreviewActive
   const codeEditorPath = selectedFile?.path ?? null
   useLayoutEffect(() => {
     if (!codeEditorVisible) return
@@ -660,7 +653,10 @@ export function EditorPanel({
     const frame = timers.nextFrame(
       () => {
         if (navigationFrameRef.current === frame) navigationFrameRef.current = null
-        if (pendingNavigationRef.current !== pending || navigationOwnerRef.current !== pending.owner)
+        if (
+          pendingNavigationRef.current !== pending ||
+          navigationOwnerRef.current !== pending.owner
+        )
           return
         const editor = editorRef.current
         if (!editor) return
@@ -1295,10 +1291,19 @@ export function EditorPanel({
                         onRunPackageScript={onRunPackageScript}
                         onOpenFileHistory={(mode) => {
                           if (!selectedFile) return
-                          void window.velarosWorkbenchHistoryWindow.open({
-                            projectRoot, path: selectedFile.path, mode,
-                            currentContent: editorContent, editable: canEditSelectedFile,
-                          }).catch(() => messageLatest.current.error({ title: t('workbench.fileHistoryRestoreUnavailable') }))
+                          void window.velarosWorkbenchHistoryWindow
+                            .open({
+                              projectRoot,
+                              path: selectedFile.path,
+                              mode,
+                              currentContent: editorContent,
+                              editable: canEditSelectedFile,
+                            })
+                            .catch(() =>
+                              messageLatest.current.error({
+                                title: t('workbench.fileHistoryRestoreUnavailable'),
+                              })
+                            )
                         }}
                         onAddToChat={
                           onAddFilesToChat ? () => onAddFilesToChat([selectedFile.path]) : undefined

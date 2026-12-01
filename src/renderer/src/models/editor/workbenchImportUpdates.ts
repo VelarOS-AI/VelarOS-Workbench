@@ -26,7 +26,8 @@ export interface WorkbenchEntryMove {
 
 /** 更新 import 的结果：改了几个文件、哪些没改成；或者语言服务没答上来（`message` 是它给的原因，超时没有）。 */
 export type WorkbenchImportUpdateOutcome =
-  ({ kind: 'applied' } & WorkbenchLanguageServiceEditOutcome) | { kind: 'failed'; message?: string }
+  | ({ kind: 'applied' } & WorkbenchLanguageServiceEditOutcome)
+  | { kind: 'failed'; message?: string }
 
 export interface WorkbenchImportUpdatePorts {
   /** 此刻打开的项目；没有为 null。 */

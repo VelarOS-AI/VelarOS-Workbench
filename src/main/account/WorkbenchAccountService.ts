@@ -96,9 +96,8 @@ export class WorkbenchAccountService {
     this.#assertSessionRevision(revision)
     if (!session || this.#isRejectedSession(session)) return { status: 'signed-out' }
     if (Date.parse(session.refreshExpiresAt) <= Date.now()) {
-      session = await this.store.disconnectExpiredSession(
-        session,
-        () => this.#assertSessionRevision(revision)
+      session = await this.store.disconnectExpiredSession(session, () =>
+        this.#assertSessionRevision(revision)
       )
       this.#assertSessionRevision(revision)
       if (
@@ -188,7 +187,10 @@ export class WorkbenchAccountService {
       try {
         await response.body?.cancel()
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], 'Failed to discard an outdated model catalog response')
+        throw new AggregateError(
+          [error, cleanupError],
+          'Failed to discard an outdated model catalog response'
+        )
       }
       throw error
     }
@@ -411,9 +413,8 @@ export class WorkbenchAccountService {
     this.#assertSessionRevision(revision)
     if (session && this.#isRejectedSession(session)) throw new CloudAccountRequestError(401)
     if (session && Date.parse(session.refreshExpiresAt) <= Date.now()) {
-      session = await this.store.disconnectExpiredSession(
-        session,
-        () => this.#assertSessionRevision(revision)
+      session = await this.store.disconnectExpiredSession(session, () =>
+        this.#assertSessionRevision(revision)
       )
       this.#assertSessionRevision(revision)
     }

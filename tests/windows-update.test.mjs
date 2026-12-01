@@ -267,92 +267,91 @@ test('rejects traversal, Windows aliases, links and application-local user data'
 })
 
 // The native handoff uses a real Windows Process handle; ZIP and rollback checks above stay portable.
-test(
-  'detached updater waits for its parent to exit before applying an update',
-  { timeout: 30_000, skip: process.platform !== 'win32' },
-  async (t) => {
-    const { job, helper } = await fixture(t)
-    const parent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-      stdio: 'ignore',
-    })
-    t.after(() => {
-      if (parent.exitCode === null) parent.kill()
-    })
-    await once(parent, 'spawn')
-    job.pid = parent.pid
-    await prepare(job, helper)
-    await writeFile(join(helper, 'job.json'), JSON.stringify(job))
-    await writeFile(join(job.userDataDir, 'windows-update-owner.json'), JSON.stringify(job))
-    const script = join(helper, 'worker.cjs')
+test('detached updater waits for its parent to exit before applying an update', {
+  timeout: 30_000,
+  skip: process.platform !== 'win32',
+}, async (t) => {
+  const { job, helper } = await fixture(t)
+  const parent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    stdio: 'ignore',
+  })
+  t.after(() => {
+    if (parent.exitCode === null) parent.kill()
+  })
+  await once(parent, 'spawn')
+  job.pid = parent.pid
+  await prepare(job, helper)
+  await writeFile(join(helper, 'job.json'), JSON.stringify(job))
+  await writeFile(join(job.userDataDir, 'windows-update-owner.json'), JSON.stringify(job))
+  const script = join(helper, 'worker.cjs')
+  await build({
+    entryPoints: [workerPath],
+    outfile: script,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+  })
+  const runtime = join(helper, 'node.exe')
+  await copyFile(process.execPath, runtime)
+  const worker = spawn(runtime, [script, 'apply', helper, 'exit'], {
+    cwd: helper,
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+  })
+  let error = ''
+  worker.stderr.on('data', (data) => {
+    error += data.toString()
+  })
+  t.after(() => {
+    if (worker.exitCode === null) worker.kill()
+  })
+  const completed = once(worker, 'exit')
+  const [message] = await once(worker, 'message')
+  assert.equal(message.ready, true)
+  await delay(100)
+  assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+  parent.kill()
+  const [code] = await completed
+  assert.equal(code, 0, error)
+  assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'new exe')
+  const result = await readReceipt(job)
+  assert.equal(result.success, true)
+  assert.equal(result.workerExited, true)
+  assert.equal(result.jobId, job.jobId)
+  assert.equal(dirname(result.workRoot), dirname(job.appDir))
+})
+
+for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
+  test(action === 'cancel'
+    ? 'prepared Windows updater cancels only after its worker exits'
+    : action === 'relaunch'
+      ? 'launch during shutdown opens the updated executable with the requested path'
+      : `prepared Windows updater applies on ${action} without another download`, {
+    timeout: 30_000,
+    skip: process.platform !== 'win32',
+  }, async (t) => {
+    const { root, job, executable } = await fixture(
+      t,
+      {},
+      action === 'relaunch' ? buildRelaunchProbe : undefined
+    )
+    const relaunchLedger = join(root, 'relaunch-arguments.txt')
+    const requestedPath = join(root, 'project with spaces')
+    if (action === 'relaunch') await mkdir(requestedPath)
+    const temporaryAlias = join(root, 'temporary-alias')
+    await symlink(root, temporaryAlias, 'junction')
+    const bundledWorker = join(root, 'worker.cjs')
     await build({
       entryPoints: [workerPath],
-      outfile: script,
+      outfile: bundledWorker,
       bundle: true,
       platform: 'node',
       format: 'cjs',
     })
-    const runtime = join(helper, 'node.exe')
-    await copyFile(process.execPath, runtime)
-    const worker = spawn(runtime, [script, 'apply', helper, 'exit'], {
-      cwd: helper,
-      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    })
-    let error = ''
-    worker.stderr.on('data', (data) => {
-      error += data.toString()
-    })
-    t.after(() => {
-      if (worker.exitCode === null) worker.kill()
-    })
-    const completed = once(worker, 'exit')
-    const [message] = await once(worker, 'message')
-    assert.equal(message.ready, true)
-    await delay(100)
-    assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
-    parent.kill()
-    const [code] = await completed
-    assert.equal(code, 0, error)
-    assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'new exe')
-    const result = await readReceipt(job)
-    assert.equal(result.success, true)
-    assert.equal(result.workerExited, true)
-    assert.equal(result.jobId, job.jobId)
-    assert.equal(dirname(result.workRoot), dirname(job.appDir))
-  }
-)
-
-for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
-  test(
-    action === 'cancel'
-      ? 'prepared Windows updater cancels only after its worker exits'
-      : action === 'relaunch'
-        ? 'launch during shutdown opens the updated executable with the requested path'
-        : `prepared Windows updater applies on ${action} without another download`,
-    { timeout: 30_000, skip: process.platform !== 'win32' },
-    async (t) => {
-      const { root, job, executable } = await fixture(
-        t,
-        {},
-        action === 'relaunch' ? buildRelaunchProbe : undefined
-      )
-      const relaunchLedger = join(root, 'relaunch-arguments.txt')
-      const requestedPath = join(root, 'project with spaces')
-      if (action === 'relaunch') await mkdir(requestedPath)
-      const temporaryAlias = join(root, 'temporary-alias')
-      await symlink(root, temporaryAlias, 'junction')
-      const bundledWorker = join(root, 'worker.cjs')
-      await build({
-        entryPoints: [workerPath],
-        outfile: bundledWorker,
-        bundle: true,
-        platform: 'node',
-        format: 'cjs',
-      })
-      const exitLedger = join(root, 'worker-exits.jsonl')
-      const observedWorker = join(root, 'observed-worker.cjs')
-      await writeFile(
-        observedWorker,
-        `
+    const exitLedger = join(root, 'worker-exits.jsonl')
+    const observedWorker = join(root, 'observed-worker.cjs')
+    await writeFile(
+      observedWorker,
+      `
         const { appendFileSync, existsSync } = require('node:fs')
         process.once('exit', () => appendFileSync(process.env.UPDATE_EXIT_LEDGER, JSON.stringify({
           command: process.argv[2], directory: process.argv[3], pid: process.pid,
@@ -365,11 +364,11 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
           if (process.connected) process.disconnect()
         })
       `
-      )
-      const parentFile = join(root, 'parent.mjs')
-      await build({
-        stdin: {
-          contents: `
+    )
+    const parentFile = join(root, 'parent.mjs')
+    await build({
+      stdin: {
+        contents: `
           import { readFile } from 'node:fs/promises'
           import { join } from 'node:path'
           import { WindowsArchiveUpdater } from './src/main/updates/WindowsArchiveUpdater.ts'
@@ -406,25 +405,25 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
           })
           }
         `,
-          resolveDir: process.cwd(),
-          loader: 'ts',
-        },
-        outfile: parentFile,
-        bundle: true,
-        platform: 'node',
-        format: 'esm',
-        plugins: [
-          {
-            name: 'update-app-host',
-            setup(builder) {
-              builder.onResolve({ filter: /^electron-updater(\/|$)/ }, (args) => ({
-                path: args.path,
-                namespace: 'update-host',
-              }))
-              builder.onLoad({ filter: /.*/, namespace: 'update-host' }, (args) => ({
-                contents:
-                  args.path === 'electron-updater'
-                    ? `
+        resolveDir: process.cwd(),
+        loader: 'ts',
+      },
+      outfile: parentFile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      plugins: [
+        {
+          name: 'update-app-host',
+          setup(builder) {
+            builder.onResolve({ filter: /^electron-updater(\/|$)/ }, (args) => ({
+              path: args.path,
+              namespace: 'update-host',
+            }))
+            builder.onLoad({ filter: /.*/, namespace: 'update-host' }, (args) => ({
+              contents:
+                args.path === 'electron-updater'
+                  ? `
               import { EventEmitter } from 'node:events'
               import { createRequire } from 'node:module'
               const { SemVer } = createRequire(${JSON.stringify(import.meta.url)})('semver')
@@ -436,146 +435,145 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
                 dispatchError(error) { this.emit('error', error) }
               }
             `
-                    : 'export class ElectronHttpExecutor {}',
-                loader: 'js',
-              }))
-            },
+                  : 'export class ElectronHttpExecutor {}',
+              loader: 'js',
+            }))
           },
-        ],
+        },
+      ],
+    })
+    const startParent = (nextAction, version = '1.0.0') =>
+      spawn(process.execPath, [parentFile], {
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+        env: {
+          ...process.env,
+          TMPDIR: temporaryAlias,
+          TMP: temporaryAlias,
+          TEMP: temporaryAlias,
+          UPDATE_ACTION: nextAction,
+          UPDATE_VERSION: version,
+          UPDATE_EXIT_LEDGER: exitLedger,
+          UPDATE_RELAUNCH_LEDGER: relaunchLedger,
+          UPDATE_REQUESTED_PATH: requestedPath,
+          UPDATE_ARCHIVE: job.archive,
+          UPDATE_SHA512: job.sha512,
+          UPDATE_OPTIONS: JSON.stringify({
+            appId: job.appId,
+            executable: join(job.appDir, job.executable),
+            nodeExecutable: process.execPath,
+            workerFile: observedWorker,
+            userDataDirectory: job.userDataDir,
+          }),
+        },
       })
-      const startParent = (nextAction, version = '1.0.0') =>
-        spawn(process.execPath, [parentFile], {
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: {
-            ...process.env,
-            TMPDIR: temporaryAlias,
-            TMP: temporaryAlias,
-            TEMP: temporaryAlias,
-            UPDATE_ACTION: nextAction,
-            UPDATE_VERSION: version,
-            UPDATE_EXIT_LEDGER: exitLedger,
-            UPDATE_RELAUNCH_LEDGER: relaunchLedger,
-            UPDATE_REQUESTED_PATH: requestedPath,
-            UPDATE_ARCHIVE: job.archive,
-            UPDATE_SHA512: job.sha512,
-            UPDATE_OPTIONS: JSON.stringify({
-              appId: job.appId,
-              executable: join(job.appDir, job.executable),
-              nodeExecutable: process.execPath,
-              workerFile: observedWorker,
-              userDataDirectory: job.userDataDir,
-            }),
-          },
-        })
-      const parent = startParent(action)
-      let error = ''
-      parent.stderr.on('data', (bytes) => {
-        error += bytes.toString()
-      })
-      t.after(() => {
-        if (parent.exitCode === null) parent.kill()
-      })
-      const exited = once(parent, 'exit')
-      const downloaded = await Promise.race([
-        once(parent, 'message').then(([message]) => message),
-        exited.then(([code]) => {
-          throw new Error(`Updater parent exited early (${code}): ${error}`)
-        }),
-      ])
-      assert.equal(downloaded.downloaded, true)
-      const task = downloaded.task
-      const ledger = (await readFile(exitLedger, 'utf8'))
-        .trim()
-        .split('\n')
-        .map((line) => JSON.parse(line))
-      const retired =
-        action === 'replace' ? downloaded.previousTask : action === 'cancel' ? task : null
-      if (retired) {
-        const closedWorker = ledger.find(
-          (entry) => entry.command === 'watch' && entry.directory === retired.helperDirectory
-        )
-        assert.equal(closedWorker?.directoryExists, true, 'helper exists until its runtime exits')
-        await assert.rejects(readFile(join(retired.helperDirectory, 'job.json')), {
-          code: 'ENOENT',
-        })
-        await assert.rejects(readdir(retired.workRoot), { code: 'ENOENT' })
-      }
-      if (action !== 'cancel')
-        assert.equal(
-          JSON.parse(await readFile(join(task.helperDirectory, 'job.json'), 'utf8')).jobId,
-          task.jobId
-        )
-      assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
-      parent.send(action)
-      const [code] = await exited
-      assert.equal(code, 0, error)
-      if (action === 'cancel') {
-        await assert.rejects(readFile(join(job.userDataDir, 'windows-update-owner.json')), {
-          code: 'ENOENT',
-        })
-        assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
-        return
-      }
-      const result = await readReceipt(task)
-      assert.equal(result?.success, true, JSON.stringify(result))
-      assert.equal(result.workerExited, true)
-      assert.equal(result.jobId, task.jobId)
-      assert.equal(result.helperDirectory, task.helperDirectory)
-      assert.equal(result.workRoot, task.workRoot)
-      assert.deepEqual(await readFile(join(job.appDir, job.executable)), executable)
-      if (action === 'relaunch') {
-        const deadline = Date.now() + 5_000
-        let args
-        while (Date.now() < deadline) {
-          try {
-            args = (await readFile(relaunchLedger, 'utf8')).trimEnd().split(/\r?\n/u)
-            break
-          } catch (error) {
-            if (error.code !== 'ENOENT') throw error
-          }
-          await delay(50)
-        }
-        assert.deepEqual(args, [`--user-data-dir=${job.userDataDir}`, requestedPath])
-      }
-      assert.equal(
-        await readFile(join(job.userDataDir, 'conversations.json'), 'utf8'),
-        'my conversations'
+    const parent = startParent(action)
+    let error = ''
+    parent.stderr.on('data', (bytes) => {
+      error += bytes.toString()
+    })
+    t.after(() => {
+      if (parent.exitCode === null) parent.kill()
+    })
+    const exited = once(parent, 'exit')
+    const downloaded = await Promise.race([
+      once(parent, 'message').then(([message]) => message),
+      exited.then(([code]) => {
+        throw new Error(`Updater parent exited early (${code}): ${error}`)
+      }),
+    ])
+    assert.equal(downloaded.downloaded, true)
+    const task = downloaded.task
+    const ledger = (await readFile(exitLedger, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    const retired =
+      action === 'replace' ? downloaded.previousTask : action === 'cancel' ? task : null
+    if (retired) {
+      const closedWorker = ledger.find(
+        (entry) => entry.command === 'watch' && entry.directory === retired.helperDirectory
       )
-      const untouched = join(root, `velaros-update-helper-${randomUUID()}`)
-      await mkdir(untouched)
-      await writeFile(join(untouched, 'sentinel'), 'preserve')
-      if (action === 'close') {
-        const resultPath = join(job.userDataDir, `windows-update-result-${task.jobId}.json`)
-        await writeFile(resultPath, JSON.stringify({ ...result, jobId: randomUUID() }))
-        const rejected = startParent('recover', '1.0.1')
-        rejected.stderr.resume()
-        assert.equal((await once(rejected, 'exit'))[0], 1)
-        assert.equal(
-          JSON.parse(await readFile(join(task.helperDirectory, 'job.json'), 'utf8')).jobId,
-          task.jobId
-        )
-        assert.equal(
-          await readFile(join(task.workRoot, 'previous', job.executable), 'utf8'),
-          'old exe'
-        )
-        await writeFile(resultPath, JSON.stringify(result))
-      }
-      const successor = startParent('recover', '1.0.1')
-      let recoveryError = ''
-      successor.stderr.on('data', (bytes) => {
-        recoveryError += bytes.toString()
+      assert.equal(closedWorker?.directoryExists, true, 'helper exists until its runtime exits')
+      await assert.rejects(readFile(join(retired.helperDirectory, 'job.json')), {
+        code: 'ENOENT',
       })
-      assert.equal((await once(successor, 'exit'))[0], 0, recoveryError)
-      await assert.rejects(readFile(join(task.helperDirectory, 'job.json')), { code: 'ENOENT' })
-      await assert.rejects(readdir(task.workRoot), { code: 'ENOENT' })
+      await assert.rejects(readdir(retired.workRoot), { code: 'ENOENT' })
+    }
+    if (action !== 'cancel')
+      assert.equal(
+        JSON.parse(await readFile(join(task.helperDirectory, 'job.json'), 'utf8')).jobId,
+        task.jobId
+      )
+    assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+    parent.send(action)
+    const [code] = await exited
+    assert.equal(code, 0, error)
+    if (action === 'cancel') {
       await assert.rejects(readFile(join(job.userDataDir, 'windows-update-owner.json')), {
         code: 'ENOENT',
       })
-      await assert.rejects(
-        readFile(join(job.userDataDir, `windows-update-result-${task.jobId}.json`)),
-        { code: 'ENOENT' }
-      )
-      assert.equal(await readFile(join(untouched, 'sentinel'), 'utf8'), 'preserve')
+      assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+      return
     }
-  )
+    const result = await readReceipt(task)
+    assert.equal(result?.success, true, JSON.stringify(result))
+    assert.equal(result.workerExited, true)
+    assert.equal(result.jobId, task.jobId)
+    assert.equal(result.helperDirectory, task.helperDirectory)
+    assert.equal(result.workRoot, task.workRoot)
+    assert.deepEqual(await readFile(join(job.appDir, job.executable)), executable)
+    if (action === 'relaunch') {
+      const deadline = Date.now() + 5_000
+      let args
+      while (Date.now() < deadline) {
+        try {
+          args = (await readFile(relaunchLedger, 'utf8')).trimEnd().split(/\r?\n/u)
+          break
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error
+        }
+        await delay(50)
+      }
+      assert.deepEqual(args, [`--user-data-dir=${job.userDataDir}`, requestedPath])
+    }
+    assert.equal(
+      await readFile(join(job.userDataDir, 'conversations.json'), 'utf8'),
+      'my conversations'
+    )
+    const untouched = join(root, `velaros-update-helper-${randomUUID()}`)
+    await mkdir(untouched)
+    await writeFile(join(untouched, 'sentinel'), 'preserve')
+    if (action === 'close') {
+      const resultPath = join(job.userDataDir, `windows-update-result-${task.jobId}.json`)
+      await writeFile(resultPath, JSON.stringify({ ...result, jobId: randomUUID() }))
+      const rejected = startParent('recover', '1.0.1')
+      rejected.stderr.resume()
+      assert.equal((await once(rejected, 'exit'))[0], 1)
+      assert.equal(
+        JSON.parse(await readFile(join(task.helperDirectory, 'job.json'), 'utf8')).jobId,
+        task.jobId
+      )
+      assert.equal(
+        await readFile(join(task.workRoot, 'previous', job.executable), 'utf8'),
+        'old exe'
+      )
+      await writeFile(resultPath, JSON.stringify(result))
+    }
+    const successor = startParent('recover', '1.0.1')
+    let recoveryError = ''
+    successor.stderr.on('data', (bytes) => {
+      recoveryError += bytes.toString()
+    })
+    assert.equal((await once(successor, 'exit'))[0], 0, recoveryError)
+    await assert.rejects(readFile(join(task.helperDirectory, 'job.json')), { code: 'ENOENT' })
+    await assert.rejects(readdir(task.workRoot), { code: 'ENOENT' })
+    await assert.rejects(readFile(join(job.userDataDir, 'windows-update-owner.json')), {
+      code: 'ENOENT',
+    })
+    await assert.rejects(
+      readFile(join(job.userDataDir, `windows-update-result-${task.jobId}.json`)),
+      { code: 'ENOENT' }
+    )
+    assert.equal(await readFile(join(untouched, 'sentinel'), 'utf8'), 'preserve')
+  })
 }

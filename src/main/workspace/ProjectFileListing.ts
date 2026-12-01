@@ -57,8 +57,14 @@ export function sortWorkbenchSearchPaths(paths: readonly string[]): string[] {
     .map((path) => ({ path, key: workbenchSearchPathSortKey(path) }))
     .sort((left, right) =>
       left.key !== right.key
-        ? left.key < right.key ? -1 : 1
-        : left.path < right.path ? -1 : left.path > right.path ? 1 : 0
+        ? left.key < right.key
+          ? -1
+          : 1
+        : left.path < right.path
+          ? -1
+          : left.path > right.path
+            ? 1
+            : 0
     )
     .map((entry) => entry.path)
 }
@@ -94,9 +100,9 @@ async function listDirectory(
   for (const nested of listed.nestedRepositories) {
     if (options.signal?.aborted) return
     if (
-      depth >= MaxNestedRepositoryDepth
-      || isInsideUnsearchedDirectory(`${nested}/`)
-      || isWorkbenchSearchDirectoryExcluded(options.filter, nested)
+      depth >= MaxNestedRepositoryDepth ||
+      isInsideUnsearchedDirectory(`${nested}/`) ||
+      isWorkbenchSearchDirectoryExcluded(options.filter, nested)
     )
       continue
     await listDirectory(projectRoot, nested, options, paths, depth + 1)
@@ -180,9 +186,9 @@ async function walkDirectory(
     const path = directory ? `${directory}/${entry.name}` : entry.name
     if (entry.isDirectory()) {
       if (
-        entry.name.startsWith('.')
-        || shouldSkipProjectDirectory(entry.name, !directory)
-        || isWorkbenchSearchDirectoryExcluded(options.filter, path)
+        entry.name.startsWith('.') ||
+        shouldSkipProjectDirectory(entry.name, !directory) ||
+        isWorkbenchSearchDirectoryExcluded(options.filter, path)
       )
         continue
       await walkDirectory(projectRoot, path, options, paths)

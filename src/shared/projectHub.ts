@@ -74,7 +74,8 @@ export type WorkbenchProjectOpenResult =
   | { ok: false; reason: WorkbenchProjectOpenFailureReason }
 
 export type WorkbenchProjectSwitchResult =
-  WorkbenchProjectOpenResult | { ok: false; reason: 'conversation-running' }
+  | WorkbenchProjectOpenResult
+  | { ok: false; reason: 'conversation-running' }
 
 export interface WorkbenchProjectDropResult {
   opened: WorkbenchOpenedProject[]
@@ -89,21 +90,28 @@ export interface WorkbenchProjectDropResult {
 }
 
 export type WorkbenchProjectCreateFailureReason =
-  'invalid-name' | 'location-missing' | 'already-exists' | 'io-error'
+  | 'invalid-name'
+  | 'location-missing'
+  | 'already-exists'
+  | 'io-error'
 
 export type WorkbenchProjectCreateResult =
   | { ok: true; project: WorkbenchOpenedProject }
   | { ok: false; reason: WorkbenchProjectCreateFailureReason }
 
 export type WorkbenchProjectCloneFailureReason =
-  'canceled' | 'invalid-remote' | 'already-exists' | 'clone-failed'
+  | 'canceled'
+  | 'invalid-remote'
+  | 'already-exists'
+  | 'clone-failed'
 
 export type WorkbenchProjectCloneResult =
   | { ok: true; project: WorkbenchOpenedProject }
   | { ok: false; reason: WorkbenchProjectCloneFailureReason }
 
 export type WorkbenchPickLocationResult =
-  { ok: true; path: string } | { ok: false; reason: 'canceled' }
+  | { ok: true; path: string }
+  | { ok: false; reason: 'canceled' }
 
 export type WorkbenchProjectHubMenuCommand =
   /** ⌘W / Ctrl+W：关掉编辑区当前的标签；没有标签时什么也不做。 */

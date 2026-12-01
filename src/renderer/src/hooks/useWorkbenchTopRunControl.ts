@@ -167,13 +167,17 @@ export function useWorkbenchTopRunControl({
   )
 
   const configuredRun = useMemo<Nullable<WorkbenchRunCommand>>(
-    () => normalizedConfiguredCommand
-      ? { command: normalizedConfiguredCommand, launch: configuredLaunch }
-      : null,
+    () =>
+      normalizedConfiguredCommand
+        ? { command: normalizedConfiguredCommand, launch: configuredLaunch }
+        : null,
     [configuredLaunch, normalizedConfiguredCommand]
   )
   const options = useMemo(() => {
-    const nextOptions = new Map<string, WorkbenchRunOption & { run: WorkbenchRunCommand; isLaunch: boolean }>()
+    const nextOptions = new Map<
+      string,
+      WorkbenchRunOption & { run: WorkbenchRunCommand; isLaunch: boolean }
+    >()
     const add = (run: WorkbenchRunCommand, description: string, isLaunch = false): void => {
       const key = workbenchRunCommandKey(run.command, run.launch)
       if (nextOptions.has(key)) return
@@ -184,9 +188,10 @@ export function useWorkbenchTopRunControl({
         description,
         run,
         isLaunch,
-        runNow: run.launch?.process?.kind === 'project-tool'
-          ? () => onLaunchCommandLatest.current(run.command, label, run.launch)
-          : undefined,
+        runNow:
+          run.launch?.process?.kind === 'project-tool'
+            ? () => onLaunchCommandLatest.current(run.command, label, run.launch)
+            : undefined,
       })
     }
     if (normalizedConfiguredCommand) {
@@ -204,12 +209,20 @@ export function useWorkbenchTopRunControl({
       add({ command: item.command }, t('workbench.recentCommands'))
     })
     return [...nextOptions.values()]
-  }, [commandHistory, configuredLaunch, lastLaunchedRun, normalizedConfiguredCommand, onLaunchCommandLatest, runConfigurations, t])
+  }, [
+    commandHistory,
+    configuredLaunch,
+    lastLaunchedRun,
+    normalizedConfiguredCommand,
+    onLaunchCommandLatest,
+    runConfigurations,
+    t,
+  ])
 
   // 生效命令：优先用户手动配置，否则自动挑一个“启动”类命令，再退回第一项。
   const autoRun = useMemo(() => {
-    const launchOption = options.find((option) =>
-      option.isLaunch || isLaunchCommand(`${option.label} ${option.run.command}`)
+    const launchOption = options.find(
+      (option) => option.isLaunch || isLaunchCommand(`${option.label} ${option.run.command}`)
     )
     return launchOption?.run ?? options[0]?.run ?? null
   }, [options])
@@ -220,7 +233,9 @@ export function useWorkbenchTopRunControl({
   )
   const activeRun = configuredRun ?? lastLaunchedRun ?? autoRun
   const activeCommand = activeConfigurationCommand || activeRun?.command || ''
-  const activeCommandKey = activeRun ? workbenchRunCommandKey(activeRun.command, activeRun.launch) : ''
+  const activeCommandKey = activeRun
+    ? workbenchRunCommandKey(activeRun.command, activeRun.launch)
+    : ''
   const activeLabel = useMemo(
     () => options.find((option) => option.value === activeCommandKey)?.label,
     [activeCommandKey, options]
@@ -228,7 +243,11 @@ export function useWorkbenchTopRunControl({
   const activeCommandRunningSession = useMemo(
     () =>
       findLastRunningWorkbenchRunSession(
-        activeCommand, runningSessions, activeConfiguration?.id, false, activeRun?.launch
+        activeCommand,
+        runningSessions,
+        activeConfiguration?.id,
+        false,
+        activeRun?.launch
       ),
     [activeCommand, activeConfiguration?.id, activeRun?.launch, runningSessions]
   )
@@ -267,10 +286,13 @@ export function useWorkbenchTopRunControl({
     []
   )
 
-  const selectCommand = useCallback((key: string): boolean => {
-    const option = options.find((candidate) => candidate.value === key)
-    return option ? onSelectRunCommand(option.run) : false
-  }, [onSelectRunCommand, options])
+  const selectCommand = useCallback(
+    (key: string): boolean => {
+      const option = options.find((candidate) => candidate.value === key)
+      return option ? onSelectRunCommand(option.run) : false
+    },
+    [onSelectRunCommand, options]
+  )
 
   const selectConfiguration = useCallback(
     (configurationId: string): boolean => onSelectConfigurationLatest.current(configurationId),

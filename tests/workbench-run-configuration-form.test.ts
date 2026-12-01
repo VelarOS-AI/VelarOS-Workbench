@@ -13,7 +13,9 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { WorkbenchLocalizationProvider } = await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
 const { WorkbenchRunConfigurationForm } = await import(
   '../src/renderer/src/components/WorkbenchRunConfigurationsDialog'
 )
@@ -80,7 +82,10 @@ void describe('run configuration form', () => {
     assert.match(html, /workbench\.runConfigurationCwdOutsideProject/u)
     assert.match(html, /workbench\.runConfigurationEnvInvalidLine\{&quot;line&quot;:1/u)
     assert.match(html, /workbench\.runConfigurationEnvInvalidName\{&quot;line&quot;:2/u)
-    assert.doesNotMatch(html, /workbench\.runConfigurationCwdHint|workbench\.runConfigurationEnvHint/u)
+    assert.doesNotMatch(
+      html,
+      /workbench\.runConfigurationCwdHint|workbench\.runConfigurationEnvHint/u
+    )
     assert.equal(html.match(/aria-invalid="true"/gu)?.length, 4)
   })
 

@@ -217,7 +217,10 @@ function applyScript(
     language: payload.language,
     processOutput,
     processOutputTruncated,
-    title: payload.kind === 'blobs' ? (payload.blobName ?? '') : (readLeadingComment(payload.source) ?? ''),
+    title:
+      payload.kind === 'blobs'
+        ? (payload.blobName ?? '')
+        : (readLeadingComment(payload.source) ?? ''),
     status: payload.status,
     startedAt: payload.startedAt,
     source: payload.source,
@@ -463,8 +466,8 @@ export function withSettledScripts(messages: readonly ChatMessage[]): ChatMessag
     message.blocks.some(isUnsettledScript)
       ? {
           ...message,
-          blocks: message.blocks.map((block): Block =>
-            isUnsettledScript(block) ? { ...block, status: 'cancelled' } : block
+          blocks: message.blocks.map(
+            (block): Block => (isUnsettledScript(block) ? { ...block, status: 'cancelled' } : block)
           ),
         }
       : message
@@ -483,10 +486,11 @@ export function withSettledToolCalls(
     message.blocks.some(isRunningToolCall)
       ? {
           ...message,
-          blocks: message.blocks.map((block): Block =>
-            isRunningToolCall(block)
-              ? { ...block, isRunning: false, error: block.error ?? stoppedText }
-              : block
+          blocks: message.blocks.map(
+            (block): Block =>
+              isRunningToolCall(block)
+                ? { ...block, isRunning: false, error: block.error ?? stoppedText }
+                : block
           ),
         }
       : message
@@ -499,8 +503,9 @@ export function withExpiredInteractions(messages: readonly ChatMessage[]): ChatM
     message.blocks.some(isPendingInteraction)
       ? {
           ...message,
-          blocks: message.blocks.map((block): Block =>
-            isPendingInteraction(block) ? { ...block, status: 'expired' } : block
+          blocks: message.blocks.map(
+            (block): Block =>
+              isPendingInteraction(block) ? { ...block, status: 'expired' } : block
           ),
         }
       : message

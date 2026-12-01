@@ -37,11 +37,13 @@ export function buildWorkbenchVelarMainRunActions({
   if (!path || !isWorkbenchVelarFilePath(path)) return []
 
   const command = buildWorkbenchVelarRunCommand(path, packageManager)
-  return content.split(/\r?\n/u).flatMap((line, index) =>
-    VELAR_MAIN_DECLARATION_PATTERN.test(line)
-      ? [{ ...command, label: '@main', line: index + 1 }]
-      : []
-  )
+  return content
+    .split(/\r?\n/u)
+    .flatMap((line, index) =>
+      VELAR_MAIN_DECLARATION_PATTERN.test(line)
+        ? [{ ...command, label: '@main', line: index + 1 }]
+        : []
+    )
 }
 
 export function createWorkbenchVelarMainRunGutterExtension({

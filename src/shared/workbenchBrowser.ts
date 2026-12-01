@@ -41,7 +41,9 @@ export interface WorkbenchBrowserState extends WorkbenchBrowserSessionRequest {
 }
 
 export interface WorkbenchBrowserBridge {
-  getState(request: WorkbenchBrowserSessionRequest): Promise<WorkbenchFsCallResult<WorkbenchBrowserState>>
+  getState(
+    request: WorkbenchBrowserSessionRequest
+  ): Promise<WorkbenchFsCallResult<WorkbenchBrowserState>>
   attachPage(request: WorkbenchBrowserAttachRequest): Promise<WorkbenchFsCallResult<void>>
   detachPage(request: WorkbenchBrowserSessionRequest): Promise<WorkbenchFsCallResult<void>>
   navigate(request: WorkbenchBrowserNavigateRequest): Promise<WorkbenchFsCallResult<void>>

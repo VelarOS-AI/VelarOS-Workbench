@@ -46,7 +46,8 @@ export function WorkbenchGitRefsPane({
   const { locale, t } = useWorkbenchI18n()
   const [search, setSearch] = useState('')
   const query = search.trim().toLocaleLowerCase(locale)
-  const matches = (text: string): boolean => !query || text.toLocaleLowerCase(locale).includes(query)
+  const matches = (text: string): boolean =>
+    !query || text.toLocaleLowerCase(locale).includes(query)
   const localBranches = branches.filter(
     (branch) => branch.kind !== 'remote' && matches(branch.name)
   )

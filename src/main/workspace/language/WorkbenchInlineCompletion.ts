@@ -1,9 +1,6 @@
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { logRuntime } from '@velaros-ai/velaros/core/logger'
-import type {
-  ModelRequestClientApi,
-  ModelRuntimeCompositionApi,
-} from '@velaros-ai/velaros/model'
+import type { ModelRequestClientApi, ModelRuntimeCompositionApi } from '@velaros-ai/velaros/model'
 
 import { type WorkbenchInlineCompletionResult } from '@shared/contracts/workbench'
 import type { WorkbenchInlineCompletionBridgeRequest } from '@shared/workbenchLanguage'
@@ -35,8 +32,9 @@ export class WorkbenchInlineCompletionGenerator {
     if (!request.prefix.trim()) return EmptyResult
 
     try {
-      const { createModelRequestClient, createModelRuntimeComposition } =
-        await import('@velaros-ai/velaros/model')
+      const { createModelRequestClient, createModelRuntimeComposition } = await import(
+        '@velaros-ai/velaros/model'
+      )
       this.modelRequestService ??= createModelRequestClient()
       this.modelComposition ??=
         this.getModelComposition?.() ?? Promise.resolve(createModelRuntimeComposition())

@@ -30,7 +30,11 @@ const Tsconfig = JSON.stringify({
 })
 
 /** 在磁盘上改名 / 移动（文件树做的那一步），并像主进程那样告诉语言服务这两个路径变了。 */
-async function moveOnDisk(project: LanguageProjectFixture, previousPath: string, path: string): Promise<void> {
+async function moveOnDisk(
+  project: LanguageProjectFixture,
+  previousPath: string,
+  path: string
+): Promise<void> {
   await mkdir(dirname(join(project.projectRoot, path)), { recursive: true })
   await rename(join(project.projectRoot, previousPath), join(project.projectRoot, path))
   await project.services.projectFilesChanged({
@@ -45,7 +49,10 @@ async function applyToDisk(
   changes: readonly WorkbenchLanguageServiceFileEdit[]
 ): Promise<string[]> {
   for (const change of changes)
-    await project.write(change.path, applyFileEdits(await project.read(change.path), change.path, changes))
+    await project.write(
+      change.path,
+      applyFileEdits(await project.read(change.path), change.path, changes)
+    )
   const paths = changes.map((change) => change.path)
   await project.services.projectFilesChanged({ projectRoot: project.projectRoot, paths })
   return paths.sort()
@@ -121,7 +128,10 @@ void describe('imports follow a renamed or moved file', () => {
         renames: [{ previousPath: 'src/util/math.ts', path: 'src/core/deep/math.ts' }],
       })
 
-      assert.deepEqual(await applyToDisk(project, result.changes), ['src/core/deep/math.ts', 'src/main.ts'])
+      assert.deepEqual(await applyToDisk(project, result.changes), [
+        'src/core/deep/math.ts',
+        'src/main.ts',
+      ])
       assert.equal(
         await project.read('src/core/deep/math.ts'),
         "import { double } from '../../util/helper'\nimport { base } from '../../config'\n\nexport const quad = (value: number) => double(double(value)) + base\n"
@@ -141,7 +151,8 @@ void describe('imports follow a renamed or moved file', () => {
     const project = await createLanguageProject({
       'tsconfig.json': Tsconfig,
       'src/util/helper.ts': 'export const double = (value: number) => value * 2\n',
-      'src/util/math.ts': "import { double } from './helper'\n\nexport const quad = (value: number) => double(double(value))\n",
+      'src/util/math.ts':
+        "import { double } from './helper'\n\nexport const quad = (value: number) => double(double(value))\n",
       'src/util/nested/deep.ts': "import { quad } from '../math'\n\nexport const deep = quad(1)\n",
       'src/main.ts':
         "import { quad } from './util/math'\nimport { deep } from './util/nested/deep'\nimport { double } from '@app/util/helper'\n\nexport const total = quad(2) + deep + double(1)\n",
@@ -209,7 +220,8 @@ void describe('imports follow a renamed or moved file', () => {
 
   void test('an importer with unsaved changes is edited where its text is now', async () => {
     const onDisk = "import { add } from './math'\n\nexport const three = add(1, 2)\n"
-    const unsaved = "// a new first line\n\nimport { add } from './math'\n\nexport const four = add(2, 2)\n"
+    const unsaved =
+      "// a new first line\n\nimport { add } from './math'\n\nexport const four = add(2, 2)\n"
     const project = await createLanguageProject({
       'tsconfig.json': Tsconfig,
       'src/math.ts': 'export const add = (a: number, b: number) => a + b\n',
@@ -227,7 +239,10 @@ void describe('imports follow a renamed or moved file', () => {
         ],
       })
 
-      assert.deepEqual(result.changes.map((change) => change.path), ['src/main.ts'])
+      assert.deepEqual(
+        result.changes.map((change) => change.path),
+        ['src/main.ts']
+      )
       assert.equal(
         applyFileEdits(unsaved, 'src/main.ts', result.changes),
         "// a new first line\n\nimport { add } from './calc'\n\nexport const four = add(2, 2)\n"
@@ -241,7 +256,8 @@ void describe('imports follow a renamed or moved file', () => {
     const project = await createLanguageProject({
       'lib/math.js': 'export const add = (a, b) => a + b\n',
       'lib/text.js': "export const shout = (value) => value.toUpperCase() + '!'\n",
-      'main.js': "import { add } from './lib/math.js'\nimport { shout } from './lib/text.js'\n\nconsole.log(shout(String(add(1, 2))))\n",
+      'main.js':
+        "import { add } from './lib/math.js'\nimport { shout } from './lib/text.js'\n\nconsole.log(shout(String(add(1, 2))))\n",
     })
     try {
       assert.deepEqual(await errorsOf(project, 'main.js'), [])
@@ -273,13 +289,22 @@ void describe('imports follow a renamed or moved file', () => {
     const project = await createLanguageProject({
       // 常见的布局：tsconfig.json 只管 src，另一份配置连测试一起管。
       'tsconfig.json': JSON.stringify({
-        compilerOptions: { module: 'ESNext', moduleResolution: 'bundler', target: 'ESNext', strict: true },
+        compilerOptions: {
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          target: 'ESNext',
+          strict: true,
+        },
         include: ['src'],
       }),
-      'tsconfig.eslint.json': JSON.stringify({ extends: './tsconfig.json', include: ['src', 'tests'] }),
+      'tsconfig.eslint.json': JSON.stringify({
+        extends: './tsconfig.json',
+        include: ['src', 'tests'],
+      }),
       'src/math.ts': 'export const add = (a: number, b: number) => a + b\n',
       'src/main.ts': "import { add } from './math'\n\nexport const three = add(1, 2)\n",
-      'tests/math.test.ts': "import { add } from '../src/math'\n\nexport const check = add(1, 2) === 3\n",
+      'tests/math.test.ts':
+        "import { add } from '../src/math'\n\nexport const check = add(1, 2) === 3\n",
     })
     try {
       // 只有 src 的项目建着；测试文件一个都没打开过。
@@ -292,7 +317,10 @@ void describe('imports follow a renamed or moved file', () => {
         renames: [{ previousPath: 'src/math.ts', path: 'src/calc.ts' }],
       })
 
-      assert.deepEqual(await applyToDisk(project, result.changes), ['src/main.ts', 'tests/math.test.ts'])
+      assert.deepEqual(await applyToDisk(project, result.changes), [
+        'src/main.ts',
+        'tests/math.test.ts',
+      ])
       assert.equal(
         await project.read('tests/math.test.ts'),
         "import { add } from '../src/calc'\n\nexport const check = add(1, 2) === 3\n"
@@ -321,7 +349,8 @@ void describe('imports follow a renamed or moved file', () => {
       'packages/core/src/math.ts': 'export const add = (a: number, b: number) => a + b\n',
       'packages/core/src/index.ts': "export { add } from './math'\n",
       'packages/app/tsconfig.json': packageConfig({ '@core/*': ['../core/src/*'] }),
-      'packages/app/src/main.ts': "import { add } from '@core/math'\n\nexport const three = add(1, 2)\n",
+      'packages/app/src/main.ts':
+        "import { add } from '@core/math'\n\nexport const three = add(1, 2)\n",
     })
     try {
       // 两个包的项目都建着（各开着一个文件）。
@@ -332,13 +361,17 @@ void describe('imports follow a renamed or moved file', () => {
       await moveOnDisk(project, 'packages/core/src/math.ts', 'packages/core/src/calc.ts')
       // 引用方的项目在改名之后、问改动之前又算过一遍（编辑器里接着打了字）：它已经不认得旧文件，也还不认得
       // 新文件。别名不像相对路径能照着旧路径推出新路径，新位置的文件得在它的程序里才改得过去。
-      const unsaved = "import { add } from '@core/math'\n\nexport const three = add(1, 2) // edited\n"
+      const unsaved =
+        "import { add } from '@core/math'\n\nexport const three = add(1, 2) // edited\n"
       const stale = await project.services.getDiagnostics({
         projectRoot: project.projectRoot,
         path: 'packages/app/src/main.ts',
         content: unsaved,
       })
-      assert.match(stale.diagnostics.map((diagnostic) => diagnostic.message).join('\n'), /@core\/math/u)
+      assert.match(
+        stale.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        /@core\/math/u
+      )
 
       const result = await project.services.getFileRenameEdits({
         projectRoot: project.projectRoot,
@@ -364,7 +397,8 @@ void describe('imports follow a renamed or moved file', () => {
       'tsconfig.json': Tsconfig,
       'src/a.ts': 'export const a = 1\n',
       'src/b.ts': "import { a } from './a'\n\nexport const b = a + 1\n",
-      'src/main.ts': "import { a } from './a'\nimport { b } from './b'\n\nexport const total = a + b\n",
+      'src/main.ts':
+        "import { a } from './a'\nimport { b } from './b'\n\nexport const total = a + b\n",
     })
     try {
       await moveOnDisk(project, 'src/a.ts', 'src/lib/a.ts')
@@ -425,7 +459,12 @@ void describe('imports follow a renamed or moved file', () => {
     try {
       const fileName = join(project.projectRoot, 'src/main.ts')
       const acquire = (content: string) =>
-        acquireTypeScriptLanguageService(project.projectRoot, fileName, [fileName], new Map([[fileName, content]]))
+        acquireTypeScriptLanguageService(
+          project.projectRoot,
+          fileName,
+          [fileName],
+          new Map([[fileName, content]])
+        )
       const textInProgram = (service: ReturnType<typeof acquire>['service']): string | undefined =>
         service.getProgram()?.getSourceFile(fileName)?.text
 
@@ -459,7 +498,12 @@ void describe('imports follow a renamed or moved file', () => {
       assert.deepEqual(await errorsOf(project, 'src/main.ts'), [])
       // 项目里的文件表就是宿主交给 TypeScript 的根文件清单：TypeScript 每核对一次程序就来取一次。
       const fileName = join(project.projectRoot, 'src/main.ts')
-      const { files } = acquireTypeScriptLanguageService(project.projectRoot, fileName, [fileName], new Map())
+      const { files } = acquireTypeScriptLanguageService(
+        project.projectRoot,
+        fileName,
+        [fileName],
+        new Map()
+      )
       const keys = files.keys.bind(files)
       let checks = 0
       files.keys = () => {
@@ -477,7 +521,10 @@ void describe('imports follow a renamed or moved file', () => {
         projectRoot: project.projectRoot,
         renames: [{ previousPath: 'src/math.ts', path: 'src/calc.ts' }],
       })
-      assert.deepEqual(result.changes.map((change) => change.path), ['src/main.ts'])
+      assert.deepEqual(
+        result.changes.map((change) => change.path),
+        ['src/main.ts']
+      )
       // 不冻结的话，程序里每个声明文件（光标准库就上百个）、每条 import 都要核对一次：带着依赖的真实项目里
       // 是几十万次，一次改名算十几分钟。
       assert.ok(checks <= 8, `the program was re-checked ${checks} times`)

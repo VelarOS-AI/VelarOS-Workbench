@@ -56,7 +56,9 @@ async function diverge({ local, other }: Clones, file = 'shared.txt'): Promise<v
 }
 
 async function parents(root: string, revision = 'HEAD'): Promise<number> {
-  return (await git(root, ['rev-list', '--parents', '-n', '1', revision])).trim().split(' ').length - 1
+  return (
+    (await git(root, ['rev-list', '--parents', '-n', '1', revision])).trim().split(' ').length - 1
+  )
 }
 
 void describe('Workbench Git pull, fetch and sync', () => {
@@ -234,7 +236,12 @@ void describe('Workbench Git pull, fetch and sync', () => {
     'an SSH remote that rejects the key is reported as an authentication problem',
     async () => {
       await withClones(async (clones) => {
-        await git(clones.local, ['remote', 'set-url', 'origin', 'ssh://git@example.invalid/repo.git'])
+        await git(clones.local, [
+          'remote',
+          'set-url',
+          'origin',
+          'ssh://git@example.invalid/repo.git',
+        ])
         const service = createGitService({
           GIT_SSH_COMMAND: `sh -c 'echo "git@example.invalid: Permission denied (publickey)." >&2; exit 255' --`,
         })

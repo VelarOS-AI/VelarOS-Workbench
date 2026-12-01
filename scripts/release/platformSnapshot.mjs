@@ -27,9 +27,12 @@ export function platformSnapshotDependencySpecification(snapshot, entry) {
 }
 
 export function isPlatformSnapshotDependencySpecification(value) {
-  return typeof value === 'string' && (
-    /^file:build\/runtime-packages\/[a-f0-9]{64}\/[a-z0-9][a-z0-9._-]*\.tgz$/u.test(value) ||
-    /^https:\/\/github\.com\/VelarOS-AI\/VelarOS-(?:Platform|UI)\/releases\/download\/[^/]+\/[a-z0-9][a-z0-9._-]*\.tgz$/u.test(value)
+  return (
+    typeof value === 'string' &&
+    (/^file:build\/runtime-packages\/[a-f0-9]{64}\/[a-z0-9][a-z0-9._-]*\.tgz$/u.test(value) ||
+      /^https:\/\/github\.com\/VelarOS-AI\/VelarOS-(?:Platform|UI)\/releases\/download\/[^/]+\/[a-z0-9][a-z0-9._-]*\.tgz$/u.test(
+        value
+      ))
   )
 }
 
@@ -39,10 +42,13 @@ function assertCapabilityBaseDependency(snapshot, entry, manifest) {
   if (
     !base ||
     base.version !== entry.version ||
-    manifest?.dependencies?.['@velaros-ai/velaros'] !== platformSnapshotDependencySpecification(snapshot, base) ||
+    manifest?.dependencies?.['@velaros-ai/velaros'] !==
+      platformSnapshotDependencySpecification(snapshot, base) ||
     Object.hasOwn(manifest.peerDependencies ?? {}, '@velaros-ai/velaros')
   )
-    throw new Error('Capabilities must declare the canonical mandatory base archive dependency without a registry peer.')
+    throw new Error(
+      'Capabilities must declare the canonical mandatory base archive dependency without a registry peer.'
+    )
 }
 
 export function verifyPlatformSnapshotLock(snapshot, lockfile) {
@@ -78,7 +84,9 @@ function metadataReferenceIsValid(reference) {
 }
 
 async function readPlatformSnapshot(root) {
-  const snapshot = JSON.parse(await readFile(path.join(root, 'resources/runtime-snapshot.json'), 'utf8'))
+  const snapshot = JSON.parse(
+    await readFile(path.join(root, 'resources/runtime-snapshot.json'), 'utf8')
+  )
   if (
     !isRecord(snapshot) ||
     snapshot.schemaVersion !== 2 ||
@@ -164,12 +172,14 @@ async function readMetadata(root, reference) {
 }
 
 function archiveMatches(archive, entry) {
-  return archive?.name === entry.fileName &&
+  return (
+    archive?.name === entry.fileName &&
     archive.package === entry.name &&
     archive.version === entry.version &&
     archive.bytes === entry.sizeBytes &&
     archive.sha256 === entry.sha256 &&
     archive.integrity === entry.integrity
+  )
 }
 
 function validateCandidateProvenance(source, receipt, proof, packages) {
@@ -215,10 +225,12 @@ async function verifyArchive(file, entry, platformGeneration) {
     `sha512-${createHash('sha512').update(bytes).digest('base64')}` !== entry.integrity
   )
     throw new Error(`Platform snapshot integrity mismatch: ${entry.name}`)
-  const manifest = JSON.parse(execFileSync('tar', ['-xOf', path.basename(file), 'package/package.json'], {
-    cwd: path.dirname(file),
-    encoding: 'utf8',
-  }))
+  const manifest = JSON.parse(
+    execFileSync('tar', ['-xOf', path.basename(file), 'package/package.json'], {
+      cwd: path.dirname(file),
+      encoding: 'utf8',
+    })
+  )
   if (
     manifest.name !== entry.name ||
     manifest.version !== entry.version ||
@@ -226,7 +238,9 @@ async function verifyArchive(file, entry, platformGeneration) {
   )
     throw new Error(`Platform snapshot package identity mismatch: ${entry.name}`)
   if (Object.hasOwn(manifest, 'overrides') || Object.hasOwn(manifest, 'resolutions'))
-    throw new Error(`Published library manifest must not contain development dependency mappings: ${entry.name}`)
+    throw new Error(
+      `Published library manifest must not contain development dependency mappings: ${entry.name}`
+    )
   return manifest
 }
 
@@ -238,7 +252,9 @@ function verifyPublishedSource(source, packages) {
   const prefix = `repos/${source.repository}`
   const release = githubApi(`${prefix}/releases/tags/${encodeURIComponent(source.tag)}`)
   if (release.tag_name !== source.tag || release.draft !== false || !release.published_at)
-    throw new Error(`Dependency source is not a published GitHub release: ${source.repository} ${source.tag}`)
+    throw new Error(
+      `Dependency source is not a published GitHub release: ${source.repository} ${source.tag}`
+    )
   let object = githubApi(`${prefix}/git/ref/tags/${encodeURIComponent(source.tag)}`).object
   while (object?.type === 'tag' && CommitPattern.test(object.sha))
     object = githubApi(`${prefix}/git/tags/${object.sha}`).object
@@ -247,27 +263,40 @@ function verifyPublishedSource(source, packages) {
   for (const entry of packages) {
     const asset = release.assets?.find((candidate) => candidate.name === entry.fileName)
     if (
-      !asset || asset.state !== 'uploaded' || asset.size !== entry.sizeBytes ||
+      !asset ||
+      asset.state !== 'uploaded' ||
+      asset.size !== entry.sizeBytes ||
       (asset.digest && asset.digest !== `sha256:${entry.sha256}`)
     )
       throw new Error(`GitHub release asset identity mismatch: ${entry.name}`)
   }
 }
 
-export async function verifyPlatformSnapshot(root, { downloadMissing = false, requirePublished = false } = {}) {
+export async function verifyPlatformSnapshot(
+  root,
+  { downloadMissing = false, requirePublished = false } = {}
+) {
   const snapshot = await readPlatformSnapshot(root)
-  const candidate = Object.entries(snapshot.sources).find(([, source]) =>
-    source.kind === 'frozen-local-candidate'
+  const candidate = Object.entries(snapshot.sources).find(
+    ([, source]) => source.kind === 'frozen-local-candidate'
   )
   if (requirePublished && candidate)
-    throw new Error(`Release builds require published dependency sources; frozen local candidate: ${candidate[0]}`)
+    throw new Error(
+      `Release builds require published dependency sources; frozen local candidate: ${candidate[0]}`
+    )
   const generations = new Map()
   for (const [key, source] of Object.entries(snapshot.sources)) {
     const packages = snapshot.packages.filter((entry) => entry.source === key)
     if (source.kind === 'frozen-local-candidate') {
-      generations.set(key, validateCandidateProvenance(
-        source, await readMetadata(root, source.receipt), await readMetadata(root, source.commitProof), packages
-      ))
+      generations.set(
+        key,
+        validateCandidateProvenance(
+          source,
+          await readMetadata(root, source.receipt),
+          await readMetadata(root, source.commitProof),
+          packages
+        )
+      )
     } else if (requirePublished) {
       verifyPublishedSource(source, packages)
     }
@@ -280,15 +309,28 @@ export async function verifyPlatformSnapshot(root, { downloadMissing = false, re
     } catch (error) {
       if (error.code !== 'ENOENT' || !downloadMissing) throw error
       if (source.kind === 'frozen-local-candidate')
-        throw new Error(`Missing frozen candidate archive; use --import-candidate explicitly: ${entry.name}`)
+        throw new Error(
+          `Missing frozen candidate archive; use --import-candidate explicitly: ${entry.name}`
+        )
       const archiveDirectory = path.dirname(archive)
       await mkdir(archiveDirectory, { recursive: true })
       const staging = await mkdtemp(path.join(archiveDirectory, '.download-'))
       try {
-        execFileSync('gh', [
-          'release', 'download', source.tag, '--repo', source.repository,
-          '--pattern', entry.fileName, '--dir', staging,
-        ], { stdio: 'inherit' })
+        execFileSync(
+          'gh',
+          [
+            'release',
+            'download',
+            source.tag,
+            '--repo',
+            source.repository,
+            '--pattern',
+            entry.fileName,
+            '--dir',
+            staging,
+          ],
+          { stdio: 'inherit' }
+        )
         const downloaded = path.join(staging, entry.fileName)
         await verifyArchive(downloaded, entry)
         await rename(downloaded, archive)
@@ -317,8 +359,9 @@ async function copyImmutable(source, destination, expectedSha256) {
 export async function importPlatformCandidate(root, receiptFile) {
   const snapshot = await readPlatformSnapshot(root)
   const receiptBytes = await readRegularFile(receiptFile)
-  const sourceEntry = Object.entries(snapshot.sources).find(([, source]) =>
-    source.kind === 'frozen-local-candidate' && source.receipt.sha256 === sha256(receiptBytes)
+  const sourceEntry = Object.entries(snapshot.sources).find(
+    ([, source]) =>
+      source.kind === 'frozen-local-candidate' && source.receipt.sha256 === sha256(receiptBytes)
   )
   if (!sourceEntry) throw new Error('Candidate receipt is not declared by the current snapshot')
   const [key, source] = sourceEntry
@@ -332,13 +375,26 @@ export async function importPlatformCandidate(root, receiptFile) {
   if (sha256(proofBytes) !== source.commitProof.sha256)
     throw new Error('Candidate commit proof integrity mismatch')
   const packages = snapshot.packages.filter((entry) => entry.source === key)
-  const generation = validateCandidateProvenance(source, receipt, JSON.parse(proofBytes.toString('utf8')), packages)
-  for (const entry of packages) await verifyArchive(path.join(directory, entry.fileName), entry, generation)
-  await copyImmutable(receiptFile, path.join(root, source.receipt.path), source.receipt.sha256)
-  await copyImmutable(proofFile, path.join(root, source.commitProof.path), source.commitProof.sha256)
+  const generation = validateCandidateProvenance(
+    source,
+    receipt,
+    JSON.parse(proofBytes.toString('utf8')),
+    packages
+  )
   for (const entry of packages)
-    await copyImmutable(path.join(directory, entry.fileName),
-      path.join(root, platformSnapshotSpecification(entry).slice('file:'.length)), entry.sha256)
+    await verifyArchive(path.join(directory, entry.fileName), entry, generation)
+  await copyImmutable(receiptFile, path.join(root, source.receipt.path), source.receipt.sha256)
+  await copyImmutable(
+    proofFile,
+    path.join(root, source.commitProof.path),
+    source.commitProof.sha256
+  )
+  for (const entry of packages)
+    await copyImmutable(
+      path.join(directory, entry.fileName),
+      path.join(root, platformSnapshotSpecification(entry).slice('file:'.length)),
+      entry.sha256
+    )
   return verifyPlatformSnapshot(root)
 }
 
@@ -353,5 +409,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     throw new Error(`Unsupported arguments: ${args.join(', ')}`)
   }
-  console.info(`Verified ${snapshot.packages.length} dependency snapshot packages from ${Object.keys(snapshot.sources).join(', ')}`)
+  console.info(
+    `Verified ${snapshot.packages.length} dependency snapshot packages from ${Object.keys(snapshot.sources).join(', ')}`
+  )
 }

@@ -37,7 +37,12 @@ async function createPackageProject(root: string, name: string): Promise<string>
   await writeFile(
     join(dir, 'tsconfig.json'),
     JSON.stringify({
-      compilerOptions: { module: 'ESNext', moduleResolution: 'bundler', target: 'ESNext', strict: true },
+      compilerOptions: {
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        target: 'ESNext',
+        strict: true,
+      },
       include: ['src/**/*.ts'],
     }),
     'utf8'
@@ -57,8 +62,17 @@ void describe('language worker memory guard', () => {
 
   void test('trims under heap pressure before the limit and drops caches after long idle periods', () => {
     const limit = 4096 * 1024 * 1024
-    const sample = (used: number, idleMs = 0, idleTrimDone: 'none' | 'semantic' | 'inactive' | 'all' = 'none') =>
-      decideWorkbenchLanguageMemoryAction({ heapUsedBytes: used, heapLimitBytes: limit, idleMs, idleTrimDone })
+    const sample = (
+      used: number,
+      idleMs = 0,
+      idleTrimDone: 'none' | 'semantic' | 'inactive' | 'all' = 'none'
+    ) =>
+      decideWorkbenchLanguageMemoryAction({
+        heapUsedBytes: used,
+        heapLimitBytes: limit,
+        idleMs,
+        idleTrimDone,
+      })
 
     assert.equal(sample(limit * 0.3), 'none')
     assert.equal(sample(limit * 0.61), 'inactive')
@@ -75,7 +89,10 @@ void describe('language worker memory guard', () => {
     assert.equal(configureTypeScriptProjectPool(4096 * 1024 * 1024), 5)
     assert.equal(configureTypeScriptProjectPool(2048 * 1024 * 1024), 2)
     assert.equal(configureTypeScriptProjectPool(64 * GiB), 6)
-    assert.equal(configureTypeScriptProjectPool(MaxPooledTypeScriptProjects * 700 * 1024 * 1024), MaxPooledTypeScriptProjects)
+    assert.equal(
+      configureTypeScriptProjectPool(MaxPooledTypeScriptProjects * 700 * 1024 * 1024),
+      MaxPooledTypeScriptProjects
+    )
   })
 
   void test('keeps only the most recently used TypeScript services and shares parsed library files', async () => {
@@ -86,11 +103,19 @@ void describe('language worker memory guard', () => {
         mains.push(await createPackageProject(root, `pkg-${index}`))
       }
       const acquire = (main: string) =>
-        acquireTypeScriptLanguageService(root, main, [main], new Map([[main, `export const value = ${main.length}\n`]]))
+        acquireTypeScriptLanguageService(
+          root,
+          main,
+          [main],
+          new Map([[main, `export const value = ${main.length}\n`]])
+        )
 
       const first = acquire(mains[0]!)
       const second = acquire(mains[1]!)
-      const libPath = first.service.getProgram()?.getSourceFiles().find((file) => /lib\.[^/]+\.d\.ts$/u.test(file.fileName))?.fileName
+      const libPath = first.service
+        .getProgram()
+        ?.getSourceFiles()
+        .find((file) => /lib\.[^/]+\.d\.ts$/u.test(file.fileName))?.fileName
       assert.ok(libPath, 'a lib file should be part of the program')
       assert.equal(
         first.service.getProgram()?.getSourceFile(libPath!),
@@ -116,7 +141,6 @@ void describe('language worker memory guard', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
-
 })
 
 class FakeWorker implements WorkbenchLanguageServiceWorkerPort {
@@ -138,7 +162,10 @@ class FakeWorker implements WorkbenchLanguageServiceWorkerPort {
   }
 
   public reply(id: number): void {
-    const response: WorkbenchLanguageServiceWorkerResponse = { id, result: { projectRoot: '/p', path: 'a.ts', locations: [] } }
+    const response: WorkbenchLanguageServiceWorkerResponse = {
+      id,
+      result: { projectRoot: '/p', path: 'a.ts', locations: [] },
+    }
     this.events.emit('message', response)
   }
 
@@ -154,20 +181,44 @@ class FakeWorker implements WorkbenchLanguageServiceWorkerPort {
 void describe('language worker client under memory failures', () => {
   void test('an out-of-memory worker termination fails pending requests with a clear platform error and restarts lazily', async () => {
     const workers: FakeWorker[] = []
-    const client = new WorkbenchLanguageServiceWorkerClient(() => {
-      const worker = new FakeWorker()
-      workers.push(worker)
-      return worker
-    }, () => 5_000)
-    const request = { projectRoot: '/p', path: 'a.ts', language: 'typescript', content: '', position: { line: 1, column: 1 } }
+    const client = new WorkbenchLanguageServiceWorkerClient(
+      () => {
+        const worker = new FakeWorker()
+        workers.push(worker)
+        return worker
+      },
+      () => 5_000
+    )
+    const request = {
+      projectRoot: '/p',
+      path: 'a.ts',
+      language: 'typescript',
+      content: '',
+      position: { line: 1, column: 1 },
+    }
 
     const pending = client.getDefinition(request)
     // 内存通报不是答复：只记日志，不影响挂起的请求。
-    workers[0]!.notify({ notification: 'memory', heapUsedMb: 3000, heapLimitMb: 4096, rssMb: 3500, projects: 4, files: 1200, action: 'inactive', reason: 'pressure' })
-    const oom = Object.assign(new Error('Worker terminated due to reaching memory limit: JS heap out of memory'), { code: 'ERR_WORKER_OUT_OF_MEMORY' })
+    workers[0]!.notify({
+      notification: 'memory',
+      heapUsedMb: 3000,
+      heapLimitMb: 4096,
+      rssMb: 3500,
+      projects: 4,
+      files: 1200,
+      action: 'inactive',
+      reason: 'pressure',
+    })
+    const oom = Object.assign(
+      new Error('Worker terminated due to reaching memory limit: JS heap out of memory'),
+      { code: 'ERR_WORKER_OUT_OF_MEMORY' }
+    )
     workers[0]!.fail(oom)
-    await assert.rejects(pending, (error: { code?: string; message: string }) =>
-      error.code === 'PLATFORM' && /内存不足/u.test(error.message))
+    await assert.rejects(
+      pending,
+      (error: { code?: string; message: string }) =>
+        error.code === 'PLATFORM' && /内存不足/u.test(error.message)
+    )
 
     const recovered = client.getDefinition(request)
     assert.equal(workers.length, 2, 'the next request must spawn a fresh worker')

@@ -69,7 +69,13 @@ function resolve(chord: string, platform: KeymapTestPlatform, preset: WorkbenchK
 function key(
   code: string,
   value: string,
-  modifiers: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean; keyCode?: number } = {}
+  modifiers: {
+    alt?: boolean
+    ctrl?: boolean
+    meta?: boolean
+    shift?: boolean
+    keyCode?: number
+  } = {}
 ) {
   return {
     code,
@@ -244,10 +250,16 @@ void describe('editor keymap: the presets', () => {
     assert.equal(getWorkbenchEditorCommandShortcut('refactor', 'workbench', Mac), 'Ctrl+T')
     assert.equal(getWorkbenchEditorCommandShortcut('refactor', 'vscode', Mac), 'Ctrl+Shift+R')
     assert.equal(getWorkbenchEditorCommandShortcut('refactor', 'vscode', Linux), 'Ctrl+Alt+Shift+T')
-    assert.equal(getWorkbenchEditorCommandShortcut('format-document', 'vscode', Windows), 'Shift+Alt+F')
+    assert.equal(
+      getWorkbenchEditorCommandShortcut('format-document', 'vscode', Windows),
+      'Shift+Alt+F'
+    )
     assert.equal(getWorkbenchEditorCommandShortcut('format-document', 'vscode', Linux), 'Mod+Alt+L')
     assert.equal(getWorkbenchEditorCommandShortcut('trigger-completion', 'workbench', Mac), 'Mod+I')
-    assert.equal(getWorkbenchEditorCommandShortcut('trigger-completion', 'jetbrains', Mac), 'Ctrl+Space')
+    assert.equal(
+      getWorkbenchEditorCommandShortcut('trigger-completion', 'jetbrains', Mac),
+      'Ctrl+Space'
+    )
     assert.equal(getWorkbenchEditorCommandShortcut('expand-selection', 'workbench', Mac), null)
     assert.equal(getWorkbenchEditorCommandShortcut('find-references', 'vim', Linux), 'Shift+F12')
     // 不给方案、不给平台：Workbench 方案，当前平台。
@@ -266,7 +278,10 @@ void describe('editor keymap: one key, one meaning', () => {
           const modifiers = chord.split(/\b\+/u).slice(0, -1)
           assert.equal(new Set(modifiers).size, modifiers.length, chord)
           // 主修饰键在 Windows / Linux 上就是 Ctrl：两个不写在一起。
-          assert.ok(!(modifiers.includes('Mod') && modifiers.includes('Ctrl') && platform !== Mac), chord)
+          assert.ok(
+            !(modifiers.includes('Mod') && modifiers.includes('Ctrl') && platform !== Mac),
+            chord
+          )
         }
       }
     }
@@ -293,7 +308,9 @@ void describe('editor keymap: one key, one meaning', () => {
     const allowed = new Set(
       WorkbenchEditorKeymapSharedChords.map(({ command, action }) => `${command} / ${action}`)
     )
-    const actions = new Set(WORKBENCH_KEYBOARD_SHORTCUT_DEFINITIONS.map(({ action }) => action as string))
+    const actions = new Set(
+      WORKBENCH_KEYBOARD_SHORTCUT_DEFINITIONS.map(({ action }) => action as string)
+    )
     for (const { action, note } of WorkbenchEditorKeymapSharedChords) {
       assert.ok(actions.has(action), action)
       assert.ok(note.length > 0, action)
@@ -310,7 +327,9 @@ void describe('editor keymap: one key, one meaning', () => {
         )
         const shortcuts = getWorkbenchKeymapPresetShortcuts(preset, platform)
         for (const [action, shortcut] of Object.entries(shortcuts)) {
-          const command = shortcut ? commandByKey.get(keymapTestSignature(shortcut, platform)) : undefined
+          const command = shortcut
+            ? commandByKey.get(keymapTestSignature(shortcut, platform))
+            : undefined
           if (!command) continue
           const pair = `${command} / ${action}`
           assert.ok(allowed.has(pair), `${preset} ${platform}: ${shortcut} is both ${pair}`)
@@ -328,7 +347,8 @@ void describe('editor keymap: one key, one meaning', () => {
         .filter(({ chord }) =>
           Object.values(shortcuts).some(
             (shortcut) =>
-              !!shortcut && keymapTestSignature(shortcut, platform) === keymapTestSignature(chord, platform)
+              !!shortcut &&
+              keymapTestSignature(shortcut, platform) === keymapTestSignature(chord, platform)
           )
         )
         .map(({ chord }) => chord)
@@ -369,7 +389,11 @@ void describe('editor keymap: one key, one meaning', () => {
         'cursor-syntax-right',
       ])
 
-    assert.deepEqual(unbound('vscode', Mac), ['open-lint-panel', 'navigate-back', 'navigate-forward'])
+    assert.deepEqual(unbound('vscode', Mac), [
+      'open-lint-panel',
+      'navigate-back',
+      'navigate-forward',
+    ])
     assert.deepEqual(unbound('vscode', Windows), [
       'open-lint-panel',
       'cursor-syntax-left',
@@ -387,7 +411,11 @@ void describe('editor keymap: one key, one meaning', () => {
       'select-syntax-right',
     ])
 
-    assert.deepEqual(unbound('jetbrains', Mac), ['navigate-back', 'navigate-forward', 'copy-line-up'])
+    assert.deepEqual(unbound('jetbrains', Mac), [
+      'navigate-back',
+      'navigate-forward',
+      'copy-line-up',
+    ])
     for (const platform of [Windows, Linux] as const)
       assert.deepEqual(unbound('jetbrains', platform), [
         'open-lint-panel',
@@ -417,10 +445,26 @@ void describe('editor keymap: keys that belong to the application menu', () => {
       'zoom',
     ])
     const macKeys = listWorkbenchMenuKeys(Mac).map(({ signature }) => signature)
-    for (const signature of ['Meta+w', 'Meta+o', 'Meta+Shift+n', 'Meta+r', 'Meta+-', 'Meta+=', 'Meta+0', 'Meta+q'])
+    for (const signature of [
+      'Meta+w',
+      'Meta+o',
+      'Meta+Shift+n',
+      'Meta+r',
+      'Meta+-',
+      'Meta+=',
+      'Meta+0',
+      'Meta+q',
+    ])
       assert.ok(macKeys.includes(signature), signature)
     const linuxKeys = listWorkbenchMenuKeys(Linux).map(({ signature }) => signature)
-    for (const signature of ['Ctrl+w', 'Ctrl+Shift+n', 'Ctrl+Shift+r', 'Ctrl+Shift+i', 'Ctrl+Shift+z', 'F11'])
+    for (const signature of [
+      'Ctrl+w',
+      'Ctrl+Shift+n',
+      'Ctrl+Shift+r',
+      'Ctrl+Shift+i',
+      'Ctrl+Shift+z',
+      'F11',
+    ])
       assert.ok(linuxKeys.includes(signature), signature)
     assert.ok(listWorkbenchMenuKeys(Windows).some(({ signature }) => signature === 'Ctrl+y'))
     assert.ok(!linuxKeys.includes('Ctrl+y'))
@@ -433,16 +477,18 @@ void describe('editor keymap: keys that belong to the application menu', () => {
      *  - Workbench 一直以来就占着的三个键（改键位方案之前就是这样，各方案照旧）。
      */
     const allowed = (item: string, name: string, platform: KeymapTestPlatform): boolean =>
-      (item === 'undo' && name === 'undo')
-      || (item === 'redo' && name === 'redo')
-      || (platform !== Mac && item === 'toggleDevTools' && name === 'toggle-problems')
-      || (platform !== Mac && item === 'minimize' && name === 'toggle-tab-focus-mode')
-      || (platform !== Mac && item === 'togglefullscreen' && name === 'debug-step-into')
+      (item === 'undo' && name === 'undo') ||
+      (item === 'redo' && name === 'redo') ||
+      (platform !== Mac && item === 'toggleDevTools' && name === 'toggle-problems') ||
+      (platform !== Mac && item === 'minimize' && name === 'toggle-tab-focus-mode') ||
+      (platform !== Mac && item === 'togglefullscreen' && name === 'debug-step-into')
 
     const onMenuKeys: string[] = []
     for (const preset of TablePresets) {
       for (const platform of KeymapTestPlatforms) {
-        const menu = new Map(listWorkbenchMenuKeys(platform).map(({ signature, item }) => [signature, item]))
+        const menu = new Map(
+          listWorkbenchMenuKeys(platform).map(({ signature, item }) => [signature, item])
+        )
         const bindings: Array<readonly [name: string, chord: string]> = [
           ...listWorkbenchEditorKeymapBindings(preset, platform).map(
             ({ command, chord }) => [command, chord] as const
@@ -454,7 +500,10 @@ void describe('editor keymap: keys that belong to the application menu', () => {
         for (const [name, chord] of bindings) {
           const item = menu.get(keymapTestSignature(chord, platform))
           if (!item) continue
-          assert.ok(allowed(item, name, platform), `${preset} ${platform}: ${name} on ${chord} (menu: ${item})`)
+          assert.ok(
+            allowed(item, name, platform),
+            `${preset} ${platform}: ${name} on ${chord} (menu: ${item})`
+          )
           onMenuKeys.push(`${preset} ${platform} ${name} ${chord}`)
         }
       }
@@ -511,12 +560,14 @@ void describe('editor keymap: keys that CodeMirror keeps', () => {
   function standardKeys(platform: KeymapTestPlatform): Set<string> {
     const field = platform === Mac ? 'mac' : platform === Windows ? 'win' : 'linux'
     return new Set(
-      standardKeymap.flatMap((binding) => {
-        const name = binding[field] || binding.key
-        if (!name) return []
-        const chord = name.replaceAll('-', '+').replace(/\bCmd\b/u, 'Mod')
-        return binding.shift ? [chord, `Shift+${chord}`] : [chord]
-      }).map((chord) => keymapTestSignature(chord, platform))
+      standardKeymap
+        .flatMap((binding) => {
+          const name = binding[field] || binding.key
+          if (!name) return []
+          const chord = name.replaceAll('-', '+').replace(/\bCmd\b/u, 'Mod')
+          return binding.shift ? [chord, `Shift+${chord}`] : [chord]
+        })
+        .map((chord) => keymapTestSignature(chord, platform))
     )
   }
 
@@ -570,31 +621,55 @@ void describe('editor keymap: which key was pressed', () => {
 
   void test('Shift changes the character; the key is written without it', () => {
     // ⇧⌘L：有的系统给 `L`，macOS 上按着 ⌘ 时给 `l`。
-    assert.equal(workbench(key('KeyL', 'L', { meta: true, shift: true }), Mac), 'select-all-occurrences')
-    assert.equal(workbench(key('KeyL', 'l', { meta: true, shift: true }), Mac), 'select-all-occurrences')
+    assert.equal(
+      workbench(key('KeyL', 'L', { meta: true, shift: true }), Mac),
+      'select-all-occurrences'
+    )
+    assert.equal(
+      workbench(key('KeyL', 'l', { meta: true, shift: true }), Mac),
+      'select-all-occurrences'
+    )
     // Ctrl+Shift+[ 打出来的是 {。
     assert.equal(workbench(key('BracketLeft', '{', { ctrl: true, shift: true }), Linux), 'fold')
-    assert.equal(workbench(key('BracketLeft', '{', { ctrl: true, shift: true, keyCode: 219 }), Linux), 'fold')
-    assert.equal(workbench(key('Backslash', '|', { meta: true, shift: true }), Mac), 'jump-to-bracket')
+    assert.equal(
+      workbench(key('BracketLeft', '{', { ctrl: true, shift: true, keyCode: 219 }), Linux),
+      'fold'
+    )
+    assert.equal(
+      workbench(key('Backslash', '|', { meta: true, shift: true }), Mac),
+      'jump-to-bracket'
+    )
   })
 
   void test('a letter is the key that types it, whatever the layout', () => {
     // Dvorak：标着 D 的键在 QWERTY 的 H 位上。
-    assert.equal(workbench(key('KeyH', 'd', { ctrl: true, keyCode: 68 }), Linux), 'select-next-occurrence')
+    assert.equal(
+      workbench(key('KeyH', 'd', { ctrl: true, keyCode: 68 }), Linux),
+      'select-next-occurrence'
+    )
     // QWERTY 上 D 的那个位置在 Dvorak 上打的是 e：不是「选中下一处」。
     assert.equal(workbench(key('KeyD', 'e', { ctrl: true, keyCode: 69 }), Linux), null)
     // 德语键盘：Alt+Z 是标着 Z 的那个键（在 QWERTY 的 Y 位上）。
     assert.equal(workbench(key('KeyY', 'z', { alt: true, keyCode: 90 }), Linux), 'toggle-word-wrap')
     assert.equal(workbench(key('KeyZ', 'y', { alt: true, keyCode: 89 }), Linux), null)
     // AZERTY、德语键盘上 / 要按着 Shift 才打得出来：Ctrl+/ 仍是行注释。
-    assert.equal(workbench(key('Digit7', '/', { ctrl: true, shift: true, keyCode: 55 }), Linux), 'toggle-line-comment')
+    assert.equal(
+      workbench(key('Digit7', '/', { ctrl: true, shift: true, keyCode: 55 }), Linux),
+      'toggle-line-comment'
+    )
   })
 
   void test('a layout without Latin letters goes by the position of the key', () => {
     // 俄语布局：D 位上打出来的是 в。
-    assert.equal(workbench(key('KeyD', 'в', { meta: true, keyCode: 68 }), Mac), 'select-next-occurrence')
+    assert.equal(
+      workbench(key('KeyD', 'в', { meta: true, keyCode: 68 }), Mac),
+      'select-next-occurrence'
+    )
     assert.equal(workbench(key('KeyD', 'в', { ctrl: true }), Windows), 'select-next-occurrence')
-    assert.equal(workbench(key('KeyL', 'Д', { ctrl: true, shift: true }), Linux), 'select-all-occurrences')
+    assert.equal(
+      workbench(key('KeyL', 'Д', { ctrl: true, shift: true }), Linux),
+      'select-all-occurrences'
+    )
     // 不带 Ctrl / ⌘ / Alt 的就是在打字。
     assert.equal(workbench(key('KeyD', 'в'), Mac), null)
   })
@@ -602,30 +677,52 @@ void describe('editor keymap: which key was pressed', () => {
   void test('Option on macOS types another character: the key itself decides', () => {
     // ⌥Z 是 Ω，⇧⌥A 是 Å，⌥⌘L 是 ¬。
     assert.equal(workbench(key('KeyZ', 'Ω', { alt: true }), Mac), 'toggle-word-wrap')
-    assert.equal(workbench(key('KeyA', 'Å', { alt: true, shift: true }), Mac), 'toggle-block-comment')
+    assert.equal(
+      workbench(key('KeyA', 'Å', { alt: true, shift: true }), Mac),
+      'toggle-block-comment'
+    )
     assert.equal(workbench(key('KeyL', '¬', { alt: true, meta: true }), Mac), 'format-document')
     // ⌥U 是死键。
     assert.equal(
-      resolveWorkbenchEditorKeymapCommand(key('KeyF', 'Dead', { alt: true, shift: true }), Mac, 'vscode'),
+      resolveWorkbenchEditorKeymapCommand(
+        key('KeyF', 'Dead', { alt: true, shift: true }),
+        Mac,
+        'vscode'
+      ),
       'format-document'
     )
     // 德语键盘上 ⌥L 打出来的是 @（ASCII），⌥⌘L 照样是格式化。
-    assert.equal(workbench(key('KeyL', '@', { alt: true, meta: true, keyCode: 76 }), Mac), 'format-document')
+    assert.equal(
+      workbench(key('KeyL', '@', { alt: true, meta: true, keyCode: 76 }), Mac),
+      'format-document'
+    )
     // 键码跟着布局上的字母走：Dvorak 上标着 L 的键在 QWERTY 的 P 位上。
-    assert.equal(workbench(key('KeyP', '¬', { alt: true, meta: true, keyCode: 76 }), Mac), 'format-document')
+    assert.equal(
+      workbench(key('KeyP', '¬', { alt: true, meta: true, keyCode: 76 }), Mac),
+      'format-document'
+    )
   })
 
   void test('Ctrl+Alt on Windows and Linux: the key itself decides; AltGr typing is left alone', () => {
     assert.equal(workbench(key('KeyL', 'l', { ctrl: true, alt: true }), Windows), 'format-document')
     assert.equal(workbench(key('KeyL', 'l', { ctrl: true, alt: true }), Linux), 'format-document')
     assert.equal(workbench(key('BracketLeft', '[', { ctrl: true, alt: true }), Windows), 'fold-all')
-    assert.equal(workbench(key('KeyT', 'T', { ctrl: true, alt: true, shift: true }), Windows), 'refactor')
+    assert.equal(
+      workbench(key('KeyT', 'T', { ctrl: true, alt: true, shift: true }), Windows),
+      'refactor'
+    )
     // Windows 上 AltGr 到的时候就是 Ctrl+Alt：波兰语的 ł（AltGr+L）、德语键盘上的 [（AltGr+8）是在打字。
     assert.equal(workbench(key('KeyL', 'ł', { ctrl: true, alt: true, keyCode: 76 }), Windows), null)
-    assert.equal(workbench(key('Digit8', '[', { ctrl: true, alt: true, keyCode: 56 }), Windows), null)
+    assert.equal(
+      workbench(key('Digit8', '[', { ctrl: true, alt: true, keyCode: 56 }), Windows),
+      null
+    )
     assert.equal(workbench(key('KeyQ', '@', { ctrl: true, alt: true, keyCode: 81 }), Windows), null)
     // Linux 上 AltGr 不是 Ctrl+Alt，按着这两个键打出来别的字符照样按键本身认。
-    assert.equal(workbench(key('KeyT', 'þ', { ctrl: true, alt: true, shift: true }), Linux), 'refactor')
+    assert.equal(
+      workbench(key('KeyT', 'þ', { ctrl: true, alt: true, shift: true }), Linux),
+      'refactor'
+    )
   })
 })
 
@@ -709,7 +806,11 @@ void describe('editor keymap: a key runs its command', () => {
 
   void test('a key that is a command is used up even when the command has nothing to do', () => {
     const readOnly = createView(
-      EditorState.create({ doc: 'one\ntwo\n', selection: { anchor: 5 }, extensions: EditorState.readOnly.of(true) })
+      EditorState.create({
+        doc: 'one\ntwo\n',
+        selection: { anchor: 5 },
+        extensions: EditorState.readOnly.of(true),
+      })
     )
     const { press } = createHandler()
     // 只读文件里上移一行做不了；⌥↑ 仍然是这个命令，不漏给别处。
@@ -733,7 +834,9 @@ void describe('editor keymap: a key runs its command', () => {
     assert.equal(editable.state.doc.toString(), 'one\n')
 
     // 只读文件里 Tab 不缩进：不算用掉，浏览器照常把焦点挪走。
-    const readOnly = createView(EditorState.create({ doc: 'one\n', extensions: EditorState.readOnly.of(true) }))
+    const readOnly = createView(
+      EditorState.create({ doc: 'one\n', extensions: EditorState.readOnly.of(true) })
+    )
     assert.equal(press(readOnly, 'Tab'), false)
     assert.equal(press(readOnly, 'Mod+]'), false)
 

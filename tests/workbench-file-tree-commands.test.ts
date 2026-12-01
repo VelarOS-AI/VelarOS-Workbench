@@ -169,7 +169,10 @@ void describe('Workbench file tree commands', () => {
       '.'
     )
     // `src/a.ts` 随 `src` 一起走；`README.md` 与 `src` 本来就在根目录。
-    assert.deepEqual(moved.map((item) => item.path), [])
+    assert.deepEqual(
+      moved.map((item) => item.path),
+      []
+    )
     assert.deepEqual(
       selectTreeEntriesToMove([entry('src/a.ts', 'file'), entry('docs/b.md', 'file')], 'docs').map(
         (item) => item.path

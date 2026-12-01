@@ -39,7 +39,9 @@ export function registerWorkbenchAgentProcessesIpc(options: {
         await ownedRoot(event, request.projectRoot)
       )
       const active = tasks.filter((task) => task.status !== 'exited')
-      const history = tasks.filter((task) => task.status === 'exited').slice(0, ExitedTaskHistoryLimit)
+      const history = tasks
+        .filter((task) => task.status === 'exited')
+        .slice(0, ExitedTaskHistoryLimit)
       return [...active, ...history].map((task) => ({
         ...task,
         recentOutput: task.recentOutput
@@ -89,12 +91,7 @@ export function registerWorkbenchAgentProcessesIpc(options: {
   })
   return () => {
     off()
-    for (const channel of [
-      Channels.list,
-      Channels.stop,
-      Channels.input,
-      Channels.interrupt,
-    ])
+    for (const channel of [Channels.list, Channels.stop, Channels.input, Channels.interrupt])
       ipcMain.removeHandler(channel)
   }
 }

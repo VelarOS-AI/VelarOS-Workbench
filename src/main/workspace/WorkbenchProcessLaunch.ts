@@ -1,13 +1,18 @@
-import { type ChildProcess,spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { access, type FileHandle,open, readFile, realpath, stat } from 'node:fs/promises'
+import { access, type FileHandle, open, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 
 import { AppError, createAbortError } from '@velaros-ai/velaros/core/error'
 import { currentPlatform } from '@velaros-ai/velaros/core/platform'
 
-import type { WorkbenchNodeArguments, WorkbenchNodePackageBinTarget, WorkbenchProcessTarget, WorkbenchProjectToolTarget } from '../../shared/contracts/workbench'
+import type {
+  WorkbenchNodeArguments,
+  WorkbenchNodePackageBinTarget,
+  WorkbenchProcessTarget,
+  WorkbenchProjectToolTarget,
+} from '../../shared/contracts/workbench'
 import { readWorkbenchProjectToolTarget } from '../../shared/workbenchProjectTool'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
@@ -73,16 +78,22 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
       !isString(target.program) ||
       !PackageManagerPrograms.has(target.program) ||
       !isStringArray(target.argv)
-    ) return null
+    )
+      return null
     return {
       kind: 'package-manager',
-      program: target.program as Extract<WorkbenchProcessTarget, { kind: 'package-manager' }>['program'],
+      program: target.program as Extract<
+        WorkbenchProcessTarget,
+        { kind: 'package-manager' }
+      >['program'],
       argv: [...target.argv],
     }
   }
 
   if (target.kind === 'project-tool')
-    return hasOnlyKeys(target, ['kind', 'program', 'argv']) ? readWorkbenchProjectToolTarget(target) : null
+    return hasOnlyKeys(target, ['kind', 'program', 'argv'])
+      ? readWorkbenchProjectToolTarget(target)
+      : null
 
   if (target.kind === 'python-script') {
     if (
@@ -92,7 +103,8 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
       !isString(target.script) ||
       target.script.length === 0 ||
       !isStringArray(target.argv)
-    ) return null
+    )
+      return null
     return { kind: 'python-script', script: target.script, argv: [...target.argv] }
   }
 
@@ -111,7 +123,8 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
       !Object.hasOwn(target, 'script') ||
       !isString(target.script) ||
       target.script.length === 0
-    ) return null
+    )
+      return null
     return { kind: 'node-script', script: target.script, ...argumentsValue }
   }
 
@@ -121,7 +134,8 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
     !isString(target.packageName) ||
     !PackageNamePattern.test(target.packageName) ||
     (Object.hasOwn(target, 'binName') && (!isString(target.binName) || target.binName.length === 0))
-  ) return null
+  )
+    return null
   const result: WorkbenchNodePackageBinTarget = {
     kind: 'node-package-bin',
     packageName: target.packageName,
@@ -151,17 +165,21 @@ export async function resolveWorkbenchProcessLaunch(
   }
   if (checked.kind === 'project-tool') return resolveProjectTool(checked, context)
 
-  const script = checked.kind === 'node-package-bin'
-    ? await resolveWorkbenchPackageBin(
-        context.cwd,
-        checked.packageName,
-        checked.binName ?? checked.packageName.split('/').at(-1)!
-      )
-    : await resolveProjectScript(checked.script, context)
+  const script =
+    checked.kind === 'node-package-bin'
+      ? await resolveWorkbenchPackageBin(
+          context.cwd,
+          checked.packageName,
+          checked.binName ?? checked.packageName.split('/').at(-1)!
+        )
+      : await resolveProjectScript(checked.script, context)
   context.signal.throwIfAborted()
   if (script === null) {
     const packageName = checked.kind === 'node-package-bin' ? checked.packageName : ''
-    throw new AppError('NOT_FOUND', workbenchMainText('process.packageBinMissing', { package: packageName }))
+    throw new AppError(
+      'NOT_FOUND',
+      workbenchMainText('process.packageBinMissing', { package: packageName })
+    )
   }
 
   if (checked.kind === 'python-script') {
@@ -174,7 +192,8 @@ export async function resolveWorkbenchProcessLaunch(
   const node = await resolveNodeExecutable(context)
   context.signal.throwIfAborted()
   const prefix = [...nodeArgvPrefix, script]
-  if ('argv' in checked && checked.argv !== undefined) return { file: node, argv: [...prefix, ...checked.argv] }
+  if ('argv' in checked && checked.argv !== undefined)
+    return { file: node, argv: [...prefix, ...checked.argv] }
   return resolveRawNodeLaunch(node, prefix, checked.args!, context.env)
 }
 
@@ -190,11 +209,16 @@ async function resolveProjectTool(
   }
 
   const windows = process.platform === 'win32'
-  const wrapperName = program === 'mvn' ? (windows ? 'mvnw.cmd' : 'mvnw') : (windows ? 'gradlew.bat' : 'gradlew')
+  const wrapperName =
+    program === 'mvn' ? (windows ? 'mvnw.cmd' : 'mvnw') : windows ? 'gradlew.bat' : 'gradlew'
   const candidate = await optionalRealpath(join(context.cwd, wrapperName))
-  const wrapper = candidate && getRelativePathInsideRoot(context.projectRoot, candidate) !== null &&
-    (await optionalStat(candidate))?.isFile() ? candidate : null
-  const file = wrapper ?? await findProgram(program, context)
+  const wrapper =
+    candidate &&
+    getRelativePathInsideRoot(context.projectRoot, candidate) !== null &&
+    (await optionalStat(candidate))?.isFile()
+      ? candidate
+      : null
+  const file = wrapper ?? (await findProgram(program, context))
   context.signal.throwIfAborted()
   if (!windows) return wrapper ? { file: '/bin/sh', argv: [file, ...argv] } : { file, argv }
 
@@ -206,13 +230,22 @@ async function resolveProjectTool(
   // 文件路径通过环境变量传递，避免把目录里的百分号和其他符号拼进 cmd 源码。
   return {
     file: join(systemRoot, 'System32', 'cmd.exe'),
-    argv: ['/d', '/s', '/v:off', '/c', `"chcp 65001 >nul & "%VELAROS_PROJECT_TOOL_FILE%" ${argv.join(' ')}"`],
+    argv: [
+      '/d',
+      '/s',
+      '/v:off',
+      '/c',
+      `"chcp 65001 >nul & "%VELAROS_PROJECT_TOOL_FILE%" ${argv.join(' ')}"`,
+    ],
     env: { ...context.env, VELAROS_PROJECT_TOOL_FILE: file },
     windowsVerbatimArguments: true,
   }
 }
 
-async function resolveProjectScript(script: string, context: WorkbenchProcessContext): Promise<string> {
+async function resolveProjectScript(
+  script: string,
+  context: WorkbenchProcessContext
+): Promise<string> {
   const lexicalPath = resolve(context.projectRoot, script)
   context.pathResolver.assertAllowedProjectPath(context.projectRoot, lexicalPath, script)
   const file = await realpath(lexicalPath)
@@ -232,10 +265,16 @@ function resolveRawNodeLaunch(
   const shellPath = currentPlatform.getPreferredShellPath(env)
   const kind = currentPlatform.getShellKind(shellPath)
   const shellOptions = { env, shellPath, kind }
-  const command = [node, ...prefix].map((value) => currentPlatform.quoteShellArg(value, shellOptions)).join(' ')
+  const command = [node, ...prefix]
+    .map((value) => currentPlatform.quoteShellArg(value, shellOptions))
+    .join(' ')
   const invocation = `${kind === 'powershell' || kind === 'pwsh' ? '& ' : ''}${command} ${args}`
   const spec = currentPlatform.getShellCommandSpec(invocation, shellOptions)
-  return { file: spec.file, argv: spec.args, windowsVerbatimArguments: spec.windowsVerbatimArguments }
+  return {
+    file: spec.file,
+    argv: spec.args,
+    windowsVerbatimArguments: spec.windowsVerbatimArguments,
+  }
 }
 
 /** Resolve an installed package's declared Node bin, including hoisted and symlinked packages. */
@@ -244,7 +283,8 @@ export async function resolveWorkbenchPackageBin(
   packageName: string,
   binName: string
 ): Promise<Nullable<string>> {
-  if (!PackageNamePattern.test(packageName) || !isString(binName) || binName.length === 0) return null
+  if (!PackageNamePattern.test(packageName) || !isString(binName) || binName.length === 0)
+    return null
   for (let directory = resolve(startDirectory); ; directory = dirname(directory)) {
     const packageDirectory = join(directory, 'node_modules', packageName)
     const manifest = await readOptionalFile(join(packageDirectory, 'package.json'))
@@ -261,11 +301,17 @@ export async function resolveWorkbenchPackageBin(
       const declaredBinName = isString(name)
         ? join('/', basename(name.replace(/\\|:/gu, '/'))).slice(1)
         : null
-      const entry = typeof bin === 'string'
-        ? binName === declaredBinName ? bin : null
-        : bin !== null && typeof bin === 'object' && !Array.isArray(bin) && Object.hasOwn(bin, binName)
-          ? (bin as Record<string, unknown>)[binName]
-          : null
+      const entry =
+        typeof bin === 'string'
+          ? binName === declaredBinName
+            ? bin
+            : null
+          : bin !== null &&
+              typeof bin === 'object' &&
+              !Array.isArray(bin) &&
+              Object.hasOwn(bin, binName)
+            ? (bin as Record<string, unknown>)[binName]
+            : null
       if (!isString(entry) || entry.length === 0) return null
       const lexicalBin = resolve(packageDirectory, entry)
       if (getRelativePathInsideRoot(packageDirectory, lexicalBin) === null) return null
@@ -274,7 +320,10 @@ export async function resolveWorkbenchPackageBin(
       if (file === null || getRelativePathInsideRoot(packageRoot, file) === null) return null
       if (!(await stat(file)).isFile()) return null
       if (!(await isNodeScript(file))) {
-        throw new AppError('UNAVAILABLE', workbenchMainText('process.packageBinNotNode', { package: packageName }))
+        throw new AppError(
+          'UNAVAILABLE',
+          workbenchMainText('process.packageBinNotNode', { package: packageName })
+        )
       }
       return file
     }
@@ -287,15 +336,18 @@ async function findProgram(program: string, context: WorkbenchProcessContext): P
   const path = environmentValue(context.env, 'PATH')
   const directories = path === undefined ? [] : path.split(delimiter)
   if (process.platform === 'win32') directories.unshift(context.cwd)
-  const candidates = currentPlatform.buildExecutableCandidates(program, {
-    ...context.env,
-    PATHEXT: environmentValue(context.env, 'PATHEXT'),
-  }).filter((candidate) => process.platform !== 'win32' || candidate !== program)
+  const candidates = currentPlatform
+    .buildExecutableCandidates(program, {
+      ...context.env,
+      PATHEXT: environmentValue(context.env, 'PATHEXT'),
+    })
+    .filter((candidate) => process.platform !== 'win32' || candidate !== program)
   let denied: unknown
   for (const directory of directories) {
-    const unquoted = process.platform === 'win32' && directory.startsWith('"') && directory.endsWith('"')
-      ? directory.slice(1, -1)
-      : directory
+    const unquoted =
+      process.platform === 'win32' && directory.startsWith('"') && directory.endsWith('"')
+        ? directory.slice(1, -1)
+        : directory
     for (const candidate of candidates) {
       context.signal.throwIfAborted()
       const file = resolve(context.cwd, unquoted, candidate)
@@ -341,35 +393,54 @@ async function resolveProgramLauncher(
   }
   if (extname(file).toLowerCase() !== '.cmd') throw unsupportedLauncher(program)
   if (source === null) throw unsupportedLauncher(program)
-  if ((program === 'npm' || program === 'npx') && source === npmInstallerShim(program)) return resolveNpmInstaller(file, program, context)
+  if ((program === 'npm' || program === 'npx') && source === npmInstallerShim(program))
+    return resolveNpmInstaller(file, program, context)
   const shim = readNodeCommandShim(source)
   if (shim === null) throw unsupportedLauncher(program)
   const localNode = await resolveLocalShimNode(file)
-  const env = shim.removeJavaScriptExtension === 'always' || localNode === null
-    ? withoutJavaScriptPathExtension(context.env)
-    : undefined
-  const node = localNode ?? await resolveNodeExecutable(env ? { ...context, env } : context)
+  const env =
+    shim.removeJavaScriptExtension === 'always' || localNode === null
+      ? withoutJavaScriptPathExtension(context.env)
+      : undefined
+  const node = localNode ?? (await resolveNodeExecutable(env ? { ...context, env } : context))
   const script = resolve(dirname(file), shim.script)
-  if (!(await optionalStat(script))?.isFile() || !(await isNodeScript(script))) throw unsupportedLauncher(program)
+  if (!(await optionalStat(script))?.isFile() || !(await isNodeScript(script)))
+    throw unsupportedLauncher(program)
   return { file: node, argv: [...shim.nodeArgv, script], env }
 }
 
-async function readLauncher(file: string, program: string): Promise<{ header: Buffer; source: Nullable<string> }> {
+async function readLauncher(
+  file: string,
+  program: string
+): Promise<{ header: Buffer; source: Nullable<string> }> {
   const handle = await open(file, 'r')
   try {
     const buffer = Buffer.alloc(LauncherMaxBytes + 1)
     let length = await fillFileBuffer(handle, buffer, 0, 4_096)
     const header = buffer.subarray(0, length)
-    if (isNativeHeader(header) || process.platform !== 'win32' || extname(file).toLowerCase() !== '.cmd') return { header, source: null }
+    if (
+      isNativeHeader(header) ||
+      process.platform !== 'win32' ||
+      extname(file).toLowerCase() !== '.cmd'
+    )
+      return { header, source: null }
     length = await fillFileBuffer(handle, buffer, length, buffer.length)
     if (length > LauncherMaxBytes) throw unsupportedLauncher(program)
-    return { header, source: buffer.subarray(0, length).toString('utf8').replace(/\r\n/gu, '\n').trim() }
+    return {
+      header,
+      source: buffer.subarray(0, length).toString('utf8').replace(/\r\n/gu, '\n').trim(),
+    }
   } finally {
     await handle.close()
   }
 }
 
-async function fillFileBuffer(handle: FileHandle, buffer: Buffer, offset: number, limit: number): Promise<number> {
+async function fillFileBuffer(
+  handle: FileHandle,
+  buffer: Buffer,
+  offset: number,
+  limit: number
+): Promise<number> {
   let cursor = offset
   while (cursor < limit) {
     const { bytesRead } = await handle.read(buffer, cursor, limit - cursor, cursor)
@@ -417,19 +488,21 @@ async function resolveNpmInstaller(
   program: 'npm' | 'npx',
   context: WorkbenchProcessContext
 ): Promise<WorkbenchResolvedProcess> {
-  const node = await resolveLocalShimNode(shim) ?? await resolveNodeExecutable(context)
+  const node = (await resolveLocalShimNode(shim)) ?? (await resolveNodeExecutable(context))
   const prefixScript = join(dirname(shim), 'node_modules', 'npm', 'bin', 'npm-prefix.js')
-  if (!(await optionalStat(prefixScript))?.isFile() || !(await isNodeScript(prefixScript))) throw unsupportedLauncher(program)
+  if (!(await optionalStat(prefixScript))?.isFile() || !(await isNodeScript(prefixScript)))
+    throw unsupportedLauncher(program)
   const output = await queryCli(node, [prefixScript], program, context)
   const prefix = output.replace(/\r?\n$/u, '')
   if (!isString(prefix) || !isAbsolute(prefix) || /[\r\n]/u.test(prefix)) {
     throw new AppError('UNAVAILABLE', workbenchMainText('process.cliQueryFailed', { program }))
   }
   const redirected = join(prefix, 'node_modules', 'npm', 'bin', `${program}-cli.js`)
-  const file = await optionalStat(redirected)
+  const file = (await optionalStat(redirected))
     ? redirected
     : join(dirname(shim), 'node_modules', 'npm', 'bin', `${program}-cli.js`)
-  if (!(await optionalStat(file))?.isFile() || !(await isNodeScript(file))) throw unsupportedLauncher(program)
+  if (!(await optionalStat(file))?.isFile() || !(await isNodeScript(file)))
+    throw unsupportedLauncher(program)
   return { file: node, argv: [file] }
 }
 
@@ -447,8 +520,14 @@ function readNodeCommandShim(source: string): Nullable<{
   nodeArgv: string[]
   removeJavaScriptExtension: 'always' | 'without-local-node'
 }> {
-  const current = /^@ECHO off\nGOTO start\n:find_dp0\nSET dp0=%~dp0\nEXIT \/b\n:start\nSETLOCAL\nCALL :find_dp0\n\nIF EXIST "%dp0%\\node\.exe" \(\n {2}SET "_prog=%dp0%\\node\.exe"\n\) ELSE \(\n {2}SET "_prog=node"\n\)\n\nendLocal & goto #_undefined_# 2>NUL \|\| title %COMSPEC% & set PATHEXT=%PATHEXT:;\.JS;=;% & "%_prog%" ([^\n]*?) "%dp0%\\([^"\n]+)" %\*$/iu.exec(source)
-  const direct = /^@IF EXIST "%~dp0\\node\.exe" \(\n[ \t]+"%~dp0\\node\.exe" ([^\n]*?) "%~dp0\\([^"\n]+)" %\*\n\) ELSE \(\n[ \t]+@SETLOCAL\n[ \t]+@SET PATHEXT=%PATHEXT:;\.JS;=;%\n[ \t]+node \1 "%~dp0\\\2" %\*\n\)$/iu.exec(source)
+  const current =
+    /^@ECHO off\nGOTO start\n:find_dp0\nSET dp0=%~dp0\nEXIT \/b\n:start\nSETLOCAL\nCALL :find_dp0\n\nIF EXIST "%dp0%\\node\.exe" \(\n {2}SET "_prog=%dp0%\\node\.exe"\n\) ELSE \(\n {2}SET "_prog=node"\n\)\n\nendLocal & goto #_undefined_# 2>NUL \|\| title %COMSPEC% & set PATHEXT=%PATHEXT:;\.JS;=;% & "%_prog%" ([^\n]*?) "%dp0%\\([^"\n]+)" %\*$/iu.exec(
+      source
+    )
+  const direct =
+    /^@IF EXIST "%~dp0\\node\.exe" \(\n[ \t]+"%~dp0\\node\.exe" ([^\n]*?) "%~dp0\\([^"\n]+)" %\*\n\) ELSE \(\n[ \t]+@SETLOCAL\n[ \t]+@SET PATHEXT=%PATHEXT:;\.JS;=;%\n[ \t]+node \1 "%~dp0\\\2" %\*\n\)$/iu.exec(
+      source
+    )
   const match = current ?? direct
   if (match === null || /[%!^&|<>\0]/u.test(match[2]!)) return null
   const flags = match[1]!.trim()
@@ -463,7 +542,10 @@ function readNodeCommandShim(source: string): Nullable<{
 function readNodeShebang(header: Buffer): Nullable<string> {
   const line = header.toString('utf8').split(/\r?\n/u, 1)[0]!
   if (!line.startsWith('#!')) return null
-  const words = line.slice(2).trim().split(/[ \t]+/u)
+  const words = line
+    .slice(2)
+    .trim()
+    .split(/[ \t]+/u)
   const interpreter = words[0]!
   if (isAbsolute(interpreter) && basename(interpreter) === 'node') return line
   if (isAbsolute(interpreter) && basename(interpreter) === 'env') {
@@ -485,9 +567,16 @@ function isNativeHeader(header: Buffer): boolean {
   if (process.platform === 'win32') return header[0] === 0x4d && header[1] === 0x5a
   const magic = header.readUInt32BE(0)
   if (process.platform !== 'darwin') return magic === 0x7f454c46
-  return magic === 0xfeedface || magic === 0xfeedfacf ||
-    magic === 0xcefaedfe || magic === 0xcffaedfe || magic === 0xcafebabe || magic === 0xbebafeca ||
-    magic === 0xcafebabf || magic === 0xbfbafeca
+  return (
+    magic === 0xfeedface ||
+    magic === 0xfeedfacf ||
+    magic === 0xcefaedfe ||
+    magic === 0xcffaedfe ||
+    magic === 0xcafebabe ||
+    magic === 0xbebafeca ||
+    magic === 0xcafebabf ||
+    magic === 0xbfbafeca
+  )
 }
 
 async function readFileHead(file: string): Promise<Buffer> {
@@ -585,28 +674,49 @@ class CliQuery implements WorkbenchCliQuery {
   private exitSignal: Nullable<NodeJS.Signals> = null
   private terminationExitCode: Nullable<number> = null
   private terminationExitSignal: Nullable<NodeJS.Signals> = null
-  private readonly onAbort = (): void => { this.stop() }
+  private readonly onAbort = (): void => {
+    this.stop()
+  }
 
-  constructor(private readonly program: string, private readonly context: WorkbenchProcessContext) {
-    this.settled = new Promise((resolve) => { this.resolveSettled = resolve })
-    this.closed = new Promise((resolve) => { this.resolveClosed = resolve })
-    this.result = new Promise((resolve, reject) => { this.resolveResult = resolve; this.rejectResult = reject })
-    this.stopTimer = setTimeout(() => {
-      this.failures.push(this.timeoutError())
-      this.beginTermination()
-    }, Math.max(0, this.deadline - CliQueryTerminationMs - Date.now()))
-    this.deadlineTimer = setTimeout(() => {
-      if (this.failures.length === 0) this.failures.push(this.timeoutError())
-      this.beginTermination()
-      this.forceKillOwnedProcesses()
-      this.finishRequest()
-    }, Math.max(0, this.deadline - Date.now()))
+  constructor(
+    private readonly program: string,
+    private readonly context: WorkbenchProcessContext
+  ) {
+    this.settled = new Promise((resolve) => {
+      this.resolveSettled = resolve
+    })
+    this.closed = new Promise((resolve) => {
+      this.resolveClosed = resolve
+    })
+    this.result = new Promise((resolve, reject) => {
+      this.resolveResult = resolve
+      this.rejectResult = reject
+    })
+    this.stopTimer = setTimeout(
+      () => {
+        this.failures.push(this.timeoutError())
+        this.beginTermination()
+      },
+      Math.max(0, this.deadline - CliQueryTerminationMs - Date.now())
+    )
+    this.deadlineTimer = setTimeout(
+      () => {
+        if (this.failures.length === 0) this.failures.push(this.timeoutError())
+        this.beginTermination()
+        this.forceKillOwnedProcesses()
+        this.finishRequest()
+      },
+      Math.max(0, this.deadline - Date.now())
+    )
     context.signal.addEventListener('abort', this.onAbort, { once: true })
   }
 
   public start(file: string, argv: string[], env: NodeJS.ProcessEnv): void {
     if (this.requestSettled) return
-    if (this.context.signal.aborted) { this.stop(); return }
+    if (this.context.signal.aborted) {
+      this.stop()
+      return
+    }
     if (Date.now() >= this.deadline - CliQueryTerminationMs) {
       this.rejectBeforeSpawn(this.timeoutError())
       return
@@ -635,7 +745,8 @@ class CliQuery implements WorkbenchCliQuery {
       this.queryClosed = true
       this.exitCode = code
       this.exitSignal = signal
-      if ((code !== 0 || signal !== null) && this.failures.length === 0) this.failures.push(this.queryError())
+      if ((code !== 0 || signal !== null) && this.failures.length === 0)
+        this.failures.push(this.queryError())
       this.confirmClosed()
     })
   }
@@ -648,7 +759,10 @@ class CliQuery implements WorkbenchCliQuery {
 
   public stop(): void {
     if (this.closedConfirmed) return
-    if (this.failures.length === 0) this.failures.push(this.context.signal.aborted ? this.context.signal.reason : createAbortError())
+    if (this.failures.length === 0)
+      this.failures.push(
+        this.context.signal.aborted ? this.context.signal.reason : createAbortError()
+      )
     this.beginTermination()
     if (this.requestSettled) this.forceKillOwnedProcesses()
   }
@@ -697,7 +811,10 @@ class CliQuery implements WorkbenchCliQuery {
       this.confirmClosed()
       return
     }
-    if (this.queryClosed) { this.confirmClosed(); return }
+    if (this.queryClosed) {
+      this.confirmClosed()
+      return
+    }
     if (process.platform !== 'win32') {
       this.killQueryGroup()
       return
@@ -724,7 +841,9 @@ class CliQuery implements WorkbenchCliQuery {
         this.terminationExitCode = code
         this.terminationExitSignal = signal
         if (code !== 0 || signal !== null) {
-          this.cleanupErrors.push(this.queryError({ terminationExitCode: code, terminationSignal: signal }))
+          this.cleanupErrors.push(
+            this.queryError({ terminationExitCode: code, terminationSignal: signal })
+          )
           this.killChild(this.child, this.queryClosed)
         }
         this.confirmClosed()
@@ -747,9 +866,19 @@ class CliQuery implements WorkbenchCliQuery {
     if (!this.child?.pid || this.queryClosed) return
     try {
       process.kill(-this.child.pid, 'SIGKILL')
-      this.killAttempts.push({ target: 'query-group', pid: this.child.pid, accepted: true, at: Date.now() })
+      this.killAttempts.push({
+        target: 'query-group',
+        pid: this.child.pid,
+        accepted: true,
+        at: Date.now(),
+      })
     } catch (error) {
-      this.killAttempts.push({ target: 'query-group', pid: this.child.pid, error: AppError.from(error).toJSON(), at: Date.now() })
+      this.killAttempts.push({
+        target: 'query-group',
+        pid: this.child.pid,
+        error: AppError.from(error).toJSON(),
+        at: Date.now(),
+      })
       if ((error as NodeJS.ErrnoException).code !== 'ESRCH') this.cleanupErrors.push(error)
       this.killChild(this.child, this.queryClosed)
     }
@@ -759,15 +888,26 @@ class CliQuery implements WorkbenchCliQuery {
     if (!child || closed) return
     try {
       const accepted = child.kill('SIGKILL')
-      this.killAttempts.push({ target: child === this.child ? 'query' : 'termination', pid: child.pid ?? null, accepted, at: Date.now() })
+      this.killAttempts.push({
+        target: child === this.child ? 'query' : 'termination',
+        pid: child.pid ?? null,
+        accepted,
+        at: Date.now(),
+      })
     } catch (error) {
-      this.killAttempts.push({ target: child === this.child ? 'query' : 'termination', pid: child.pid ?? null, error: AppError.from(error).toJSON(), at: Date.now() })
+      this.killAttempts.push({
+        target: child === this.child ? 'query' : 'termination',
+        pid: child.pid ?? null,
+        error: AppError.from(error).toJSON(),
+        at: Date.now(),
+      })
       this.cleanupErrors.push(error)
     }
   }
 
   private confirmClosed(): void {
-    if ((!this.noChild && !this.queryClosed) || (this.terminationChild && !this.terminationClosed)) return
+    if ((!this.noChild && !this.queryClosed) || (this.terminationChild && !this.terminationClosed))
+      return
     this.closedConfirmed = true
     this.resolveClosed()
     this.finishRequest()
@@ -780,25 +920,43 @@ class CliQuery implements WorkbenchCliQuery {
     clearTimeout(this.deadlineTimer)
     this.context.signal.removeEventListener('abort', this.onAbort)
     const failures = [...this.failures, ...this.cleanupErrors]
-    if (failures.length === 0 && !this.context.signal.aborted && Date.now() >= this.deadline) failures.push(this.timeoutError())
-    if (this.context.signal.aborted && !failures.includes(this.context.signal.reason)) failures.push(this.context.signal.reason)
+    if (failures.length === 0 && !this.context.signal.aborted && Date.now() >= this.deadline)
+      failures.push(this.timeoutError())
+    if (this.context.signal.aborted && !failures.includes(this.context.signal.reason))
+      failures.push(this.context.signal.reason)
     if (!this.closedConfirmed) failures.push(this.timeoutError())
     if (failures.length === 0) this.resolveResult(Buffer.concat(this.chunks).toString('utf8'))
     else if (failures.length === 1) this.rejectResult(failures[0])
     else {
       const primary = this.context.signal.aborted ? this.context.signal.reason : failures[0]
       const code = this.context.signal.aborted ? 'CANCELLED' : AppError.from(primary).code
-      this.rejectResult(new AppError(code, AppError.getMessage(primary), new AggregateError(failures, 'CLI query and cleanup failed'), this.diagnostics()))
+      this.rejectResult(
+        new AppError(
+          code,
+          AppError.getMessage(primary),
+          new AggregateError(failures, 'CLI query and cleanup failed'),
+          this.diagnostics()
+        )
+      )
     }
     this.chunks.length = 0
     this.resolveSettled()
   }
 
   private timeoutError(): AppError {
-    return new AppError('TIMEOUT', workbenchMainText('process.cliQueryTimedOut'), undefined, this.diagnostics())
+    return new AppError(
+      'TIMEOUT',
+      workbenchMainText('process.cliQueryTimedOut'),
+      undefined,
+      this.diagnostics()
+    )
   }
 
   private queryError(cause?: unknown): AppError {
-    return new AppError('UNAVAILABLE', workbenchMainText('process.cliQueryFailed', { program: this.program }), cause)
+    return new AppError(
+      'UNAVAILABLE',
+      workbenchMainText('process.cliQueryFailed', { program: this.program }),
+      cause
+    )
   }
 }

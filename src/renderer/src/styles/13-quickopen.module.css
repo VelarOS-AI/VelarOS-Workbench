@@ -25,12 +25,12 @@
   @apply min-w-0;
 }
 
-.quickOpenHeader [data-slot='title'] {
+.quickOpenHeader [data-slot="title"] {
   @apply m-0 truncate font-semibold text-foreground;
   font-size: 12.5px;
 }
 
-.quickOpenHeader [data-slot='text'] {
+.quickOpenHeader [data-slot="text"] {
   @apply truncate text-muted-foreground;
   font-size: 11px;
 }
@@ -91,7 +91,7 @@
   padding: 4px 8px;
 }
 
-.quickOpenItem[data-active='true']:where(:not(:hover)) {
+.quickOpenItem[data-active="true"]:where(:not(:hover)) {
   background: var(--workbench-selection-bg);
   color: var(--foreground);
 }
@@ -122,7 +122,7 @@
   @apply shrink-0;
 }
 
-.quickOpenItem[data-open='true'] .quickOpenItemMeta {
+.quickOpenItem[data-open="true"] .quickOpenItemMeta {
   color: var(--status-green);
 }
 
@@ -140,26 +140,26 @@
   mask-size: 15px 15px;
 }
 
-.quickOpenSymbolIcon[data-kind='class'],
-.quickOpenSymbolIcon[data-kind='interface'],
-.quickOpenSymbolIcon[data-kind='enum'],
-.quickOpenSymbolIcon[data-kind='type'] {
+.quickOpenSymbolIcon[data-kind="class"],
+.quickOpenSymbolIcon[data-kind="interface"],
+.quickOpenSymbolIcon[data-kind="enum"],
+.quickOpenSymbolIcon[data-kind="type"] {
   background-color: var(--status-teal);
 }
 
-.quickOpenSymbolIcon[data-kind='function'],
-.quickOpenSymbolIcon[data-kind='method'],
-.quickOpenSymbolIcon[data-kind='Constructor' i] {
+.quickOpenSymbolIcon[data-kind="function"],
+.quickOpenSymbolIcon[data-kind="method"],
+.quickOpenSymbolIcon[data-kind="Constructor" i] {
   background-color: var(--status-violet);
 }
 
-.quickOpenSymbolIcon[data-kind='variable'],
-.quickOpenSymbolIcon[data-kind='property'],
-.quickOpenSymbolIcon[data-kind='enum-member'] {
+.quickOpenSymbolIcon[data-kind="variable"],
+.quickOpenSymbolIcon[data-kind="property"],
+.quickOpenSymbolIcon[data-kind="enum-member"] {
   background-color: var(--status-blue);
 }
 
-.quickOpenSymbolIcon[data-kind='constant'] {
+.quickOpenSymbolIcon[data-kind="constant"] {
   background-color: var(--status-amber);
 }
 

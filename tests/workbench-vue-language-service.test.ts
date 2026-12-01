@@ -35,11 +35,14 @@ test('TypeScript diagnostics distinguish existing Vue imports from missing modul
     })
     for (const { diagnostics } of [editor, workspace]) {
       const errors = diagnostics.filter((item) => item.severity === 'error')
-      assert.deepEqual(errors.map(({ code, range }) => [code, range.startLine]), [
-        [2307, 3],
-        [2307, 4],
-        [2322, 5],
-      ])
+      assert.deepEqual(
+        errors.map(({ code, range }) => [code, range.startLine]),
+        [
+          [2307, 3],
+          [2307, 4],
+          [2322, 5],
+        ]
+      )
     }
 
     await project.write('src/views/MissingView.vue', '<template><main>New view</main></template>')

@@ -9,7 +9,8 @@ function createService(fileName: string, content: string): ts.LanguageService {
   return ts.createLanguageService({
     getScriptFileNames: () => [fileName],
     getScriptVersion: () => '1',
-    getScriptSnapshot: (name) => (name === fileName ? ts.ScriptSnapshot.fromString(content) : undefined),
+    getScriptSnapshot: (name) =>
+      name === fileName ? ts.ScriptSnapshot.fromString(content) : undefined,
     getCurrentDirectory: () => '/',
     getCompilationSettings: () => ({}),
     getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
@@ -21,8 +22,10 @@ function createService(fileName: string, content: string): ts.LanguageService {
 /** 按 1 基行列把编辑套回原文（从后往前套，前面的位置不受影响）。 */
 function applyEdits(content: string, edits: ReturnType<typeof buildTypeScriptFormatEdits>): string {
   const lineStarts = [0]
-  for (let index = 0; index < content.length; index += 1) if (content[index] === '\n') lineStarts.push(index + 1)
-  const offset = (line: number, column: number) => (lineStarts[line - 1] ?? content.length) + column - 1
+  for (let index = 0; index < content.length; index += 1)
+    if (content[index] === '\n') lineStarts.push(index + 1)
+  const offset = (line: number, column: number) =>
+    (lineStarts[line - 1] ?? content.length) + column - 1
   return [...edits]
     .map((edit) => ({
       from: offset(edit.range.startLine, edit.range.startColumn),

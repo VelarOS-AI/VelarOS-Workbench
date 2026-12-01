@@ -217,7 +217,7 @@ export async function buildWorkbenchDebugLaunchPlan(
   return {
     process,
     command: [process.file, ...process.argv]
-      .map((argument) => /^[\w./:=@+-]+$/u.test(argument) ? argument : JSON.stringify(argument))
+      .map((argument) => (/^[\w./:=@+-]+$/u.test(argument) ? argument : JSON.stringify(argument)))
       .join(' '),
     skipInitialPause,
   }

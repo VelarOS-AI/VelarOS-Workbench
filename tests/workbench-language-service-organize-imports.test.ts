@@ -41,7 +41,10 @@ void describe('organize imports', () => {
       // 编辑器里还没保存的正文才是要整理的，不是磁盘上那份。
       const request = { projectRoot: project.projectRoot, path: 'src/main.ts', content: edited }
       const result = await project.services.getOrganizeImports(request)
-      assert.deepEqual(result.changes.map((change) => change.path), ['src/main.ts'])
+      assert.deepEqual(
+        result.changes.map((change) => change.path),
+        ['src/main.ts']
+      )
       assert.equal(applyFileEdits(edited, 'src/main.ts', result.changes), organized)
 
       // 编辑器套这份改动的那条路得到同样的正文（一次改动，一步撤销）。
@@ -92,10 +95,16 @@ void describe('organize imports', () => {
   })
 
   void test('is only done by the TypeScript service', async () => {
-    const project = await createLanguageProject({ 'notes.md': '# notes\n', 'main.py': 'import os\nimport abc\n' })
+    const project = await createLanguageProject({
+      'notes.md': '# notes\n',
+      'main.py': 'import os\nimport abc\n',
+    })
     try {
       for (const path of ['notes.md', 'main.py']) {
-        const result = await project.services.getOrganizeImports({ projectRoot: project.projectRoot, path })
+        const result = await project.services.getOrganizeImports({
+          projectRoot: project.projectRoot,
+          path,
+        })
         assert.deepEqual(result.changes, [], path)
       }
     } finally {

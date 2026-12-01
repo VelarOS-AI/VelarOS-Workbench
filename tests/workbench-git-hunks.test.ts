@@ -57,7 +57,10 @@ void describe('Workbench Git hunks', () => {
       assert.deepEqual(await porcelain(root), ['MM a.txt'])
       assert.equal(await git(root, ['show', ':a.txt']), edited({ 16: 'LINE 16' }))
       // 工作区不动。
-      assert.equal(await readFile(join(root, 'a.txt'), 'utf8'), edited({ 2: 'LINE 2', 16: 'LINE 16' }))
+      assert.equal(
+        await readFile(join(root, 'a.txt'), 'utf8'),
+        edited({ 2: 'LINE 2', 16: 'LINE 16' })
+      )
 
       const [staged] = await readHunks(root, 'staged', 'a.txt')
       assert.ok(staged)
@@ -121,7 +124,8 @@ void describe('Workbench Git hunks', () => {
   void test('works in a nested project, on CRLF files, on names with spaces and quotes, and keeps a staged rename', async () => {
     await withRepository(async (repository) => {
       const project = join(repository, 'my app')
-      const quotedName = process.platform === 'win32' ? "a 'quoted' file.txt" : 'a "quoted" file.txt'
+      const quotedName =
+        process.platform === 'win32' ? "a 'quoted' file.txt" : 'a "quoted" file.txt'
       await mkdir(project)
       await writeFile(join(project, quotedName), text(Lines))
       await writeFile(join(project, 'crlf.txt'), text(Lines, '\r\n'))
@@ -146,7 +150,10 @@ void describe('Workbench Git hunks', () => {
       const [crlf] = await readHunks(project, 'unstaged', 'crlf.txt')
       assert.ok(crlf)
       await service.applyHunks(project, { action: 'stage', path: 'crlf.txt', hunks: [crlf] })
-      assert.equal(await git(repository, ['show', ':my app/crlf.txt']), edited({ 5: 'LINE 5' }, '\r\n'))
+      assert.equal(
+        await git(repository, ['show', ':my app/crlf.txt']),
+        edited({ 5: 'LINE 5' }, '\r\n')
+      )
 
       // 暂存了的改名：取消暂存其中一块，改名还在，另一块还在暂存区里。
       const [renamedFirst] = await readHunks(project, 'staged', 'new name.txt', 'old name.txt')
@@ -157,8 +164,13 @@ void describe('Workbench Git hunks', () => {
         originalPath: 'old name.txt',
         hunks: [renamedFirst],
       })
-      assert.equal(await git(repository, ['show', ':my app/new name.txt']), edited({ 17: 'LINE 17' }))
-      assert.ok((await porcelain(repository)).includes('RM "my app/old name.txt" -> "my app/new name.txt"'))
+      assert.equal(
+        await git(repository, ['show', ':my app/new name.txt']),
+        edited({ 17: 'LINE 17' })
+      )
+      assert.ok(
+        (await porcelain(repository)).includes('RM "my app/old name.txt" -> "my app/new name.txt"')
+      )
     })
   })
 

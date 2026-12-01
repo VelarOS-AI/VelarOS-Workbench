@@ -160,7 +160,11 @@ export function WorkbenchAppearanceSettings({
         revealRequest={agentTarget?.key === 'theme' ? agentTarget.token : undefined}
       >
         <div className={styles.workbenchSettingsAppearanceLayout}>
-          <fieldset className={styles.workbenchSettingsThemeField} data-workbench-agent-setting="theme" tabIndex={-1}>
+          <fieldset
+            className={styles.workbenchSettingsThemeField}
+            data-workbench-agent-setting="theme"
+            tabIndex={-1}
+          >
             <div className={styles.workbenchSettingsThemeChoices}>
               {Themes.map((theme) => {
                 const selected = preferences.theme === theme.value

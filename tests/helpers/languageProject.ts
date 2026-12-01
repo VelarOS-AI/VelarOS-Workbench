@@ -8,7 +8,12 @@ import { ProjectToolWorkerHost } from '../../src/main/workspace/language/Project
 import { clearTypeScriptProjectCache } from '../../src/main/workspace/language/TypeScriptProjectHost'
 import { PathResolver } from '../../src/main/workspace/PathResolver'
 import { applyWorkbenchLanguageServiceEditsToContent } from '../../src/renderer/src/models/editor/workbenchCodeMirrorLanguageService'
-import { type WorkbenchLanguageServiceCodeAction, type WorkbenchLanguageServiceFileEdit, type WorkbenchLanguageServicePosition, type WorkbenchLanguageServiceRange } from '../../src/shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCodeAction,
+  type WorkbenchLanguageServiceFileEdit,
+  type WorkbenchLanguageServicePosition,
+  type WorkbenchLanguageServiceRange,
+} from '../../src/shared/contracts/workbench'
 
 /** 标题对得上的那个动作；没有就报出都有哪些。 */
 export function findCodeAction(
@@ -17,7 +22,9 @@ export function findCodeAction(
 ): WorkbenchLanguageServiceCodeAction {
   const found = actions.find((candidate) => title.test(candidate.title))
   if (!found)
-    throw new Error(`no action matches ${title}: ${actions.map((action) => action.title).join(' | ')}`)
+    throw new Error(
+      `no action matches ${title}: ${actions.map((action) => action.title).join(' | ')}`
+    )
   return found
 }
 
@@ -28,7 +35,8 @@ export function applyFileEdits(
   changes: readonly WorkbenchLanguageServiceFileEdit[]
 ): string {
   const change = changes.find((candidate) => candidate.path === path)
-  if (!change) throw new Error(`no edit for ${path}: ${changes.map((item) => item.path).join(', ')}`)
+  if (!change)
+    throw new Error(`no edit for ${path}: ${changes.map((item) => item.path).join(', ')}`)
   return applyWorkbenchLanguageServiceEditsToContent(content, change.edits)
 }
 

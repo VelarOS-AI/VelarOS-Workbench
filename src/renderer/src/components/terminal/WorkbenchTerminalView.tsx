@@ -84,16 +84,17 @@ export function WorkbenchTerminalView({
   const { t } = useWorkbenchI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
-  const [externalLink, setExternalLink] = useState<
-    Nullable<{
-      element: HTMLElement
-      url: string
-      left: number
-      top: number
-      width: number
-      height: number
-    }>
-  >(null)
+  const [externalLink, setExternalLink] =
+    useState<
+      Nullable<{
+        element: HTMLElement
+        url: string
+        left: number
+        top: number
+        width: number
+        height: number
+      }>
+    >(null)
   const cwdLatest = useLatest(cwd)
   const onDataLatest = useLatest(onData)
   const onResizeLatest = useLatest(onResize)
@@ -290,11 +291,7 @@ export function WorkbenchTerminalView({
         data-horizontal-scroll={isRunConsole || undefined}
         onScroll={positionVerticalScrollbar}
       >
-        <div
-          ref={containerRef}
-          className={styles.terminalViewHost}
-          data-running={isRunning}
-        />
+        <div ref={containerRef} className={styles.terminalViewHost} data-running={isRunning} />
       </div>
       {externalLink &&
         createPortal(

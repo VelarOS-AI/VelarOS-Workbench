@@ -150,7 +150,7 @@ export class WorkbenchSharedAccountStore {
     return this.#mutate((registry) => {
       assertCurrent()
       const accountId = registry.productBindings[this.#productId]
-      const current = accountId ? registry.sessions[accountId] ?? null : null
+      const current = accountId ? (registry.sessions[accountId] ?? null) : null
       if (
         !current ||
         current.account.id !== expected.account.id ||

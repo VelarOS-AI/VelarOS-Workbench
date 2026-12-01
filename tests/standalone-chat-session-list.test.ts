@@ -17,11 +17,16 @@ const Root = '/work/project'
 const FolderId = standaloneProjectFolderId(Root)
 
 /** WorkbenchChatPanel 的就绪判定：认项目里最近更新的会话组，它必须就是当前活跃的文件夹。 */
-function isPanelReady(groups: readonly WorkbenchChatSessionGroup[], currentFolderId: string): boolean {
+function isPanelReady(
+  groups: readonly WorkbenchChatSessionGroup[],
+  currentFolderId: string
+): boolean {
   const activeGroup = getMostRecentlyUpdatedWorkbenchProjectChatGroup(
     groups.filter((group) => isWorkbenchProjectChatGroup(group, Root))
   )
-  return !!activeGroup && activeGroup.folderId === FolderId && currentFolderId === activeGroup.folderId
+  return (
+    !!activeGroup && activeGroup.folderId === FolderId && currentFolderId === activeGroup.folderId
+  )
 }
 
 function entry(overrides: Partial<StandaloneSessionListEntry>): StandaloneSessionListEntry {
@@ -44,7 +49,12 @@ void describe('standalone chat session list', () => {
   })
 
   void test('a freshly created empty session is ready at once and listed with the older ones', () => {
-    const older = entry({ sessionId: 'older', title: 'Kernel 设计', updatedAt: 1_757_000_000_000, isEmpty: false })
+    const older = entry({
+      sessionId: 'older',
+      title: 'Kernel 设计',
+      updatedAt: 1_757_000_000_000,
+      isEmpty: false,
+    })
     const created = entry({ sessionId: 'created' })
     const groups = projectStandaloneSessionGroups({
       folderId: FolderId,
@@ -58,7 +68,10 @@ void describe('standalone chat session list', () => {
     assert.equal(isPanelReady(groups, FolderId), true)
     assert.equal(groups.length, 1)
     assert.equal(groups[0]?.activeMemberItemId, 'created')
-    assert.deepEqual(groups[0]?.members.map((member) => member.memberSessionId), ['created', 'older'])
+    assert.deepEqual(
+      groups[0]?.members.map((member) => member.memberSessionId),
+      ['created', 'older']
+    )
     assert.equal(groups[0]?.updatedAt, older.updatedAt)
   })
 

@@ -107,7 +107,7 @@
   cursor: default;
 }
 
-.workbench-welcome__recent-row[data-missing='true'] .workbench-welcome__recent-open {
+.workbench-welcome__recent-row[data-missing="true"] .workbench-welcome__recent-open {
   opacity: 0.55;
 }
 

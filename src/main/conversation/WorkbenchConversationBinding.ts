@@ -39,9 +39,11 @@ export async function migrateWorkbenchAgentModuleBinding(
   if (!body || body.includes(JSON.stringify(moduleId))) return
 
   const modules: Array<Pick<ModuleBinding, 'moduleId' | 'instanceId' | 'generation'>> = []
-  for (let offset: number | null = 0; offset !== null;) {
+  for (let offset: number | null = 0; offset !== null; ) {
     const page = runtime.modules({ offset })
-    for (const { binding: { moduleId, instanceId, generation } } of page.items)
+    for (const {
+      binding: { moduleId, instanceId, generation },
+    } of page.items)
       if (!AutomaticRuntimeModules.has(moduleId)) modules.push({ moduleId, instanceId, generation })
     offset = page.nextOffset
   }
@@ -51,10 +53,13 @@ export async function migrateWorkbenchAgentModuleBinding(
   )
   const predecessor = modules.filter((module) => module.moduleId !== moduleId)
   if (predecessor.length !== modules.length - 1) return
-  const document = (set: typeof modules): string => JSON.stringify({
-    version: 1, executionIdentity: binding.executionIdentity, authorizationScope: binding.authorizationScope,
-    modules: set,
-  })
+  const document = (set: typeof modules): string =>
+    JSON.stringify({
+      version: 1,
+      executionIdentity: binding.executionIdentity,
+      authorizationScope: binding.authorizationScope,
+      modules: set,
+    })
   if (body !== document(predecessor)) return
   const migrated = document(modules)
   const [objectId, auditId] = await Promise.all([
@@ -67,7 +72,8 @@ export async function migrateWorkbenchAgentModuleBinding(
     const bindings = state?.records.filter((record) => record.title === title)
     if (!state || bindings?.length !== 1 || bindings[0]?.objectId !== prior.objectId) return
     const records = state.records.map((record) =>
-      record.title === title ? { ...record, objectId, chars: migrated.length } : record)
+      record.title === title ? { ...record, objectId, chars: migrated.length } : record
+    )
     records.push({
       ref: { sessionId, id: auditId },
       sequence: (records.at(-1)?.sequence ?? 0) + 1,
@@ -78,7 +84,14 @@ export async function migrateWorkbenchAgentModuleBinding(
       sources: [],
       createdAt: new Date().toISOString(),
     })
-    if (await storage.compareAndSwap(sessionId, state.version, { ...state, version: state.version + 1, records })) return
+    if (
+      await storage.compareAndSwap(sessionId, state.version, {
+        ...state,
+        version: state.version + 1,
+        records,
+      })
+    )
+      return
   }
 }
 

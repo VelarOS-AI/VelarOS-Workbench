@@ -28,9 +28,10 @@ const NamedEntities: Readonly<Record<string, string>> = {
 function decodeHtmlEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);/giu, (entity, body: string) => {
     if (body.startsWith('#')) {
-      const codePoint = body[1] === 'x' || body[1] === 'X'
-        ? Number.parseInt(body.slice(2), 16)
-        : Number.parseInt(body.slice(1), 10)
+      const codePoint =
+        body[1] === 'x' || body[1] === 'X'
+          ? Number.parseInt(body.slice(2), 16)
+          : Number.parseInt(body.slice(1), 10)
       return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : entity
     }
     return NamedEntities[body.toLowerCase()] ?? entity
@@ -104,7 +105,10 @@ export function parseLanguageServiceHoverMarkdown(value: string): HoverMarkdownB
     if (fence) {
       flushParagraph()
       const marker = fence[1]!
-      const closing = new RegExp(`^ {0,3}${marker[0] === '`' ? '`' : '~'}{${marker.length},}[ \\t]*$`, 'u')
+      const closing = new RegExp(
+        `^ {0,3}${marker[0] === '`' ? '`' : '~'}{${marker.length},}[ \\t]*$`,
+        'u'
+      )
       const body: string[] = []
       for (index += 1; index < lines.length && !closing.test(lines[index]!); index += 1)
         body.push(lines[index]!)

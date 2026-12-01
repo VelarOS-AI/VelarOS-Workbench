@@ -132,7 +132,10 @@ try {
   await page.keyboard.down('Control')
   const identifierBox = await identifier.boundingBox()
   assert.ok(identifierBox)
-  await page.mouse.move(identifierBox.x + identifierBox.width / 2 + 1, identifierBox.y + identifierBox.height / 2)
+  await page.mouse.move(
+    identifierBox.x + identifierBox.width / 2 + 1,
+    identifierBox.y + identifierBox.height / 2
+  )
   await expect(page.locator('.cm-workbenchDefinitionHoverLink')).toHaveText('greet')
   await page.mouse.down()
   await page.mouse.up()
@@ -160,20 +163,29 @@ try {
   console.info('PASS console prefix completions')
   await page.evaluate(() => {
     const content = document.querySelector('.cm-content[contenteditable="true"]')
-    content.addEventListener('beforeinput', () => {
-      const enteredAt = performance.now()
-      window.completionHiddenAtInput = !document.querySelector('.cm-tooltip-autocomplete')
-      const observer = new MutationObserver(() => {
-        if (!document.querySelector('.cm-tooltip-autocomplete')) return
-        window.completionReopenDelay = performance.now() - enteredAt
-        observer.disconnect()
-      })
-      observer.observe(content.closest('.wb_codeMirrorEditor'), { childList: true, subtree: true })
-    }, { once: true, capture: true })
+    content.addEventListener(
+      'beforeinput',
+      () => {
+        const enteredAt = performance.now()
+        window.completionHiddenAtInput = !document.querySelector('.cm-tooltip-autocomplete')
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('.cm-tooltip-autocomplete')) return
+          window.completionReopenDelay = performance.now() - enteredAt
+          observer.disconnect()
+        })
+        observer.observe(content.closest('.wb_codeMirrorEditor'), {
+          childList: true,
+          subtree: true,
+        })
+      },
+      { once: true, capture: true }
+    )
   })
   await page.keyboard.type('o')
   await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('console')
-  assert.ok(await page.evaluate(() => window.completionHiddenAtInput && window.completionReopenDelay >= 190))
+  assert.ok(
+    await page.evaluate(() => window.completionHiddenAtInput && window.completionReopenDelay >= 190)
+  )
   console.info('PASS typing closes an open completion popup and starts a new delay')
   for (let index = 0; index < 5; index++) await page.keyboard.down('Backspace')
   await page.keyboard.up('Backspace')
@@ -200,31 +212,43 @@ try {
   const option = page.locator('.cm-tooltip-autocomplete [aria-selected="true"]')
   await expect(option).toHaveCSS('display', 'grid')
   assert.match(
-    await option.locator('.cm-completionIcon-method').evaluate((node) => getComputedStyle(node).backgroundImage),
+    await option
+      .locator('.cm-completionIcon-method')
+      .evaluate((node) => getComputedStyle(node).backgroundImage),
     /^url\(/u
   )
   const completionDetails = page.locator('.cm-workbenchCompletionSignature')
   await expect(completionDetails).toBeVisible()
   await expect(completionDetails).toContainText('log')
-  const functionToken = completionDetails.locator('[data-hover-part="function"]').filter({ hasText: /^log$/u })
+  const functionToken = completionDetails
+    .locator('[data-hover-part="function"]')
+    .filter({ hasText: /^log$/u })
   await expect(functionToken).toHaveCSS('color', 'rgb(160, 75, 0)')
   await page.keyboard.press('Tab')
   await expect(page.locator('.cm-content')).toContainText('console.log()')
   const cursorInsideCall = await page.locator('.cm-content').evaluate((element) => {
     const view = element.cmTile.root.view
-    return view.state.sliceDoc(view.state.selection.main.head - 1, view.state.selection.main.head + 1)
+    return view.state.sliceDoc(
+      view.state.selection.main.head - 1,
+      view.state.selection.main.head + 1
+    )
   })
   assert.equal(cursorInsideCall, '()')
   await page.keyboard.type('42)')
   await expect(page.locator('.cm-content')).toContainText('console.log(42)')
   await expect(page.locator('.cm-content')).not.toContainText('console.log(42))')
   await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0)
-  console.info('PASS completion icons, delayed signatures, selection and Tab acceptance with parentheses')
+  console.info(
+    'PASS completion icons, delayed signatures, selection and Tab acceptance with parentheses'
+  )
   await page.locator('.cm-content').evaluate((element) => {
     const view = element.cmTile.root.view
     const end = view.state.doc.length
     const prefix = '\nwhile (true) {\n  '
-    view.dispatch({ changes: { from: end, insert: `${prefix}\n}` }, selection: { anchor: end + prefix.length } })
+    view.dispatch({
+      changes: { from: end, insert: `${prefix}\n}` },
+      selection: { anchor: end + prefix.length },
+    })
   })
   await page.keyboard.type('break', { delay: 30 })
   await page.waitForTimeout(750)
@@ -233,14 +257,27 @@ try {
   await page.locator('.cm-content').evaluate((element) => {
     const view = element.cmTile.root.view
     for (const text of ['\n// latest ', 'unpublished ', 'snapshot']) {
-      view.dispatch({ changes: { from: view.state.doc.length, insert: text }, userEvent: 'input.type' })
+      view.dispatch({
+        changes: { from: view.state.doc.length, insert: text },
+        userEvent: 'input.type',
+      })
     }
-    const save = new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true })
+    const save = new KeyboardEvent('keydown', {
+      key: 's',
+      code: 'KeyS',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
     view.contentDOM.dispatchEvent(save)
   })
-  await expect.poll(() => readFile(path.join(projectRoot, 'main.ts'), 'utf8')).toContain('// latest unpublished snapshot')
+  await expect
+    .poll(() => readFile(path.join(projectRoot, 'main.ts'), 'utf8'))
+    .toContain('// latest unpublished snapshot')
   await expect(page.getByText(/文件已保存|^File saved$/u)).toHaveCount(0)
-  console.info('PASS saving immediately includes recent typing before the workbench snapshot publishes')
+  console.info(
+    'PASS saving immediately includes recent typing before the workbench snapshot publishes'
+  )
   await page.locator('.cm-content').evaluate((element) => {
     const view = element.cmTile.root.view
     view.dispatch({
@@ -248,7 +285,9 @@ try {
       userEvent: 'input.type',
     })
   })
-  await expect.poll(() => readFile(path.join(projectRoot, 'main.ts'), 'utf8'), { timeout: 10000 }).toContain('// autosaved latest draft')
+  await expect
+    .poll(() => readFile(path.join(projectRoot, 'main.ts'), 'utf8'), { timeout: 10000 })
+    .toContain('// autosaved latest draft')
   await expect(page.getByText(/文件已保存|^File saved$/u)).toHaveCount(0)
   console.info('PASS autosave writes the edited file silently')
   const settings = page
@@ -312,9 +351,9 @@ try {
   await expect(endToken).toHaveCount(0)
   await longEditor.focus()
   await page.keyboard.press('End')
-  await expect.poll(() => longEditor.evaluate((element) =>
-    element.cmTile.root.view.scrollDOM.scrollLeft
-  )).toBeGreaterThan(0)
+  await expect
+    .poll(() => longEditor.evaluate((element) => element.cmTile.root.view.scrollDOM.scrollLeft))
+    .toBeGreaterThan(0)
   await expect(endToken).toBeVisible()
   await expect(endToken).toHaveCSS('color', 'rgb(23, 80, 235)')
   console.info('PASS horizontal scrolling colors a long line as its text enters the viewport')

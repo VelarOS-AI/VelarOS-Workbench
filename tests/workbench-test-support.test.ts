@@ -50,14 +50,8 @@ void describe('Workbench test affordances', () => {
       assert.notEqual(colors['--workbench-test-fg'], colors['--status-amber'])
       assert.notEqual(colors['--workbench-run-fg'], colors['--workbench-test-fg'])
     }
-    assert.match(
-      fileStyles,
-      /data-test-directory='true'[\s\S]*color:\s*var\(--workbench-test-fg\)/
-    )
-    assert.match(
-      fileStyles,
-      /\.treeTestFileBadge[\s\S]*color:\s*var\(--workbench-run-fg\)/
-    )
+    assert.match(fileStyles, /data-test-directory='true'[\s\S]*color:\s*var\(--workbench-test-fg\)/)
+    assert.match(fileStyles, /\.treeTestFileBadge[\s\S]*color:\s*var\(--workbench-run-fg\)/)
   })
 
   void test('finds top-level Velar test declarations and maps every marker to the current file', () => {
@@ -81,10 +75,16 @@ void describe('Workbench test affordances', () => {
         { label: 'restores "quoted" state', line: 6 },
       ]
     )
-    assert.deepEqual(
-      actions[0]?.launch?.process,
-      { kind: 'package-manager', program: 'npx', argv: ['--no-install', 'velar', 'test', 'packages/world runtime/tests/world-runtime.test.vel'] }
-    )
+    assert.deepEqual(actions[0]?.launch?.process, {
+      kind: 'package-manager',
+      program: 'npx',
+      argv: [
+        '--no-install',
+        'velar',
+        'test',
+        'packages/world runtime/tests/world-runtime.test.vel',
+      ],
+    })
     assert.equal(actions[1]?.command, actions[0]?.command)
   })
 
@@ -93,11 +93,19 @@ void describe('Workbench test affordances', () => {
     assert.equal(shouldShowWorkbenchVelarTestRunGutter('src/app.vel'), false)
     assert.deepEqual(
       buildWorkbenchVelarTestRunCommand('tests/app.browser.test.vel', 'pnpm').launch?.process,
-      { kind: 'package-manager', program: 'pnpm', argv: ['exec', 'velar', 'test', 'tests/app.browser.test.vel', '--browser'] }
+      {
+        kind: 'package-manager',
+        program: 'pnpm',
+        argv: ['exec', 'velar', 'test', 'tests/app.browser.test.vel', '--browser'],
+      }
     )
     assert.deepEqual(
       buildWorkbenchVelarTestRunCommand('tests/app.test.vel', 'bun').launch?.process,
-      { kind: 'package-manager', program: 'bunx', argv: ['--no-install', 'velar', 'test', 'tests/app.test.vel'] }
+      {
+        kind: 'package-manager',
+        program: 'bunx',
+        argv: ['--no-install', 'velar', 'test', 'tests/app.test.vel'],
+      }
     )
   })
 })

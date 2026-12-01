@@ -73,9 +73,9 @@ void describe('Workbench command palette registry', () => {
       )
     )
     // Esc 收起右侧工具不算命令；命令面板自己不用列自己。
-    const expected = WORKBENCH_KEYBOARD_SHORTCUT_DEFINITIONS.map((definition) => definition.action).filter(
-      (action) => action !== 'close-right-tool' && action !== 'command-palette'
-    )
+    const expected = WORKBENCH_KEYBOARD_SHORTCUT_DEFINITIONS.map(
+      (definition) => definition.action
+    ).filter((action) => action !== 'close-right-tool' && action !== 'command-palette')
     for (const action of expected) assert.ok(reachable.has(action), `${action} has no command`)
   })
 
@@ -146,7 +146,10 @@ void describe('Workbench command palette registry', () => {
 
   void test('leaves out commands that cannot run now and keeps the registry order', () => {
     const items = buildCommands('en-US', { isAvailable: (id) => id !== 'format-document' })
-    assert.equal(items.some((item) => item.id === 'format-document'), false)
+    assert.equal(
+      items.some((item) => item.id === 'format-document'),
+      false
+    )
     assert.deepEqual(
       items.map((item) => item.id),
       WORKBENCH_PALETTE_COMMANDS.map((definition) => definition.id).filter(
@@ -181,7 +184,10 @@ void describe('Workbench command palette filtering', () => {
 
     assert.equal(filterWorkbenchPaletteCommands(items, 'format')[0]?.command.id, 'format-document')
     // 几段都要命中，顺序不限。
-    assert.equal(filterWorkbenchPaletteCommands(items, 'wrap toggle')[0]?.command.id, 'toggle-word-wrap')
+    assert.equal(
+      filterWorkbenchPaletteCommands(items, 'wrap toggle')[0]?.command.id,
+      'toggle-word-wrap'
+    )
     assert.deepEqual(filterWorkbenchPaletteCommands(items, 'zzzz'), [])
   })
 
@@ -202,7 +208,9 @@ void describe('Workbench command palette filtering', () => {
     const ids = filterWorkbenchPaletteCommands(items, 'toggle').map((match) => match.command.id)
     assert.deepEqual(
       ids,
-      WORKBENCH_PALETTE_COMMANDS.map((definition) => definition.id).filter((id) => id.startsWith('toggle-'))
+      WORKBENCH_PALETTE_COMMANDS.map((definition) => definition.id).filter((id) =>
+        id.startsWith('toggle-')
+      )
     )
   })
 })
@@ -226,7 +234,10 @@ void describe('Workbench command palette availability', () => {
     assert.equal(isWorkbenchPaletteCommandAvailable('format-document', readOnly), false)
     assert.equal(isWorkbenchPaletteCommandAvailable('toggle-read-only', readOnly), true)
     assert.equal(
-      isWorkbenchPaletteCommandAvailable('toggle-read-only', { ...FileInFront, canToggleReadOnly: false }),
+      isWorkbenchPaletteCommandAvailable('toggle-read-only', {
+        ...FileInFront,
+        canToggleReadOnly: false,
+      }),
       false
     )
   })
@@ -234,14 +245,20 @@ void describe('Workbench command palette availability', () => {
   void test('code actions need an editable file that a language service looks after', () => {
     assert.equal(isWorkbenchPaletteCommandAvailable('quick-fix', FileInFront), true)
     assert.equal(
-      isWorkbenchPaletteCommandAvailable('quick-fix', { ...FileInFront, activeFileLanguageService: 'external' }),
+      isWorkbenchPaletteCommandAvailable('quick-fix', {
+        ...FileInFront,
+        activeFileLanguageService: 'external',
+      }),
       true
     )
     // 重构、整理 import 只有内置 TypeScript 服务给。
     for (const id of ['refactor', 'organize-imports'] as const) {
       assert.equal(isWorkbenchPaletteCommandAvailable(id, FileInFront), true, id)
       assert.equal(
-        isWorkbenchPaletteCommandAvailable(id, { ...FileInFront, activeFileLanguageService: 'external' }),
+        isWorkbenchPaletteCommandAvailable(id, {
+          ...FileInFront,
+          activeFileLanguageService: 'external',
+        }),
         false,
         id
       )
@@ -275,7 +292,10 @@ void describe('Workbench command palette availability', () => {
   void test('the call hierarchy needs the TypeScript service but not an editable file', () => {
     assert.equal(isWorkbenchPaletteCommandAvailable('call-hierarchy', FileInFront), true)
     assert.equal(
-      isWorkbenchPaletteCommandAvailable('call-hierarchy', { ...FileInFront, canEditActiveFile: false }),
+      isWorkbenchPaletteCommandAvailable('call-hierarchy', {
+        ...FileInFront,
+        canEditActiveFile: false,
+      }),
       true
     )
     for (const context of [
@@ -296,7 +316,11 @@ void describe('Workbench command palette availability', () => {
       assert.equal(isWorkbenchPaletteCommandAvailable(id, testFile), true, id)
       // 不是测试文件、没认出运行器：编辑器没登记这个动作。
       assert.equal(isWorkbenchPaletteCommandAvailable(id, FileInFront), false, id)
-      assert.equal(isWorkbenchPaletteCommandAvailable(id, { ...testFile, editorCovered: true }), false, id)
+      assert.equal(
+        isWorkbenchPaletteCommandAvailable(id, { ...testFile, editorCovered: true }),
+        false,
+        id
+      )
     }
   })
 
@@ -309,12 +333,19 @@ void describe('Workbench command palette availability', () => {
     for (const id of ['debug-test-at-cursor', 'toggle-breakpoint'] as const) {
       assert.equal(isWorkbenchPaletteCommandAvailable(id, testFile), true, id)
       assert.equal(isWorkbenchPaletteCommandAvailable(id, FileInFront), false, id)
-      assert.equal(isWorkbenchPaletteCommandAvailable(id, { ...testFile, editorCovered: true }), false, id)
+      assert.equal(
+        isWorkbenchPaletteCommandAvailable(id, { ...testFile, editorCovered: true }),
+        false,
+        id
+      )
     }
     // 调试当前运行配置：▶ 指着一个 Node 程序才有。
     assert.equal(isWorkbenchPaletteCommandAvailable('debug-configuration', FileInFront), false)
     assert.equal(
-      isWorkbenchPaletteCommandAvailable('debug-configuration', { ...FileInFront, canDebugConfiguration: true }),
+      isWorkbenchPaletteCommandAvailable('debug-configuration', {
+        ...FileInFront,
+        canDebugConfiguration: true,
+      }),
       true
     )
     // 面板随时能开。
@@ -323,7 +354,14 @@ void describe('Workbench command palette availability', () => {
     // 控制命令：继续与单步要程序停着，暂停要它在跑，结束只要在调试。
     const available = (debugStatus: WorkbenchPaletteCommandContext['debugStatus']): string[] =>
       (
-        ['debug-continue', 'debug-pause', 'debug-step-over', 'debug-step-into', 'debug-step-out', 'debug-stop'] as const
+        [
+          'debug-continue',
+          'debug-pause',
+          'debug-step-over',
+          'debug-step-into',
+          'debug-step-out',
+          'debug-stop',
+        ] as const
       ).filter((id) => isWorkbenchPaletteCommandAvailable(id, { ...FileInFront, debugStatus }))
     assert.deepEqual(available('idle'), [])
     assert.deepEqual(available('running'), ['debug-pause', 'debug-stop'])
@@ -338,24 +376,60 @@ void describe('Workbench command palette availability', () => {
     // 右侧写着此刻的按键。
     const commands = buildCommands('zh-CN')
     assert.deepEqual(
-      (['debug-continue', 'debug-step-over', 'debug-step-into', 'debug-step-out', 'debug-stop'] as const).map(
-        (id) => `${command(commands, id).label} ${command(commands, id).shortcut}`
-      ),
-      ['调试：继续 F8', '调试：单步跳过 F10', '调试：单步进入 F11', '调试：单步跳出 ⇧F11', '调试：结束调试 ⇧F5']
+      (
+        [
+          'debug-continue',
+          'debug-step-over',
+          'debug-step-into',
+          'debug-step-out',
+          'debug-stop',
+        ] as const
+      ).map((id) => `${command(commands, id).label} ${command(commands, id).shortcut}`),
+      [
+        '调试：继续 F8',
+        '调试：单步跳过 F10',
+        '调试：单步进入 F11',
+        '调试：单步跳出 ⇧F11',
+        '调试：结束调试 ⇧F5',
+      ]
     )
-    assert.equal(command(buildCommands('en-US', { platform: Linux }), 'debug-step-out').shortcut, 'Shift+F11')
+    assert.equal(
+      command(buildCommands('en-US', { platform: Linux }), 'debug-step-out').shortcut,
+      'Shift+F11'
+    )
     assert.equal(command(commands, 'debug-pause').shortcut, null)
   })
 
   void test('go to line brings a covered text file back, but needs one', () => {
-    assert.equal(isWorkbenchPaletteCommandAvailable('go-to-line', { ...FileInFront, editorCovered: true }), true)
-    assert.equal(isWorkbenchPaletteCommandAvailable('go-to-line', { ...FileInFront, activeFileIsText: false }), false)
-    assert.equal(isWorkbenchPaletteCommandAvailable('go-to-line', { ...FileInFront, hasActiveFile: false }), false)
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('go-to-line', { ...FileInFront, editorCovered: true }),
+      true
+    )
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('go-to-line', { ...FileInFront, activeFileIsText: false }),
+      false
+    )
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('go-to-line', { ...FileInFront, hasActiveFile: false }),
+      false
+    )
     // 转到文件中的符号同样是对着当前文件：盖着别的也能用，没有文本文件不给。
     assert.equal(isWorkbenchPaletteCommandAvailable('go-to-symbol', FileInFront), true)
-    assert.equal(isWorkbenchPaletteCommandAvailable('go-to-symbol', { ...FileInFront, editorCovered: true }), true)
-    assert.equal(isWorkbenchPaletteCommandAvailable('go-to-symbol', { ...FileInFront, activeFileIsText: false }), false)
-    assert.equal(isWorkbenchPaletteCommandAvailable('go-to-symbol', { ...FileInFront, hasActiveFile: false }), false)
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('go-to-symbol', { ...FileInFront, editorCovered: true }),
+      true
+    )
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('go-to-symbol', {
+        ...FileInFront,
+        activeFileIsText: false,
+      }),
+      false
+    )
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('go-to-symbol', { ...FileInFront, hasActiveFile: false }),
+      false
+    )
   })
 
   void test('tab commands need something to act on', () => {
@@ -373,11 +447,26 @@ void describe('Workbench command palette availability', () => {
       debugStatus: 'idle',
       canDebugConfiguration: false,
     }
-    for (const id of ['save-current', 'save-all', 'close-editor', 'close-all-editors', 'reveal-active-file'] as const)
+    for (const id of [
+      'save-current',
+      'save-all',
+      'close-editor',
+      'close-all-editors',
+      'reveal-active-file',
+    ] as const)
       assert.equal(isWorkbenchPaletteCommandAvailable(id, empty), false, id)
     // 盖在前面的对比、预览也能关。
-    assert.equal(isWorkbenchPaletteCommandAvailable('close-editor', { ...empty, editorCovered: true }), true)
-    for (const id of ['go-to-file', 'toggle-terminal', 'open-settings', 'toggle-word-wrap', 'navigate-back'] as const)
+    assert.equal(
+      isWorkbenchPaletteCommandAvailable('close-editor', { ...empty, editorCovered: true }),
+      true
+    )
+    for (const id of [
+      'go-to-file',
+      'toggle-terminal',
+      'open-settings',
+      'toggle-word-wrap',
+      'navigate-back',
+    ] as const)
       assert.equal(isWorkbenchPaletteCommandAvailable(id, empty), true, id)
   })
 })

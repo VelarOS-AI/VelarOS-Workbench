@@ -99,7 +99,11 @@ void describe('Workbench project file list', () => {
       },
       async (projectRoot, parts) => {
         const limited = await parts.search.listProjectFiles({ projectRoot, limit: 3 })
-        assert.deepEqual(limited, { projectRoot, files: ['a.ts', 'b.ts', 'src/c.ts'], truncated: true })
+        assert.deepEqual(limited, {
+          projectRoot,
+          files: ['a.ts', 'b.ts', 'src/c.ts'],
+          truncated: true,
+        })
 
         // 刚好装下不算截断。
         const exact = await parts.search.listProjectFiles({ projectRoot, limit: 5 })
@@ -111,7 +115,9 @@ void describe('Workbench project file list', () => {
 
   void test('refuses a project root that is not a folder', async () => {
     await withProject({ 'file.txt': '' }, async (projectRoot, parts) => {
-      await assert.rejects(parts.search.listProjectFiles({ projectRoot: join(projectRoot, 'file.txt') }))
+      await assert.rejects(
+        parts.search.listProjectFiles({ projectRoot: join(projectRoot, 'file.txt') })
+      )
       await assert.rejects(parts.search.listProjectFiles({ projectRoot: '  ' }))
     })
   })

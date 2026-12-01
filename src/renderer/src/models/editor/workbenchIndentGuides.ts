@@ -57,7 +57,11 @@ function indentGuideLinePrefix(line: string): string {
   return line.slice(0, firstNonWhitespaceIndex(line) + 2)
 }
 
-export function workbenchIndentGuidesChanged(before: Text, after: Text, changes: ChangeDesc): boolean {
+export function workbenchIndentGuidesChanged(
+  before: Text,
+  after: Text,
+  changes: ChangeDesc
+): boolean {
   let changed = before.lines !== after.lines
   changes.iterChangedRanges((fromBefore, toBefore, fromAfter, toAfter) => {
     if (changed) return
@@ -69,7 +73,8 @@ export function workbenchIndentGuidesChanged(before: Text, after: Text, changes:
     }
 
     // Guide geometry only depends on indentation and the start of the text (including comment markers).
-    changed = indentGuideLinePrefix(previous.text) !== indentGuideLinePrefix(next.text) ||
+    changed =
+      indentGuideLinePrefix(previous.text) !== indentGuideLinePrefix(next.text) ||
       isBlank(previous.text) !== isBlank(next.text)
   })
   return changed

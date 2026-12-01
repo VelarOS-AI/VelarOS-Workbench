@@ -66,8 +66,8 @@ const EolLabels: Readonly<Record<WorkbenchTextEol, string>> = {
 }
 
 export function isWorkbenchTextEncoding(value: unknown): value is WorkbenchTextEncoding {
-  return typeof value === 'string' && WorkbenchTextEncodings.includes(
-    value as WorkbenchTextEncoding
+  return (
+    typeof value === 'string' && WorkbenchTextEncodings.includes(value as WorkbenchTextEncoding)
   )
 }
 

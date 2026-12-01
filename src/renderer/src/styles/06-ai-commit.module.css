@@ -71,7 +71,7 @@
 }
 
 /* 暂存区里有改动时提交的是暂存区，不勾选文件：没有勾选框那一列。 */
-.commitGroupRow[data-selectable='false'] {
+.commitGroupRow[data-selectable="false"] {
   grid-template-columns: 16px minmax(0, 1fr) 22px;
 }
 
@@ -115,13 +115,13 @@
   border-radius: var(--workbench-radius-xs);
 }
 
-.commitGroupCheckbox[data-checked='true'] {
+.commitGroupCheckbox[data-checked="true"] {
   border-color: color-mix(in oklab, var(--workbench-theme-color) 46%, transparent);
   background: var(--workbench-active-soft);
 }
 
-.commitGroupCheckbox[data-partial='true']::after {
-  content: '';
+.commitGroupCheckbox[data-partial="true"]::after {
+  content: "";
   width: 7px;
   height: 2px;
   border-radius: 999px;
@@ -175,7 +175,7 @@
   color: var(--status-blue-strong);
 }
 
-.commitFileRow[data-selectable='false'] {
+.commitFileRow[data-selectable="false"] {
   grid-template-columns: minmax(0, 1fr) 24px 22px 22px 22px;
 }
 
@@ -184,36 +184,36 @@
   background: var(--workbench-active);
 }
 
-.commitFileRow[data-git-tone='added'] .commitFileName {
+.commitFileRow[data-git-tone="added"] .commitFileName {
   color: var(--status-green);
 }
 
-.commitFileRow[data-git-tone='added'] .commitFileStatus {
+.commitFileRow[data-git-tone="added"] .commitFileStatus {
   color: var(--status-green);
 }
 
-.commitFileRow[data-git-tone='modified'] .commitFileName {
+.commitFileRow[data-git-tone="modified"] .commitFileName {
   color: var(--status-teal);
 }
 
-.commitFileRow[data-git-tone='modified'] .commitFileStatus {
+.commitFileRow[data-git-tone="modified"] .commitFileStatus {
   color: var(--status-teal);
 }
 
-.commitFileRow[data-git-tone='untracked'] .commitFileName {
+.commitFileRow[data-git-tone="untracked"] .commitFileName {
   color: var(--workbench-git-untracked-fg);
 }
 
-.commitFileRow[data-git-tone='untracked'] .commitFileStatus {
+.commitFileRow[data-git-tone="untracked"] .commitFileStatus {
   color: var(--workbench-git-untracked-fg);
 }
 
 /* 合并冲突：还没解决，不能提交也不能回滚。 */
-.commitFileRow[data-git-tone='conflicted'] .commitFileName {
+.commitFileRow[data-git-tone="conflicted"] .commitFileName {
   color: var(--status-red);
 }
 
-.commitFileRow[data-git-tone='conflicted'] .commitFileStatus {
+.commitFileRow[data-git-tone="conflicted"] .commitFileStatus {
   color: var(--status-red);
   font-weight: 700;
 }
@@ -276,7 +276,7 @@
   color: var(--workbench-theme-color);
 }
 
-.commitFileCheckbox[data-checked='true'] {
+.commitFileCheckbox[data-checked="true"] {
   border-color: color-mix(in oklab, var(--workbench-theme-color) 46%, transparent);
   background: var(--workbench-active-soft);
 }

@@ -17,9 +17,9 @@ export function registerWorkbenchWorkspaceIpc(
 ): () => void {
   ipcMain.handle(
     WorkbenchWorkspaceChannels.invoke,
-    async (event, request: unknown):
-    Promise<WorkbenchWorkspaceInvokeResult> => {
-      if (!isWorkspaceInvokeRequest(request)) return {
+    async (event, request: unknown): Promise<WorkbenchWorkspaceInvokeResult> => {
+      if (!isWorkspaceInvokeRequest(request))
+        return {
           ok: false,
           error: {
             code: 'WORKSPACE_REQUEST_INVALID',
@@ -30,14 +30,15 @@ export function registerWorkbenchWorkspaceIpc(
       const admission = callWithEnvelopeSync(() => {
         projectOwner.assertProjectForWebContents(event.sender, request.projectRoot)
       })
-      if (!admission.ok) return {
-        ok: false,
-        error: {
-          code: admission.code ?? 'WORKSPACE_INVOCATION_FAILED',
-          message: admission.message,
-          retryable: false,
-        },
-      }
+      if (!admission.ok)
+        return {
+          ok: false,
+          error: {
+            code: admission.code ?? 'WORKSPACE_INVOCATION_FAILED',
+            message: admission.message,
+            retryable: false,
+          },
+        }
       try {
         return { ok: true, output: await provider.invoke(request) }
       } catch (error) {
@@ -68,9 +69,9 @@ function isWorkspaceInvokeRequest(value: unknown): value is WorkbenchWorkspaceIn
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const request = value as Record<string, unknown>
   return (
-    typeof request.projectRoot === 'string'
-    && typeof request.operation === 'string'
-    && WorkspaceOperations.has(request.operation as WorkbenchWorkspaceOperation)
-    && Object.prototype.hasOwnProperty.call(request, 'input')
+    typeof request.projectRoot === 'string' &&
+    typeof request.operation === 'string' &&
+    WorkspaceOperations.has(request.operation as WorkbenchWorkspaceOperation) &&
+    Object.prototype.hasOwnProperty.call(request, 'input')
   )
 }

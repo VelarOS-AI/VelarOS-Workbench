@@ -37,8 +37,9 @@ mock.module('electron', () => ({
 const { decodeWorkbenchText, encodeWorkbenchText } = await import('../src/main/workspace/TextCodec')
 const { isLikelyTextFile } = await import('../src/main/workspace/TextFile')
 const { createWorkbenchAppParts } = await import('../src/main/workspace/Parts')
-const { WorkbenchProjectFileSystem } =
-  await import('../src/main/workspace/WorkbenchProjectFileSystem')
+const { WorkbenchProjectFileSystem } = await import(
+  '../src/main/workspace/WorkbenchProjectFileSystem'
+)
 const { registerWorkbenchFsIpc } = await import('../src/main/workspace/WorkbenchFsIpc')
 
 /** 「中文测试」的 GBK 字节。 */

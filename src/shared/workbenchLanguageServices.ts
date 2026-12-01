@@ -3,11 +3,31 @@ import { toNullable } from '@velaros-ai/velaros/core'
 export type WorkbenchLanguageServiceInstallKind = 'builtin'
 
 const LspCompletionKinds: Partial<Record<number, string>> = {
-  1: 'text', 2: 'method', 3: 'function', 4: 'constructor', 5: 'property',
-  6: 'variable', 7: 'class', 8: 'interface', 9: 'namespace', 10: 'property',
-  11: 'type', 12: 'value', 13: 'enum', 14: 'keyword', 15: 'snippet',
-  16: 'color', 17: 'file', 18: 'file', 19: 'folder', 20: 'enum-member',
-  21: 'constant', 22: 'class', 23: 'event', 24: 'operator', 25: 'type',
+  1: 'text',
+  2: 'method',
+  3: 'function',
+  4: 'constructor',
+  5: 'property',
+  6: 'variable',
+  7: 'class',
+  8: 'interface',
+  9: 'namespace',
+  10: 'property',
+  11: 'type',
+  12: 'value',
+  13: 'enum',
+  14: 'keyword',
+  15: 'snippet',
+  16: 'color',
+  17: 'file',
+  18: 'file',
+  19: 'folder',
+  20: 'enum-member',
+  21: 'constant',
+  22: 'class',
+  23: 'event',
+  24: 'operator',
+  25: 'type',
 }
 
 export function workbenchLspCompletionKind(kind: number | undefined): string | undefined {
@@ -74,8 +94,24 @@ export interface WorkbenchLanguageServiceExtensionRequestDescriptor {
 }
 
 export const WorkbenchCppFileExtensions: readonly string[] = [
-  'h', 'cc', 'cpp', 'cxx', 'c++', 'hh', 'hpp', 'hxx', 'h++', 'inl', 'ipp', 'tpp',
-  'ixx', 'cppm', 'ccm', 'cxxm', 'c++m', 'mpp',
+  'h',
+  'cc',
+  'cpp',
+  'cxx',
+  'c++',
+  'hh',
+  'hpp',
+  'hxx',
+  'h++',
+  'inl',
+  'ipp',
+  'tpp',
+  'ixx',
+  'cppm',
+  'ccm',
+  'cxxm',
+  'c++m',
+  'mpp',
 ]
 
 const BuiltinLanguageServices: WorkbenchLanguageServiceDescriptor[] = [
@@ -280,8 +316,12 @@ export function getWorkbenchLanguageServiceDocumentId(
 ): string {
   const ids = descriptor.documentLanguageIds
   const extension = extensionFromPath(path)
-  return (ids && Object.hasOwn(ids, extension) ? ids[extension] : undefined) ??
-    descriptor.documentLanguageId ?? descriptor.languages[0] ?? descriptor.id
+  return (
+    (ids && Object.hasOwn(ids, extension) ? ids[extension] : undefined) ??
+    descriptor.documentLanguageId ??
+    descriptor.languages[0] ??
+    descriptor.id
+  )
 }
 
 export {

@@ -11,7 +11,9 @@ export function linkedPackageWatchIgnore(repoRoot: string): RegExp {
     const fromRepo = relative(repoRoot, path)
     return fromRepo === '..' || fromRepo.startsWith(`..${sep}`) ? [path] : []
   })
-  const paths = roots.map((path) => path.replaceAll('\\', '/').replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+  const paths = roots.map((path) =>
+    path.replaceAll('\\', '/').replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+  )
   return paths.length ? new RegExp(`^(?:${paths.join('|')})(?:/|$)`, 'u') : /$a/u
 }
 

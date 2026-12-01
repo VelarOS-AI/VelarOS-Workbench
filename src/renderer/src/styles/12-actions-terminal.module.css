@@ -40,7 +40,7 @@
 }
 
 .actionTab span,
-.actionTab [data-slot='text'] {
+.actionTab [data-slot="text"] {
   @apply min-w-0 truncate;
 }
 
@@ -77,7 +77,7 @@
 }
 
 .actionCommandButton span,
-.actionCommandButton [data-slot='text'] {
+.actionCommandButton [data-slot="text"] {
   @apply truncate;
 }
 
@@ -174,11 +174,11 @@
   color: var(--status-green);
 }
 
-.actionRunItem[data-status='failed'] .actionRunStatus {
+.actionRunItem[data-status="failed"] .actionRunStatus {
   color: var(--status-red);
 }
 
-.actionRunItem[data-status='dispatched'] .actionRunStatus {
+.actionRunItem[data-status="dispatched"] .actionRunStatus {
   color: var(--status-blue);
 }
 
@@ -210,11 +210,11 @@
   background-color: var(--workbench-surface, #ffffff);
 }
 
-.commandPanel[data-collapsed='true'] {
+.commandPanel[data-collapsed="true"] {
   height: 36px;
 }
 
-.commandPanel[data-collapsed='true'] .bottomToolShell {
+.commandPanel[data-collapsed="true"] .bottomToolShell {
   align-items: stretch;
 }
 
@@ -238,12 +238,12 @@
   border-radius: var(--workbench-radius);
 }
 
-.bottomToolRailButton:hover:not([data-active='true']) {
+.bottomToolRailButton:hover:not([data-active="true"]) {
   color: var(--foreground);
   background: var(--chrome-rail-hover-bg);
 }
 
-.bottomToolRailButton[data-active='true'] {
+.bottomToolRailButton[data-active="true"] {
   color: var(--foreground);
   background: var(--chrome-rail-selected-bg);
   font-weight: 600;
@@ -303,12 +303,12 @@
 }
 
 .bottomToolSessionTab:hover,
-.bottomToolSessionTab[data-active='true'] {
+.bottomToolSessionTab[data-active="true"] {
   color: var(--workbench-text);
   background: var(--workbench-surface-muted);
 }
 
-.bottomToolSessionTab[data-active='true'] {
+.bottomToolSessionTab[data-active="true"] {
   border-color: var(--workbench-border);
   border-bottom-color: var(--workbench-surface-muted);
   /* Active accent uses the same blue as the run-console links (a clean
@@ -317,7 +317,7 @@
 }
 
 .bottomToolSessionTab span,
-.bottomToolSessionTab [data-slot='text'] {
+.bottomToolSessionTab [data-slot="text"] {
   @apply min-w-0 truncate;
 }
 
@@ -665,7 +665,7 @@
 
 .terminalSessionTab::after,
 .terminalSessionTabGroup::after {
-  content: '';
+  content: "";
   position: absolute;
   right: 10px;
   bottom: 0;
@@ -679,13 +679,13 @@
   color: var(--workbench-text);
 }
 
-.terminalSessionTab[data-active='true'],
-.terminalSessionTabGroup[data-active='true'] .terminalSessionTab {
+.terminalSessionTab[data-active="true"],
+.terminalSessionTabGroup[data-active="true"] .terminalSessionTab {
   color: var(--workbench-text);
 }
 
-.terminalSessionTab[data-active='true']::after,
-.terminalSessionTabGroup[data-active='true']::after {
+.terminalSessionTab[data-active="true"]::after,
+.terminalSessionTabGroup[data-active="true"]::after {
   background: var(--workbench-tab-accent-line);
 }
 
@@ -709,7 +709,7 @@
   background: var(--workbench-hover);
 }
 
-.terminalSessionTab[data-kind='run'] {
+.terminalSessionTab[data-kind="run"] {
   height: 32px;
   align-items: center;
   gap: 6px;
@@ -718,17 +718,17 @@
   line-height: 1;
 }
 
-.terminalSessionTab[data-kind='run'][data-active='true'] {
+.terminalSessionTab[data-kind="run"][data-active="true"] {
   box-shadow: none;
 }
 
-.terminalSessionTab[data-kind='run'] .terminalSessionTabLabel {
+.terminalSessionTab[data-kind="run"] .terminalSessionTabLabel {
   display: inline-flex;
   align-items: center;
   height: 18px;
 }
 
-.terminalSessionTab[data-kind='run'] .terminalSessionTabClose {
+.terminalSessionTab[data-kind="run"] .terminalSessionTabClose {
   width: 16px;
   height: 18px;
   align-items: center;
@@ -798,12 +798,12 @@
   @apply flex min-h-0 min-w-0 flex-1 flex-col;
 }
 
-.terminalViewViewport[data-horizontal-scroll='true'] {
+.terminalViewViewport[data-horizontal-scroll="true"] {
   overflow-x: auto;
   overflow-y: hidden;
 }
 
-.terminalViewViewport[data-horizontal-scroll='true'] .terminalViewHost {
+.terminalViewViewport[data-horizontal-scroll="true"] .terminalViewHost {
   box-sizing: content-box;
   min-width: calc(160ch + 6px);
   font-family: var(--font-mono, monospace);
@@ -811,8 +811,8 @@
 }
 
 /* Keep xterm's vertical controls at the pane edge while its cells scroll horizontally. */
-.terminalViewViewport[data-horizontal-scroll='true'] :global(.xterm .scrollbar.vertical),
-.terminalViewViewport[data-horizontal-scroll='true'] :global(.xterm-decoration-overview-ruler) {
+.terminalViewViewport[data-horizontal-scroll="true"] :global(.xterm .scrollbar.vertical),
+.terminalViewViewport[data-horizontal-scroll="true"] :global(.xterm-decoration-overview-ruler) {
   transform: translateX(var(--terminal-scrollbar-offset, 0px));
 }
 
@@ -879,18 +879,18 @@
   line-height: 1.5;
 }
 
-.terminalOutput pre[data-stream='stderr'],
-.terminalOutputLine[data-stream='stderr'] {
+.terminalOutput pre[data-stream="stderr"],
+.terminalOutputLine[data-stream="stderr"] {
   color: var(--foreground);
 }
 
-.terminalOutput pre[data-stream='system'],
-.terminalOutputLine[data-stream='system'] {
+.terminalOutput pre[data-stream="system"],
+.terminalOutputLine[data-stream="system"] {
   color: var(--muted-foreground);
 }
 
-.terminalOutput pre[data-stream='input'],
-.terminalOutputLine[data-stream='input'] {
+.terminalOutput pre[data-stream="input"],
+.terminalOutputLine[data-stream="input"] {
   color: var(--foreground);
 }
 
@@ -931,25 +931,25 @@
   background: var(--workbench-surface-muted);
 }
 
-.terminalInputForm [data-slot='input'] {
+.terminalInputForm [data-slot="input"] {
   @apply min-w-0 flex-1 border-0 bg-transparent font-mono text-foreground outline-none;
   height: 28px;
   font-size: 12px;
 }
 
-.terminalInputForm [data-slot='button'] {
+.terminalInputForm [data-slot="button"] {
   @apply flex shrink-0 items-center justify-center border-0 bg-transparent text-muted-foreground;
   width: 26px;
   height: 26px;
   border-radius: var(--workbench-radius);
 }
 
-.terminalInputForm [data-slot='button']:hover {
+.terminalInputForm [data-slot="button"]:hover {
   color: var(--workbench-text);
   background: var(--workbench-hover);
 }
 
-.terminalInputForm [data-slot='button']:disabled {
+.terminalInputForm [data-slot="button"]:disabled {
   opacity: 0.45;
 }
 
@@ -974,7 +974,7 @@
 }
 
 .terminalSuggestionMenu button:hover,
-.terminalSuggestionMenu button[data-active='true'] {
+.terminalSuggestionMenu button[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 

@@ -41,7 +41,8 @@ export interface WorkbenchLanguageServiceProjectRequest {
   projectRoot: string
 }
 
-export interface WorkbenchLanguageServiceProjectFilesChangedRequest extends WorkbenchLanguageServiceProjectRequest {
+export interface WorkbenchLanguageServiceProjectFilesChangedRequest
+  extends WorkbenchLanguageServiceProjectRequest {
   paths: string[]
 }
 
@@ -227,7 +228,8 @@ export interface WorkbenchLanguageServiceWorkerLocale {
 }
 
 export type WorkbenchLanguageServiceWorkerMessage =
-  WorkbenchLanguageServiceWorkerRequest | WorkbenchLanguageServiceWorkerControl
+  | WorkbenchLanguageServiceWorkerRequest
+  | WorkbenchLanguageServiceWorkerControl
 
 export function isWorkbenchLanguageServiceWorkerLocale(
   message: unknown

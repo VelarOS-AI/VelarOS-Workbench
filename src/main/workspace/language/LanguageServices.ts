@@ -206,8 +206,9 @@ function sourceDeclarationBlock(lines: readonly string[], lineIndex: number): st
   const source = lines.slice(lineIndex, lineIndex + SourcePreviewMaxLines).join('\n')
   const structure = source
     .slice(0, SourcePreviewMaxLength)
-    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`/gu, (text) =>
-      text.replace(/[^\n]/gu, ' ')
+    .replace(
+      /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`/gu,
+      (text) => text.replace(/[^\n]/gu, ' ')
     )
     .split('\n')
   const declarationIndent = sourceIndentWidth(declaration)
@@ -1094,7 +1095,9 @@ class WorkbenchLanguageServices {
               kind: 'code',
               text,
               language:
-                descriptor?.documentLanguageId ?? getWorkbenchPathExtension(definition.path) ?? undefined,
+                descriptor?.documentLanguageId ??
+                getWorkbenchPathExtension(definition.path) ??
+                undefined,
             }
           }
         }

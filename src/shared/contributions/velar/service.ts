@@ -23,11 +23,13 @@ export const VelarWorkbenchLanguageService = {
   hover: {
     suppressWords: VELAR_LANGUAGE_KEYWORDS,
   },
-  extensionRequests: [{
-    id: 'ownership-graph',
-    method: 'velar/ownershipGraph',
-    capabilityPath: ['experimental', 'velar', 'ownershipGraph'],
-  }],
+  extensionRequests: [
+    {
+      id: 'ownership-graph',
+      method: 'velar/ownershipGraph',
+      capabilityPath: ['experimental', 'velar', 'ownershipGraph'],
+    },
+  ],
   extensions: ['vel'],
   languages: ['velar', 'velarscript'],
 } satisfies WorkbenchLanguageServiceDescriptor

@@ -40,15 +40,17 @@ export function projectStandaloneSessionGroups(input: {
     isEmpty: entry.isEmpty,
     isStreaming: entry.isStreaming,
   }))
-  return [{
-    folderId: input.folderId,
-    title: input.title,
-    kind: 'chat',
-    surfaceScope: { surface: 'workbench', projectRoot: input.projectRoot },
-    archivedAt: null,
-    updatedAt: Math.max(0, ...members.map((member) => member.updatedAt)),
-    memberSessionIds: members.map((member) => member.memberSessionId),
-    activeMemberItemId: input.activeSessionId,
-    members,
-  }]
+  return [
+    {
+      folderId: input.folderId,
+      title: input.title,
+      kind: 'chat',
+      surfaceScope: { surface: 'workbench', projectRoot: input.projectRoot },
+      archivedAt: null,
+      updatedAt: Math.max(0, ...members.map((member) => member.updatedAt)),
+      memberSessionIds: members.map((member) => member.memberSessionId),
+      activeMemberItemId: input.activeSessionId,
+      members,
+    },
+  ]
 }

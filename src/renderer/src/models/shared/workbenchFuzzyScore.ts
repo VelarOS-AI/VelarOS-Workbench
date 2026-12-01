@@ -70,11 +70,15 @@ export function isWorkbenchFuzzySubsequence(targetLower: string, queryLower: str
 }
 
 function isUpperCaseLetter(character: LooseOptional<string>): boolean {
-  return !!character && character !== character.toLowerCase() && character === character.toUpperCase()
+  return (
+    !!character && character !== character.toLowerCase() && character === character.toUpperCase()
+  )
 }
 
 function isLowerCaseLetter(character: LooseOptional<string>): boolean {
-  return !!character && character !== character.toUpperCase() && character === character.toLowerCase()
+  return (
+    !!character && character !== character.toUpperCase() && character === character.toLowerCase()
+  )
 }
 
 /** 驼峰的词首：小写后面的大写（`quickOpen` 的 O），或连串大写里接小写的那个（`HTTPServer` 的 S）。 */
@@ -159,12 +163,12 @@ export function scoreWorkbenchFuzzy(
           // B_s收进gap前缀、run首字符camel奖励及起点常数，矩阵格标识起点s。
           const intercept =
             prefixScore +
-            scoreCharacter(query, target, queryIndex, targetIndex, 0) - base -
+            scoreCharacter(query, target, queryIndex, targetIndex, 0) -
+            base -
             diagonalScores[diagonal] +
-            ConsecutiveBonus * queryIndex * (queryIndex - 1) / 2
+            (ConsecutiveBonus * queryIndex * (queryIndex - 1)) / 2
           runIntercepts[cell] = intercept
-          runPrefixEnds[cell] =
-            queryIndex === 0 ? -1 : rowEnds[previousRow + targetIndex - 2]
+          runPrefixEnds[cell] = queryIndex === 0 ? -1 : rowEnds[previousRow + targetIndex - 2]
 
           // s递增，斜率递减。删掉不可能单独胜出的中间线，不丢仍有未来优势的run。
           while (tail >= 0 && hullPrevious[tail] >= 0) {
@@ -190,8 +194,7 @@ export function scoreWorkbenchFuzzy(
             runIntercepts[before] -
             ConsecutiveBonus * queryIndex * Math.floor(before / targetLength)
           const tailScore =
-            runIntercepts[tail] -
-            ConsecutiveBonus * queryIndex * Math.floor(tail / targetLength)
+            runIntercepts[tail] - ConsecutiveBonus * queryIndex * Math.floor(tail / targetLength)
           if (beforeScore < tailScore) break
           tail = before
         }
@@ -200,7 +203,7 @@ export function scoreWorkbenchFuzzy(
           matchedRunStarts[cell] = tail
           matchScore =
             diagonalScores[diagonal] +
-            ConsecutiveBonus * queryIndex * (queryIndex + 1) / 2 +
+            (ConsecutiveBonus * queryIndex * (queryIndex + 1)) / 2 +
             runIntercepts[tail] -
             ConsecutiveBonus * queryIndex * Math.floor(tail / targetLength)
         }

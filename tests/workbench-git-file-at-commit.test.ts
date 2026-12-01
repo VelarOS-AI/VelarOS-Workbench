@@ -75,8 +75,14 @@ void describe('Workbench Git file at commit', () => {
       ])
 
       const service = new WorkbenchGitService()
-      assert.equal((await service.getFileAtCommit(repository, 'HEAD', 'legacy.txt')).content, '中文测试\n')
-      assert.equal((await service.getFileAtCommit(repository, 'HEAD', 'wide.txt')).content, 'a\nb\n')
+      assert.equal(
+        (await service.getFileAtCommit(repository, 'HEAD', 'legacy.txt')).content,
+        '中文测试\n'
+      )
+      assert.equal(
+        (await service.getFileAtCommit(repository, 'HEAD', 'wide.txt')).content,
+        'a\nb\n'
+      )
     } finally {
       await rm(repository, { recursive: true, force: true })
     }

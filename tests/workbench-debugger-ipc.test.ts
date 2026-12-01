@@ -4,7 +4,10 @@ import { describe, mock, test } from 'bun:test'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 
-import { WorkbenchDebuggerChannels, type WorkbenchDebuggerEvent } from '../src/shared/workbenchDebugger'
+import {
+  WorkbenchDebuggerChannels,
+  type WorkbenchDebuggerEvent,
+} from '../src/shared/workbenchDebugger'
 import { WorkbenchTerminalChannels } from '../src/shared/workbenchTerminal'
 
 /**
@@ -52,11 +55,16 @@ async function registerDebugIpc(retiring = false): Promise<{
   dispose: () => void
   admissions: Array<{ ownerId: number; projectRoot: string }>
 }> {
-  const { registerWorkbenchDebugIpc } = await import('../src/main/workspace/debug/WorkbenchDebugIpc')
+  const { registerWorkbenchDebugIpc } = await import(
+    '../src/main/workspace/debug/WorkbenchDebugIpc'
+  )
   const calls: RecordedCall[] = []
   const startHandlers: StartHandlers[] = []
   const admissions: Array<{ ownerId: number; projectRoot: string }> = []
-  const projectRoots = new Map([[7, '/p'], [9, '/p']])
+  const projectRoots = new Map([
+    [7, '/p'],
+    [9, '/p'],
+  ])
   const record =
     (method: string, result: unknown = undefined) =>
     async (request: unknown, ownerId: Nullable<number>): Promise<unknown> => {
@@ -64,30 +72,43 @@ async function registerDebugIpc(retiring = false): Promise<{
       return result
     }
 
-  const dispose = registerWorkbenchDebugIpc({
-    startDebugSession: async (request: unknown, handlers: StartHandlers, ownerId: Nullable<number>) => {
-      assert.deepEqual(admissions.at(-1), {
-        ownerId,
-        projectRoot: (request as { projectRoot: string }).projectRoot,
-      })
-      calls.push({ method: 'start', request, ownerId })
-      startHandlers.push(handlers)
-      return { sessionId: 'debug-1', terminalSessionId: 'terminal-1', command: 'node x', cwd: '/p', shell: 'sh' }
-    },
-    stopDebugSession: record('stop'),
-    controlDebugSession: record('control'),
-    setBreakpoints: record('setBreakpoints', { breakpoints: [] }),
-    setExceptionPause: record('setExceptionPause'),
-    getVariables: record('variables', { variables: [], truncated: false }),
-    evaluate: record('evaluate', { value: null, error: 'x' }),
-  } as never, {
-    assertProjectForWebContents: (sender, projectRoot) => {
-      admissions.push({ ownerId: sender.id, projectRoot })
-      if (projectRoots.get(sender.id) !== projectRoot)
-        throw new AppError('PERMISSION', 'Project does not belong to this window')
-      if (retiring) throw new AppError('CANCELLED', 'Project is retiring')
-    },
-  })
+  const dispose = registerWorkbenchDebugIpc(
+    {
+      startDebugSession: async (
+        request: unknown,
+        handlers: StartHandlers,
+        ownerId: Nullable<number>
+      ) => {
+        assert.deepEqual(admissions.at(-1), {
+          ownerId,
+          projectRoot: (request as { projectRoot: string }).projectRoot,
+        })
+        calls.push({ method: 'start', request, ownerId })
+        startHandlers.push(handlers)
+        return {
+          sessionId: 'debug-1',
+          terminalSessionId: 'terminal-1',
+          command: 'node x',
+          cwd: '/p',
+          shell: 'sh',
+        }
+      },
+      stopDebugSession: record('stop'),
+      controlDebugSession: record('control'),
+      setBreakpoints: record('setBreakpoints', { breakpoints: [] }),
+      setExceptionPause: record('setExceptionPause'),
+      getVariables: record('variables', { variables: [], truncated: false }),
+      evaluate: record('evaluate', { value: null, error: 'x' }),
+    } as never,
+    {
+      assertProjectForWebContents: (sender, projectRoot) => {
+        admissions.push({ ownerId: sender.id, projectRoot })
+        if (projectRoots.get(sender.id) !== projectRoot)
+          throw new AppError('PERMISSION', 'Project does not belong to this window')
+        if (retiring) throw new AppError('CANCELLED', 'Project is retiring')
+      },
+    }
+  )
 
   const sent: Array<{ senderId: number; channel: string; payload: unknown }> = []
   const destroyed = new Set<number>()
@@ -98,7 +119,8 @@ async function registerDebugIpc(retiring = false): Promise<{
       const sender = {
         id: senderId,
         isDestroyed: () => destroyed.has(senderId),
-        send: (sentChannel: string, payload: unknown) => sent.push({ senderId, channel: sentChannel, payload }),
+        send: (sentChannel: string, payload: unknown) =>
+          sent.push({ senderId, channel: sentChannel, payload }),
       }
       return (await handler({ sender }, request)) as Envelope
     },
@@ -125,8 +147,14 @@ void describe('Workbench debugger IPC', () => {
       assert.deepEqual([result.ok, result.code], [false, 'CANCELLED'])
       assert.deepEqual(ipc.calls, [])
       assert.equal((await ipc.invoke(Channels.stop, { sessionId: 's' })).ok, true)
-      assert.equal((await ipc.invoke(Channels.variables, { sessionId: 's', objectId: 'o' })).ok, true)
-      assert.deepEqual(ipc.calls.map(call => call.method), ['stop', 'variables'])
+      assert.equal(
+        (await ipc.invoke(Channels.variables, { sessionId: 's', objectId: 'o' })).ok,
+        true
+      )
+      assert.deepEqual(
+        ipc.calls.map((call) => call.method),
+        ['stop', 'variables']
+      )
       assert.deepEqual(ipc.admissions, [{ ownerId: 7, projectRoot: '/p' }])
     } finally {
       ipc.dispose()
@@ -149,7 +177,13 @@ void describe('Workbench debugger IPC', () => {
     })
     assert.deepEqual(started, {
       ok: true,
-      value: { sessionId: 'debug-1', terminalSessionId: 'terminal-1', command: 'node x', cwd: '/p', shell: 'sh' },
+      value: {
+        sessionId: 'debug-1',
+        terminalSessionId: 'terminal-1',
+        command: 'node x',
+        cwd: '/p',
+        shell: 'sh',
+      },
     })
     // 只有认识的字段进得去。
     assert.deepEqual(ipc.calls, [
@@ -174,7 +208,11 @@ void describe('Workbench debugger IPC', () => {
     handlers.terminalOutput({ sessionId: 'terminal-1', stream: 'stdout', chunk: 'hello' })
     assert.deepEqual(ipc.sent, [
       { senderId: 7, channel: Channels.event, payload: { type: 'attached', sessionId: 'debug-1' } },
-      { senderId: 7, channel: WorkbenchTerminalChannels.output, payload: { sessionId: 'terminal-1', stream: 'stdout', chunk: 'hello' } },
+      {
+        senderId: 7,
+        channel: WorkbenchTerminalChannels.output,
+        payload: { sessionId: 'terminal-1', stream: 'stdout', chunk: 'hello' },
+      },
     ])
     // 窗口已经关了：不再往里送。
     ipc.destroy(7)
@@ -189,10 +227,20 @@ void describe('Workbench debugger IPC', () => {
       { kind: 'node-package-bin', packageName: 'jest', argv: [] },
       { kind: 'node-script', script: 'src/main.js', argv: ['', 'two words', '$HOME; literal'] },
       { kind: 'node-script', script: 'src/main.js', args: '  --name "$LABEL"  ' },
-      { kind: 'inspect-process', process: { kind: 'package-manager', program: 'pnpm', argv: ['exec', 'vitest', 'run', 'a b.test.ts'] } },
+      {
+        kind: 'inspect-process',
+        process: {
+          kind: 'package-manager',
+          program: 'pnpm',
+          argv: ['exec', 'vitest', 'run', 'a b.test.ts'],
+        },
+      },
       { kind: 'inspect-command', command: 'npx vitest run a.test.ts' },
     ]) {
-      assert.equal((await ipc.invoke(Channels.start, { projectRoot: '/p', target, breakpoints: [] }, 9)).ok, true)
+      assert.equal(
+        (await ipc.invoke(Channels.start, { projectRoot: '/p', target, breakpoints: [] }, 9)).ok,
+        true
+      )
     }
     assert.deepEqual(
       ipc.calls.map((call) => [call.ownerId, call.request]),
@@ -201,9 +249,19 @@ void describe('Workbench debugger IPC', () => {
         { kind: 'node-package-bin', packageName: 'jest', argv: [] },
         { kind: 'node-script', script: 'src/main.js', argv: ['', 'two words', '$HOME; literal'] },
         { kind: 'node-script', script: 'src/main.js', args: '  --name "$LABEL"  ' },
-        { kind: 'inspect-process', process: { kind: 'package-manager', program: 'pnpm', argv: ['exec', 'vitest', 'run', 'a b.test.ts'] } },
+        {
+          kind: 'inspect-process',
+          process: {
+            kind: 'package-manager',
+            program: 'pnpm',
+            argv: ['exec', 'vitest', 'run', 'a b.test.ts'],
+          },
+        },
         { kind: 'inspect-command', command: 'npx vitest run a.test.ts' },
-      ].map((target) => [9, { projectRoot: '/p', target, breakpoints: [], pauseOnUncaughtExceptions: false }])
+      ].map((target) => [
+        9,
+        { projectRoot: '/p', target, breakpoints: [], pauseOnUncaughtExceptions: false },
+      ])
     )
     ipc.dispose()
   })
@@ -233,18 +291,45 @@ void describe('Workbench debugger IPC', () => {
       { ...valid, target: { kind: 'node-package-bin', packageName: 7 } },
       { ...valid, target: { kind: 'node-package-bin', packageName: 'jest', argv: [], args: '' } },
       { ...valid, target: { kind: 'node-package-bin', packageName: 'jest\0', argv: [] } },
-      { ...valid, target: { kind: 'node-package-bin', packageName: 'jest', binName: 'jest\0', argv: [] } },
+      {
+        ...valid,
+        target: { kind: 'node-package-bin', packageName: 'jest', binName: 'jest\0', argv: [] },
+      },
       { ...valid, target: { kind: 'inspect-command' } },
       { ...valid, target: { kind: 'inspect-command', command: 'node\0bad' } },
-      { ...valid, target: { kind: 'inspect-process', process: { kind: 'node-script', script: 'main.js', argv: [] } } },
-      { ...valid, target: { kind: 'inspect-process', process: { kind: 'package-manager', program: 'unknown', argv: [] } } },
-      { ...valid, target: { kind: 'inspect-process', process: { kind: 'package-manager', program: 'pnpm', argv: ['bad\0'] } } },
+      {
+        ...valid,
+        target: {
+          kind: 'inspect-process',
+          process: { kind: 'node-script', script: 'main.js', argv: [] },
+        },
+      },
+      {
+        ...valid,
+        target: {
+          kind: 'inspect-process',
+          process: { kind: 'package-manager', program: 'unknown', argv: [] },
+        },
+      },
+      {
+        ...valid,
+        target: {
+          kind: 'inspect-process',
+          process: { kind: 'package-manager', program: 'pnpm', argv: ['bad\0'] },
+        },
+      },
       { ...valid, breakpoints: undefined },
       { ...valid, breakpoints: [{ path: 'main.js', line: 0 }] },
       { ...valid, breakpoints: [{ path: 'main.js', line: 1.5 }] },
       { ...valid, breakpoints: [{ path: 'main.js', line: '3' }] },
       { ...valid, breakpoints: [{ line: 3 }] },
-      { ...valid, breakpoints: Array.from({ length: 2001 }, (_item, index) => ({ path: 'main.js', line: index + 1 })) },
+      {
+        ...valid,
+        breakpoints: Array.from({ length: 2001 }, (_item, index) => ({
+          path: 'main.js',
+          line: index + 1,
+        })),
+      },
       // 环境变量有一项不合规就整份拒绝（与运行卡同一条规矩）。
       { ...valid, env: { 'BAD NAME': '1' } },
       { ...valid, env: { PORT: 4100 } },
@@ -252,7 +337,11 @@ void describe('Workbench debugger IPC', () => {
     ]
     for (const request of invalidRequests) {
       const result = await ipc.invoke(Channels.start, request)
-      assert.deepEqual([result.ok, result.code], [false, 'VALIDATION'], JSON.stringify(request)?.slice(0, 120))
+      assert.deepEqual(
+        [result.ok, result.code],
+        [false, 'VALIDATION'],
+        JSON.stringify(request)?.slice(0, 120)
+      )
     }
     assert.deepEqual(ipc.calls, [])
 
@@ -265,26 +354,49 @@ void describe('Workbench debugger IPC', () => {
   void test('passes session commands on with the id of the requesting window', async () => {
     const ipc = await registerDebugIpc()
 
-    assert.equal((await ipc.invoke(Channels.control, { sessionId: 's', action: 'step-over' })).ok, true)
+    assert.equal(
+      (await ipc.invoke(Channels.control, { sessionId: 's', action: 'step-over' })).ok,
+      true
+    )
     assert.equal((await ipc.invoke(Channels.stop, { sessionId: 's' }, 8)).ok, true)
     assert.deepEqual(
-      await ipc.invoke(Channels.setBreakpoints, { sessionId: 's', breakpoints: [{ path: 'a.ts', line: 2 }] }),
+      await ipc.invoke(Channels.setBreakpoints, {
+        sessionId: 's',
+        breakpoints: [{ path: 'a.ts', line: 2 }],
+      }),
       { ok: true, value: { breakpoints: [] } }
     )
-    assert.equal((await ipc.invoke(Channels.setExceptionPause, { sessionId: 's', uncaught: true })).ok, true)
+    assert.equal(
+      (await ipc.invoke(Channels.setExceptionPause, { sessionId: 's', uncaught: true })).ok,
+      true
+    )
     assert.deepEqual(await ipc.invoke(Channels.variables, { sessionId: 's', objectId: 'o' }), {
       ok: true,
       value: { variables: [], truncated: false },
     })
     assert.equal(
-      (await ipc.invoke(Channels.evaluate, { sessionId: 's', expression: 'a + 1', frameId: 'f', sideEffectFree: true })).ok,
+      (
+        await ipc.invoke(Channels.evaluate, {
+          sessionId: 's',
+          expression: 'a + 1',
+          frameId: 'f',
+          sideEffectFree: true,
+        })
+      ).ok,
       true
     )
-    assert.equal((await ipc.invoke(Channels.evaluate, { sessionId: 's', expression: 'a' })).ok, true)
+    assert.equal(
+      (await ipc.invoke(Channels.evaluate, { sessionId: 's', expression: 'a' })).ok,
+      true
+    )
     assert.deepEqual(ipc.calls, [
       { method: 'control', ownerId: 7, request: { sessionId: 's', action: 'step-over' } },
       { method: 'stop', ownerId: 8, request: { sessionId: 's' } },
-      { method: 'setBreakpoints', ownerId: 7, request: { sessionId: 's', breakpoints: [{ path: 'a.ts', line: 2 }] } },
+      {
+        method: 'setBreakpoints',
+        ownerId: 7,
+        request: { sessionId: 's', breakpoints: [{ path: 'a.ts', line: 2 }] },
+      },
       { method: 'setExceptionPause', ownerId: 7, request: { sessionId: 's', uncaught: true } },
       { method: 'variables', ownerId: 7, request: { sessionId: 's', objectId: 'o' } },
       {
@@ -292,7 +404,11 @@ void describe('Workbench debugger IPC', () => {
         ownerId: 7,
         request: { sessionId: 's', expression: 'a + 1', frameId: 'f', sideEffectFree: true },
       },
-      { method: 'evaluate', ownerId: 7, request: { sessionId: 's', expression: 'a', sideEffectFree: false } },
+      {
+        method: 'evaluate',
+        ownerId: 7,
+        request: { sessionId: 's', expression: 'a', sideEffectFree: false },
+      },
     ])
 
     ipc.calls.length = 0
@@ -311,7 +427,11 @@ void describe('Workbench debugger IPC', () => {
     ]
     for (const [channel, request] of invalid) {
       const result = await ipc.invoke(channel, request)
-      assert.deepEqual([result.ok, result.code], [false, 'VALIDATION'], `${channel} ${JSON.stringify(request).slice(0, 80)}`)
+      assert.deepEqual(
+        [result.ok, result.code],
+        [false, 'VALIDATION'],
+        `${channel} ${JSON.stringify(request).slice(0, 80)}`
+      )
     }
     assert.deepEqual(ipc.calls, [])
 

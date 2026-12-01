@@ -27,10 +27,7 @@ import type {
 import { workbenchMainText } from '../../i18n/workbenchMainMessages'
 import type { PathResolver } from '../PathResolver'
 
-import {
-  findFreeLoopbackPort,
-  type WorkbenchDebugLauncher,
-} from './WorkbenchDebugLaunch'
+import { findFreeLoopbackPort, type WorkbenchDebugLauncher } from './WorkbenchDebugLaunch'
 import { WorkbenchDebugSession } from './WorkbenchDebugSession'
 
 /** 等检查器就绪最多这么久：测试运行器要先起自己、再起跑测试的那个进程，比直接跑脚本慢。 */
@@ -81,9 +78,7 @@ class WorkbenchDebugSessions {
       ),
     }
     this.pendingStarts.set(controller, start)
-    void start.completed
-      .finally(() => this.pendingStarts.delete(controller))
-      .catch(() => undefined)
+    void start.completed.finally(() => this.pendingStarts.delete(controller)).catch(() => undefined)
     return start.completed
   }
 
@@ -153,7 +148,10 @@ class WorkbenchDebugSessions {
       try {
         await start.cleanup
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], 'Failed to release unaccepted debug process')
+        throw new AggregateError(
+          [error, cleanupError],
+          'Failed to release unaccepted debug process'
+        )
       }
       throw error
     }

@@ -16,7 +16,12 @@ import {
   withRepository,
 } from './helpers/gitRepository'
 
-async function commitFile(root: string, file: string, content: string, subject: string): Promise<string> {
+async function commitFile(
+  root: string,
+  file: string,
+  content: string,
+  subject: string
+): Promise<string> {
   await writeFile(join(root, file), content)
   await commitAll(root, subject)
   return head(root)
@@ -31,7 +36,9 @@ async function subjects(root: string, revision = 'HEAD'): Promise<string[]> {
 }
 
 async function parentCount(root: string, revision = 'HEAD'): Promise<number> {
-  return (await git(root, ['rev-list', '--parents', '-n', '1', revision])).trim().split(' ').length - 1
+  return (
+    (await git(root, ['rev-list', '--parents', '-n', '1', revision])).trim().split(' ').length - 1
+  )
 }
 
 interface Diverged {
@@ -170,7 +177,7 @@ void describe('Workbench Git merge', () => {
     })
   })
 
-  void test('a merge that would overwrite local work is refused in git\'s words and changes nothing', async () => {
+  void test("a merge that would overwrite local work is refused in git's words and changes nothing", async () => {
     await withDiverged(false, async ({ root, service, main }) => {
       // feature 新增了 feature.txt；工作区里有个同名的未跟踪文件。
       await writeFile(join(root, 'feature.txt'), 'mine, untracked\n')
@@ -229,10 +236,7 @@ void describe('Workbench Git rebase', () => {
       // 变基停着的时候 HEAD 是分离的。
       assert.equal(stopped.summary.status?.branch, null)
       // 变基中不在这里提交。
-      await assert.rejects(
-        service.commit(root, 'en-US', 'x'),
-        isAppError('VALIDATION', /正在变基/)
-      )
+      await assert.rejects(service.commit(root, 'en-US', 'x'), isAppError('VALIDATION', /正在变基/))
 
       await writeFile(join(root, 'shared.txt'), 'rebased\n')
       await service.performFileAction(root, ['shared.txt'], 'resolve')
@@ -290,7 +294,10 @@ void describe('Workbench Git rebase', () => {
 void describe('Workbench Git cherry-pick and revert', () => {
   void test('cherry-picks a commit onto the current branch', async () => {
     await withDiverged(false, async ({ root, service, main, feature }) => {
-      const picked = await service.performOperation(root, { action: 'cherry-pick', target: feature })
+      const picked = await service.performOperation(root, {
+        action: 'cherry-pick',
+        target: feature,
+      })
       assert.deepEqual(picked.operation.conflicts, [])
       assert.equal(picked.summary.operation, null)
       assert.deepEqual(await subjects(root), ['feature work', 'main work', 'base'])
@@ -310,7 +317,10 @@ void describe('Workbench Git cherry-pick and revert', () => {
   // 创建仓库并依次验证冲突的多条恢复路径，Windows 原生 Git 启动需要更长时间。
   void test('a conflicting cherry-pick can be continued, skipped or aborted', async () => {
     await withDiverged(true, async ({ root, service, main, feature }) => {
-      const stopped = await service.performOperation(root, { action: 'cherry-pick', target: feature })
+      const stopped = await service.performOperation(root, {
+        action: 'cherry-pick',
+        target: feature,
+      })
       assert.deepEqual(stopped.operation.conflicts, ['shared.txt'])
       assert.deepEqual(stopped.summary.operation, {
         kind: 'cherry-pick',
@@ -398,7 +408,10 @@ void describe('Workbench Git operations away from a plain branch checkout', () =
       assert.equal(await head(root), main)
       assert.equal((await service.getSummary(root)).operation, null)
 
-      const picked = await service.performOperation(root, { action: 'cherry-pick', target: feature })
+      const picked = await service.performOperation(root, {
+        action: 'cherry-pick',
+        target: feature,
+      })
       assert.deepEqual(picked.operation.conflicts, [])
       assert.equal(picked.summary.status?.branch, null)
       assert.equal(await head(root, 'HEAD~1'), main)

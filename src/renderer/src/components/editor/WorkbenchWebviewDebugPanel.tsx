@@ -50,10 +50,11 @@ interface WebviewFailLoadEvent extends Event {
 }
 
 export function normalizeWorkbenchBrowserAddress(input: string): string {
-  const candidate = input.trim() === 'about:blank'
-    ? 'about:blank'
-    : browserAddress.resolveSearchOrNavigationInput(input)
-  return candidate ? normalizeWorkbenchBrowserPageUrl(candidate) ?? '' : ''
+  const candidate =
+    input.trim() === 'about:blank'
+      ? 'about:blank'
+      : browserAddress.resolveSearchOrNavigationInput(input)
+  return candidate ? (normalizeWorkbenchBrowserPageUrl(candidate) ?? '') : ''
 }
 
 /** Agent 浏览器：页面由主进程的浏览器运行时接管，导航也经运行时走。 */
@@ -207,9 +208,7 @@ export function WorkbenchWebviewDebugPanel({
   }, [addressDraft, currentUrl, failedLoad, loadUrl, navigateHistory])
 
   const handleOpenExternal = useCallback((): void => {
-    const target = normalizeWorkbenchBrowserAddress(
-      failedLoad?.url || currentUrl || addressDraft
-    )
+    const target = normalizeWorkbenchBrowserAddress(failedLoad?.url || currentUrl || addressDraft)
     if (target) window.open(target, '_blank', 'noopener,noreferrer')
   }, [addressDraft, currentUrl, failedLoad])
 

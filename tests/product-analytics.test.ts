@@ -14,14 +14,17 @@ const broadcasts: unknown[] = []
 
 mock.module('electron', () => ({
   ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) => ipcHandlers.set(channel, handler),
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
+      ipcHandlers.set(channel, handler),
     removeHandler: (channel: string) => ipcHandlers.delete(channel),
   },
   BrowserWindow: {
-    getAllWindows: () => [{
-      isDestroyed: () => false,
-      webContents: { send: (_channel: string, state: unknown) => broadcasts.push(state) },
-    }],
+    getAllWindows: () => [
+      {
+        isDestroyed: () => false,
+        webContents: { send: (_channel: string, state: unknown) => broadcasts.push(state) },
+      },
+    ],
   },
   shell: { openExternal: async () => undefined },
 }))
@@ -64,7 +67,9 @@ describe('WorkbenchProductAnalyticsReporter', () => {
     const directory = join(dataRoot, 'storage')
     const path = join(directory, 'product-analytics-preferences.json')
     await mkdir(directory)
-    const { installWorkbenchProductAnalyticsRuntime } = await import('../src/main/analytics/WorkbenchProductAnalyticsRuntime')
+    const { installWorkbenchProductAnalyticsRuntime } = await import(
+      '../src/main/analytics/WorkbenchProductAnalyticsRuntime'
+    )
     let requests = 0
     let now = 0
     const reporter = await WorkbenchProductAnalyticsReporter.create({
@@ -72,14 +77,18 @@ describe('WorkbenchProductAnalyticsReporter', () => {
       appVersion: '1.2.3',
       isActive: () => true,
       now: () => now,
-      fetchImpl: (async () => { requests += 1; return new Response(null, { status: 202 }) }) as typeof fetch,
+      fetchImpl: (async () => {
+        requests += 1
+        return new Response(null, { status: 202 })
+      }) as typeof fetch,
     })
     expect(reporter).toBeDefined()
-    const invoke = (channel: string, value?: unknown): Promise<unknown> => Promise.resolve().then(() => {
-      const handler = ipcHandlers.get(channel)
-      expect(handler).toBeDefined()
-      return handler!({}, value)
-    })
+    const invoke = (channel: string, value?: unknown): Promise<unknown> =>
+      Promise.resolve().then(() => {
+        const handler = ipcHandlers.get(channel)
+        expect(handler).toBeDefined()
+        return handler!({}, value)
+      })
     const inspectUnavailable = async (): Promise<void> => {
       const dispose = installWorkbenchProductAnalyticsRuntime({
         dataRootDir: dataRoot,
@@ -89,7 +98,9 @@ describe('WorkbenchProductAnalyticsReporter', () => {
       try {
         await expect(invoke(WorkbenchProductAnalyticsChannels.getState)).rejects.toThrow()
         await expect(invoke(WorkbenchProductAnalyticsChannels.setEnabled, false)).rejects.toThrow()
-        await expect(invoke(WorkbenchProductAnalyticsChannels.resolveNotice, 'declined')).rejects.toThrow()
+        await expect(
+          invoke(WorkbenchProductAnalyticsChannels.resolveNotice, 'declined')
+        ).rejects.toThrow()
         await expect(invoke(WorkbenchProductAnalyticsChannels.openDetails)).resolves.toBeUndefined()
         // As in app-ready, the reporter may subsequently start, but the failed
         // composition must have stopped collection without inventing preferences.
@@ -97,7 +108,9 @@ describe('WorkbenchProductAnalyticsReporter', () => {
         reporter!.setConsentState({
           noticeResolved: true,
           reportingAllowed: true,
-          onNoticeRequired: () => { throw new Error('No consent notice owner is available') },
+          onNoticeRequired: () => {
+            throw new Error('No consent notice owner is available')
+          },
         })
         now += 60_000
         await reporter!.flush(true)
@@ -153,7 +166,9 @@ describe('WorkbenchProductAnalyticsReporter', () => {
     })
     expect(reporter).toBeDefined()
     const disposeReporter = spyOn(reporter!, 'dispose')
-    const { installWorkbenchProductAnalyticsRuntime } = await import('../src/main/analytics/WorkbenchProductAnalyticsRuntime')
+    const { installWorkbenchProductAnalyticsRuntime } = await import(
+      '../src/main/analytics/WorkbenchProductAnalyticsRuntime'
+    )
     const stopRuntime = installWorkbenchProductAnalyticsRuntime({
       dataRootDir: dataRoot,
       privacyDetailsUrl: 'https://privacy.test/details',
@@ -180,7 +195,9 @@ describe('WorkbenchProductAnalyticsReporter', () => {
       await cleanup
       expect(disposeReporter).toHaveBeenCalledTimes(1)
       expect(await readFile(path)).toEqual(previousBytes)
-      expect(new WorkbenchProductAnalyticsPreferencesStore(dataRoot).value.consentReceiptRecorded).toBe(false)
+      expect(
+        new WorkbenchProductAnalyticsPreferencesStore(dataRoot).value.consentReceiptRecorded
+      ).toBe(false)
       expect(broadcasts).toHaveLength(previousBroadcasts)
       expect(requests).toHaveLength(1)
     } finally {

@@ -28,7 +28,7 @@
   grid-template-rows: minmax(0, 1fr);
   transition: grid-template-columns 160ms ease;
 }
-.workbenchSettingsBody[data-sidebar-collapsed='true'] {
+.workbenchSettingsBody[data-sidebar-collapsed="true"] {
   grid-template-columns: 52px minmax(0, 1fr);
 }
 .workbenchSettingsSidebar {
@@ -100,7 +100,7 @@
   color: var(--workbench-text);
   background: var(--workbench-hover);
 }
-.workbenchSettingsNavItem[data-active='true'] {
+.workbenchSettingsNavItem[data-active="true"] {
   color: var(--workbench-theme-color);
   background: var(--workbench-active-soft);
   font-weight: 550;
@@ -113,17 +113,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workbenchSettingsBody[data-sidebar-collapsed='true'] .workbenchSettingsSidebar {
+.workbenchSettingsBody[data-sidebar-collapsed="true"] .workbenchSettingsSidebar {
   padding-inline: 8px;
 }
-.workbenchSettingsBody[data-sidebar-collapsed='true'] .workbenchSettingsSidebarHeader {
+.workbenchSettingsBody[data-sidebar-collapsed="true"] .workbenchSettingsSidebarHeader {
   justify-content: center;
 }
-.workbenchSettingsBody[data-sidebar-collapsed='true'] .workbenchSettingsSidebarHeading,
-.workbenchSettingsBody[data-sidebar-collapsed='true'] .workbenchSettingsNavLabel {
+.workbenchSettingsBody[data-sidebar-collapsed="true"] .workbenchSettingsSidebarHeading,
+.workbenchSettingsBody[data-sidebar-collapsed="true"] .workbenchSettingsNavLabel {
   display: none;
 }
-.workbenchSettingsBody[data-sidebar-collapsed='true'] .workbenchSettingsNavItem {
+.workbenchSettingsBody[data-sidebar-collapsed="true"] .workbenchSettingsNavItem {
   justify-content: center;
   padding-inline: 8px;
 }
@@ -253,16 +253,16 @@
   min-width: 0;
   justify-content: flex-end;
 }
-.workbenchSettingsRowControl > :global([data-slot='select-trigger']),
-.workbenchSettingsRowControl > :global([data-slot='input']),
-.workbenchSettingsRowControl > :global([data-slot='text-select']),
-.workbenchSettingsRowControl > :global([data-slot='segmented-control']) {
+.workbenchSettingsRowControl > :global([data-slot="select-trigger"]),
+.workbenchSettingsRowControl > :global([data-slot="input"]),
+.workbenchSettingsRowControl > :global([data-slot="text-select"]),
+.workbenchSettingsRowControl > :global([data-slot="segmented-control"]) {
   width: min(100%, 300px);
 }
 .workbenchSettingsTavilyControls {
   width: min(100%, 300px);
 }
-.workbenchSettingsTavilyControls :global([data-slot='input']) {
+.workbenchSettingsTavilyControls :global([data-slot="input"]) {
   min-width: 0;
   flex: 1;
 }
@@ -271,8 +271,8 @@
 }
 
 /* Shared primitives keep their behavior; this form surface has visible, consistent fields. */
-.workbenchSettingsDialog :global([data-slot='select-trigger']),
-.workbenchSettingsDialog :global([data-slot='input']) {
+.workbenchSettingsDialog :global([data-slot="select-trigger"]),
+.workbenchSettingsDialog :global([data-slot="input"]) {
   min-height: 32px;
   padding-inline: 10px;
   border: 0;
@@ -282,20 +282,20 @@
   font-size: 13px;
   box-shadow: none;
 }
-.workbenchSettingsDialog :global([data-slot='select-trigger']:hover),
-.workbenchSettingsDialog :global([data-slot='input']:hover) {
+.workbenchSettingsDialog :global([data-slot="select-trigger"]:hover),
+.workbenchSettingsDialog :global([data-slot="input"]:hover) {
   border-color: color-mix(in srgb, var(--workbench-text) 35%, var(--workbench-surface));
 }
-.workbenchSettingsDialog :global([data-slot='select-trigger'][data-state='open']) {
+.workbenchSettingsDialog :global([data-slot="select-trigger"][data-state="open"]) {
   border-color: var(--workbench-theme-color);
   background: var(--workbench-active-soft);
 }
-.workbenchSettingsDialog :global([data-slot='select-trigger']:focus-visible),
-.workbenchSettingsDialog :global([data-slot='input']:focus-visible) {
+.workbenchSettingsDialog :global([data-slot="select-trigger"]:focus-visible),
+.workbenchSettingsDialog :global([data-slot="input"]:focus-visible) {
   outline: 2px solid var(--workbench-focus);
   outline-offset: 2px;
 }
-.workbenchSettingsDialog :global([data-slot='segmented-control']) {
+.workbenchSettingsDialog :global([data-slot="segmented-control"]) {
   min-height: 32px;
 
   padding: 2px;
@@ -462,11 +462,11 @@
 .workbenchSettingsThemeChoice:hover {
   background: var(--workbench-hover);
 }
-.workbenchSettingsThemeChoice[data-active='true'] {
+.workbenchSettingsThemeChoice[data-active="true"] {
   border-color: var(--workbench-theme-color);
   background: var(--workbench-active-soft);
 }
-.workbenchSettingsThemeChoice[data-active='true'] > svg {
+.workbenchSettingsThemeChoice[data-active="true"] > svg {
   color: var(--workbench-theme-color);
 }
 .workbenchSettingsThemeSample {
@@ -540,7 +540,7 @@
 .workbenchSettingsPreviewFiles > div:nth-child(n + 2) {
   padding-left: 22px;
 }
-.workbenchSettingsPreviewFiles > div[data-active='true'] {
+.workbenchSettingsPreviewFiles > div[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 .workbenchSettingsPreviewFiles svg {
@@ -637,7 +637,7 @@
   background: var(--settings-swatch);
   cursor: pointer;
 }
-.workbenchSettingsAccentChoice[data-active='true'] {
+.workbenchSettingsAccentChoice[data-active="true"] {
   outline: 1px solid var(--settings-swatch);
   outline-offset: 4px;
 }
@@ -769,7 +769,7 @@
   .workbenchSettingsBody {
     grid-template-columns: 52px minmax(0, 1fr);
   }
-  .workbenchSettingsBody[data-sidebar-collapsed='false'] .workbenchSettingsSidebar {
+  .workbenchSettingsBody[data-sidebar-collapsed="false"] .workbenchSettingsSidebar {
     position: absolute;
     inset: 0 auto 0 0;
     width: 184px;
@@ -825,7 +825,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.workbenchSettingsShortcutRow[data-conflict='true'] .workbenchSettingsShortcutCapture {
+.workbenchSettingsShortcutRow[data-conflict="true"] .workbenchSettingsShortcutCapture {
   border-color: color-mix(in oklab, var(--status-red) 42%, transparent);
   color: var(--status-red);
 
@@ -860,12 +860,12 @@
   background: var(--workbench-toolbar);
   color: var(--workbench-text);
   font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
   font-size: 11px;
 }
 
-.workbenchSettingsShortcutCapture[data-capturing='true'] {
+.workbenchSettingsShortcutCapture[data-capturing="true"] {
   border-color: color-mix(in srgb, var(--workbench-active-fg) 54%, var(--workbench-border));
   color: var(--workbench-active-fg);
   background: var(--workbench-active-soft);
@@ -934,7 +934,7 @@
   background: var(--workbench-hover);
 }
 
-.workbenchSettingsPluginActionButton[data-installed='true'] {
+.workbenchSettingsPluginActionButton[data-installed="true"] {
   color: var(--status-green);
   opacity: 1;
 }
@@ -965,13 +965,13 @@
   line-height: 22px;
 }
 
-.workbenchSettingsPill[data-tone='success'] {
+.workbenchSettingsPill[data-tone="success"] {
   border-color: color-mix(in oklab, var(--status-green) 24%, transparent);
   color: var(--status-green);
   background: var(--status-green-soft);
 }
 
-.workbenchSettingsPill[data-tone='warning'] {
+.workbenchSettingsPill[data-tone="warning"] {
   border-color: color-mix(in oklab, var(--status-amber) 24%, transparent);
   color: var(--status-amber);
   background: var(--status-amber-soft);
@@ -1036,7 +1036,7 @@
   background: var(--workbench-hover);
 }
 
-.workbenchSettingsAiRuleRow[data-expanded='true'] {
+.workbenchSettingsAiRuleRow[data-expanded="true"] {
   color: var(--workbench-text);
 }
 
@@ -1067,7 +1067,7 @@
   min-width: 0;
   color: var(--workbench-text);
   font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
   font-size: 12px;
   font-weight: 650;
@@ -1082,7 +1082,7 @@
   background: color-mix(in oklab, var(--workbench-surface) 74%, var(--workbench-toolbar));
   color: var(--workbench-text-muted);
   font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
   font-size: 11px;
   line-height: 16px;
@@ -1107,12 +1107,12 @@
  * 自己的状态投影（如输入框有内容时发送按钮的投影）；投影只给共享原语同分量的两种状态让路，让它们照常显示：
  * 键盘聚焦环，与分段控件选中项悬停时的浅投影。
  */
-.root [data-slot='button'] {
+.root [data-slot="button"] {
   transform: none;
 }
 
 .root
-  :global([data-slot='button']:where(:not(:focus-visible, .velar-segmented-control-active:hover))) {
+  :global([data-slot="button"]:where(:not(:focus-visible, .velar-segmented-control-active:hover))) {
   box-shadow: none;
 }
 
@@ -1167,7 +1167,7 @@
   color: var(--workbench-text-muted);
   font-size: 13px;
 }
-.workbenchSettingsDialog :global([data-slot='button']) {
+.workbenchSettingsDialog :global([data-slot="button"]) {
   border: 0;
   box-shadow: none;
 }

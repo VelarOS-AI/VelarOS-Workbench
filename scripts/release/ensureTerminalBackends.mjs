@@ -32,7 +32,10 @@ export function ensureTerminalBackends(platformNames) {
   const missing = wanted
     .map((target) => `${DispatcherPackage}-${target}`)
     .filter((packageName) => packageName in optional)
-    .filter((packageName) => !existsSync(path.join(repositoryRoot, 'node_modules', packageName, 'package.json')))
+    .filter(
+      (packageName) =>
+        !existsSync(path.join(repositoryRoot, 'node_modules', packageName, 'package.json'))
+    )
   if (missing.length === 0) return []
 
   const scratch = mkdtempSync(path.join(tmpdir(), 'workbench-terminal-backends-'))
@@ -45,7 +48,8 @@ export function ensureTerminalBackends(platformNames) {
         // Windows exposes npm as npm.cmd; Node must launch its command interpreter.
         shell: process.platform === 'win32',
       })
-      if (pack.status !== 0) throw new Error(`npm pack ${spec} failed: ${pack.error?.message ?? pack.stderr}`)
+      if (pack.status !== 0)
+        throw new Error(`npm pack ${spec} failed: ${pack.error?.message ?? pack.stderr}`)
       const tarball = path.join(scratch, pack.stdout.trim().split('\n').at(-1))
       const destination = path.join(repositoryRoot, 'node_modules', packageName)
       mkdirSync(destination, { recursive: true })

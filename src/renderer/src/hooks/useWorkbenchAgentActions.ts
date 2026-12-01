@@ -140,8 +140,9 @@ async function waitForCodeEditor(path: string, signal: AbortSignal): Promise<HTM
 
 function visibleCodeEditor(path: string): HTMLElement | undefined {
   const selector = `[data-workbench-code-path="${CSS.escape(path)}"] .cm-content`
-  return [...document.querySelectorAll<HTMLElement>(selector)]
-    .find((element) => element.getClientRects().length > 0)
+  return [...document.querySelectorAll<HTMLElement>(selector)].find(
+    (element) => element.getClientRects().length > 0
+  )
 }
 
 function runConfigValue(configuration: WorkbenchNamedRunConfiguration) {
@@ -249,11 +250,19 @@ export function useWorkbenchAgentActions({
   function showSearch(leaseId: string, job: SearchJob): void {
     if (!temporary.current) {
       const focus = document.activeElement
-      temporary.current = { leaseId, kind: 'search', restore: () => {
-        surface.setAgentQuickOpenSearch(null)
-        if (!surfaceLatest.current.isQuickOpenOpen && focus instanceof HTMLElement && focus.isConnected)
-          focus.focus()
-      } }
+      temporary.current = {
+        leaseId,
+        kind: 'search',
+        restore: () => {
+          surface.setAgentQuickOpenSearch(null)
+          if (
+            !surfaceLatest.current.isQuickOpenOpen &&
+            focus instanceof HTMLElement &&
+            focus.isConnected
+          )
+            focus.focus()
+        },
+      }
     }
     surface.setAgentQuickOpenSearch({
       query: job.query,
@@ -268,17 +277,23 @@ export function useWorkbenchAgentActions({
     const { activeBottomTool, isCommandPanelCollapsed } = surfaceLatest.current
     const previousRunId = workbenchLatest.current.activeRunSessionId
     const focus = document.activeElement
-    temporary.current = { leaseId, kind: 'console', restore: () => {
-      const current = surfaceLatest.current
-      const active = workbenchLatest.current
-      if (active.runSessions.some(({ id }) => id === previousRunId) &&
-        runs.has(active.activeRunSessionId ?? ''))
-        active.setActiveRunSessionId(previousRunId)
-      if (current.activeBottomTool !== 'run' || current.isCommandPanelCollapsed) return
-      current.openBottomTool(activeBottomTool)
-      if (isCommandPanelCollapsed) current.collapseCommandPanel()
-      if (focus instanceof HTMLElement && focus.isConnected) focus.focus()
-    } }
+    temporary.current = {
+      leaseId,
+      kind: 'console',
+      restore: () => {
+        const current = surfaceLatest.current
+        const active = workbenchLatest.current
+        if (
+          active.runSessions.some(({ id }) => id === previousRunId) &&
+          runs.has(active.activeRunSessionId ?? '')
+        )
+          active.setActiveRunSessionId(previousRunId)
+        if (current.activeBottomTool !== 'run' || current.isCommandPanelCollapsed) return
+        current.openBottomTool(activeBottomTool)
+        if (isCommandPanelCollapsed) current.collapseCommandPanel()
+        if (focus instanceof HTMLElement && focus.isConnected) focus.focus()
+      },
+    }
     surface.openBottomTool('run')
   }
 
@@ -294,10 +309,15 @@ export function useWorkbenchAgentActions({
     const edit = editorNavigation.current.then(async () => {
       signal.throwIfAborted()
       revealEditor()
-      await navigation.goToLocation(tab.path, position.line, position.column, { revealSource: true })
+      await navigation.goToLocation(tab.path, position.line, position.column, {
+        revealSource: true,
+      })
       return apply(await waitForCodeEditor(tab.path, signal))
     })
-    editorNavigation.current = edit.then(() => {}, () => {})
+    editorNavigation.current = edit.then(
+      () => {},
+      () => {}
+    )
     return edit
   }
 
@@ -433,11 +453,20 @@ export function useWorkbenchAgentActions({
         fail('UNAVAILABLE', 'The project window is unavailable.')
       const { action, args, target, mode, leaseId, view } = request
       const show = view?.show === true
-      const kind = action.startsWith('search.') ? 'search'
-        : action.startsWith('console.') ? 'console'
-        : action === 'runConfigurations.reveal' ? 'run-configurations' : null
-      if (temporary.current && (temporary.current.kind !== kind || view?.show === false ||
-        ((action === 'search.start' || action === 'console.run') && !show))) restoreSurface()
+      const kind = action.startsWith('search.')
+        ? 'search'
+        : action.startsWith('console.')
+          ? 'console'
+          : action === 'runConfigurations.reveal'
+            ? 'run-configurations'
+            : null
+      if (
+        temporary.current &&
+        (temporary.current.kind !== kind ||
+          view?.show === false ||
+          ((action === 'search.start' || action === 'console.run') && !show))
+      )
+        restoreSurface()
       const windowEffect = (target: string): AgentEffect[] => [{ kind: 'window', target }]
       switch (action) {
         case 'editor.open': {
@@ -454,13 +483,19 @@ export function useWorkbenchAgentActions({
           if (!background) revealEditor()
           const options = { preview: input.preview, groupIndex }
           const opened = background
-            ? await workbench.selectFile(input.path, { ...options, background, quiet: true, signal })
-            : input.location ? await navigation.goToLocation(
-                input.path,
-                input.location.line,
-                input.location.column,
-                options
-              )
+            ? await workbench.selectFile(input.path, {
+                ...options,
+                background,
+                quiet: true,
+                signal,
+              })
+            : input.location
+              ? await navigation.goToLocation(
+                  input.path,
+                  input.location.line,
+                  input.location.column,
+                  options
+                )
               : await navigation.selectFile(input.path, options)
           signal.throwIfAborted()
           const tab = opened && workbench.getOpenTab(opened)
@@ -502,7 +537,11 @@ export function useWorkbenchAgentActions({
             fail('UNAVAILABLE', 'This tab has no complete text buffer.')
           const { annotations } = Actions[action].input.parse(args)
           const lines = tab.content.split(/\r\n?|\n/u)
-          if (annotations.some(({ startLine, endLine }) => startLine > endLine || endLine > lines.length))
+          if (
+            annotations.some(
+              ({ startLine, endLine }) => startLine > endLine || endLine > lines.length
+            )
+          )
             fail('INVALID_ARGUMENT', 'Explanations must refer to line ranges inside the document.')
           const { endLine } = annotations[0]!
           revealEditor()
@@ -513,21 +552,29 @@ export function useWorkbenchAgentActions({
           await waitForCodeEditor(tab.path, signal)
           signal.throwIfAborted()
           requireDocument(target)
-          const added = commentStore.addMany(annotations.map(({ startLine, endLine, title, body }, index) => ({
-            projectRoot: project.rootPath,
-            path: tab.path,
-            startLine,
-            endLine,
-            snippet: lines.slice(startLine - 1, endLine).join('\n'),
-            body,
-            language: 'text',
-            explanation: { title, open: index === 0 },
-          })))
+          const added = commentStore.addMany(
+            annotations.map(({ startLine, endLine, title, body }, index) => ({
+              projectRoot: project.rootPath,
+              path: tab.path,
+              startLine,
+              endLine,
+              snippet: lines.slice(startLine - 1, endLine).join('\n'),
+              body,
+              language: 'text',
+              explanation: { title, open: index === 0 },
+            }))
+          )
           await workbenchAgentPaint(AbortSignal.timeout(1000)).catch(() => {})
-          return receipt({
-            document: documentRef(tab),
-            annotations: annotations.map((annotation, index) => ({ ...annotation, id: added[index]!.id })),
-          }, windowEffect(tab.path))
+          return receipt(
+            {
+              document: documentRef(tab),
+              annotations: annotations.map((annotation, index) => ({
+                ...annotation,
+                id: added[index]!.id,
+              })),
+            },
+            windowEffect(tab.path)
+          )
         }
         case 'editor.applyEdits': {
           const tab = requireDocument(target)
@@ -535,12 +582,21 @@ export function useWorkbenchAgentActions({
             fail('FORBIDDEN', 'This editor buffer is read-only.')
           const input = Actions[action].input.parse(args)
           const edits = input.edits.map((edit) => {
-            if ('from' in edit) return { from: edit.from, to: edit.to, insert: edit.text.replaceAll(/\r\n?/gu, '\n') }
+            if ('from' in edit)
+              return { from: edit.from, to: edit.to, insert: edit.text.replaceAll(/\r\n?/gu, '\n') }
             const oldText = edit.oldText.replaceAll(/\r\n?/gu, '\n')
             const from = tab.content.indexOf(oldText)
             if (from === -1 || from !== tab.content.lastIndexOf(oldText))
-              fail('CONFLICT', 'The oldText must match exactly one place in the current buffer.', 'refresh')
-            return { from, to: from + oldText.length, insert: edit.newText.replaceAll(/\r\n?/gu, '\n') }
+              fail(
+                'CONFLICT',
+                'The oldText must match exactly one place in the current buffer.',
+                'refresh'
+              )
+            return {
+              from,
+              to: from + oldText.length,
+              insert: edit.newText.replaceAll(/\r\n?/gu, '\n'),
+            }
           })
           let previous = 0
           let next = ''
@@ -562,29 +618,56 @@ export function useWorkbenchAgentActions({
               : undefined
           let current = tab
           if (mode === 'apply' && changed) {
-            const { applyWorkbenchAgentEdits, queueWorkbenchAgentReviews } = await import('../models/editor/workbenchCodeMirrorAgentEdits')
+            const { applyWorkbenchAgentEdits, queueWorkbenchAgentReviews } = await import(
+              '../models/editor/workbenchCodeMirrorAgentEdits'
+            )
             const preferences = readWorkbenchPreferences()
-            const undoLabel = (input.review ?? preferences.agentReviewChanges)
-              ? translate('workbench.agentEditUndo')
-              : undefined
+            const undoLabel =
+              (input.review ?? preferences.agentReviewChanges)
+                ? translate('workbench.agentEditUndo')
+                : undefined
             const source = request.conversationId
-              ? { projectRoot: request.projectRoot, sessionId: request.conversationId, path: tab.path }
+              ? {
+                  projectRoot: request.projectRoot,
+                  sessionId: request.conversationId,
+                  path: tab.path,
+                }
               : undefined
             const background = view?.show === false
             if (background && !visibleCodeEditor(tab.path)) {
               signal.throwIfAborted()
               requireDocument(target)
-              const result = workbench.replaceOpenTabContents([{ path: tab.path, replace: () => next }])
+              const result = workbench.replaceOpenTabContents([
+                { path: tab.path, replace: () => next },
+              ])
               if (!result.replacedPaths.includes(tab.path))
                 fail('FORBIDDEN', 'This editor buffer is read-only.')
-              queueWorkbenchAgentReviews(workbenchEditorFileStateKey(project.rootPath, tab.path),
-                tab.content, next, edits, undoLabel, source)
+              queueWorkbenchAgentReviews(
+                workbenchEditorFileStateKey(project.rootPath, tab.path),
+                tab.content,
+                next,
+                edits,
+                undoLabel,
+                source
+              )
             } else {
-              await editInVisibleView(tab, signal, (element) => {
-                signal.throwIfAborted()
-                requireDocument(target)
-                applyWorkbenchAgentEdits(element, tab.content, edits, undoLabel, source, !background)
-              }, point(tab.content, edits[0].from))
+              await editInVisibleView(
+                tab,
+                signal,
+                (element) => {
+                  signal.throwIfAborted()
+                  requireDocument(target)
+                  applyWorkbenchAgentEdits(
+                    element,
+                    tab.content,
+                    edits,
+                    undoLabel,
+                    source,
+                    !background
+                  )
+                },
+                point(tab.content, edits[0].from)
+              )
             }
             current = workbench.getOpenTab(tab.path) ?? tab
           }
@@ -605,7 +688,9 @@ export function useWorkbenchAgentActions({
         case 'editor.demonstrate': {
           const tab = requireDocument(target)
           const input = Actions[action].input.parse(args)
-          const { playWorkbenchAgentDemonstration } = await import('../models/editor/workbenchCodeMirrorAgentEdits')
+          const { playWorkbenchAgentDemonstration } = await import(
+            '../models/editor/workbenchCodeMirrorAgentEdits'
+          )
           const result = await editInVisibleView(tab, signal, (element) => {
             signal.throwIfAborted()
             requireDocument(target)
@@ -632,7 +717,12 @@ export function useWorkbenchAgentActions({
             { document: ref, saved, diskVersion: `${file.modifiedAt}:${file.size}` },
             saved ? [{ kind: 'file', target: tab.path, revision: ref.revision }] : []
           )
-          if (request.conversationId && saved && result.base && result.base.content !== file.content) {
+          if (
+            request.conversationId &&
+            saved &&
+            result.base &&
+            result.base.content !== file.content
+          ) {
             response.editorSave = {
               path: file.path,
               before: result.base.content,
@@ -666,7 +756,11 @@ export function useWorkbenchAgentActions({
             const { searchWorkbenchForAgent } = await import('../runtime/workbenchAgentSearch')
             if (show) await workbenchAgentPaint(signal)
             const result = await searchWorkbenchForAgent(
-              project.rootPath, input, workbenchLatest.current.openTabs, ref.id, signal
+              project.rootPath,
+              input,
+              workbenchLatest.current.openTabs,
+              ref.id,
+              signal
             )
             job.result = { status: 'completed', ...result, next: null }
             if (show) {
@@ -699,14 +793,17 @@ export function useWorkbenchAgentActions({
             showSearch(leaseId, job)
             await workbenchAgentPaint(signal)
           }
-          return receipt({
-            ...job.result,
-            matches,
-            next:
-              start + matches.length < job.result.matches.length
-                ? `${job.ref.id}:${start + matches.length}`
-                : null,
-          }, show ? windowEffect('search') : [])
+          return receipt(
+            {
+              ...job.result,
+              matches,
+              next:
+                start + matches.length < job.result.matches.length
+                  ? `${job.ref.id}:${start + matches.length}`
+                  : null,
+            },
+            show ? windowEffect('search') : []
+          )
         }
         case 'settings.read':
           return receipt(readAgentSetting(Actions[action].input.parse(args).key))
@@ -753,7 +850,10 @@ export function useWorkbenchAgentActions({
         }
         case 'runConfigurations.reveal': {
           const { id } = Actions[action].input.parse(args)
-          if (id && !readWorkbenchNamedRunConfigurations(project.id).some((entry) => entry.id === id))
+          if (
+            id &&
+            !readWorkbenchNamedRunConfigurations(project.id).some((entry) => entry.id === id)
+          )
             fail('UNAVAILABLE', 'The named configuration is unavailable.')
           if (view?.show === false) return receipt(id ? { id } : {})
           const restore = showRunConfiguration(id)
@@ -863,11 +963,14 @@ export function useWorkbenchAgentActions({
             await workbenchAgentPaint(signal)
           }
           const lines = job.output.split(/\r?\n/u)
-          return receipt({
-            running: job.running,
-            lines: lines.slice(-limit),
-            truncated: job.truncated || lines.length > limit,
-          }, show ? windowEffect('run') : [])
+          return receipt(
+            {
+              running: job.running,
+              lines: lines.slice(-limit),
+              truncated: job.truncated || lines.length > limit,
+            },
+            show ? windowEffect('run') : []
+          )
         }
       }
     },

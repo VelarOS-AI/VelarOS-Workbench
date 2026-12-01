@@ -146,13 +146,19 @@ export function GitDiffEditorPanel({
     return false
   }
 
-  async function runHunkAction(request: GitHunkActionRequest, action: WorkspaceGitHunkAction): Promise<void> {
+  async function runHunkAction(
+    request: GitHunkActionRequest,
+    action: WorkspaceGitHunkAction
+  ): Promise<void> {
     setDiscardRequest(null)
     if (
       pendingHunk !== null ||
-      request.projectRoot !== projectRoot || request.path !== item.path ||
-      request.originalPath !== item.originalPath || request.group !== item.group
-    ) return
+      request.projectRoot !== projectRoot ||
+      request.path !== item.path ||
+      request.originalPath !== item.originalPath ||
+      request.group !== item.group
+    )
+      return
     if (!checkHunkActionAllowed(action)) return
     try {
       setPendingHunk(request.hunkIndex)

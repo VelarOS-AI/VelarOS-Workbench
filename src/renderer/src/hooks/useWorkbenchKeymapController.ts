@@ -64,7 +64,8 @@ export function useWorkbenchKeymapController(): WorkbenchKeymapController {
     preset: settings.preset,
     presetShortcuts: getWorkbenchKeymapPresetShortcuts(settings.preset),
     // 存盘会发出变更事件，上面的订阅随即读回新的设置。
-    resetAllShortcuts: () => saveWorkbenchKeymapSettings({ preset: settings.preset, overrides: {} }),
+    resetAllShortcuts: () =>
+      saveWorkbenchKeymapSettings({ preset: settings.preset, overrides: {} }),
     resetShortcut: (action) =>
       saveWorkbenchKeymapSettings(resetWorkbenchKeymapShortcut(settings, action)),
     setPreset: (preset) => saveWorkbenchKeymapSettings({ ...settings, preset }),

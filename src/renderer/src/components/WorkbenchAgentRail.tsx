@@ -7,7 +7,10 @@ import type { WorkbenchAgentEngineId } from '@shared/workbenchConversation'
 
 import { useWorkbenchChatProjectRuntime } from '../composition/WorkbenchChatProvider'
 import { WorkbenchAgentEngineBrandIcon } from '../runtime/conversation/WorkbenchAgentEngineBrandIcon'
-import { useWorkbenchAgentEngines, workbenchAgentEngineLabel } from '../runtime/workbenchAgentEngines'
+import {
+  useWorkbenchAgentEngines,
+  workbenchAgentEngineLabel,
+} from '../runtime/workbenchAgentEngines'
 import styles from '../styles/workbenchPageStyles'
 
 export function WorkbenchAgentRail({
@@ -26,7 +29,7 @@ export function WorkbenchAgentRail({
   const activeEngine = chat.currentSession.engine?.id ?? null
   const engineIds = new Set([
     ...engines.filter((engine) => engine.problem !== 'missing').map((engine) => engine.id),
-    ...chat.sessions.flatMap((session) => session.engine ? [session.engine.id] : []),
+    ...chat.sessions.flatMap((session) => (session.engine ? [session.engine.id] : [])),
   ])
   const select = (engineId: Nullable<WorkbenchAgentEngineId>): void => {
     if (activeEngine === engineId) onToggle()
@@ -35,34 +38,36 @@ export function WorkbenchAgentRail({
       onOpen()
     }
   }
-  return <>
-    <IconButton
-      variant="ghost"
-      size="icon-sm"
-      className={styles.rightToolButton}
-      title="Workbench Agent"
-      label="Workbench Agent"
-      data-workbench-agent-private
-      data-active={isOpen && activeEngine === null}
-      onClick={() => select(null)}
-    >
-      <ChatCircleTextIcon size={18} weight="duotone" />
-    </IconButton>
-    {[...engineIds].map((id) => (
+  return (
+    <>
       <IconButton
-        key={id}
         variant="ghost"
         size="icon-sm"
         className={styles.rightToolButton}
-        title={workbenchAgentEngineLabel(id)}
-        label={workbenchAgentEngineLabel(id)}
-        data-agent-engine={id}
+        title="Workbench Agent"
+        label="Workbench Agent"
         data-workbench-agent-private
-        data-active={isOpen && activeEngine === id}
-        onClick={() => select(id)}
+        data-active={isOpen && activeEngine === null}
+        onClick={() => select(null)}
       >
-        <WorkbenchAgentEngineBrandIcon engineId={id} />
+        <ChatCircleTextIcon size={18} weight="duotone" />
       </IconButton>
-    ))}
-  </>
+      {[...engineIds].map((id) => (
+        <IconButton
+          key={id}
+          variant="ghost"
+          size="icon-sm"
+          className={styles.rightToolButton}
+          title={workbenchAgentEngineLabel(id)}
+          label={workbenchAgentEngineLabel(id)}
+          data-agent-engine={id}
+          data-workbench-agent-private
+          data-active={isOpen && activeEngine === id}
+          onClick={() => select(id)}
+        >
+          <WorkbenchAgentEngineBrandIcon engineId={id} />
+        </IconButton>
+      ))}
+    </>
+  )
 }

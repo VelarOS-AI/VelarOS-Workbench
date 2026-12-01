@@ -1,4 +1,8 @@
-import { type SystemWorkspaceGitLineStatsSnapshot, type SystemWorkspaceGitSummary, type WorkspaceGitStatusResult } from '@shared/contracts/system'
+import {
+  type SystemWorkspaceGitLineStatsSnapshot,
+  type SystemWorkspaceGitSummary,
+  type WorkspaceGitStatusResult,
+} from '@shared/contracts/system'
 
 import { type WorkbenchI18nContextValue } from '../../i18n/WorkbenchLocalizationProvider'
 

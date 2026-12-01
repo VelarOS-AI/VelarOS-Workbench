@@ -50,12 +50,10 @@ async function writeFileAtomically(
 
   await access(path, constants.W_OK)
   const temporaryPath = temporaryPathFor(path)
-  const handle = await open(temporaryPath, 'wx', permissionBits(target)).catch(
-    (error: unknown) => {
-      if (isPermissionError(error)) return null
-      throw error
-    }
-  )
+  const handle = await open(temporaryPath, 'wx', permissionBits(target)).catch((error: unknown) => {
+    if (isPermissionError(error)) return null
+    throw error
+  })
   if (!handle) {
     await writeFile(path, bytes)
     return

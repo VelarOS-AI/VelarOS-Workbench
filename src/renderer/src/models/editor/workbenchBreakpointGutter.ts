@@ -111,7 +111,8 @@ const breakpointField = StateField.define<RangeSet<GutterMarker>>({
           : positionsOf(transaction.state, lines)
     }
     for (const effect of transaction.effects) {
-      if (effect.is(setWorkbenchEditorBreakpointLines)) next = positionsOf(transaction.state, effect.value)
+      if (effect.is(setWorkbenchEditorBreakpointLines))
+        next = positionsOf(transaction.state, effect.value)
       if (!effect.is(toggleWorkbenchEditorBreakpoint)) continue
 
       const position = lineStart(transaction.state, effect.value)
@@ -140,7 +141,9 @@ function isAtLineStarts(state: EditorState, positions: RangeSet<GutterMarker>): 
 const breakpointStatusVersion = StateField.define<number>({
   create: () => 0,
   update: (version, transaction) =>
-    transaction.effects.some((effect) => effect.is(refreshBreakpointStatus)) ? version + 1 : version,
+    transaction.effects.some((effect) => effect.is(refreshBreakpointStatus))
+      ? version + 1
+      : version,
 })
 
 /** 这个编辑器状态里下了断点的行号（从 1 起，升序）；没挂断点扩展的是空的。 */
@@ -153,7 +156,10 @@ export function createWorkbenchBreakpointGutterExtension(
   options: WorkbenchBreakpointGutterOptions
 ): Extension {
   const toggleAt = (view: EditorView, line: number): void => {
-    view.dispatch({ effects: toggleWorkbenchEditorBreakpoint.of(line), userEvent: 'gutter.breakpoint.toggle' })
+    view.dispatch({
+      effects: toggleWorkbenchEditorBreakpoint.of(line),
+      userEvent: 'gutter.breakpoint.toggle',
+    })
   }
 
   const sync = ViewPlugin.fromClass(

@@ -161,7 +161,10 @@ export function createWorkbenchEditorKeyHandler({
   getPreset,
   host,
   platform,
-}: WorkbenchEditorKeymapOptions): (view: EditorView, event: WorkbenchEditorKeyEventLike) => boolean {
+}: WorkbenchEditorKeymapOptions): (
+  view: EditorView,
+  event: WorkbenchEditorKeyEventLike
+) => boolean {
   return (view, event) => {
     const command = resolveWorkbenchEditorKeymapCommand(event, platform, getPreset())
     if (!command) return false

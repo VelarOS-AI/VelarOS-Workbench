@@ -20,7 +20,7 @@ async function listFiles(root) {
   const files = []
   for (const entry of await readdir(root, { withFileTypes: true })) {
     const path = resolve(root, entry.name)
-    if (entry.isDirectory()) files.push(...await listFiles(path))
+    if (entry.isDirectory()) files.push(...(await listFiles(path)))
     else if (entry.isFile()) files.push(path)
   }
   return files
@@ -48,10 +48,12 @@ async function inspectBundle(root = process.cwd()) {
     .filter((path) => path && ['.js', '.css'].includes(extname(path)))
   const startupFiles = [...new Set(startupRelativePaths)].map((path) => resolve(rendererRoot, path))
   const rendererAssets = rendererFiles.filter((path) => ['.js', '.css'].includes(extname(path)))
-  const assetSizes = await Promise.all(rendererAssets.map(async (path) => ({
-    path,
-    size: (await stat(path)).size,
-  })))
+  const assetSizes = await Promise.all(
+    rendererAssets.map(async (path) => ({
+      path,
+      size: (await stat(path)).size,
+    }))
+  )
 
   return {
     mainEntry: (await stat(resolve(mainRoot, 'index.js'))).size,

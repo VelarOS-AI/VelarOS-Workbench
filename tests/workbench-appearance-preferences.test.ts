@@ -66,7 +66,9 @@ describe('Workbench appearance preferences', () => {
 
   test('keeps inline type hints off until the user enables them', () => {
     expect(normalizeWorkbenchPreferences({}).editorShowTypeHints).toBe(false)
-    expect(normalizeWorkbenchPreferences({ editorShowTypeHints: true }).editorShowTypeHints).toBe(true)
+    expect(normalizeWorkbenchPreferences({ editorShowTypeHints: true }).editorShowTypeHints).toBe(
+      true
+    )
   })
 
   test('density changes virtual rows and visible chrome geometry', () => {

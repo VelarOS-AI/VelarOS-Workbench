@@ -102,7 +102,10 @@ export function WorkbenchGitStashDialog({
             >
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={pending || (nothingWithoutUntracked && !includeUntracked)}>
+            <Button
+              type="submit"
+              disabled={pending || (nothingWithoutUntracked && !includeUntracked)}
+            >
               {t('workbench.gitStashConfirmAction')}
             </Button>
           </DialogFooter>

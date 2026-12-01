@@ -2,13 +2,15 @@ import type { WorkbenchCommandSuggestion } from '@renderer/models/commands/workb
 import type { WorkbenchRunConfiguration } from '@renderer/models/commands/workbenchRunConfigurations'
 import type { WorkbenchEditorAutosaveFailures } from '@renderer/models/editor/workbenchEditorAutosave'
 import type { WorkbenchEditorEditMode } from '@renderer/models/editor/workbenchEditorEditMode'
-import type {
-  WorkbenchProjectContextIndex,
-} from '@renderer/models/project/workbenchProjectContextIndex'
+import type { WorkbenchProjectContextIndex } from '@renderer/models/project/workbenchProjectContextIndex'
 import type { WorkbenchProject } from '@renderer/models/project/workbenchProjects'
 import type { WorkbenchOpenEditorTab } from '@renderer/types/workbenchTypes'
 
-import { type WorkbenchDirectoryEntry, type WorkbenchReadFileResult, type WorkbenchRunCommandResult } from '@shared/contracts/workbench'
+import {
+  type WorkbenchDirectoryEntry,
+  type WorkbenchReadFileResult,
+  type WorkbenchRunCommandResult,
+} from '@shared/contracts/workbench'
 
 import type { WorkbenchTerminalSessionView } from '../hooks/useWorkbenchCommandController'
 

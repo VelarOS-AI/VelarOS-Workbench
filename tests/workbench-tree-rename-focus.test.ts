@@ -16,7 +16,8 @@ function fakeTree(inside: readonly unknown[] = []) {
     listeners,
     contains: (target: unknown) => inside.includes(target),
     addEventListener: (_type: 'focusin', listener: () => void) => void listeners.add(listener),
-    removeEventListener: (_type: 'focusin', listener: () => void) => void listeners.delete(listener),
+    removeEventListener: (_type: 'focusin', listener: () => void) =>
+      void listeners.delete(listener),
     /** 树拿回焦点（react-arborist 取消改名之后把焦点还给那一行）。 */
     takeFocusBack(): void {
       for (const listener of [...listeners]) listener()

@@ -171,118 +171,113 @@ export function WorkbenchProjectControl({
   return (
     <>
       <AnchoredPopover
-      open={open}
-      onOpenChange={handleOpenChange}
-      anchorClassName={`${styles.filePanelPickerAnchor} ${styles.projectControlAnchor}`}
-      className={getTopBarControlPanelClassName(styles.projectControlMenu)}
-      data-topbar-panel="picker"
-      side="bottom"
-      align="start"
-      sideOffset={6}
-      widthStrategy="content"
-      style={themeStyle}
-      anchor={({ getAnchorProps }) => (
-        <Button
-          {...getAnchorProps<HTMLButtonElement>({ ref: anchorRef })}
-          variant="ghost"
-          size="sm"
-          className={styles.filePanelPickerButton}
-          title={currentProject?.path}
-        >
-          <span className={styles.projectControlBadge}>{initials}</span>
-          <span className={styles.projectControlName}>{currentProject?.name}</span>
-          <CaretDownIcon size={11} />
-        </Button>
-      )}
-    >
-      <div className={styles.projectControlMenuHeader}>
-        {t('workbench.projectRecentProjects')}
-      </div>
-      <div className={styles.projectControlRecentList}>
-        {state.recentProjects.length === 0 ? (
-          <div className={styles.projectControlEmpty}>
-            {t('workbench.projectNoRecentProjects')}
-          </div>
-        ) : (
-          state.recentProjects.map((project) => {
-            const current = project.path === currentProject?.path
-            const switching = pendingAction === `switch:${project.path}`
-            const opening = pendingAction === `new:${project.path}`
-            return (
-              <div key={project.path} className={styles.projectControlRecentRow}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={styles.projectControlRecentMain}
-                  data-workbench-menu-row
-                  disabled={project.missing || current || !!pendingAction}
-                  title={project.path}
-                  onClick={() =>
-                    void runAction(`switch:${project.path}`, () => onSwitchProject(project.path))
-                  }
-                >
-                  <span className={styles.projectControlRecentIcon}>
-                    {switching ? (
-                      <SpinnerGapIcon size={14} className={styles.spinIcon} />
-                    ) : current ? (
-                      <CheckIcon size={14} weight="bold" />
-                    ) : (
-                      <FolderOpenIcon size={14} weight="duotone" />
-                    )}
-                  </span>
-                  <span className={styles.projectControlRecentCopy}>
-                    <span>{project.name}</span>
-                    <small>{project.path}</small>
-                  </span>
-                </Button>
-                <IconButton
-                  variant="ghost"
-                  size="icon-sm"
-                  className={styles.projectControlNewWindowButton}
-                  disabled={project.missing || current || !!pendingAction}
-                  title={t('workbench.projectOpenInNewWindow')}
-                  label={t('workbench.projectOpenInNewWindow')}
-                  onClick={() =>
-                    void runAction(`new:${project.path}`, () =>
-                      onOpenProjectInNewWindow(project.path)
-                    )
-                  }
-                >
-                  {opening ? (
-                    <SpinnerGapIcon size={14} className={styles.spinIcon} />
-                  ) : (
-                    <ArrowSquareOutIcon size={14} />
-                  )}
-                </IconButton>
-              </div>
-            )
-          })
+        open={open}
+        onOpenChange={handleOpenChange}
+        anchorClassName={`${styles.filePanelPickerAnchor} ${styles.projectControlAnchor}`}
+        className={getTopBarControlPanelClassName(styles.projectControlMenu)}
+        data-topbar-panel="picker"
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        widthStrategy="content"
+        style={themeStyle}
+        anchor={({ getAnchorProps }) => (
+          <Button
+            {...getAnchorProps<HTMLButtonElement>({ ref: anchorRef })}
+            variant="ghost"
+            size="sm"
+            className={styles.filePanelPickerButton}
+            title={currentProject?.path}
+          >
+            <span className={styles.projectControlBadge}>{initials}</span>
+            <span className={styles.projectControlName}>{currentProject?.name}</span>
+            <CaretDownIcon size={11} />
+          </Button>
         )}
-      </div>
-      <div className={styles.projectControlActions}>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!!pendingAction}
-          onClick={() => void runAction('add-local', onAddLocalProject)}
-        >
-          {pendingAction === 'add-local' ? (
-            <SpinnerGapIcon size={14} className={styles.spinIcon} />
+      >
+        <div className={styles.projectControlMenuHeader}>
+          {t('workbench.projectRecentProjects')}
+        </div>
+        <div className={styles.projectControlRecentList}>
+          {state.recentProjects.length === 0 ? (
+            <div className={styles.projectControlEmpty}>
+              {t('workbench.projectNoRecentProjects')}
+            </div>
           ) : (
-            <FolderOpenIcon size={14} />
+            state.recentProjects.map((project) => {
+              const current = project.path === currentProject?.path
+              const switching = pendingAction === `switch:${project.path}`
+              const opening = pendingAction === `new:${project.path}`
+              return (
+                <div key={project.path} className={styles.projectControlRecentRow}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={styles.projectControlRecentMain}
+                    data-workbench-menu-row
+                    disabled={project.missing || current || !!pendingAction}
+                    title={project.path}
+                    onClick={() =>
+                      void runAction(`switch:${project.path}`, () => onSwitchProject(project.path))
+                    }
+                  >
+                    <span className={styles.projectControlRecentIcon}>
+                      {switching ? (
+                        <SpinnerGapIcon size={14} className={styles.spinIcon} />
+                      ) : current ? (
+                        <CheckIcon size={14} weight="bold" />
+                      ) : (
+                        <FolderOpenIcon size={14} weight="duotone" />
+                      )}
+                    </span>
+                    <span className={styles.projectControlRecentCopy}>
+                      <span>{project.name}</span>
+                      <small>{project.path}</small>
+                    </span>
+                  </Button>
+                  <IconButton
+                    variant="ghost"
+                    size="icon-sm"
+                    className={styles.projectControlNewWindowButton}
+                    disabled={project.missing || current || !!pendingAction}
+                    title={t('workbench.projectOpenInNewWindow')}
+                    label={t('workbench.projectOpenInNewWindow')}
+                    onClick={() =>
+                      void runAction(`new:${project.path}`, () =>
+                        onOpenProjectInNewWindow(project.path)
+                      )
+                    }
+                  >
+                    {opening ? (
+                      <SpinnerGapIcon size={14} className={styles.spinIcon} />
+                    ) : (
+                      <ArrowSquareOutIcon size={14} />
+                    )}
+                  </IconButton>
+                </div>
+              )
+            })
           )}
-          {t('workbench.projectAddLocal')}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!!pendingAction}
-          onClick={openCloneDialog}
-        >
-          <GitBranchIcon size={14} />
-          {t('workbench.projectCloneRemote')}
-        </Button>
-      </div>
+        </div>
+        <div className={styles.projectControlActions}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!!pendingAction}
+            onClick={() => void runAction('add-local', onAddLocalProject)}
+          >
+            {pendingAction === 'add-local' ? (
+              <SpinnerGapIcon size={14} className={styles.spinIcon} />
+            ) : (
+              <FolderOpenIcon size={14} />
+            )}
+            {t('workbench.projectAddLocal')}
+          </Button>
+          <Button variant="ghost" size="sm" disabled={!!pendingAction} onClick={openCloneDialog}>
+            <GitBranchIcon size={14} />
+            {t('workbench.projectCloneRemote')}
+          </Button>
+        </div>
       </AnchoredPopover>
 
       <Dialog open={cloneDialogOpen} onOpenChange={handleCloneDialogOpenChange}>

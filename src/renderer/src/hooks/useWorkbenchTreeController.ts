@@ -65,40 +65,42 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     [childrenByPath, selectedEntryPath]
   )
 
-  const discardUnavailableDirectory = useMemoizedFn((path: string, isCurrent: () => boolean): void => {
-    if (isWorkbenchTreeRoot({ path }) || !isCurrent()) return
+  const discardUnavailableDirectory = useMemoizedFn(
+    (path: string, isCurrent: () => boolean): void => {
+      if (isWorkbenchTreeRoot({ path }) || !isCurrent()) return
 
-    setExpandedPaths((current) => {
-      if (!isCurrent()) return current
+      setExpandedPaths((current) => {
+        if (!isCurrent()) return current
 
-      const next = new Set(current)
-      for (const expandedPath of current) {
-        if (isSameOrChildPath(expandedPath, path)) next.delete(expandedPath)
-      }
-      return next
-    })
-    setChildrenByPath((current) => {
-      if (!isCurrent()) return current
+        const next = new Set(current)
+        for (const expandedPath of current) {
+          if (isSameOrChildPath(expandedPath, path)) next.delete(expandedPath)
+        }
+        return next
+      })
+      setChildrenByPath((current) => {
+        if (!isCurrent()) return current
 
-      const next = new Map(current)
-      for (const cachedPath of current.keys()) {
-        if (isSameOrChildPath(cachedPath, path)) next.delete(cachedPath)
-      }
+        const next = new Map(current)
+        for (const cachedPath of current.keys()) {
+          if (isSameOrChildPath(cachedPath, path)) next.delete(cachedPath)
+        }
 
-      const parentPath = getWorkbenchPathParentDirectory(path)
-      const parentEntries = next.get(parentPath)
-      if (parentEntries) {
-        next.set(
-          parentPath,
-          parentEntries.filter((entry) => entry.path !== path)
-        )
-      }
-      return next
-    })
-    setSelectedEntryPath((current) =>
-      isCurrent() && current && isSameOrChildPath(current, path) ? null : current
-    )
-  })
+        const parentPath = getWorkbenchPathParentDirectory(path)
+        const parentEntries = next.get(parentPath)
+        if (parentEntries) {
+          next.set(
+            parentPath,
+            parentEntries.filter((entry) => entry.path !== path)
+          )
+        }
+        return next
+      })
+      setSelectedEntryPath((current) =>
+        isCurrent() && current && isSameOrChildPath(current, path) ? null : current
+      )
+    }
+  )
 
   const requestDirectory = useMemoizedFn(
     async (

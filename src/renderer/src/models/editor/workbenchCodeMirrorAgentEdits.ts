@@ -1,8 +1,19 @@
 import { isolateHistory } from '@codemirror/commands'
-import { type ChangeDesc, ChangeSet, type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
+import {
+  type ChangeDesc,
+  ChangeSet,
+  type EditorState,
+  type Range,
+  StateEffect,
+  StateField,
+} from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
 
-import { agentError, type WorkbenchAgentActions, WorkbenchAgentFailure } from '@shared/workbenchAgent'
+import {
+  agentError,
+  type WorkbenchAgentActions,
+  WorkbenchAgentFailure,
+} from '@shared/workbenchAgent'
 
 import {
   WorkbenchAgentPendingReviews,
@@ -16,10 +27,14 @@ const addReview = StateEffect.define<Review>()
 const removeReview = StateEffect.define<string>()
 type PlaybackFrame = WorkbenchTextChange
 const setPlaybackFrame = StateEffect.define<PlaybackFrame | null>()
-type Demonstration = ReturnType<(typeof WorkbenchAgentActions)['editor.demonstrate']['input']['parse']>
+type Demonstration = ReturnType<
+  (typeof WorkbenchAgentActions)['editor.demonstrate']['input']['parse']
+>
 
 class PlaybackWidget extends WidgetType {
-  public constructor(private readonly text: string) { super() }
+  public constructor(private readonly text: string) {
+    super()
+  }
 
   public override toDOM(): HTMLElement {
     const element = document.createElement('span')
@@ -36,36 +51,45 @@ class PlaybackWidget extends WidgetType {
 }
 
 class ReviewWidget extends WidgetType {
-  constructor(private readonly review: Review) { super() }
-  public override eq(other: ReviewWidget): boolean { return this.review.id === other.review.id }
+  constructor(private readonly review: Review) {
+    super()
+  }
+  public override eq(other: ReviewWidget): boolean {
+    return this.review.id === other.review.id
+  }
 
   public override toDOM(view: EditorView): HTMLElement {
     const { id, before, undoLabel } = this.review
     const block = document.createElement('div')
     block.dataset.workbenchAgentReview = id
-    block.append(createWorkbenchDiffHunkActionsBar(
-      [{ id: 'undo', label: undoLabel, destructive: true }],
-      () => {
-        const current = view.state.field(workbenchAgentReviewField).find((entry) => entry.id === id)
-        if (!current || view.state.readOnly) return
-        const rejected = view.state.sliceDoc(current.from, current.to)
-        const line = view.state.doc.lineAt(current.from)
-        view.dispatch({
-          effects: removeReview.of(id),
-          changes: { from: current.from, to: current.to, insert: current.before },
-          annotations: isolateHistory.of('full'),
-        })
-        if (current.source) window.velarosWorkbenchAgent.editUndone({
-          ...current.source,
-          line: line.number,
-          column: current.from - line.from + 1,
-          rejected: rejected.slice(0, 1000),
-          restored: current.before.slice(0, 1000),
-          truncated: rejected.length > 1000 || current.before.length > 1000,
-        })
-        view.focus()
-      }
-    ))
+    block.append(
+      createWorkbenchDiffHunkActionsBar(
+        [{ id: 'undo', label: undoLabel, destructive: true }],
+        () => {
+          const current = view.state
+            .field(workbenchAgentReviewField)
+            .find((entry) => entry.id === id)
+          if (!current || view.state.readOnly) return
+          const rejected = view.state.sliceDoc(current.from, current.to)
+          const line = view.state.doc.lineAt(current.from)
+          view.dispatch({
+            effects: removeReview.of(id),
+            changes: { from: current.from, to: current.to, insert: current.before },
+            annotations: isolateHistory.of('full'),
+          })
+          if (current.source)
+            window.velarosWorkbenchAgent.editUndone({
+              ...current.source,
+              line: line.number,
+              column: current.from - line.from + 1,
+              rejected: rejected.slice(0, 1000),
+              restored: current.before.slice(0, 1000),
+              truncated: rejected.length > 1000 || current.before.length > 1000,
+            })
+          view.focus()
+        }
+      )
+    )
     if (before) {
       const deleted = document.createElement('pre')
       deleted.className = 'cm-agentDeletedCode cm-diffLineDel'
@@ -95,9 +119,12 @@ function mapReviews(reviews: readonly Review[], changes: ChangeDesc): Review[] {
   return reviews.flatMap((review) => {
     let overlaps = false
     changes.iterChangedRanges((from, to) => {
-      if (review.from === review.to
-        ? from <= review.from && to >= review.to
-        : from < review.to && to > review.from) overlaps = true
+      if (
+        review.from === review.to
+          ? from <= review.from && to >= review.to
+          : from < review.to && to > review.from
+      )
+        overlaps = true
     })
     if (overlaps) return []
     const from = changes.mapPos(review.from, 1)
@@ -117,8 +144,12 @@ function buildReviews(
     const from = edit.from + offset
     offset += edit.insert.length - (edit.to - edit.from)
     return {
-      id: crypto.randomUUID(), from, to: from + edit.insert.length,
-      before: before.slice(edit.from, edit.to), undoLabel, source,
+      id: crypto.randomUUID(),
+      from,
+      to: from + edit.insert.length,
+      before: before.slice(edit.from, edit.to),
+      undoLabel,
+      source,
     }
   })
 }
@@ -133,15 +164,20 @@ export function queueWorkbenchAgentReviews(
 ): void {
   const previous = WorkbenchAgentPendingReviews.get(key)
   const changes = edits.filter((edit) => before.slice(edit.from, edit.to) !== edit.insert)
-  const mapped = previous?.content === before
-    ? mapReviews(previous.reviews, ChangeSet.of(changes, before.length))
-    : []
+  const mapped =
+    previous?.content === before
+      ? mapReviews(previous.reviews, ChangeSet.of(changes, before.length))
+      : []
   const reviews = [...mapped, ...buildReviews(before, changes, undoLabel, source)]
   if (reviews.length) WorkbenchAgentPendingReviews.set(key, { content, reviews })
   else WorkbenchAgentPendingReviews.delete(key)
 }
 
-export function attachWorkbenchAgentReviews(view: EditorView, key: string | null, content: string): void {
+export function attachWorkbenchAgentReviews(
+  view: EditorView,
+  key: string | null,
+  content: string
+): void {
   if (!key) return
   const pending = WorkbenchAgentPendingReviews.get(key)
   if (!pending) return
@@ -166,7 +202,11 @@ function decorations(state: EditorState): DecorationSet {
   const addedLines = new Set<number>()
   for (const review of state.field(workbenchAgentReviewField)) {
     const firstLine = state.doc.lineAt(review.from)
-    marks.push(Decoration.widget({ widget: new ReviewWidget(review), block: true, side: -1 }).range(firstLine.from))
+    marks.push(
+      Decoration.widget({ widget: new ReviewWidget(review), block: true, side: -1 }).range(
+        firstLine.from
+      )
+    )
     if (review.from === review.to) continue
     const lastLine = state.doc.lineAt(review.to - 1).number
     for (let number = firstLine.number; number <= lastLine; number += 1)
@@ -177,9 +217,11 @@ function decorations(state: EditorState): DecorationSet {
   const frame = state.field(playbackFrame)
   if (frame) {
     const widget = new PlaybackWidget(frame.insert)
-    marks.push(frame.from === frame.to
-      ? Decoration.widget({ widget, side: 1 }).range(frame.from)
-      : Decoration.replace({ widget }).range(frame.from, frame.to))
+    marks.push(
+      frame.from === frame.to
+        ? Decoration.widget({ widget, side: 1 }).range(frame.from)
+        : Decoration.replace({ widget }).range(frame.from, frame.to)
+    )
   }
   return Decoration.set(marks, true)
 }
@@ -190,7 +232,10 @@ export const workbenchAgentEditExtensions = [
   EditorView.decorations.compute([workbenchAgentReviewField, playbackFrame, 'doc'], decorations),
   EditorView.baseTheme({
     '.cm-workbench-agent-playback': { whiteSpace: 'pre-wrap' },
-    '.cm-workbench-agent-playback::after': { content: '""', borderInlineEnd: '1px solid currentColor' },
+    '.cm-workbench-agent-playback::after': {
+      content: '""',
+      borderInlineEnd: '1px solid currentColor',
+    },
   }),
 ]
 
@@ -227,9 +272,15 @@ export async function playWorkbenchAgentDemonstration(
   let changed = false
   const check = (): void => {
     signal.throwIfAborted()
-    if (!element.isConnected || owner?.getAttribute('data-workbench-code-path') !== path ||
-      expected !== view.state.doc || view.state.readOnly)
-      throw new WorkbenchAgentFailure(agentError('CONFLICT', 'The editor changed during the demonstration.', 'refresh'))
+    if (
+      !element.isConnected ||
+      owner?.getAttribute('data-workbench-code-path') !== path ||
+      expected !== view.state.doc ||
+      view.state.readOnly
+    )
+      throw new WorkbenchAgentFailure(
+        agentError('CONFLICT', 'The editor changed during the demonstration.', 'refresh')
+      )
   }
   view.focus()
   try {
@@ -242,13 +293,17 @@ export async function playWorkbenchAgentDemonstration(
         if (step.at) {
           const line = step.at.line <= expected.lines ? expected.line(step.at.line) : undefined
           if (!line || step.at.column > line.length + 1)
-            throw new WorkbenchAgentFailure(agentError('INVALID_ARGUMENT', 'The playback position is outside the document.'))
+            throw new WorkbenchAgentFailure(
+              agentError('INVALID_ARGUMENT', 'The playback position is outside the document.')
+            )
           from = line.from + step.at.column - 1
         }
         const to = from + (step.replace ?? 0)
         const insert = step.text.replaceAll(/\r\n?/gu, '\n')
         if (to > expected.length || expected.length + insert.length - (to - from) > 2_000_000)
-          throw new WorkbenchAgentFailure(agentError('INVALID_ARGUMENT', 'The playback edit exceeds the document bounds.'))
+          throw new WorkbenchAgentFailure(
+            agentError('INVALID_ARGUMENT', 'The playback edit exceeds the document bounds.')
+          )
         view.dispatch({ selection: { anchor: from }, scrollIntoView: true })
         let typed = ''
         for (const character of insert) {
@@ -272,20 +327,26 @@ export async function playWorkbenchAgentDemonstration(
     return { completedSteps, changed }
   } catch (error) {
     if (view.state.doc === expected) clearWorkbenchAgentPlayback(view)
-    const failure = error instanceof WorkbenchAgentFailure
-      ? error.error
-      : agentError('CANCELLED', 'The coding demonstration was interrupted.')
-    throw new WorkbenchAgentFailure({
-      ...failure,
-      details: { completedSteps, interruptedStep: completedSteps + 1 },
-    }, changed ? 'partial' : 'none')
+    const failure =
+      error instanceof WorkbenchAgentFailure
+        ? error.error
+        : agentError('CANCELLED', 'The coding demonstration was interrupted.')
+    throw new WorkbenchAgentFailure(
+      {
+        ...failure,
+        details: { completedSteps, interruptedStep: completedSteps + 1 },
+      },
+      changed ? 'partial' : 'none'
+    )
   }
 }
 
 function revealReviewHeader(view: EditorView, id: string): void {
   view.requestMeasure({
     read: () => {
-      const header = view.contentDOM.querySelector(`[data-workbench-agent-review="${id}"] .cm-diffHunkActions`)
+      const header = view.contentDOM.querySelector(
+        `[data-workbench-agent-review="${id}"] .cm-diffHunkActions`
+      )
       if (!header) return 0
       const bounds = header.getBoundingClientRect()
       const viewport = view.scrollDOM.getBoundingClientRect()
@@ -301,7 +362,9 @@ function revealReviewHeader(view: EditorView, id: string): void {
 function requireEditableView(element: HTMLElement, before: string): EditorView {
   const view = EditorView.findFromDOM(element)
   if (!view || view.state.readOnly || view.state.doc.toString() !== before)
-    throw new WorkbenchAgentFailure(agentError('CONFLICT', 'The visible editor changed before applying edits.', 'refresh'))
+    throw new WorkbenchAgentFailure(
+      agentError('CONFLICT', 'The visible editor changed before applying edits.', 'refresh')
+    )
   return view
 }
 
@@ -317,8 +380,9 @@ export function applyWorkbenchAgentEdits(
   const changes = edits.filter((edit) => before.slice(edit.from, edit.to) !== edit.insert)
   const first = changes[0]
   if (!first) return
-  const effects: Array<StateEffect<unknown>> = buildReviews(before, changes, undoLabel, source)
-    .map((review) => addReview.of(review))
+  const effects: Array<StateEffect<unknown>> = buildReviews(before, changes, undoLabel, source).map(
+    (review) => addReview.of(review)
+  )
   if (show) {
     view.focus()
     effects.push(EditorView.scrollIntoView(first.from, { y: 'nearest' }))

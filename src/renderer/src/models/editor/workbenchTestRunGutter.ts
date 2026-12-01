@@ -72,7 +72,8 @@ export function buildWorkbenchTestRunGutterLines(
   from: number,
   to: number
 ): WorkbenchTestRunGutterLine[] {
-  const lines: WorkbenchTestRunGutterLine[] = from === 0 ? [{ position: 0, target: FileTarget }] : []
+  const lines: WorkbenchTestRunGutterLine[] =
+    from === 0 ? [{ position: 0, target: FileTarget }] : []
   let lastPosition = lines.length > 0 ? 0 : -1
   for (const block of collectWorkbenchTestBlocks(state, from, to)) {
     const position = state.doc.lineAt(block.from).from
@@ -205,7 +206,9 @@ export function createWorkbenchTestRunGutterExtension(
         // 命令面板里的「运行当前文件的测试」「运行 / 调试光标处的测试」：这个编辑器在，就由它来做。
         const targetAtCursor = (): WorkbenchTestRunTarget => {
           const block = findWorkbenchTestBlockAt(view.state, view.state.selection.main.head)
-          return block ? { kind: block.kind, pattern: block.pattern, title: block.title } : FileTarget
+          return block
+            ? { kind: block.kind, pattern: block.pattern, title: block.title }
+            : FileTarget
         }
         this.unregisterActions = registerWorkbenchEditorActions(view, {
           'run-test-file': () => options.onRun(FileTarget, view),
@@ -230,11 +233,9 @@ export function createWorkbenchTestRunGutterExtension(
 
         const next = RangeSet.of(
           buildWorkbenchTestRunGutterLines(state, viewport.from, viewport.to).map((line) =>
-            new WorkbenchTestRunMarker(
-              line.target,
-              options.readStatus(line.target),
-              options
-            ).range(line.position)
+            new WorkbenchTestRunMarker(line.target, options.readStatus(line.target), options).range(
+              line.position
+            )
           )
         )
         this.cached = {

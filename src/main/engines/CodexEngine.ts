@@ -200,7 +200,9 @@ export class CodexEngine implements WorkbenchAgentEngine {
         if (!threadId) await this.prepare(run, () => input.sessionLost())
       }
       threadId ??= readThreadId(
-        await this.prepare(run, () => client.request('thread/start', { ...settings, ephemeral: false }))
+        await this.prepare(run, () =>
+          client.request('thread/start', { ...settings, ephemeral: false })
+        )
       )
       if (!threadId) throw new AppError('PROTOCOL', workbenchMainText('engines.codexNoThread'))
       if (this.runs.has(threadId))
@@ -245,23 +247,39 @@ export class CodexEngine implements WorkbenchAgentEngine {
       if (!run.turnRequested) {
         const connection = run.connection
         const results = await Promise.allSettled([...run.preparing])
-        const expectedCancel = (reason: unknown): boolean => signal.aborted &&
-          (reason === signal.reason || reason === connection?.stopReason)
+        const expectedCancel = (reason: unknown): boolean =>
+          signal.aborted && (reason === signal.reason || reason === connection?.stopReason)
         const failures = new Set<unknown>(expectedCancel(error) ? [] : [error])
         for (const result of results)
-          if (result.status === 'rejected' && !expectedCancel(result.reason)) failures.add(result.reason)
+          if (result.status === 'rejected' && !expectedCancel(result.reason))
+            failures.add(result.reason)
         if (connection?.closing) {
-          try { await connection.closing } catch (closeError) { failures.add(closeError) }
+          try {
+            await connection.closing
+          } catch (closeError) {
+            failures.add(closeError)
+          }
           await connection.client?.exited
-        } else if (connection?.client && (
-          results.some((result) => result.status === 'rejected' && result.reason === connection.client?.failure) ||
-          connection.client.failure
-        )) {
+        } else if (
+          connection?.client &&
+          (results.some(
+            (result) => result.status === 'rejected' && result.reason === connection.client?.failure
+          ) ||
+            connection.client.failure)
+        ) {
           await connection.client.exited
         }
         const errors = [...failures]
         if (errors.length)
-          run.settle({ error: errors.length === 1 ? errors[0] : new AggregateError(errors, errors.map((failure) => AppError.getMessage(failure)).join('\n')) })
+          run.settle({
+            error:
+              errors.length === 1
+                ? errors[0]
+                : new AggregateError(
+                    errors,
+                    errors.map((failure) => AppError.getMessage(failure)).join('\n')
+                  ),
+          })
         else run.settle({ status: 'aborted' })
       }
       return await outcome
@@ -300,14 +318,19 @@ export class CodexEngine implements WorkbenchAgentEngine {
       ready: Promise.resolve().then(async () => {
         const command = await resolveEngineCommand(this.environment, 'codex', this.label)
         if (this.connection !== connection || this.closing)
-          throw connection.stopReason ?? new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
+          throw (
+            connection.stopReason ??
+            new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
+          )
         const client = CodexAppServerClient.start(command, {
           notification: (method, params) => {
             if (this.connection === connection) this.notification(method, params)
           },
           request: (request) => {
             if (this.connection !== connection)
-              return Promise.reject(new AppError('CLOSED', workbenchMainText('engines.codexClosed')))
+              return Promise.reject(
+                new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
+              )
             return this.request(request)
           },
           closed: (error) => {
@@ -317,7 +340,11 @@ export class CodexEngine implements WorkbenchAgentEngine {
               void (async () => {
                 let failure: unknown = connection.client?.failure ?? error
                 if (connection.closing) {
-                  try { await connection.closing } catch (closeError) { failure = closeError }
+                  try {
+                    await connection.closing
+                  } catch (closeError) {
+                    failure = closeError
+                  }
                 }
                 if (run.input.signal.aborted && failure === connection.stopReason)
                   run.settle({ status: 'aborted' })
@@ -342,7 +369,10 @@ export class CodexEngine implements WorkbenchAgentEngine {
     return connection.ready
   }
 
-  private closeConnection(connection: CodexConnection | undefined, reason: AppError): Promise<void> {
+  private closeConnection(
+    connection: CodexConnection | undefined,
+    reason: AppError
+  ): Promise<void> {
     if (!connection) return Promise.resolve()
     connection.stopReason ??= reason
     if (!connection.client) {
@@ -403,7 +433,10 @@ export class CodexEngine implements WorkbenchAgentEngine {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = undefined
       if (this.owners.size === 0)
-        void this.closeConnection(this.connection, new AppError('CLOSED', workbenchMainText('engines.codexClosed'))).catch((error: unknown) =>
+        void this.closeConnection(
+          this.connection,
+          new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
+        ).catch((error: unknown) =>
           log.warn('关闭空闲 Codex 失败', { error: AppError.getMessage(error) })
         )
     }, IdleCloseMs)

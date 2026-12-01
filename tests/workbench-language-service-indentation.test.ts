@@ -12,7 +12,11 @@ import {
 import { type WorkbenchLanguageServiceEditFormat } from '../src/shared/contracts/workbench'
 import { WorkbenchLanguageChannels } from '../src/shared/workbenchLanguage'
 
-import { createLanguageProject, type LanguageProjectFixture, positionOf } from './helpers/languageProject'
+import {
+  createLanguageProject,
+  type LanguageProjectFixture,
+  positionOf,
+} from './helpers/languageProject'
 
 const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
 
@@ -24,7 +28,11 @@ mock.module('electron', () => ({
   },
 }))
 
-const FourSpaces: WorkbenchLanguageServiceEditFormat = { tabSize: 4, indentSize: 4, insertSpaces: true }
+const FourSpaces: WorkbenchLanguageServiceEditFormat = {
+  tabSize: 4,
+  indentSize: 4,
+  insertSpaces: true,
+}
 const Tabs: WorkbenchLanguageServiceEditFormat = { tabSize: 4, indentSize: 4, insertSpaces: false }
 
 /** 没有 Prettier 的项目里格式化一个文件，返回格式化后的正文。 */
@@ -124,11 +132,29 @@ void describe('language service output follows the indentation of the file', () 
         content,
         position: positionOf(content, '    ar\n', 1),
       }
-      const position = { ...request.position, column: request.position.column + 6, offset: request.position.offset + 6 }
-      const insertTextFor = async (editFormat?: WorkbenchLanguageServiceEditFormat): Promise<string> => {
-        const result = await project.services.getCompletions({ ...request, position, format: editFormat })
-        const member = result.items.find((item) => item.label === 'area' && item.insertText?.includes('{'))
-        assert.ok(member, result.items.filter((item) => item.label === 'area').map((item) => item.insertText).join(' | '))
+      const position = {
+        ...request.position,
+        column: request.position.column + 6,
+        offset: request.position.offset + 6,
+      }
+      const insertTextFor = async (
+        editFormat?: WorkbenchLanguageServiceEditFormat
+      ): Promise<string> => {
+        const result = await project.services.getCompletions({
+          ...request,
+          position,
+          format: editFormat,
+        })
+        const member = result.items.find(
+          (item) => item.label === 'area' && item.insertText?.includes('{')
+        )
+        assert.ok(
+          member,
+          result.items
+            .filter((item) => item.label === 'area')
+            .map((item) => item.insertText)
+            .join(' | ')
+        )
         return member.insertText ?? ''
       }
 
@@ -144,10 +170,25 @@ void describe('language service output follows the indentation of the file', () 
   void test('the built-in JSON formatter uses the indentation of the file', async () => {
     const content = '{"name":"demo","files":["a","b"]}\n'
     const expected = (unit: string): string =>
-      ['{', `${unit}"name": "demo",`, `${unit}"files": [`, `${unit}${unit}"a",`, `${unit}${unit}"b"`, `${unit}]`, '}', ''].join('\n')
+      [
+        '{',
+        `${unit}"name": "demo",`,
+        `${unit}"files": [`,
+        `${unit}${unit}"a",`,
+        `${unit}${unit}"b"`,
+        `${unit}]`,
+        '}',
+        '',
+      ].join('\n')
 
-    assert.equal(formatWorkbenchDocumentBuiltin({ extension: 'json', content, format: FourSpaces }), expected('    '))
-    assert.equal(formatWorkbenchDocumentBuiltin({ extension: 'json', content, format: Tabs }), expected('\t'))
+    assert.equal(
+      formatWorkbenchDocumentBuiltin({ extension: 'json', content, format: FourSpaces }),
+      expected('    ')
+    )
+    assert.equal(
+      formatWorkbenchDocumentBuiltin({ extension: 'json', content, format: Tabs }),
+      expected('\t')
+    )
     assert.equal(formatWorkbenchDocumentBuiltin({ extension: 'json', content }), expected('  '))
 
     // 经语言服务的格式化请求（编辑器里 ⌥⌘L 走的那条路）也一样。
@@ -163,13 +204,21 @@ void describe('language service output follows the indentation of the file', () 
   void test('the editor turns the indentation it resolved for a file into the request format', () => {
     const resolve = (path: string, content: string) =>
       toWorkbenchLanguageServiceEditFormat(
-        resolveWorkbenchIndentation({ path, detected: detectWorkbenchIndentation(content), editorConfig: null })
+        resolveWorkbenchIndentation({
+          path,
+          detected: detectWorkbenchIndentation(content),
+          editorConfig: null,
+        })
       )
 
     assert.deepEqual(resolve('a.ts', 'function a() {\n    return 1\n}\n'), FourSpaces)
     assert.deepEqual(resolve('a.ts', 'function a() {\n\treturn 1\n}\n'), Tabs)
     // 认不出来（没有缩进过的行）用语言默认的两格。
-    assert.deepEqual(resolve('a.ts', 'const a = 1\n'), { tabSize: 2, indentSize: 2, insertSpaces: true })
+    assert.deepEqual(resolve('a.ts', 'const a = 1\n'), {
+      tabSize: 2,
+      indentSize: 2,
+      insertSpaces: true,
+    })
     // `.editorconfig` 写了的优先于正文里识别出来的。
     assert.deepEqual(
       toWorkbenchLanguageServiceEditFormat(
@@ -223,8 +272,20 @@ void describe('language service IPC boundary', () => {
       { tabSize: 4, indentSize: 4, insertSpaces: 'yes' },
       'four',
     ])
-      assert.equal(((await handler({ sender: { id: 7 } }, { ...base, format })) as { ok: boolean }).ok, true)
+      assert.equal(
+        ((await handler({ sender: { id: 7 } }, { ...base, format })) as { ok: boolean }).ok,
+        true
+      )
 
-    assert.deepEqual(seen, [FourSpaces, Tabs, undefined, undefined, undefined, undefined, undefined, undefined])
+    assert.deepEqual(seen, [
+      FourSpaces,
+      Tabs,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
   })
 })

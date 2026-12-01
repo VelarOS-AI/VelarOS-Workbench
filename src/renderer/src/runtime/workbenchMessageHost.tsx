@@ -9,10 +9,7 @@
 import type { ReactElement } from 'react'
 import { toast, Toaster } from 'sonner'
 
-import {
-  makeWorkbenchMessageFingerprint,
-  WorkbenchMessageDedupe,
-} from './workbenchMessageDedupe'
+import { makeWorkbenchMessageFingerprint, WorkbenchMessageDedupe } from './workbenchMessageDedupe'
 
 import 'sonner/dist/styles.css'
 
@@ -89,7 +86,5 @@ export const workbenchMessage: WorkbenchMessageApi = {
 }
 
 export function WorkbenchMessageHost(): ReactElement {
-  return (
-    <Toaster position="bottom-right" closeButton />
-  )
+  return <Toaster position="bottom-right" closeButton />
 }

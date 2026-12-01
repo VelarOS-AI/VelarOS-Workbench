@@ -20,20 +20,18 @@ export interface WorkbenchLanguageServiceEditReport {
   description?: string
 }
 
-const FailureReasonMessageKeys: Readonly<Record<
-  Exclude<WorkbenchLanguageServiceFileChangeFailureReason, 'error'>,
-  string
->> = {
+const FailureReasonMessageKeys: Readonly<
+  Record<Exclude<WorkbenchLanguageServiceFileChangeFailureReason, 'error'>, string>
+> = {
   'read-only': 'workbench.languageServiceEditReadOnly',
   'unsupported-text': 'workbench.languageServiceEditUnsupportedText',
   'changed-on-disk': 'workbench.languageServiceEditChangedOnDisk',
   'changed-in-editor': 'workbench.languageServiceEditChangedInEditor',
 }
 
-const ReportMessageKeys: Readonly<Record<
-  WorkbenchLanguageServiceEditReportKind,
-  { applied: string; partial: string }
->> = {
+const ReportMessageKeys: Readonly<
+  Record<WorkbenchLanguageServiceEditReportKind, { applied: string; partial: string }>
+> = {
   rename: {
     applied: 'workbench.languageServiceEditsApplied',
     partial: 'workbench.languageServiceEditsPartial',

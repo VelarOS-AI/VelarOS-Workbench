@@ -87,7 +87,12 @@ const PinnedWorkbenchEditorBindings: readonly PinnedBinding[] = [
     key: 'Shift-Alt-ArrowLeft',
     mac: 'Shift-Ctrl-ArrowLeft',
   },
-  { command: 'cursor-syntax-right', source: 'default', key: 'Alt-ArrowRight', mac: 'Ctrl-ArrowRight' },
+  {
+    command: 'cursor-syntax-right',
+    source: 'default',
+    key: 'Alt-ArrowRight',
+    mac: 'Ctrl-ArrowRight',
+  },
   {
     command: 'select-syntax-right',
     source: 'default',
@@ -219,7 +224,8 @@ function pinnedKeyEvent(chord: PinnedChord, platform: PinnedPlatform) {
     metaKey: chord.meta,
     shiftKey: chord.shift,
   }
-  if (chord.key.length > 1) return { ...modifiers, key: chord.key === 'Space' ? ' ' : chord.key, code: chord.key }
+  if (chord.key.length > 1)
+    return { ...modifiers, key: chord.key === 'Space' ? ' ' : chord.key, code: chord.key }
 
   const code = /^[a-z]$/u.test(chord.key) ? `Key${chord.key.toUpperCase()}` : UsKeyCodes[chord.key]
   assert.ok(code, chord.key)
@@ -307,7 +313,10 @@ void describe('the Workbench keymap preset is that table', () => {
         // 被先登记的同一个键盖住的那几条（`Mod-i` 的扩大选区……）按实际生效的命令算。
         const expected = effectivePinnedTable(platform).get(chordSignature(chord))
         assert.equal(
-          resolveWorkbenchEditorKeymapCommand(pinnedKeyEvent(chord, platform), platformName(platform)),
+          resolveWorkbenchEditorKeymapCommand(
+            pinnedKeyEvent(chord, platform),
+            platformName(platform)
+          ),
           expected,
           `${platform} ${name}`
         )
@@ -368,12 +377,15 @@ void describe('the editor resolves its keys through that one table', () => {
     const fileExtensions = editor.slice(editor.indexOf('const buildFileExtensions = '))
     assert.ok(fileExtensions.indexOf('instance.keymap,') > 0)
     assert.ok(
-      fileExtensions.indexOf('instance.keymap,') < fileExtensions.indexOf('...workbenchCodeMirrorBaseExtensions')
+      fileExtensions.indexOf('instance.keymap,') <
+        fileExtensions.indexOf('...workbenchCodeMirrorBaseExtensions')
     )
   })
 
   void test('the keys are one CodeMirror binding that takes every key', () => {
-    const commands = readSource('src/renderer/src/models/editor/workbenchCodeMirrorEditorCommands.ts')
+    const commands = readSource(
+      'src/renderer/src/models/editor/workbenchCodeMirrorEditorCommands.ts'
+    )
     assert.match(
       commands,
       /return keymap\.of\(\[\{ any: \(view, event\) => !event\.isComposing && handleKey\(view, event\) \}\]\)/u

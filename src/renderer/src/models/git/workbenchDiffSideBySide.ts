@@ -141,5 +141,7 @@ export function getWorkbenchDiffPaneText(
   rows: readonly WorkbenchUnifiedDiffRow[],
   pane: WorkbenchDiffPane
 ): string {
-  return pane.rowIndexes.map((rowIndex) => (rowIndex === null ? '' : rows[rowIndex].text)).join('\n')
+  return pane.rowIndexes
+    .map((rowIndex) => (rowIndex === null ? '' : rows[rowIndex].text))
+    .join('\n')
 }

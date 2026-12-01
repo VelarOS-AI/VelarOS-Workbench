@@ -21,11 +21,16 @@ export function buildWorkbenchSaveWhitespaceChanges(
       if (trailing) changes.push({ from: line.to - trailing[0].length, to: line.to })
     }
   }
-  if (editorConfig.insertFinalNewline === true && doc.length > 0 && !doc.sliceString(doc.length - 1).includes('\n'))
+  if (
+    editorConfig.insertFinalNewline === true &&
+    doc.length > 0 &&
+    !doc.sliceString(doc.length - 1).includes('\n')
+  )
     changes.push({ from: doc.length, insert: state.lineBreak })
   if (editorConfig.insertFinalNewline === false) {
     const trailingNewlines = /\n+$/u.exec(doc.sliceString(Math.max(0, doc.length - 64)))
-    if (trailingNewlines) changes.push({ from: doc.length - trailingNewlines[0].length, to: doc.length })
+    if (trailingNewlines)
+      changes.push({ from: doc.length - trailingNewlines[0].length, to: doc.length })
   }
   return changes
 }

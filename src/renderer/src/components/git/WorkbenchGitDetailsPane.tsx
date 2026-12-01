@@ -34,7 +34,8 @@ import { WorkbenchGitColumnResizeHandle } from './WorkbenchGitColumnResizeHandle
 
 /** 右侧详情看的是什么：日志里选中的提交，或者贮藏列表里选中的一条贮藏。 */
 export type WorkbenchGitDetailsTarget =
-  { kind: 'commit'; commit: WorkspaceGitLogEntry } | { kind: 'stash'; stash: WorkspaceGitStash }
+  | { kind: 'commit'; commit: WorkspaceGitLogEntry }
+  | { kind: 'stash'; stash: WorkspaceGitStash }
 
 interface WorkbenchGitDetailsPaneProps {
   workspaceRoot: string

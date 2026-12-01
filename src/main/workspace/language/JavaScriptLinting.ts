@@ -65,7 +65,10 @@ function findNearestPackageJsonPath(projectRoot: string, absolutePath: string): 
   return join(projectRoot, 'package.json')
 }
 
-function loadProjectEslint(projectRoot: string, absolutePath: string): Nullable<EslintInstanceLike> {
+function loadProjectEslint(
+  projectRoot: string,
+  absolutePath: string
+): Nullable<EslintInstanceLike> {
   const packageJsonPath = findNearestPackageJsonPath(projectRoot, absolutePath)
 
   let instance: Nullable<EslintInstanceLike> = null

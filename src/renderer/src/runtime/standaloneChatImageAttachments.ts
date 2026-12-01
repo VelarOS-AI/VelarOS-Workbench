@@ -1,4 +1,7 @@
-import type { ChatAttachmentMeta, SerializedImageAttachment } from '@velaros-ai/ui/conversation/contracts'
+import type {
+  ChatAttachmentMeta,
+  SerializedImageAttachment,
+} from '@velaros-ai/ui/conversation/contracts'
 
 const Store = 'images'
 let database: Promise<IDBDatabase> | undefined
@@ -36,22 +39,31 @@ export async function readWorkbenchChatImages(
   const db = await openDatabase()
   const store = db.transaction(Store).objectStore(Store)
   const files = await Promise.all(
-    attachments.filter((attachment) => attachment.kind === 'image').map(
-      (attachment) => new Promise<{ attachment: ChatAttachmentMeta; blob: Blob | undefined }>((resolve, reject) => {
-        const request = store.get(attachment.id)
-        request.onsuccess = () => resolve({ attachment, blob: request.result })
-        request.onerror = () => reject(request.error)
-      })
-    )
+    attachments
+      .filter((attachment) => attachment.kind === 'image')
+      .map(
+        (attachment) =>
+          new Promise<{ attachment: ChatAttachmentMeta; blob: Blob | undefined }>(
+            (resolve, reject) => {
+              const request = store.get(attachment.id)
+              request.onsuccess = () => resolve({ attachment, blob: request.result })
+              request.onerror = () => reject(request.error)
+            }
+          )
+      )
   )
-  return Promise.all(files.filter((entry) => !!entry.blob).map(async ({ attachment, blob }) => ({
-    id: attachment.id,
-    kind: 'image' as const,
-    filename: attachment.name,
-    mediaType: attachment.mediaType,
-    size: attachment.size,
-    data: encodeBase64(new Uint8Array(await blob!.arrayBuffer())),
-  })))
+  return Promise.all(
+    files
+      .filter((entry) => !!entry.blob)
+      .map(async ({ attachment, blob }) => ({
+        id: attachment.id,
+        kind: 'image' as const,
+        filename: attachment.name,
+        mediaType: attachment.mediaType,
+        size: attachment.size,
+        data: encodeBase64(new Uint8Array(await blob!.arrayBuffer())),
+      }))
+  )
 }
 
 export function encodeBase64(bytes: Uint8Array): string {

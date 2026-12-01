@@ -178,11 +178,12 @@ export function createStandaloneWorkbenchModelSelectorProviders(
     ? listStandaloneWorkbenchVisibleModelProviderPresets([managedProvider])[0]!
     : getStandaloneWorkbenchModelProviderPreset(providerId)
   if (managedProvider && !managedProvider.enabled) return []
-  const models: Array<{ value: string; label: string; disabled?: boolean }> = createStandaloneWorkbenchProviderModelOptions(
-    remoteModels.filter((model) => model.available !== false),
-    [],
-    false
-  )
+  const models: Array<{ value: string; label: string; disabled?: boolean }> =
+    createStandaloneWorkbenchProviderModelOptions(
+      remoteModels.filter((model) => model.available !== false),
+      [],
+      false
+    )
   const preferred = modelId.trim() || provider.defaultModel
   if (modelId.trim() && !models.some((model) => model.value === preferred))
     models.push({ value: preferred, label: preferred, disabled: true })

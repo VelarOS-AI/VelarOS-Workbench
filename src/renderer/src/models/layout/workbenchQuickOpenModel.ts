@@ -11,10 +11,7 @@
  * 文件排序：整条路径一字不差 > 文件名以输入开头 > 文件名模糊命中 > 路径模糊命中（多段输入分数相加）；
  * 最近打开过的文件在同一档里往前提。同分时文件名短的在前，再比路径长短。
  */
-import {
-  isWorkbenchFuzzySubsequence,
-  scoreWorkbenchFuzzy,
-} from '../shared/workbenchFuzzyScore'
+import { isWorkbenchFuzzySubsequence, scoreWorkbenchFuzzy } from '../shared/workbenchFuzzyScore'
 
 export type WorkbenchQuickOpenMode = 'files' | 'line' | 'commands' | 'symbols'
 
@@ -151,14 +148,21 @@ function preparePieces(text: string): PreparedPiece[] {
     .replace(/\\/g, '/')
     .split(/\s+/)
     .filter(Boolean)
-    .map((piece) => ({ text: piece, lower: piece.toLowerCase(), hasSeparator: piece.includes('/') }))
+    .map((piece) => ({
+      text: piece,
+      lower: piece.toLowerCase(),
+      hasSeparator: piece.includes('/'),
+    }))
 }
 
 function range(start: number, end: number): number[] {
   return Array.from({ length: Math.max(0, end - start) }, (_, index) => start + index)
 }
 
-function scorePiece(file: PreparedFile, piece: PreparedPiece): Nullable<WorkbenchQuickOpenPathScore> {
+function scorePiece(
+  file: PreparedFile,
+  piece: PreparedPiece
+): Nullable<WorkbenchQuickOpenPathScore> {
   if (piece.lower === file.lowerPath)
     return {
       score: PathIdentityScore,
@@ -185,7 +189,11 @@ function scorePiece(file: PreparedFile, piece: PreparedPiece): Nullable<Workbenc
       query: piece.lower,
     })
     if (nameMatch)
-      return { score: NameMatchScore + nameMatch.score, nameMatches: nameMatch.positions, directoryMatches: [] }
+      return {
+        score: NameMatchScore + nameMatch.score,
+        nameMatches: nameMatch.positions,
+        directoryMatches: [],
+      }
   }
 
   const pathMatch = scoreWorkbenchFuzzy(file.path, piece.text, {
@@ -307,7 +315,8 @@ export function buildWorkbenchQuickOpenFileItems({
   ]
   const openPaths = new Set(openTabPaths)
   const recentRanks = buildRecentRanks(recentPaths, activePath)
-  const scored: Array<{ file: PreparedFile; score: number; matches: WorkbenchQuickOpenPathScore }> = []
+  const scored: Array<{ file: PreparedFile; score: number; matches: WorkbenchQuickOpenPathScore }> =
+    []
 
   for (const file of candidates) {
     const matches = scorePreparedFile(file, pieces)

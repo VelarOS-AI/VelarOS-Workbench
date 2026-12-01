@@ -104,19 +104,15 @@ void describe('Workbench macOS release packaging', () => {
       '/repo/artifacts/local'
     )
     assert.equal(
-      resolveMacOutputDirectory(
-        ['--', '--config.directories.output', '/tmp/workbench-output'],
-        { rootDirectory }
-      ),
+      resolveMacOutputDirectory(['--', '--config.directories.output', '/tmp/workbench-output'], {
+        rootDirectory,
+      }),
       '/tmp/workbench-output'
     )
     assert.throws(
       () =>
         resolveMacOutputDirectory(
-          [
-            '-c.directories.output=artifacts/first',
-            '--config.directories.output=artifacts/second',
-          ],
+          ['-c.directories.output=artifacts/first', '--config.directories.output=artifacts/second'],
           { rootDirectory }
         ),
       /conflicting output directory/u
@@ -135,17 +131,11 @@ void describe('Workbench macOS release packaging', () => {
       ),
       'VelarOS-Workbench-0.3.29-mac-arm64.dmg'
     )
-    assert.throws(
-      () => selectCurrentMacDmg([], '0.3.29'),
-      /No macOS DMG/u
-    )
+    assert.throws(() => selectCurrentMacDmg([], '0.3.29'), /No macOS DMG/u)
     assert.throws(
       () =>
         selectCurrentMacDmg(
-          [
-            'VelarOS-Workbench-0.3.29-mac-arm64.dmg',
-            'VelarOS-Workbench-0.3.29-mac-x64.dmg',
-          ],
+          ['VelarOS-Workbench-0.3.29-mac-arm64.dmg', 'VelarOS-Workbench-0.3.29-mac-x64.dmg'],
           '0.3.29'
         ),
       /Multiple macOS DMGs/u
@@ -215,14 +205,8 @@ void describe('Workbench macOS release packaging', () => {
         calls.push(`discover:${options.outputDirectory}:${options.version}`)
         return dmgPath
       },
-      notarizeDmg: async (options: {
-        appPath: string
-        keychainProfile: string
-        tool: string
-      }) => {
-        calls.push(
-          `notarize:${options.appPath}:${options.tool}:${options.keychainProfile}`
-        )
+      notarizeDmg: async (options: { appPath: string; keychainProfile: string; tool: string }) => {
+        calls.push(`notarize:${options.appPath}:${options.tool}:${options.keychainProfile}`)
       },
       verifyDmgSignature: async (path: string) => {
         calls.push(`verify-signed:${path}`)
@@ -306,16 +290,16 @@ void describe('Workbench macOS release packaging', () => {
   })
 
   void test('contains no credential-reading preflight', () => {
-    const source = readFileSync(new URL('../scripts/release/packageMac.mjs', import.meta.url), 'utf8')
+    const source = readFileSync(
+      new URL('../scripts/release/packageMac.mjs', import.meta.url),
+      'utf8'
+    )
 
     assert.doesNotMatch(source, /find-generic-password|notarytool[\s\S]+history/u)
   })
 
   void test('requires signed macOS applications and disk images', () => {
-    const builderConfig = readFileSync(
-      new URL('../electron-builder.yml', import.meta.url),
-      'utf8'
-    )
+    const builderConfig = readFileSync(new URL('../electron-builder.yml', import.meta.url), 'utf8')
 
     assert.match(builderConfig, /\r?\nmac:\r?\n[\s\S]*?\r?\n {2}forceCodeSigning: true\r?\n/u)
     assert.match(builderConfig, /\r?\ndmg:\r?\n {2}sign: true\r?\n/u)
@@ -343,10 +327,7 @@ void describe('Workbench macOS release packaging', () => {
       '--publish',
       'never',
     ])
-    assert.throws(
-      () => buildElectronBuilderArgs(['--publish', 'always']),
-      /publishing disabled/u
-    )
+    assert.throws(() => buildElectronBuilderArgs(['--publish', 'always']), /publishing disabled/u)
     assert.throws(
       () => buildElectronBuilderArgs(['--publish', 'never', '-p=always']),
       /publishing disabled/u

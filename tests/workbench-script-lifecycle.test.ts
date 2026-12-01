@@ -257,9 +257,9 @@ test('old pending turns cannot replace the latest observation registration', () 
     events.findLast((event) => event.kind === 'observe' && event.turnId === turnId)
   expect(latestObservation('turn-z')?.calls[0]?.output).toBe('A@B')
   expect(latestObservation('turn-a')?.calls[0]?.output).toBe('B@D')
-  expect(
-    events.findLast((event) => event.id === board.cardOf('pending-execute'))?.status
-  ).toBe('running')
+  expect(events.findLast((event) => event.id === board.cardOf('pending-execute'))?.status).toBe(
+    'running'
+  )
   expect(board.pendingTurns()).toContain('turn-z')
 })
 

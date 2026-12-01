@@ -54,7 +54,8 @@ export interface WorkbenchSurfaceState {
 
 export function useWorkbenchSurfaceState(): WorkbenchSurfaceState {
   const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false)
-  const [agentQuickOpenSearch, setAgentQuickOpenSearch] = useState<WorkbenchAgentQuickOpenSearch | null>(null)
+  const [agentQuickOpenSearch, setAgentQuickOpenSearch] =
+    useState<WorkbenchAgentQuickOpenSearch | null>(null)
   const [quickOpenRequest, setQuickOpenRequest] = useState<WorkbenchQuickOpenRequest>({
     id: 0,
     mode: 'files',

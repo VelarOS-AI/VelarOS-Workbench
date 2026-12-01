@@ -18,7 +18,10 @@ import {
   toWorkbenchDebuggerValue,
   toWorkbenchDebuggerVariable,
 } from '../src/main/workspace/debug/WorkbenchDebugValues'
-import { decodeInlineSourceMap, WorkbenchSourceMap } from '../src/main/workspace/debug/WorkbenchSourceMap'
+import {
+  decodeInlineSourceMap,
+  WorkbenchSourceMap,
+} from '../src/main/workspace/debug/WorkbenchSourceMap'
 import { PathResolver } from '../src/main/workspace/PathResolver'
 import { resolveWorkbenchPackageBin } from '../src/main/workspace/WorkbenchProcessLaunch'
 
@@ -40,7 +43,11 @@ void describe('debugger launch arguments', () => {
         cwd: root,
         env: {
           ...process.env,
-          PATH: [dirname(resolveWorkbenchNodeExecutable()), dirname(process.execPath), process.env.PATH ?? ''].join(delimiter),
+          PATH: [
+            dirname(resolveWorkbenchNodeExecutable()),
+            dirname(process.execPath),
+            process.env.PATH ?? '',
+          ].join(delimiter),
         },
         signal: new AbortController().signal,
         pathResolver: new PathResolver(),
@@ -50,17 +57,39 @@ void describe('debugger launch arguments', () => {
       Object.freeze(argv)
       const nodeTarget = { kind: 'node-script' as const, script: 'main file.cjs', argv }
       const first = await buildWorkbenchDebugLaunchPlan(nodeTarget, context, 9230)
-      assert.deepEqual(first.process.argv, ['--inspect-brk=127.0.0.1:9230', join(root, 'main file.cjs'), ...argv])
+      assert.deepEqual(first.process.argv, [
+        '--inspect-brk=127.0.0.1:9230',
+        join(root, 'main file.cjs'),
+        ...argv,
+      ])
       assert.equal(first.skipInitialPause, false)
       const next = await buildWorkbenchDebugLaunchPlan(nodeTarget, context, 9231)
-      assert.deepEqual(next.process.argv, ['--inspect-brk=127.0.0.1:9231', join(root, 'main file.cjs'), ...argv])
+      assert.deepEqual(next.process.argv, [
+        '--inspect-brk=127.0.0.1:9231',
+        join(root, 'main file.cjs'),
+        ...argv,
+      ])
 
-      const runnerArgv = ['x', '--no-install', 'vitest', 'run', 'test file.ts', '-t', '^literal $(name)$', '--no-file-parallelism', '--testTimeout=0']
+      const runnerArgv = [
+        'x',
+        '--no-install',
+        'vitest',
+        'run',
+        'test file.ts',
+        '-t',
+        '^literal $(name)$',
+        '--no-file-parallelism',
+        '--testTimeout=0',
+      ]
       Object.freeze(runnerArgv)
-      const runner = await buildWorkbenchDebugLaunchPlan({
-        kind: 'inspect-process',
-        process: { kind: 'package-manager', program: 'bun', argv: runnerArgv },
-      }, context, 9232)
+      const runner = await buildWorkbenchDebugLaunchPlan(
+        {
+          kind: 'inspect-process',
+          process: { kind: 'package-manager', program: 'bun', argv: runnerArgv },
+        },
+        context,
+        9232
+      )
       assert.deepEqual(runner.process.argv, [...runnerArgv, '--inspect-brk=127.0.0.1:9232'])
       assert.equal(runner.skipInitialPause, true)
     } finally {
@@ -101,7 +130,12 @@ void describe('debugger source maps', () => {
       }),
       resolve('/project/dist')
     )
-    assert.deepEqual(rooted?.sourcePaths, [resolve('/project/lib/x.ts'), resolve('/abs/y.ts'), resolve('/abs/z.ts'), null])
+    assert.deepEqual(rooted?.sourcePaths, [
+      resolve('/project/lib/x.ts'),
+      resolve('/abs/y.ts'),
+      resolve('/abs/z.ts'),
+      null,
+    ])
   })
 
   void test('turns a position in the generated code back into the source position', () => {
@@ -133,7 +167,9 @@ void describe('debugger source maps', () => {
     assert.ok(map)
     const generated = (path: string, line: number): string => {
       const position = map.generatedPositionFor(path, line)
-      return position ? `${position.line}:${position.column} (source line ${position.originalLine})` : 'none'
+      return position
+        ? `${position.line}:${position.column} (source line ${position.originalLine})`
+        : 'none'
     }
     assert.equal(generated(resolve('/project/src/a.ts'), 0), '0:0 (source line 0)')
     // 第 1、2 行没有生成代码（空行、注释、类型声明）：顺延到第 3 行。
@@ -150,24 +186,43 @@ void describe('debugger source maps', () => {
     assert.equal(WorkbenchSourceMap.parse('{not json', resolve('/p')), null)
     assert.equal(WorkbenchSourceMap.parse('null', resolve('/p')), null)
     assert.equal(WorkbenchSourceMap.parse('"text"', resolve('/p')), null)
-    assert.equal(WorkbenchSourceMap.parse(JSON.stringify({ version: 2, sources: [], mappings: '' }), resolve('/p')), null)
-    assert.equal(WorkbenchSourceMap.parse(JSON.stringify({ version: 3, mappings: '' }), resolve('/p')), null)
+    assert.equal(
+      WorkbenchSourceMap.parse(
+        JSON.stringify({ version: 2, sources: [], mappings: '' }),
+        resolve('/p')
+      ),
+      null
+    )
+    assert.equal(
+      WorkbenchSourceMap.parse(JSON.stringify({ version: 3, mappings: '' }), resolve('/p')),
+      null
+    )
     // 分段的索引表（sections）没有 mappings：不认，按没有映射处理。
-    assert.equal(WorkbenchSourceMap.parse(JSON.stringify({ version: 3, sections: [] }), resolve('/p')), null)
+    assert.equal(
+      WorkbenchSourceMap.parse(JSON.stringify({ version: 3, sections: [] }), resolve('/p')),
+      null
+    )
 
     // 写坏了的段不拖垮整份映射：丢掉那一段。
     const damaged = WorkbenchSourceMap.parse(
       JSON.stringify({ version: 3, sources: ['a.ts'], mappings: '!!!!,AAAA' }),
       resolve('/p')
     )
-    assert.deepEqual(damaged?.originalPositionFor({ line: 0, column: 0 }), { path: resolve('/p/a.ts'), line: 0, column: 0 })
+    assert.deepEqual(damaged?.originalPositionFor({ line: 0, column: 0 }), {
+      path: resolve('/p/a.ts'),
+      line: 0,
+      column: 0,
+    })
   })
 
   void test('reads a map embedded in the sourceMappingURL comment', () => {
     const json = JSON.stringify({ version: 3, sources: ['源🧭.ts'], mappings: 'AAAA' })
     const base64 = Buffer.from(json, 'utf8').toString('base64')
     assert.equal(decodeInlineSourceMap(`data:application/json;base64,${base64}`), json)
-    assert.equal(decodeInlineSourceMap(`data:application/json;charset=utf-8;base64,${base64}`), json)
+    assert.equal(
+      decodeInlineSourceMap(`data:application/json;charset=utf-8;base64,${base64}`),
+      json
+    )
     assert.equal(decodeInlineSourceMap(`data:application/json,${encodeURIComponent(json)}`), json)
     assert.equal(decodeInlineSourceMap(`data:application/json,${json}`), json)
     // 不是内联的（一个文件路径、一个网址）：由调用方去读。
@@ -192,7 +247,12 @@ void describe('debugger script address pattern', () => {
     // 名字里的 `.`、`+`、括号都是字面量，不是正则的记号。
     assert.equal(pattern.test(join(directory, 'aab (1)xtest.ts')), false)
     assert.equal(pattern.test(`${filePath}x`), false)
-    assert.equal(pattern.test(join(tmpdir(), 'other', 'workbench-debugger-pattern', 'my project', 'a+b (1).test.ts')), false)
+    assert.equal(
+      pattern.test(
+        join(tmpdir(), 'other', 'workbench-debugger-pattern', 'my project', 'a+b (1).test.ts')
+      ),
+      false
+    )
     assert.equal(pattern.test(`${fileUrl}?v=1`), false)
   })
 })
@@ -209,9 +269,15 @@ void describe('debugger values', () => {
     assert.equal(text({ type: 'boolean', value: false }), 'boolean false')
     assert.equal(text({ type: 'number', value: 1.5 }), 'number 1.5')
     // NaN、-0、Infinity 放不进 JSON：检查器另外给一段文字。
-    assert.equal(text({ type: 'number', unserializableValue: 'NaN', description: 'NaN' }), 'number NaN')
+    assert.equal(
+      text({ type: 'number', unserializableValue: 'NaN', description: 'NaN' }),
+      'number NaN'
+    )
     assert.equal(text({ type: 'number', unserializableValue: '-0' }), 'number -0')
-    assert.equal(text({ type: 'bigint', unserializableValue: '10n', description: '10n' }), 'bigint 10n')
+    assert.equal(
+      text({ type: 'bigint', unserializableValue: '10n', description: '10n' }),
+      'bigint 10n'
+    )
     assert.equal(text({ type: 'symbol', description: 'Symbol(tag)' }), 'symbol Symbol(tag)')
     // 字符串带引号，里面的引号、换行照 JSON 转义：一眼分得清 "1" 与 1。
     assert.equal(text({ type: 'string', value: 'two "words"\n' }), 'string "two \\"words\\"\\n"')
@@ -223,14 +289,25 @@ void describe('debugger values', () => {
   })
 
   void test('keeps only the signature of a function', () => {
-    const describeFunction = (description: string): string => text({ type: 'function', description, objectId: 'f' })
-    assert.equal(describeFunction('function add(a, b) {\n  return a + b\n}'), 'function ƒ add(a, b)')
+    const describeFunction = (description: string): string =>
+      text({ type: 'function', description, objectId: 'f' })
+    assert.equal(
+      describeFunction('function add(a, b) {\n  return a + b\n}'),
+      'function ƒ add(a, b)'
+    )
     assert.equal(describeFunction('async function load() { await 1 }'), 'function ƒ load()')
     assert.equal(describeFunction('function* walk(tree) {}'), 'function ƒ walk(tree)')
     assert.equal(describeFunction('(a, b) => a + b'), 'function ƒ (a, b)')
     assert.equal(describeFunction('value => value * 2'), 'function ƒ value => value * 2')
-    assert.equal(describeFunction('class Widget extends Base {\n  constructor() {}\n}'), 'function class Widget extends Base')
-    assert.equal(toWorkbenchDebuggerValue({ type: 'function', description: 'function f() {}', objectId: 'f' }).objectId, 'f')
+    assert.equal(
+      describeFunction('class Widget extends Base {\n  constructor() {}\n}'),
+      'function class Widget extends Base'
+    )
+    assert.equal(
+      toWorkbenchDebuggerValue({ type: 'function', description: 'function f() {}', objectId: 'f' })
+        .objectId,
+      'f'
+    )
   })
 
   void test('gives objects a short preview and an id to expand them with', () => {
@@ -292,7 +369,10 @@ void describe('debugger values', () => {
           subtype: 'map',
           description: 'Map(1)',
           entries: [
-            { key: { type: 'string', description: 'key' }, value: { type: 'number', description: '1' } },
+            {
+              key: { type: 'string', description: 'key' },
+              value: { type: 'number', description: '1' },
+            },
           ],
         },
       }),
@@ -308,7 +388,10 @@ void describe('debugger values', () => {
           type: 'object',
           subtype: 'set',
           description: 'Set(2)',
-          entries: [{ value: { type: 'number', description: '1' } }, { value: { type: 'object', description: 'Object' } }],
+          entries: [
+            { value: { type: 'number', description: '1' } },
+            { value: { type: 'object', description: 'Object' } },
+          ],
         },
       }),
       'object Set(2) {1, Object}'
@@ -318,13 +401,22 @@ void describe('debugger values', () => {
         type: 'object',
         className: 'Widget',
         description: 'Widget',
-        preview: { type: 'object', description: 'Widget', properties: [{ name: 'size', type: 'number', value: '2' }] },
+        preview: {
+          type: 'object',
+          description: 'Widget',
+          properties: [{ name: 'size', type: 'number', value: '2' }],
+        },
       }),
       'object Widget {size: 2}'
     )
     // 错误只留第一行（后面是整段调用栈）；日期、正则用它自己的写法。
     assert.equal(
-      text({ type: 'object', subtype: 'error', className: 'TypeError', description: 'TypeError: not a function\n    at main (/p/a.js:1:1)' }),
+      text({
+        type: 'object',
+        subtype: 'error',
+        className: 'TypeError',
+        description: 'TypeError: not a function\n    at main (/p/a.js:1:1)',
+      }),
       'object TypeError: not a function'
     )
     assert.equal(
@@ -333,7 +425,12 @@ void describe('debugger values', () => {
         subtype: 'regexp',
         className: 'RegExp',
         description: '/a+/gu',
-        preview: { type: 'object', subtype: 'regexp', description: '/a+/gu', properties: [{ name: 'lastIndex', type: 'number', value: '0' }] },
+        preview: {
+          type: 'object',
+          subtype: 'regexp',
+          description: '/a+/gu',
+          properties: [{ name: 'lastIndex', type: 'number', value: '0' }],
+        },
       }),
       'object /a+/gu'
     )
@@ -342,12 +439,18 @@ void describe('debugger values', () => {
   })
 
   void test('does not call getters and marks variables that have no value yet', () => {
-    assert.deepEqual(toWorkbenchDebuggerVariable({ name: 'count', value: { type: 'number', value: 3 } }), {
-      name: 'count',
-      value: { type: 'number', text: '3', objectId: null },
-    })
     assert.deepEqual(
-      toWorkbenchDebuggerVariable({ name: 'computed', get: { type: 'function', description: 'get computed() {}' } }),
+      toWorkbenchDebuggerVariable({ name: 'count', value: { type: 'number', value: 3 } }),
+      {
+        name: 'count',
+        value: { type: 'number', text: '3', objectId: null },
+      }
+    )
+    assert.deepEqual(
+      toWorkbenchDebuggerVariable({
+        name: 'computed',
+        get: { type: 'function', description: 'get computed() {}' },
+      }),
       { name: 'computed', value: { type: 'accessor', text: '', objectId: null } }
     )
     // 执行还没走到声明的 let / const。
@@ -366,28 +469,46 @@ void describe('debugger launch helpers', () => {
       await writeFile(join(root, path), content)
     }
     try {
-      await write('node_modules/single/package.json', JSON.stringify({ name: 'single', bin: 'cli.js' }))
+      await write(
+        'node_modules/single/package.json',
+        JSON.stringify({ name: 'single', bin: 'cli.js' })
+      )
       await write('node_modules/single/cli.js', '')
       await write(
         'node_modules/@scope/tool/package.json',
-        JSON.stringify({ bin: { tool: './dist/tool.js', gone: './dist/gone.js', up: '../../../outside.js' } })
+        JSON.stringify({
+          bin: { tool: './dist/tool.js', gone: './dist/gone.js', up: '../../../outside.js' },
+        })
       )
       await write('node_modules/@scope/tool/dist/tool.js', '')
       await write('outside.js', '')
       await write('node_modules/broken/package.json', '{not json')
       await write('node_modules/library/package.json', JSON.stringify({ main: 'index.js' }))
       // 子包自己装了另一份：离工作目录最近的那份优先。
-      await write('packages/app/node_modules/single/package.json', JSON.stringify({ bin: { single: 'own.js' } }))
+      await write(
+        'packages/app/node_modules/single/package.json',
+        JSON.stringify({ bin: { single: 'own.js' } })
+      )
       await write('packages/app/node_modules/single/own.js', '')
       await mkdir(join(root, 'packages/app/src'), { recursive: true })
 
-      const find = (from: string, packageName: string, binName = packageName): Promise<Nullable<string>> =>
+      const find = (
+        from: string,
+        packageName: string,
+        binName = packageName
+      ): Promise<Nullable<string>> =>
         resolveWorkbenchPackageBin(join(root, from), packageName, binName)
       // 字符串 bin 只声明包名对应的入口，不能用未声明的名称启动。
       assert.equal(await find('.', 'single'), join(root, 'node_modules/single/cli.js'))
       assert.equal(await find('.', 'single', 'other'), null)
-      assert.equal(await find('packages/app/src', 'single'), join(root, 'packages/app/node_modules/single/own.js'))
-      assert.equal(await find('packages/app/src', '@scope/tool', 'tool'), join(root, 'node_modules/@scope/tool/dist/tool.js'))
+      assert.equal(
+        await find('packages/app/src', 'single'),
+        join(root, 'packages/app/node_modules/single/own.js')
+      )
+      assert.equal(
+        await find('packages/app/src', '@scope/tool', 'tool'),
+        join(root, 'node_modules/@scope/tool/dist/tool.js')
+      )
       // 没有这个入口名、入口文件不在、入口指到包外面、清单坏了、包没有可执行入口、没装、名字不像包名。
       assert.equal(await find('.', '@scope/tool', 'other'), null)
       assert.equal(await find('.', '@scope/tool', 'gone'), null)
@@ -408,11 +529,19 @@ void describe('debugger launch helpers', () => {
 
     // 端口上还没有人：等到超时，或者程序已经退出就不再等。
     const startedAt = Date.now()
-    assert.equal(await waitForInspectorEndpoint(port, { timeoutMs: 200, isCancelled: () => false }), null)
+    assert.equal(
+      await waitForInspectorEndpoint(port, { timeoutMs: 200, isCancelled: () => false }),
+      null
+    )
     assert.ok(Date.now() - startedAt >= 200)
-    assert.equal(await waitForInspectorEndpoint(port, { timeoutMs: 60_000, isCancelled: () => true }), null)
+    assert.equal(
+      await waitForInspectorEndpoint(port, { timeoutMs: 60_000, isCancelled: () => true }),
+      null
+    )
 
-    let body = JSON.stringify([{ id: 'abc-123', webSocketDebuggerUrl: 'ws://elsewhere.test:1/abc-123' }])
+    let body = JSON.stringify([
+      { id: 'abc-123', webSocketDebuggerUrl: 'ws://elsewhere.test:1/abc-123' },
+    ])
     const server: Server = createServer((request, response) => {
       if (request.url === '/json/list') response.end(body)
       else response.writeHead(404).end()
@@ -425,9 +554,17 @@ void describe('debugger launch helpers', () => {
         `ws://127.0.0.1:${port}/abc-123`
       )
       // 答话的不是检查器（标识不像、回的不是列表）：当作没就绪。
-      for (const answer of [JSON.stringify([{ id: '../x' }]), JSON.stringify({}), 'not json', '[]']) {
+      for (const answer of [
+        JSON.stringify([{ id: '../x' }]),
+        JSON.stringify({}),
+        'not json',
+        '[]',
+      ]) {
         body = answer
-        assert.equal(await waitForInspectorEndpoint(port, { timeoutMs: 150, isCancelled: () => false }), null)
+        assert.equal(
+          await waitForInspectorEndpoint(port, { timeoutMs: 150, isCancelled: () => false }),
+          null
+        )
       }
     } finally {
       await new Promise((resolve) => server.close(resolve))

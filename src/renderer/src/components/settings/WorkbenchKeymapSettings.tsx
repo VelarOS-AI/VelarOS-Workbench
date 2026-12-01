@@ -1,5 +1,8 @@
 import { ArrowCounterClockwiseIcon, WarningCircleIcon } from '@phosphor-icons/react'
-import { useWorkbenchI18n, type WorkbenchMessageKey } from '@renderer/i18n/WorkbenchLocalizationProvider'
+import {
+  useWorkbenchI18n,
+  type WorkbenchMessageKey,
+} from '@renderer/i18n/WorkbenchLocalizationProvider'
 import {
   getWorkbenchEditorCommandChords,
   WORKBENCH_EDITOR_KEYMAP_COMMANDS,
@@ -284,7 +287,10 @@ export function WorkbenchKeymapSettings({
 }
 
 /** 「编辑器按键」那一段标题下面的说明：各方案说的不一样（有没有与 Workbench 不同的键、Vim 先拿哪些键）。 */
-export const WorkbenchEditorKeysDescriptionKeys: Record<WorkbenchKeymapPresetId, WorkbenchMessageKey> = {
+export const WorkbenchEditorKeysDescriptionKeys: Record<
+  WorkbenchKeymapPresetId,
+  WorkbenchMessageKey
+> = {
   workbench: 'workbench.settingsEditorKeysDescription',
   vscode: 'workbench.settingsEditorKeysChangedDescription',
   jetbrains: 'workbench.settingsEditorKeysChangedDescription',
@@ -332,8 +338,8 @@ export function WorkbenchEditorKeysSettings({
                   <Text tone="caption" className={styles.workbenchSettingsShortcutDescription}>
                     {t('workbench.settingsEditorKeysWorkbenchKey', {
                       shortcut:
-                        workbenchChords.map(formatChord).join(' / ')
-                        || t('workbench.settingsShortcutUnassigned'),
+                        workbenchChords.map(formatChord).join(' / ') ||
+                        t('workbench.settingsShortcutUnassigned'),
                     })}
                   </Text>
                 )}

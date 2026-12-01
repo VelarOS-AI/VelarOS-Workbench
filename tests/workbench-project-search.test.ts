@@ -16,7 +16,13 @@ import {
   type WorkbenchContentSearchWorkerOptions,
   WorkbenchContentSearchWorkerSession,
 } from '../src/main/workspace/ContentSearchWorkerHost'
-import { type WorkbenchContentSearchFileResult, type WorkbenchSearchContentBatch, type WorkbenchSearchContentProgressEvent, type WorkbenchSearchContentRequest, type WorkbenchSearchContentResult } from '../src/shared/contracts/workbench'
+import {
+  type WorkbenchContentSearchFileResult,
+  type WorkbenchSearchContentBatch,
+  type WorkbenchSearchContentProgressEvent,
+  type WorkbenchSearchContentRequest,
+  type WorkbenchSearchContentResult,
+} from '../src/shared/contracts/workbench'
 import type { WorkbenchFsCallResult } from '../src/shared/workbenchFs'
 import { WorkbenchFsChannels } from '../src/shared/workbenchFs'
 
@@ -100,7 +106,8 @@ async function withProject(
     })
     await run({
       root,
-      search: (request, options) => parts.search.searchContent({ projectRoot: root, ...request }, options),
+      search: (request, options) =>
+        parts.search.searchContent({ projectRoot: root, ...request }, options),
     })
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -111,7 +118,6 @@ async function withProject(
 function pathsOf(result: WorkbenchSearchContentBatch): string[] {
   return result.files.map((file) => file.path)
 }
-
 
 void describe('project content search: which files', () => {
   void test('a Git project is listed by Git: ignored files are skipped, untracked ones searched', async () => {
@@ -171,7 +177,10 @@ void describe('project content search: which files', () => {
             moveToTrash: refuseTrash,
             searchWorker: sourceSearchWorker,
           })
-          const result = await parts.search.searchContent({ projectRoot: join(root, 'app'), query: 'needle' })
+          const result = await parts.search.searchContent({
+            projectRoot: join(root, 'app'),
+            query: 'needle',
+          })
           assert.deepEqual(pathsOf(result), ['a.ts', 'new.ts'])
         } finally {
           await rm(data, { recursive: true, force: true })
@@ -270,18 +279,16 @@ void describe('project content search: which files', () => {
 
 void describe('project content search: matches', () => {
   void test('options work as in the editor and an invalid regex is refused', async () => {
-    await withProject(
-      { 'a.ts': 'const Calc = calc(recalc)\n' },
-      async ({ search }) => {
-        const count = async (request: Omit<WorkbenchSearchContentRequest, 'projectRoot'>): Promise<number> =>
-          (await search(request)).files[0]?.matchCount ?? 0
-        assert.equal(await count({ query: 'calc' }), 3)
-        assert.equal(await count({ query: 'calc', matchCase: true }), 2)
-        assert.equal(await count({ query: 'calc', wholeWord: true }), 2)
-        assert.equal(await count({ query: 'c[a-z]+c\\b', regex: true, matchCase: true }), 2)
-        await assert.rejects(search({ query: 'calc(', regex: true }), /正则表达式有误/u)
-      }
-    )
+    await withProject({ 'a.ts': 'const Calc = calc(recalc)\n' }, async ({ search }) => {
+      const count = async (
+        request: Omit<WorkbenchSearchContentRequest, 'projectRoot'>
+      ): Promise<number> => (await search(request)).files[0]?.matchCount ?? 0
+      assert.equal(await count({ query: 'calc' }), 3)
+      assert.equal(await count({ query: 'calc', matchCase: true }), 2)
+      assert.equal(await count({ query: 'calc', wholeWord: true }), 2)
+      assert.equal(await count({ query: 'c[a-z]+c\\b', regex: true, matchCase: true }), 2)
+      await assert.rejects(search({ query: 'calc(', regex: true }), /正则表达式有误/u)
+    })
   })
 
   void test('errors are written in the interface language, in the worker too', async () => {
@@ -318,7 +325,8 @@ void describe('project content search: matches', () => {
       {
         // 「第一行\r\n中文测试」的 GBK 字节，CRLF 换行。
         'gbk.txt': Uint8Array.from([
-          0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0xb2, 0xe2, 0xca, 0xd4,
+          0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0xb2, 0xe2, 0xca,
+          0xd4,
         ]),
         'utf16.txt': Buffer.concat([
           Buffer.from([0xff, 0xfe]),
@@ -332,7 +340,15 @@ void describe('project content search: matches', () => {
           { line: 2, column: 3, endLine: 2, endColumn: 5, excerpt: '中文测试', start: 2, end: 4 },
         ])
         assert.deepEqual(pick(byPath.get('utf16.txt')), [
-          { line: 2, column: 12, endLine: 2, endColumn: 14, excerpt: 'second 中文测试', start: 9, end: 11 },
+          {
+            line: 2,
+            column: 12,
+            endLine: 2,
+            endColumn: 14,
+            excerpt: 'second 中文测试',
+            start: 9,
+            end: 11,
+          },
         ])
       }
     )
@@ -360,7 +376,10 @@ void describe('project content search: matches', () => {
       // 每个文件的上限只少列，不算截断。
       const perFile = await search({ query: 'needle', maxResultsPerFile: 1 })
       assert.equal(perFile.truncated, false)
-      assert.deepEqual(new Set(perFile.files.map((file) => `${file.matchCount}/${file.matches.length}`)), new Set(['4/1']))
+      assert.deepEqual(
+        new Set(perFile.files.map((file) => `${file.matchCount}/${file.matches.length}`)),
+        new Set(['4/1'])
+      )
 
       // 上限正好用在最后一个文件上：没有漏下的，不算截断。
       const exact = await search({ query: 'needle', limit: 24 })
@@ -372,7 +391,8 @@ void describe('project content search: matches', () => {
 void describe('project content search: streaming, cancelling and open files', () => {
   void test('batches arrive while searching and the result carries the rest', async () => {
     const files: ProjectFiles = {}
-    for (let index = 0; index < 40; index += 1) files[`src/file-${String(index).padStart(2, '0')}.ts`] = 'needle\n'
+    for (let index = 0; index < 40; index += 1)
+      files[`src/file-${String(index).padStart(2, '0')}.ts`] = 'needle\n'
     await withProject(files, async ({ search }) => {
       const batches: WorkbenchSearchContentBatch[] = []
       const result = await search({ query: 'needle' }, { onBatch: (batch) => batches.push(batch) })
@@ -488,40 +508,51 @@ void describe('project content search IPC', () => {
       onBatch: ((batch: WorkbenchSearchContentBatch) => void) | undefined
     }> = []
     let retiring = false
-    const owner = registerWorkbenchFsIpc({} as never, {
-      search: {
-        searchContent: (
-          _request: WorkbenchSearchContentRequest,
-          options: { signal?: AbortSignal; onBatch?: (batch: WorkbenchSearchContentBatch) => void }
-        ) => {
-          assert.ok(options.signal)
-          const completion = Promise.withResolvers<WorkbenchSearchContentResult>()
-          work.push({
-            signal: options.signal,
-            complete: () => completion.resolve(result),
-            onBatch: options.onBatch,
-          })
-          return completion.promise
+    const owner = registerWorkbenchFsIpc(
+      {} as never,
+      {
+        search: {
+          searchContent: (
+            _request: WorkbenchSearchContentRequest,
+            options: {
+              signal?: AbortSignal
+              onBatch?: (batch: WorkbenchSearchContentBatch) => void
+            }
+          ) => {
+            assert.ok(options.signal)
+            const completion = Promise.withResolvers<WorkbenchSearchContentResult>()
+            work.push({
+              signal: options.signal,
+              complete: () => completion.resolve(result),
+              onBatch: options.onBatch,
+            })
+            return completion.promise
+          },
         },
-      },
-    } as never, {
-      assertProjectForWebContents: (_sender: unknown, requestedRoot: string): void => {
-        assert.equal(requestedRoot, '/project')
-        if (retiring) throw new AppError('CANCELLED', 'Project is retiring.')
-      },
-    } as never)
+      } as never,
+      {
+        assertProjectForWebContents: (_sender: unknown, requestedRoot: string): void => {
+          assert.equal(requestedRoot, '/project')
+          if (retiring) throw new AppError('CANCELLED', 'Project is retiring.')
+        },
+      } as never
+    )
     let sent = 0
     const sender = Object.assign(new EventEmitter(), {
       id: 41,
       isDestroyed: () => false,
-      send: () => { sent += 1 },
+      send: () => {
+        sent += 1
+      },
     })
     const searchHandler = ipcHandlers.get(WorkbenchFsChannels.searchContent)!
     const pending: Array<Promise<WorkbenchFsCallResult<WorkbenchSearchContentResult>>> = []
-    const invoke = (searchId?: string): Promise<WorkbenchFsCallResult<WorkbenchSearchContentResult>> => {
-      const request = Promise.resolve(searchHandler(
-        { sender }, { projectRoot: '/project', query: 'needle', searchId }
-      )) as Promise<WorkbenchFsCallResult<WorkbenchSearchContentResult>>
+    const invoke = (
+      searchId?: string
+    ): Promise<WorkbenchFsCallResult<WorkbenchSearchContentResult>> => {
+      const request = Promise.resolve(
+        searchHandler({ sender }, { projectRoot: '/project', query: 'needle', searchId })
+      ) as Promise<WorkbenchFsCallResult<WorkbenchSearchContentResult>>
       pending.push(request)
       return request
     }
@@ -539,7 +570,9 @@ void describe('project content search IPC', () => {
       sender.emit('render-process-gone')
       assert.ok(work.every((search) => search.signal.aborted))
       let drained = false
-      const releasing = owner.cancelContentSearchesForSender(sender.id).then(() => { drained = true })
+      const releasing = owner.cancelContentSearchesForSender(sender.id).then(() => {
+        drained = true
+      })
       const refused = await invoke('closing')
       assert.equal(refused.ok ? undefined : refused.code, 'CLOSED')
       assert.equal(work.length, 3)
@@ -562,7 +595,9 @@ void describe('project content search IPC', () => {
       const afterRelease = invoke()
       assert.equal(work[3]!.signal.aborted, false)
       let shutdownFinished = false
-      const shutdown = owner.cancelContentSearches().then(() => { shutdownFinished = true })
+      const shutdown = owner.cancelContentSearches().then(() => {
+        shutdownFinished = true
+      })
       assert.equal(work[3]!.signal.aborted, true)
       const afterShutdown = await invoke()
       assert.equal(afterShutdown.ok ? undefined : afterShutdown.code, 'CLOSED')
@@ -579,13 +614,17 @@ void describe('project content search IPC', () => {
 
   void test('streams batches to the window that asked, can be cancelled, and validates requests', async () => {
     const files: ProjectFiles = {}
-    for (let index = 0; index < 30; index += 1) files[`f-${String(index).padStart(2, '0')}.ts`] = 'needle\n'
+    for (let index = 0; index < 30; index += 1)
+      files[`f-${String(index).padStart(2, '0')}.ts`] = 'needle\n'
     await withProject(files, async ({ root }) => {
       const data = await mkdtemp(join(tmpdir(), 'workbench-project-search-ipc-'))
       try {
         registerWorkbenchFsIpc(
           {} as never,
-          createWorkbenchAppParts(data, { moveToTrash: refuseTrash, searchWorker: sourceSearchWorker }),
+          createWorkbenchAppParts(data, {
+            moveToTrash: refuseTrash,
+            searchWorker: sourceSearchWorker,
+          }),
           projectWindow(root) as never
         )
         const searchHandler = ipcHandlers.get(WorkbenchFsChannels.searchContent)!
@@ -622,7 +661,10 @@ void describe('project content search IPC', () => {
         assert.ok(second.ok)
         assert.equal(second.value.cancelled, true)
 
-        const invalid = (await searchHandler({ sender }, { projectRoot: root, query: 'x', paths: 'a.ts' })) as WorkbenchFsCallResult<unknown>
+        const invalid = (await searchHandler(
+          { sender },
+          { projectRoot: root, query: 'x', paths: 'a.ts' }
+        )) as WorkbenchFsCallResult<unknown>
         assert.equal(invalid.ok, false)
         assert.equal(invalid.ok ? undefined : invalid.code, 'VALIDATION')
         assert.equal(sender.listenerCount('destroyed'), 0)
@@ -636,13 +678,17 @@ void describe('project content search IPC', () => {
 void describe('project content search IPC: closing the window', () => {
   void test('a window closed mid-search stops its searches; the destroyed window is not touched', async () => {
     const files: ProjectFiles = {}
-    for (let index = 0; index < 30; index += 1) files[`f-${String(index).padStart(2, '0')}.ts`] = 'needle\n'
+    for (let index = 0; index < 30; index += 1)
+      files[`f-${String(index).padStart(2, '0')}.ts`] = 'needle\n'
     await withProject(files, async ({ root }) => {
       const data = await mkdtemp(join(tmpdir(), 'workbench-project-search-ipc-'))
       try {
         registerWorkbenchFsIpc(
           {} as never,
-          createWorkbenchAppParts(data, { moveToTrash: refuseTrash, searchWorker: sourceSearchWorker }),
+          createWorkbenchAppParts(data, {
+            moveToTrash: refuseTrash,
+            searchWorker: sourceSearchWorker,
+          }),
           projectWindow(root) as never
         )
         const searchHandler = ipcHandlers.get(WorkbenchFsChannels.searchContent)!

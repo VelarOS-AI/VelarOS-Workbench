@@ -77,8 +77,8 @@ export function buildWorkbenchTerminalTheme(element: HTMLElement): ITheme {
 
 export function readWorkbenchTerminalFontFamily(element: HTMLElement): string {
   return (
-    getComputedStyle(element).getPropertyValue('--font-mono').trim()
-    || 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
+    getComputedStyle(element).getPropertyValue('--font-mono').trim() ||
+    'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
   )
 }
 
@@ -104,7 +104,8 @@ export function resolveWorkbenchTerminalFindColors(element: HTMLElement): {
 function flattenColor(color: string, background: string): string {
   if (color.length !== 9) return color.slice(0, 7)
   const alpha = Number.parseInt(color.slice(7, 9), 16) / 255
-  const channel = (hex: string, offset: number): number => Number.parseInt(hex.slice(offset, offset + 2), 16)
+  const channel = (hex: string, offset: number): number =>
+    Number.parseInt(hex.slice(offset, offset + 2), 16)
   return `#${[1, 3, 5]
     .map((offset) =>
       Math.round(channel(color, offset) * alpha + channel(background, offset) * (1 - alpha))

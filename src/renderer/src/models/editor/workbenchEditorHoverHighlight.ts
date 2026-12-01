@@ -78,7 +78,8 @@ const TS_TYPE_KEYWORD_PATTERN =
   /\b(?:readonly|string|number|boolean|bigint|symbol|undefined|null|void|never|unknown|any|object|this|true|false)\b/g
 const IDENTIFIER_PATTERN = /\b[A-Za-z_$][\w$]*\b/g
 const PASCAL_CASE_TYPE_PATTERN = /\b[A-Z][\w$]*\b/g
-const PATH_PATTERN = /(?:\/|\.\/|\.\.\/)[\w./-]+(?::\d+:\d+)?|\b[\w.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|md)\b(?::\d+:\d+)?/g
+const PATH_PATTERN =
+  /(?:\/|\.\/|\.\.\/)[\w./-]+(?::\d+:\d+)?|\b[\w.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|md)\b(?::\d+:\d+)?/g
 
 interface PlainTextMatch {
   start: number
@@ -201,7 +202,9 @@ function decorateWorkbenchEditorHoverPartSpan(
   span.dataset.hoverPart = style
 }
 
-export function tokenizeWorkbenchEditorHoverPlainText(text: string): WorkbenchEditorHoverTextToken[] {
+export function tokenizeWorkbenchEditorHoverPlainText(
+  text: string
+): WorkbenchEditorHoverTextToken[] {
   if (!text) return []
   return tokenizePlainHoverText(text)
 }

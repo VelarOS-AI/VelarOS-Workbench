@@ -218,23 +218,29 @@ export function QuickOpen({
   // 结果按「延后一步」的输入算：大项目里给几万个文件打分时，输入框照样跟手。
   const deferredQuery = useDeferredValue(manualQuery)
   const resultQuery = agentSearch?.query ?? deferredQuery
-  const parsedQuery = useMemo(() => agentSearch
-    ? { mode: 'files' as const, text: resultQuery, line: null, column: null }
-    : parseWorkbenchQuickOpenQuery(resultQuery), [agentSearch, resultQuery])
+  const parsedQuery = useMemo(
+    () =>
+      agentSearch
+        ? { mode: 'files' as const, text: resultQuery, line: null, column: null }
+        : parseWorkbenchQuickOpenQuery(resultQuery),
+    [agentSearch, resultQuery]
+  )
   const openTabPaths = useMemo(() => openTabs.map((tab) => tab.path), [openTabs])
   // 内容结果排在文件后面：够长的文件名输入才顺带搜内容（有防抖），跳行与命令模式不搜。
   const contentQuery = resultQuery.trim()
   const contentSearchEnabled =
-    isManuallyOpen && !agentSearch &&
+    isManuallyOpen &&
+    !agentSearch &&
     parsedQuery.mode === 'files' &&
     contentQuery.length >= QUICK_OPEN_CONTENT_SEARCH_MIN_LENGTH
-  const { contentSearchMatches, isSearchingContent: isSearchingManually } = useWorkbenchContentSearchController({
-    activeProject,
-    openTabs,
-    query: contentQuery,
-    enabled: contentSearchEnabled,
-    limit: QUICK_OPEN_CONTENT_SEARCH_LIMIT,
-  })
+  const { contentSearchMatches, isSearchingContent: isSearchingManually } =
+    useWorkbenchContentSearchController({
+      activeProject,
+      openTabs,
+      query: contentQuery,
+      enabled: contentSearchEnabled,
+      limit: QUICK_OPEN_CONTENT_SEARCH_LIMIT,
+    })
   const isSearchingContent = agentSearch?.searching ?? isSearchingManually
   const activeFileLineCount = useMemo(
     () =>
@@ -271,23 +277,37 @@ export function QuickOpen({
     if (agentSearch) {
       if (!agentSearch.matches.length) return []
       const isText = agentSearch.kind === 'text'
-      return [{
-        key: isText ? 'content' : 'files',
-        title: t(isText ? 'workbench.quickOpenContentResults' : 'workbench.quickOpenFileResults'),
-        rows: agentSearch.matches.map(({ path, line, column, preview }) => {
-          const slash = path.lastIndexOf('/')
-          const fileName = path.slice(slash + 1)
-          const isOpen = openTabPaths.includes(path)
-          if (line !== undefined && column !== undefined) {
-            const id = `${path}:${line}:${column}`
-            return { kind: 'content', key: id, match: { id, path, fileName, line, column, isOpen, excerpt: preview ?? '' } }
-          }
-          return {
-            kind: 'file', key: path,
-            item: { path, name: fileName, directory: path.slice(0, Math.max(0, slash)), isOpen, nameMatches: [], directoryMatches: [] },
-          }
-        }),
-      }]
+      return [
+        {
+          key: isText ? 'content' : 'files',
+          title: t(isText ? 'workbench.quickOpenContentResults' : 'workbench.quickOpenFileResults'),
+          rows: agentSearch.matches.map(({ path, line, column, preview }) => {
+            const slash = path.lastIndexOf('/')
+            const fileName = path.slice(slash + 1)
+            const isOpen = openTabPaths.includes(path)
+            if (line !== undefined && column !== undefined) {
+              const id = `${path}:${line}:${column}`
+              return {
+                kind: 'content',
+                key: id,
+                match: { id, path, fileName, line, column, isOpen, excerpt: preview ?? '' },
+              }
+            }
+            return {
+              kind: 'file',
+              key: path,
+              item: {
+                path,
+                name: fileName,
+                directory: path.slice(0, Math.max(0, slash)),
+                isOpen,
+                nameMatches: [],
+                directoryMatches: [],
+              },
+            }
+          }),
+        },
+      ]
     }
     if (parsed.mode === 'commands') {
       const matches = filterWorkbenchPaletteCommands(commands, parsed.text)
@@ -385,7 +405,11 @@ export function QuickOpen({
       sections.push({
         key: 'content',
         title: t('workbench.quickOpenContentResults'),
-        rows: contentMatches.map((match) => ({ kind: 'content', key: `content:${match.id}`, match })),
+        rows: contentMatches.map((match) => ({
+          kind: 'content',
+          key: `content:${match.id}`,
+          match,
+        })),
       })
     return sections
   }
@@ -777,7 +801,11 @@ export function QuickOpen({
           <kbd>
             {formatWorkbenchShortcutHint(
               keymap[
-                commandsMode ? 'command-palette' : inputMode === 'symbols' ? 'go-to-symbol' : 'quick-open'
+                commandsMode
+                  ? 'command-palette'
+                  : inputMode === 'symbols'
+                    ? 'go-to-symbol'
+                    : 'quick-open'
               ]
             )}
           </kbd>

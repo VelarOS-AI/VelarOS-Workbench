@@ -86,7 +86,10 @@ export function ProjectSearchForm({
   }, [panel.replaceOpen])
 
   /** 几个输入框共用的按键：开关项的快捷键；Esc 在别的框里回到查找框。用掉了返回 true。 */
-  function handleSharedKeys(event: ReactKeyboardEvent<HTMLInputElement>, inQuery: boolean): boolean {
+  function handleSharedKeys(
+    event: ReactKeyboardEvent<HTMLInputElement>,
+    inQuery: boolean
+  ): boolean {
     const optionShortcut = isApplePlatform
       ? event.altKey && event.metaKey
       : event.altKey && !event.ctrlKey
@@ -187,7 +190,8 @@ export function ProjectSearchForm({
               onChange={(event) => panel.setReplacement(event.target.value)}
               onKeyDown={(event) => {
                 if (handleSharedKeys(event, false)) return
-                if (event.key !== 'Enter' || !(isApplePlatform ? event.metaKey : event.ctrlKey)) return
+                if (event.key !== 'Enter' || !(isApplePlatform ? event.metaKey : event.ctrlKey))
+                  return
                 // ⌘Enter / Ctrl+Enter 全部替换（先确认）；焦点在输入框里，全局的「运行上次命令」不跟着跑。
                 event.preventDefault()
                 if (canReplaceAll) engine.replaceAll()
@@ -240,7 +244,11 @@ export function ProjectSearchForm({
  * 结果上方的一行：共几处、在几个文件里（或「正在搜索」）、没搜完 / 截断 / 跳过的说明，以及重搜、
  * 全部收起 / 展开。
  */
-export function ProjectSearchSummary({ engine }: { engine: WorkbenchProjectSearchEngine }): ReactElement {
+export function ProjectSearchSummary({
+  engine,
+}: {
+  engine: WorkbenchProjectSearchEngine
+}): ReactElement {
   const { t } = useWorkbenchI18n()
   const { summary } = engine
   const allCollapsed =
@@ -259,7 +267,12 @@ export function ProjectSearchSummary({ engine }: { engine: WorkbenchProjectSearc
   return (
     <div className={styles.projectSearchSummary}>
       <div className={styles.projectSearchSummaryRow}>
-        <Text truncate tone="caption" className={styles.projectSearchSummaryText} aria-live="polite">
+        <Text
+          truncate
+          tone="caption"
+          className={styles.projectSearchSummaryText}
+          aria-live="polite"
+        >
           {status}
         </Text>
         <IconButton
@@ -273,11 +286,19 @@ export function ProjectSearchSummary({ engine }: { engine: WorkbenchProjectSearc
         <IconButton
           variant="ghost"
           size="icon-sm"
-          label={allCollapsed ? t('workbench.projectSearchExpandAll') : t('workbench.projectSearchCollapseAll')}
+          label={
+            allCollapsed
+              ? t('workbench.projectSearchExpandAll')
+              : t('workbench.projectSearchCollapseAll')
+          }
           disabled={engine.files.length === 0}
           onClick={() => engine.setAllFilesCollapsed(!allCollapsed)}
         >
-          {allCollapsed ? <ArrowsOutLineVerticalIcon size={13} /> : <ArrowsInLineVerticalIcon size={13} />}
+          {allCollapsed ? (
+            <ArrowsOutLineVerticalIcon size={13} />
+          ) : (
+            <ArrowsInLineVerticalIcon size={13} />
+          )}
         </IconButton>
       </div>
       {!!engine.failure && (

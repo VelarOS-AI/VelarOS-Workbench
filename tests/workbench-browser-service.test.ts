@@ -12,10 +12,12 @@ import {
 import type { WorkbenchBrowserState } from '../src/shared/workbenchBrowser'
 
 type Call = [method: string, ...args: unknown[]]
-type RuntimeOverrides = Partial<Pick<
-  ElectronBrowserRuntimeApi,
-  'closeSession' | 'openPage' | 'presentPage' | 'getTurnContextSnapshot'
->>
+type RuntimeOverrides = Partial<
+  Pick<
+    ElectronBrowserRuntimeApi,
+    'closeSession' | 'openPage' | 'presentPage' | 'getTurnContextSnapshot'
+  >
+>
 
 /** 假的浏览器运行时：记下每次调用；需要返回值的方法按名字给。 */
 function createRig(overrides: RuntimeOverrides = {}) {
@@ -27,7 +29,8 @@ function createRig(overrides: RuntimeOverrides = {}) {
   const runtime = new Proxy(
     {},
     {
-      get: (_target, name: string) =>
+      get:
+        (_target, name: string) =>
         (...args: unknown[]) => {
           calls.push([name, ...args])
           if (name === 'closeSession' && overrides.closeSession)
@@ -35,7 +38,9 @@ function createRig(overrides: RuntimeOverrides = {}) {
               ...(args as Parameters<ElectronBrowserRuntimeApi['closeSession']>)
             )
           if (name === 'openPage' && overrides.openPage)
-            return overrides.openPage(...(args as Parameters<ElectronBrowserRuntimeApi['openPage']>))
+            return overrides.openPage(
+              ...(args as Parameters<ElectronBrowserRuntimeApi['openPage']>)
+            )
           if (name === 'presentPage' && overrides.presentPage)
             return overrides.presentPage(
               ...(args as Parameters<ElectronBrowserRuntimeApi['presentPage']>)
@@ -54,7 +59,10 @@ function createRig(overrides: RuntimeOverrides = {}) {
   const otherWindow = { id: 8 } as WebContents
   const guests = new Map<number, WebContents>([
     [101, { id: 101, isDestroyed: () => false, hostWebContents: window } as unknown as WebContents],
-    [202, { id: 202, isDestroyed: () => false, hostWebContents: otherWindow } as unknown as WebContents],
+    [
+      202,
+      { id: 202, isDestroyed: () => false, hostWebContents: otherWindow } as unknown as WebContents,
+    ],
   ])
   const service = new WorkbenchBrowserService({
     createRuntime: (received) => {
@@ -91,7 +99,10 @@ describe('Workbench agent browser service', () => {
     // 站点工作区在项目之外，按站点分格
     const context = open[2] as { url: string; workspaceRoot: string }
     assert.equal(context.url, 'https://example.com/docs')
-    assert.match(context.workspaceRoot.replaceAll('\\', '/'), /^\/data\/browser-sites\/example-com-[0-9a-f]{10}$/u)
+    assert.match(
+      context.workspaceRoot.replaceAll('\\', '/'),
+      /^\/data\/browser-sites\/example-com-[0-9a-f]{10}$/u
+    )
   })
 
   test('only http and https addresses reach the page', async () => {
@@ -100,7 +111,10 @@ describe('Workbench agent browser service', () => {
     await assert.rejects(port.enterSite('file:///etc/passwd'), /http 或 https/u)
     // 不像网址的输入是搜索词：脚本、浏览器内部页的写法变成一次搜索，页面不会跳去那些协议
     await port.enterSite('javascript:alert(1)')
-    assert.match(rig.service.state(ref).site?.url ?? '', /^https:\/\/www\.google\.com\/search\?q=javascript/u)
+    assert.match(
+      rig.service.state(ref).site?.url ?? '',
+      /^https:\/\/www\.google\.com\/search\?q=javascript/u
+    )
     await assert.rejects(
       port.navigatePage({ action: 'goto', url: 'file:///etc/hosts' }),
       /http 或 https/u
@@ -129,7 +143,10 @@ describe('Workbench agent browser service', () => {
   test('the same chat session id in two projects drives two different pages', async () => {
     const rig = createRig()
     await rig.service.conversation(ref).port(signal).enterSite('https://a.test/')
-    await rig.service.conversation({ ...ref, projectRoot: '/work/other' }).port(signal).enterSite('https://b.test/')
+    await rig.service
+      .conversation({ ...ref, projectRoot: '/work/other' })
+      .port(signal)
+      .enterSite('https://b.test/')
     const ids = rig.calls.filter(([method]) => method === 'openPage').map(([, id]) => id)
     assert.equal(ids.length, 2)
     assert.notEqual(ids[0], ids[1])
@@ -195,15 +212,30 @@ describe('Workbench agent browser service', () => {
       presentPage: async () => {
         if (holdPreparation) await presenting.promise
         return {
-          active: true, visible: true, driverKind: 'webview', url: 'https://new.test/',
-          title: null, canGoBack: false, canGoForward: false, viewport: null,
+          active: true,
+          visible: true,
+          driverKind: 'webview',
+          url: 'https://new.test/',
+          title: null,
+          canGoBack: false,
+          canGoForward: false,
+          viewport: null,
         }
       },
-      getTurnContextSnapshot: (id) => id === failedId && snapshotUrl ? {
-        url: snapshotUrl, title: null, loadState: 'loaded', lastNavigationError: null,
-        visible: true, viewport: null, pendingEvents: { dialog: 0, download: 0, permission: 0 },
-        recentErrorCount: 0, capturedAt: 0,
-      } : null,
+      getTurnContextSnapshot: (id) =>
+        id === failedId && snapshotUrl
+          ? {
+              url: snapshotUrl,
+              title: null,
+              loadState: 'loaded',
+              lastNavigationError: null,
+              visible: true,
+              viewport: null,
+              pendingEvents: { dialog: 0, download: 0, permission: 0 },
+              recentErrorCount: 0,
+              capturedAt: 0,
+            }
+          : null,
     })
     const next = { ...ref, sessionId: 'session-2' }
     const port = rig.service.conversation(ref).port(signal)
@@ -220,7 +252,14 @@ describe('Workbench agent browser service', () => {
       return true
     })
     let settled = false
-    void release.then(() => { settled = true }, () => { settled = true })
+    void release.then(
+      () => {
+        settled = true
+      },
+      () => {
+        settled = true
+      }
+    )
     await failed
     assert.equal(settled, false, 'the other session still owns its unfinished close')
     // 撤登记通知不是关闭成功；同 page 仍复用同一张失败票。
@@ -246,7 +285,14 @@ describe('Workbench agent browser service', () => {
     const closingNew = rig.service.leaveSite(ref)
     const fullyClosed = assert.doesNotReject(closingNew)
     let newClosed = false
-    void closingNew.then(() => { newClosed = true }, () => { newClosed = true })
+    void closingNew.then(
+      () => {
+        newClosed = true
+      },
+      () => {
+        newClosed = true
+      }
+    )
     oldClose.resolve()
     await Promise.resolve()
     assert.equal(newClosed, false)

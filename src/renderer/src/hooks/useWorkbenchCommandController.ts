@@ -98,9 +98,8 @@ export function useWorkbenchCommandController({
   const terminalSessionsRef = useLatest(terminalSessions)
   const [runSessions, setRunSessions] = useState<WorkbenchTerminalSessionView[]>([])
   const [activeRunSessionId, setActiveRunSessionId] = useState<Nullable<string>>(null)
-  const [lastLaunchedRun, setLastLaunchedRun] = useState<
-    Nullable<WorkbenchRunCommand & { projectId: string }>
-  >(null)
+  const [lastLaunchedRun, setLastLaunchedRun] =
+    useState<Nullable<WorkbenchRunCommand & { projectId: string }>>(null)
   const runSessionsRef = useLatest(runSessions)
   const activeProjectRef = useLatest(activeProject)
   const resourceOwnerRef = useRef<Nullable<WorkbenchCommandResourceOwner>>(null)
@@ -114,8 +113,12 @@ export function useWorkbenchCommandController({
     [commandHistory, commandSuggestions]
   )
   const rootEntrySignature = rootEntries
-    .filter((entry) => entry.type === 'file' &&
-      /^(?:package\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?)$|\.(?:csproj|slnx?)$/iu.test(entry.name)
+    .filter(
+      (entry) =>
+        entry.type === 'file' &&
+        /^(?:package\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?)$|\.(?:csproj|slnx?)$/iu.test(
+          entry.name
+        )
     )
     .map((entry) => `${entry.name}:${entry.modifiedAt ?? ''}`)
     .sort()
@@ -477,7 +480,13 @@ export function useWorkbenchCommandController({
         setLastLaunchedRun({ projectId: project.id, command, label, launch })
 
       try {
-        return await startRunSessionForProject(project, command, label?.trim() || command, launch, background)
+        return await startRunSessionForProject(
+          project,
+          command,
+          label?.trim() || command,
+          launch,
+          background
+        )
       } catch (error) {
         if (!ownsCurrentProject(owner)) return null
         const appError = AppError.from(error)

@@ -25,7 +25,10 @@ async function waitForEvent(event: Promise<void>): Promise<void> {
     await Promise.race([
       event,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('Timed out waiting for the debounced watcher event.')), 1_000)
+        timer = setTimeout(
+          () => reject(new Error('Timed out waiting for the debounced watcher event.')),
+          1_000
+        )
       }),
     ])
   } finally {

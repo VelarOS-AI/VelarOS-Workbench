@@ -1,4 +1,7 @@
-import { type SystemWorkspaceGitDiffResult, type WorkspaceGitLogEntry } from '@shared/contracts/system'
+import {
+  type SystemWorkspaceGitDiffResult,
+  type WorkspaceGitLogEntry,
+} from '@shared/contracts/system'
 import { type WorkspaceGitRef } from '@shared/contracts/workspaceGit'
 
 import { type WorkbenchI18nContextValue } from '../../i18n/WorkbenchLocalizationProvider'
@@ -99,7 +102,9 @@ function isSameWorkbenchGitLogEntry(
     commit.refs.every((ref, index) => {
       const otherRef = other.refs[index]
       return (
-        ref.kind === otherRef?.kind && ref.name === otherRef.name && !ref.current === !otherRef.current
+        ref.kind === otherRef?.kind &&
+        ref.name === otherRef.name &&
+        !ref.current === !otherRef.current
       )
     })
   )
@@ -145,13 +150,7 @@ export function appendWorkbenchGitLogPage(
  */
 export function sortWorkbenchGitRefs(refs: readonly WorkspaceGitRef[]): WorkspaceGitRef[] {
   const rank = (ref: WorkspaceGitRef): number =>
-    ref.current || ref.kind === 'head'
-      ? 0
-      : ref.kind === 'branch'
-        ? 1
-        : ref.kind === 'tag'
-          ? 2
-          : 3
+    ref.current || ref.kind === 'head' ? 0 : ref.kind === 'branch' ? 1 : ref.kind === 'tag' ? 2 : 3
   return [...refs].sort((left, right) => rank(left) - rank(right))
 }
 
@@ -226,7 +225,8 @@ function commitDiffLineKind(line: string): WorkbenchGitCommitDiffLineKind {
     line.startsWith('old mode ') ||
     line.startsWith('new mode ') ||
     line.startsWith('Binary files ')
-  ) return 'meta'
+  )
+    return 'meta'
   return 'context'
 }
 

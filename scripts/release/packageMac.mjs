@@ -26,10 +26,7 @@ const completeCredentialGroups = [
   ['APPLE_KEYCHAIN_PROFILE'],
 ]
 const publishFlags = new Set(['--publish', '-p'])
-const outputDirectoryFlags = [
-  '--config.directories.output',
-  '-c.directories.output',
-]
+const outputDirectoryFlags = ['--config.directories.output', '-c.directories.output']
 
 function hasCompleteNotarizationCredentials(environment) {
   return completeCredentialGroups.some((names) =>
@@ -73,8 +70,7 @@ function resolveNotarizationCredentials(environment = process.env) {
     return { tool: 'notarytool', appleApiKey, appleApiKeyId, appleApiIssuer }
   }
 
-  const keychainProfile =
-    readCredential(environment, 'APPLE_KEYCHAIN_PROFILE') ?? 'velaros-notary'
+  const keychainProfile = readCredential(environment, 'APPLE_KEYCHAIN_PROFILE') ?? 'velaros-notary'
   const keychain = readCredential(environment, 'APPLE_KEYCHAIN')
   return {
     tool: 'notarytool',
@@ -223,9 +219,7 @@ function buildElectronBuilderArgs(args = []) {
       index += 1
       continue
     }
-    const inlinePublishFlag = [...publishFlags].find((flag) =>
-      argument.startsWith(`${flag}=`)
-    )
+    const inlinePublishFlag = [...publishFlags].find((flag) => argument.startsWith(`${flag}=`))
     if (inlinePublishFlag) {
       if (argument.slice(inlinePublishFlag.length + 1) !== 'never') {
         throw new Error('macOS packaging must keep electron-builder publishing disabled')
@@ -274,9 +268,7 @@ async function executeReleaseCommand(command, args) {
     child.once('exit', (code, signal) => {
       if (code === 0) resolveRun()
       else {
-        rejectRun(
-          new Error(`${command} ${signal ? `received ${signal}` : `exited with ${code}`}`)
-        )
+        rejectRun(new Error(`${command} ${signal ? `received ${signal}` : `exited with ${code}`}`))
       }
     })
   })
@@ -350,19 +342,18 @@ async function verifyDmgUpdateMetadata({
   }
   if (
     metadata.path === dmgName &&
-    (metadata.size !== undefined && metadata.size !== dmgStat.size ||
+    ((metadata.size !== undefined && metadata.size !== dmgStat.size) ||
       metadata.sha512 !== actualSha512)
   ) {
-    throw new Error(`${path.basename(metadataPath)} primary artifact does not match the finalized DMG`)
+    throw new Error(
+      `${path.basename(metadataPath)} primary artifact does not match the finalized DMG`
+    )
   }
 }
 
 async function finalizeDmgUpdateMetadata(
   dmgPath,
-  {
-    buildBlockMapFile = buildBlockMap,
-    metadataFileName = 'latest-mac.yml',
-  } = {}
+  { buildBlockMapFile = buildBlockMap, metadataFileName = 'latest-mac.yml' } = {}
 ) {
   const outputDirectory = path.dirname(dmgPath)
   const dmgName = path.basename(dmgPath)

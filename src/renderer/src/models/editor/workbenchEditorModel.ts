@@ -112,9 +112,7 @@ function matchCodeSymbol(
   return null
 }
 
-function mapLanguageServiceSymbolKind(
-  kind: string
-): WorkbenchEditorOutlineKind {
+function mapLanguageServiceSymbolKind(kind: string): WorkbenchEditorOutlineKind {
   switch (kind) {
     case 'class':
     case 'constant':
@@ -160,7 +158,8 @@ export function buildWorkbenchEditorOutline(
     column: number
   }>
 ): WorkbenchEditorOutlineItem[] {
-  if (languageServiceSymbols && languageServiceSymbols.length > 0) return buildWorkbenchEditorOutlineFromLanguageService(languageServiceSymbols)
+  if (languageServiceSymbols && languageServiceSymbols.length > 0)
+    return buildWorkbenchEditorOutlineFromLanguageService(languageServiceSymbols)
   const isMarkdown = /\.(md|mdx)$/i.test(path)
   const items: WorkbenchEditorOutlineItem[] = []
 

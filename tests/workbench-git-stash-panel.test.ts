@@ -60,18 +60,30 @@ void describe('Workbench Git stash presentation', () => {
     assert.equal(isSameWorkbenchGitStashList([first, second], [{ ...first }, { ...second }]), true)
     assert.equal(isSameWorkbenchGitStashList([first, second], [first]), false)
     assert.equal(
-      isSameWorkbenchGitStashList([first, second], [
-        { ...second, index: 0 },
-        { ...first, index: 1 },
-      ]),
+      isSameWorkbenchGitStashList(
+        [first, second],
+        [
+          { ...second, index: 0 },
+          { ...first, index: 1 },
+        ]
+      ),
       false
     )
   })
 
   void test('untracked files are only taken along by default when nothing else can be stashed', () => {
-    assert.equal(shouldWorkbenchGitStashIncludeUntrackedByDefault({ tracked: 2, untracked: 3 }), false)
-    assert.equal(shouldWorkbenchGitStashIncludeUntrackedByDefault({ tracked: 0, untracked: 3 }), true)
-    assert.equal(shouldWorkbenchGitStashIncludeUntrackedByDefault({ tracked: 0, untracked: 0 }), false)
+    assert.equal(
+      shouldWorkbenchGitStashIncludeUntrackedByDefault({ tracked: 2, untracked: 3 }),
+      false
+    )
+    assert.equal(
+      shouldWorkbenchGitStashIncludeUntrackedByDefault({ tracked: 0, untracked: 3 }),
+      true
+    )
+    assert.equal(
+      shouldWorkbenchGitStashIncludeUntrackedByDefault({ tracked: 0, untracked: 0 }),
+      false
+    )
   })
 
   void test('stashing is reachable from the commit panel, the stashes from the Git tool window', () => {

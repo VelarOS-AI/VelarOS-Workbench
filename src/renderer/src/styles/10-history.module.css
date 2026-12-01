@@ -254,7 +254,7 @@
 .fileHistoryRoot .historyTimelineRow:hover {
   background: var(--workbench-hover);
 }
-.fileHistoryRoot .historyTimelineRow[data-active='true'] {
+.fileHistoryRoot .historyTimelineRow[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 .fileHistoryRoot .historyTimelinePrimary {
@@ -262,7 +262,7 @@
   font-size: 12px;
   font-weight: 400;
 }
-.fileHistoryRoot .historyTimelineRow[data-active='true'] .historyTimelinePrimary {
+.fileHistoryRoot .historyTimelineRow[data-active="true"] .historyTimelinePrimary {
   color: var(--workbench-theme-color);
   font-weight: 500;
 }
@@ -278,10 +278,10 @@
 .fileHistoryRoot .historyTimelineDot {
   box-shadow: 0 0 0 3px var(--workbench-surface-muted);
 }
-.fileHistoryRoot .historyTimelineRow[data-active='true'] .historyTimelineDot {
+.fileHistoryRoot .historyTimelineRow[data-active="true"] .historyTimelineDot {
   --timeline-node-color: var(--workbench-theme-color);
 }
-.fileHistoryRoot .historyTimelineDot[data-special='true'] {
+.fileHistoryRoot .historyTimelineDot[data-special="true"] {
   background: var(--workbench-surface-muted);
 }
 .fileHistoryRoot .editorHistoryDiffLabel {
@@ -313,7 +313,7 @@
   background: var(--workbench-editor-bg, var(--card));
   color: var(--workbench-editor-fg, var(--foreground));
   font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
   font-size: var(--workbench-editor-font-size);
   line-height: var(--workbench-editor-line-height);
@@ -430,16 +430,16 @@
   flex: 1 1 0;
 }
 
-.workbenchDiffPanes[data-layout='unified'] > [data-pane='secondary'] {
+.workbenchDiffPanes[data-layout="unified"] > [data-pane="secondary"] {
   display: none;
 }
 
-.workbenchDiffPanes[data-layout='split'] > [data-pane='secondary'] {
+.workbenchDiffPanes[data-layout="split"] > [data-pane="secondary"] {
   border-right: 1px solid var(--workbench-border);
 }
 
 /* 工具栏上的并排开关：并排开着时按钮是按下去的样子。 */
-.diffLayoutToggle[aria-pressed='true'] {
+.diffLayoutToggle[aria-pressed="true"] {
   background: var(--workbench-hover);
   color: var(--workbench-theme-color);
 }
@@ -455,7 +455,7 @@
   line-height: 16px;
 }
 
-:global(.cm-editor .cm-diffHunkActions[aria-hidden='true']) {
+:global(.cm-editor .cm-diffHunkActions[aria-hidden="true"]) {
   visibility: hidden;
 }
 
@@ -498,7 +498,7 @@
 }
 
 .historyTimelineRow:hover,
-.historyTimelineRow[data-active='true'] {
+.historyTimelineRow[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 
@@ -509,7 +509,7 @@
 
 /* 连接线取当前节点颜色的淡化版，形成按时间段渐变的 git-graph 轨道。 */
 .historyTimelineRail::before {
-  content: '';
+  content: "";
   position: absolute;
   top: 0;
   bottom: 0;
@@ -543,14 +543,14 @@
   box-shadow: 0 0 0 3px var(--workbench-editor-bg, var(--card));
 }
 
-.historyTimelineRow[data-active='true'] .historyTimelineDot {
+.historyTimelineRow[data-active="true"] .historyTimelineDot {
   box-shadow:
     0 0 0 3px var(--workbench-editor-bg, var(--card)),
     0 0 0 6px color-mix(in oklab, var(--timeline-node-color, var(--status-violet)) 26%, transparent);
 }
 
 /* 定点特殊节点（当前/HEAD）：靶心——外圈描边 + 中心实点。 */
-.historyTimelineDot[data-special='true'] {
+.historyTimelineDot[data-special="true"] {
   margin-top: 5px;
   width: 12px;
   height: 12px;
@@ -558,8 +558,8 @@
   border: 2px solid var(--timeline-node-color, var(--status-violet));
 }
 
-.historyTimelineDot[data-special='true']::after {
-  content: '';
+.historyTimelineDot[data-special="true"]::after {
+  content: "";
   position: absolute;
   inset: 0;
   margin: auto;

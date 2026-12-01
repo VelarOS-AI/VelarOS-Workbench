@@ -5,7 +5,9 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import { readWorkbenchChatImages } from '../standaloneChatImageAttachments'
 import { resolveStandaloneChatSessionProjectRoot } from '../standaloneChatSessionRegistry'
 
-type ConversationGoalLifecycleResult = Awaited<ReturnType<ConversationActionPort['getGoalLifecycle']>>
+type ConversationGoalLifecycleResult = Awaited<
+  ReturnType<ConversationActionPort['getGoalLifecycle']>
+>
 
 /** 目标卡上次读到的版本：改目标时按它核对（目标已变就拒绝，界面刷新后重试）；每个会话一份，有上限。 */
 const goalRevisions = new Map<string, number>()

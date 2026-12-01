@@ -33,8 +33,11 @@ function allowsInteractivePointerLock(
   requestingUrl: string
 ): boolean {
   try {
-    if (!webContents || webContents.isDestroyed() || !state.isInteractiveGuest(webContents)) return false
-    const pageUrl = normalizeWorkbenchBrowserPageUrl(webContents.getURL(), { allowAboutBlank: false })
+    if (!webContents || webContents.isDestroyed() || !state.isInteractiveGuest(webContents))
+      return false
+    const pageUrl = normalizeWorkbenchBrowserPageUrl(webContents.getURL(), {
+      allowAboutBlank: false,
+    })
     const requestUrl = normalizeWorkbenchBrowserPageUrl(requestingUrl, { allowAboutBlank: false })
     return !!pageUrl && !!requestUrl && new URL(pageUrl).origin === new URL(requestUrl).origin
   } catch {
@@ -54,10 +57,10 @@ function getOrCreatePolicyState(
     installed: false,
     isInteractiveGuest: () => false,
     check: (webContents, permission, requestingOrigin, details) =>
-      permission === 'pointerLock'
-      && allowsInteractivePointerLock(state, webContents, requestingOrigin)
-      && (details.requestingUrl === undefined
-        || allowsInteractivePointerLock(state, webContents, details.requestingUrl)),
+      permission === 'pointerLock' &&
+      allowsInteractivePointerLock(state, webContents, requestingOrigin) &&
+      (details.requestingUrl === undefined ||
+        allowsInteractivePointerLock(state, webContents, details.requestingUrl)),
     gateway: (webContents, permission, callback, details) => {
       if (permission === 'pointerLock') {
         // 人工预览与已呈现的 Agent 页面共用交互策略；用户手势约束和 Esc 释放由 Chromium 执行。

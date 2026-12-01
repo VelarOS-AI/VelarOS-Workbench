@@ -10,10 +10,7 @@ export type WorkbenchEditorZoomMenuCommand = Extract<
   'zoom-editor-in' | 'zoom-editor-out' | 'zoom-editor-reset'
 >
 
-type WorkbenchEditorZoomInput = Pick<
-  Input,
-  'alt' | 'code' | 'control' | 'key' | 'meta' | 'type'
->
+type WorkbenchEditorZoomInput = Pick<Input, 'alt' | 'code' | 'control' | 'key' | 'meta' | 'type'>
 
 /**
  * 把 Electron 的主修饰键缩放输入翻译成“编辑器字号”命令。
@@ -33,7 +30,8 @@ export function getWorkbenchEditorZoomMenuCommand(
     input.key === '=' ||
     input.code === 'Equal' ||
     input.code === 'NumpadAdd'
-  ) return 'zoom-editor-in'
+  )
+    return 'zoom-editor-in'
   if (input.key === '0' || input.code === 'Digit0' || input.code === 'Numpad0')
     return 'zoom-editor-reset'
 

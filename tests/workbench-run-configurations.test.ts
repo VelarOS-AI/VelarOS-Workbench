@@ -107,10 +107,7 @@ void describe('run configuration environment variables', () => {
       { line: 8, text: 'no equals sign', reason: 'missing-equals' },
       { line: 9, text: '1BAD=value', reason: 'invalid-name' },
     ])
-    assert.equal(
-      formatWorkbenchRunEnvironmentText({ A: '1', B: 'two words' }),
-      'A=1\nB=two words'
-    )
+    assert.equal(formatWorkbenchRunEnvironmentText({ A: '1', B: 'two words' }), 'A=1\nB=two words')
     assert.deepEqual(parseWorkbenchRunEnvironmentText('').environment, {})
   })
 
@@ -167,7 +164,12 @@ void describe('named run configurations', () => {
           'not an object',
           null,
           // Node 程序：脚本必须在项目里；命令那一栏不算数。
-          { ...Server, command: 'ignored', script: './packages/api//src/server.js', args: '  --port 4100 ' },
+          {
+            ...Server,
+            command: 'ignored',
+            script: './packages/api//src/server.js',
+            args: '  --port 4100 ',
+          },
           { ...Server, id: 'outside', script: '../outside.js' },
           { ...Server, id: 'no-script', script: ' ' },
           // 认不出的种类当命令型：有命令就留下，没有就丢掉。
@@ -186,8 +188,23 @@ void describe('named run configurations', () => {
     ])
     // 存着的配置没有「种类」这一栏（更早存的）：就是命令型。
     assert.deepEqual(
-      normalizeWorkbenchNamedRunConfiguration({ id: 'old', name: 'Old', command: 'make', cwd: '', env: {} }),
-      { id: 'old', name: 'Old', type: 'command', command: 'make', script: '', args: '', cwd: '', env: {} }
+      normalizeWorkbenchNamedRunConfiguration({
+        id: 'old',
+        name: 'Old',
+        command: 'make',
+        cwd: '',
+        env: {},
+      }),
+      {
+        id: 'old',
+        name: 'Old',
+        type: 'command',
+        command: 'make',
+        script: '',
+        args: '',
+        cwd: '',
+        env: {},
+      }
     )
     assert.deepEqual(readWorkbenchNamedRunConfigurations('project-b', storage), [])
 
@@ -213,10 +230,10 @@ void describe('named run configurations', () => {
     )
 
     assert.equal(saveWorkbenchNamedRunConfigurations('project-a', [Server], storage, null).ok, true)
-    assert.deepEqual(
-      JSON.parse(storage.values.get(RUN_CONFIGURATIONS_STORAGE_KEY)!),
-      { 'project-a': [Server], 'project-b': otherProject }
-    )
+    assert.deepEqual(JSON.parse(storage.values.get(RUN_CONFIGURATIONS_STORAGE_KEY)!), {
+      'project-a': [Server],
+      'project-b': otherProject,
+    })
     assert.equal(saveWorkbenchNamedRunConfigurations('project-a', [], storage, null).ok, true)
     assert.equal(
       storage.values.get(RUN_CONFIGURATIONS_STORAGE_KEY),
@@ -296,7 +313,9 @@ void describe('named run configurations', () => {
     const events: string[] = []
     saveWorkbenchNamedRunConfigurations('project-a', [Dev], createStorage(), {
       dispatchEvent: (event: Event) => {
-        events.push(`${event.type}:${(event as CustomEvent<{ projectId: string }>).detail.projectId}`)
+        events.push(
+          `${event.type}:${(event as CustomEvent<{ projectId: string }>).detail.projectId}`
+        )
         return true
       },
     })
@@ -318,7 +337,12 @@ void describe('named run configurations', () => {
     assert.equal(validateWorkbenchRunConfigurationDraft(draft), null)
     assert.deepEqual(buildWorkbenchRunConfigurationFromDraft(draft), Dev)
 
-    const edited = { ...draft, name: '  Web  ', cwd: './apps/web/', envText: 'PORT=5173\n\n# note\n' }
+    const edited = {
+      ...draft,
+      name: '  Web  ',
+      cwd: './apps/web/',
+      envText: 'PORT=5173\n\n# note\n',
+    }
     assert.deepEqual(buildWorkbenchRunConfigurationFromDraft(edited), {
       ...Dev,
       name: 'Web',
@@ -346,7 +370,11 @@ void describe('named run configurations', () => {
     assert.deepEqual(buildWorkbenchRunConfigurationFromDraft(draft), Server)
 
     // 换种类时另一边输入框里的字留在草稿里（换回来还在），存的时候只留这个种类用得上的。
-    const switched = { ...toWorkbenchRunConfigurationDraft(Dev), type: 'node' as const, script: 'src/main.ts' }
+    const switched = {
+      ...toWorkbenchRunConfigurationDraft(Dev),
+      type: 'node' as const,
+      script: 'src/main.ts',
+    }
     assert.equal(validateWorkbenchRunConfigurationDraft(switched), null)
     assert.deepEqual(buildWorkbenchRunConfigurationFromDraft(switched), {
       ...Dev,
@@ -355,9 +383,12 @@ void describe('named run configurations', () => {
       script: 'src/main.ts',
     })
 
-    assert.deepEqual(validateWorkbenchRunConfigurationDraft({ ...draft, script: '  ', command: '' }), {
-      script: 'required',
-    })
+    assert.deepEqual(
+      validateWorkbenchRunConfigurationDraft({ ...draft, script: '  ', command: '' }),
+      {
+        script: 'required',
+      }
+    )
     assert.deepEqual(validateWorkbenchRunConfigurationDraft({ ...draft, script: '/etc/passwd' }), {
       script: 'outside-project',
     })
@@ -371,7 +402,16 @@ void describe('named run configurations', () => {
     assert.match(created.id, /^run-configuration-/u)
     assert.deepEqual(
       { ...created, id: '' },
-      { id: '', name: 'Untitled', type: 'command', command: '', script: '', args: '', cwd: '', envText: '' }
+      {
+        id: '',
+        name: 'Untitled',
+        type: 'command',
+        command: '',
+        script: '',
+        args: '',
+        cwd: '',
+        envText: '',
+      }
     )
 
     const copy = duplicateWorkbenchRunConfigurationDraft(
@@ -402,7 +442,10 @@ void describe('named run configurations', () => {
     assert.equal(describeWorkbenchRunConfiguration(Dev), 'bun run dev · packages/api')
     assert.equal(describeWorkbenchRunConfiguration({ ...Dev, cwd: '' }), 'bun run dev')
     // 调试只对 Node 程序有意义：命令型配置要求调试也照常运行。
-    assert.deepEqual(buildWorkbenchRunConfigurationLaunch(Dev, true), buildWorkbenchRunConfigurationLaunch(Dev))
+    assert.deepEqual(
+      buildWorkbenchRunConfigurationLaunch(Dev, true),
+      buildWorkbenchRunConfigurationLaunch(Dev)
+    )
   })
 
   void test('a Node program runs as `node script args` and can be debugged', () => {
@@ -444,18 +487,44 @@ void describe('named run configurations', () => {
     const rawArgs = '--value "$NAME" %PATH% $(echo marker)'
     const script = 'src/a "quoted" 100%.js'
     const raw = { ...Server, script, args: rawArgs }
-    assert.deepEqual(buildWorkbenchRunConfigurationLaunch(raw).process, { kind: 'node-script', script, args: rawArgs })
-    assert.deepEqual(buildWorkbenchRunConfigurationLaunch(raw, true).debug?.target, { kind: 'node-script', script, args: rawArgs })
+    assert.deepEqual(buildWorkbenchRunConfigurationLaunch(raw).process, {
+      kind: 'node-script',
+      script,
+      args: rawArgs,
+    })
+    assert.deepEqual(buildWorkbenchRunConfigurationLaunch(raw, true).debug?.target, {
+      kind: 'node-script',
+      script,
+      args: rawArgs,
+    })
   })
 
   void test('a running card belongs to the configuration that started it, not to its command', () => {
     const sessions = [
       { id: 'plain', command: 'bun run dev', isRunning: true },
-      { id: 'configured', command: 'bun run dev', isRunning: true, launch: { configurationId: Dev.id } },
-      { id: 'other', command: 'bun run dev', isRunning: true, launch: { configurationId: 'other' } },
-      { id: 'stopped', command: 'bun run dev', isRunning: false, launch: { configurationId: Dev.id } },
+      {
+        id: 'configured',
+        command: 'bun run dev',
+        isRunning: true,
+        launch: { configurationId: Dev.id },
+      },
+      {
+        id: 'other',
+        command: 'bun run dev',
+        isRunning: true,
+        launch: { configurationId: 'other' },
+      },
+      {
+        id: 'stopped',
+        command: 'bun run dev',
+        isRunning: false,
+        launch: { configurationId: Dev.id },
+      },
     ]
-    assert.equal(findLastRunningWorkbenchRunSession('bun run dev', sessions, Dev.id)?.id, 'configured')
+    assert.equal(
+      findLastRunningWorkbenchRunSession('bun run dev', sessions, Dev.id)?.id,
+      'configured'
+    )
     assert.equal(findLastRunningWorkbenchRunSession('bun run dev', sessions)?.id, 'plain')
     assert.equal(findLastRunningWorkbenchRunSession('bun run dev', sessions, 'missing'), undefined)
 
@@ -466,10 +535,16 @@ void describe('named run configurations', () => {
         id: 'debugging',
         command: 'node src/server.js',
         isRunning: true,
-        launch: { configurationId: Dev.id, debug: { target: { kind: 'node-script' as const, script: 'a.js', args: '' } } },
+        launch: {
+          configurationId: Dev.id,
+          debug: { target: { kind: 'node-script' as const, script: 'a.js', args: '' } },
+        },
       },
     ]
-    assert.equal(findLastRunningWorkbenchRunSession('bun run dev', debugging, Dev.id)?.id, 'configured')
+    assert.equal(
+      findLastRunningWorkbenchRunSession('bun run dev', debugging, Dev.id)?.id,
+      'configured'
+    )
     assert.equal(findLastRunningWorkbenchRunSession('', debugging, Dev.id, true)?.id, 'debugging')
     assert.equal(findLastRunningWorkbenchRunSession('', sessions, Dev.id, true), undefined)
   })
@@ -480,7 +555,10 @@ void describe('named run configurations', () => {
       configurationId: '',
     })
     assert.deepEqual(
-      normalizeWorkbenchProjectRunSettings({ command: ' npm start ', configurationId: ` ${Dev.id} ` }),
+      normalizeWorkbenchProjectRunSettings({
+        command: ' npm start ',
+        configurationId: ` ${Dev.id} `,
+      }),
       { command: 'npm start', configurationId: Dev.id }
     )
     assert.deepEqual(
@@ -491,8 +569,16 @@ void describe('named run configurations', () => {
 
   void test('roundtrips generated startup targets without reinterpreting display text', () => {
     const storage = createStorage()
-    const run = buildWorkbenchPackageScriptRunCommand({ packageJsonPath: 'packages/a %quoted/package.json', packageManager: 'npm', scriptName: 'dev "quoted" $(echo marker)' })
-    const settings = { command: run.command, configurationId: '', launch: { ...run.launch, env: { LITERAL: '"$HOME" %PATH%' } } }
+    const run = buildWorkbenchPackageScriptRunCommand({
+      packageJsonPath: 'packages/a %quoted/package.json',
+      packageManager: 'npm',
+      scriptName: 'dev "quoted" $(echo marker)',
+    })
+    const settings = {
+      command: run.command,
+      configurationId: '',
+      launch: { ...run.launch, env: { LITERAL: '"$HOME" %PATH%' } },
+    }
     const saved = saveWorkbenchProjectRunSettings('/workspace', settings, storage, {
       dispatchEvent: () => true,
     } as unknown as Window)
@@ -500,8 +586,17 @@ void describe('named run configurations', () => {
     const restored = readWorkbenchProjectRunSettings('/workspace', storage)
     assert.deepEqual(restored, settings)
     assert.notEqual(restored.launch?.process, settings.launch.process)
-    assert.deepEqual(normalizeWorkbenchProjectRunSettings({ command: run.command, configurationId: '' }), { command: run.command, configurationId: '' })
-    assert.deepEqual(normalizeWorkbenchProjectRunSettings({ ...settings, launch: { process: { kind: 'package-manager', program: 'npm', argv: [7] } } } as never), { command: '', configurationId: '' })
+    assert.deepEqual(
+      normalizeWorkbenchProjectRunSettings({ command: run.command, configurationId: '' }),
+      { command: run.command, configurationId: '' }
+    )
+    assert.deepEqual(
+      normalizeWorkbenchProjectRunSettings({
+        ...settings,
+        launch: { process: { kind: 'package-manager', program: 'npm', argv: [7] } },
+      } as never),
+      { command: '', configurationId: '' }
+    )
   })
 
   void test('saves startup selection against the latest table and announces the persisted value', () => {
@@ -526,7 +621,10 @@ void describe('named run configurations', () => {
     const saved = saveWorkbenchProjectRunSettings('/workspace', settings, storage, {
       dispatchEvent: (event: Event) => {
         assert.equal(storage.values.get(PROJECT_RUN_SETTINGS_STORAGE_KEY), expected)
-        assert.deepEqual((event as CustomEvent<unknown>).detail, { projectRoot: '/workspace', settings })
+        assert.deepEqual((event as CustomEvent<unknown>).detail, {
+          projectRoot: '/workspace',
+          settings,
+        })
         events.push(event.type)
         return true
       },
@@ -539,7 +637,15 @@ void describe('named run configurations', () => {
   })
 
   void test('rejects failed startup settings reads and writes without changing storage or broadcasting', () => {
-    for (const failure of ['read', 'empty', 'json', 'array', 'null', 'primitive', 'write'] as const) {
+    for (const failure of [
+      'read',
+      'empty',
+      'json',
+      'array',
+      'null',
+      'primitive',
+      'write',
+    ] as const) {
       const previous = JSON.stringify({
         '/workspace': { command: '', configurationId: Dev.id },
         '/other': { command: 'bun run test', configurationId: '' },
@@ -596,23 +702,37 @@ void describe('named run configurations', () => {
     assert.match(toolbar, /topRun\.editConfigurations\(\)/u)
     assert.match(toolbar, /topRun\.runConfiguration\(configurationId\)/u)
     // 菜单能用键盘走，与工作台里别的菜单同一套（↑ ↓ Home End）；输入框里的 Home / End 留给那段文字。
-    assert.match(toolbar, /role="menu"\s+aria-label=\{placeholder\}\s+onKeyDown=\{handleMenuKeyDown\}/u)
+    assert.match(
+      toolbar,
+      /role="menu"\s+aria-label=\{placeholder\}\s+onKeyDown=\{handleMenuKeyDown\}/u
+    )
     assert.match(toolbar, /if \(!input\) \{\s+handleWorkbenchMenuKeyDown\(event\)/u)
     // 菜单里的每个按钮都是菜单项（输入框旁的「保存」是表单自己的提交按钮）。
     const menuStart = toolbar.indexOf('aria-label={placeholder}')
     assert.notEqual(menuStart, -1)
     const menu = toolbar.slice(menuStart, toolbar.indexOf('</AnchoredPopover>', menuStart))
     const buttons = [...menu.matchAll(/<button\s[^>]*>/gu)].map((match) => match[0])
-    assert.match(menu, /role="menuitem"\s+className=\{styles.runActionRowButton\}\s+title=\{runTitle\}/u)
+    assert.match(
+      menu,
+      /role="menuitem"\s+className=\{styles.runActionRowButton\}\s+title=\{runTitle\}/u
+    )
     assert.deepEqual(
-      buttons.filter((button) => !/role="menuitem(?:radio)?"/u.test(button)).map((button) => /type="(\w+)"/u.exec(button)?.[1]),
+      buttons
+        .filter((button) => !/role="menuitem(?:radio)?"/u.test(button))
+        .map((button) => /type="(\w+)"/u.exec(button)?.[1]),
       ['submit']
     )
 
     const controller = readSource('src/renderer/src/hooks/useWorkbenchCommandController.ts')
     // 起卡与重启走同一个函数，它把工作目录和环境变量交给主进程（运行走终端，调试走调试器，两条路都交）。
-    assert.match(controller, /\.\.\.\(launch\?\.process \? \{ initialProcess: launch\.process \} : \{ initialCommand: command \}\),\n\s+cwd: launch\?\.cwd,\n\s+env: launch\?\.env,/u)
-    assert.match(controller, /target: launch\.debug\.target,\n\s+cwd: launch\.cwd,\n\s+env: launch\.env,/u)
+    assert.match(
+      controller,
+      /\.\.\.\(launch\?\.process \? \{ initialProcess: launch\.process \} : \{ initialCommand: command \}\),\n\s+cwd: launch\?\.cwd,\n\s+env: launch\?\.env,/u
+    )
+    assert.match(
+      controller,
+      /target: launch\.debug\.target,\n\s+cwd: launch\.cwd,\n\s+env: launch\.env,/u
+    )
     assert.equal(
       controller.match(/await startRunSessionProcess\(project, command, launch\)/gu)?.length,
       2
@@ -645,5 +765,4 @@ void describe('named run configurations', () => {
     // 指针还停在 ▶ 上：菜单开着时悬停说明不出来，免得盖住最上面的运行配置。
     assert.match(toolbar, /<BubbleTooltip[\s\S]{0,200}disabled=\{menuOpen\}/u)
   })
-
 })

@@ -235,10 +235,16 @@ void describe('content search worker session', () => {
       const request = worker.requests[0]!
       assert.equal(request.locale, 'en-US')
       worker.reply({ id: request.id, kind: 'file', path: 'slow.ts' })
-      await assert.rejects(searching, rejectsWith('TIMEOUT', /^Matching in slow\.ts took too long/u))
+      await assert.rejects(
+        searching,
+        rejectsWith('TIMEOUT', /^Matching in slow\.ts took too long/u)
+      )
 
       setWorkbenchMainLocale('zh-CN')
-      const replacing = session.replace({ content: 'a', query: Task.query, replacement: 'b' }, 'a.ts')
+      const replacing = session.replace(
+        { content: 'a', query: Task.query, replacement: 'b' },
+        'a.ts'
+      )
       assert.equal(workers[1]!.requests[0]!.locale, 'zh-CN')
       const cancelled = assert.rejects(replacing, rejectsWith('CANCELLED', /搜索已结束/u))
       await session.close()

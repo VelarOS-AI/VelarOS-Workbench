@@ -144,7 +144,9 @@ export class TerminalSessions {
     private readonly pathResolver: PathResolver,
     private readonly commandHelper: CommandHelper,
     private readonly ptyFactory: WorkbenchPtyFactory = nodePtyFactory,
-    private readonly loginEnvironment: () => Promise<NodeJS.ProcessEnv> = async () => ({ ...process.env })
+    private readonly loginEnvironment: () => Promise<NodeJS.ProcessEnv> = async () => ({
+      ...process.env,
+    })
   ) {}
 
   public startTerminalSession(
@@ -152,32 +154,38 @@ export class TerminalSessions {
     onOutput: (event: WorkbenchTerminalOutputEvent) => void,
     ownerId: Nullable<number> = null
   ): Promise<WorkbenchTerminalStartResult> {
-    return this.startSession(async (signal) => {
-      if (request.initialCommand !== undefined && request.initialProcess !== undefined)
-        throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
-      const context = await this.prepareProcessContext(request, signal, ownerId)
-      if (request.initialProcess) return {
-          context,
-          process: await resolveWorkbenchProcessLaunch(request.initialProcess, context),
-        }
-      const command = request.initialCommand?.trim()
-      const shellPath = currentPlatform.getPreferredShellPath(context.env)
-      const shell = command
-        ? currentPlatform.getShellCommandSpec(command, { shellPath, env: context.env })
-        : {
-            file: shellPath,
-            args: currentPlatform.getInteractiveShellArgs({ shellPath, env: context.env }),
-            windowsVerbatimArguments: false,
+    return this.startSession(
+      async (signal) => {
+        if (request.initialCommand !== undefined && request.initialProcess !== undefined)
+          throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+        const context = await this.prepareProcessContext(request, signal, ownerId)
+        if (request.initialProcess)
+          return {
+            context,
+            process: await resolveWorkbenchProcessLaunch(request.initialProcess, context),
           }
-      return {
-        context,
-        process: {
-          file: shell.file,
-          argv: shell.args,
-          windowsVerbatimArguments: shell.windowsVerbatimArguments,
-        },
-      }
-    }, onOutput, ownerId, request)
+        const command = request.initialCommand?.trim()
+        const shellPath = currentPlatform.getPreferredShellPath(context.env)
+        const shell = command
+          ? currentPlatform.getShellCommandSpec(command, { shellPath, env: context.env })
+          : {
+              file: shellPath,
+              args: currentPlatform.getInteractiveShellArgs({ shellPath, env: context.env }),
+              windowsVerbatimArguments: false,
+            }
+        return {
+          context,
+          process: {
+            file: shell.file,
+            argv: shell.args,
+            windowsVerbatimArguments: shell.windowsVerbatimArguments,
+          },
+        }
+      },
+      onOutput,
+      ownerId,
+      request
+    )
   }
 
   /** Main 调试启动复用同一份已解析上下文；不再将展示命令送回 shell。 */
@@ -188,10 +196,15 @@ export class TerminalSessions {
     ownerId: Nullable<number> = null,
     dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'> = {}
   ): Promise<WorkbenchTerminalStartResult> {
-    return this.startSession(async (signal) => ({
-      context: { ...context, signal: AbortSignal.any([context.signal, signal]) },
-      process: { ...spec, argv: [...spec.argv] },
-    }), onOutput, ownerId, dimensions)
+    return this.startSession(
+      async (signal) => ({
+        context: { ...context, signal: AbortSignal.any([context.signal, signal]) },
+        process: { ...spec, argv: [...spec.argv] },
+      }),
+      onOutput,
+      ownerId,
+      dimensions
+    )
   }
 
   /** CLI 解析与最终启动共用已校验目录和登录环境快照。 */
@@ -251,12 +264,16 @@ export class TerminalSessions {
       const launch = await prepare(controller.signal)
       controller.signal.throwIfAborted()
       launch.context.signal.throwIfAborted()
-      return this.createTerminalSession(launch.context, launch.process, onOutput, ownerId, dimensions)
+      return this.createTerminalSession(
+        launch.context,
+        launch.process,
+        onOutput,
+        ownerId,
+        dimensions
+      )
     })
     this.pendingStarts.set(controller, { ownerId, completed })
-    void completed
-      .finally(() => this.pendingStarts.delete(controller))
-      .catch(() => undefined)
+    void completed.finally(() => this.pendingStarts.delete(controller)).catch(() => undefined)
     return completed
   }
 
@@ -282,9 +299,10 @@ export class TerminalSessions {
         cols,
         rows,
         // node-pty 拿这个名字去设进程的 TERM：运行配置里写了 TERM 的照它来，否则写了也到不了进程手里。
-        name: (process.platform === 'win32'
-          ? Object.entries(env).find(([name]) => name.toUpperCase() === 'TERM')?.[1]
-          : env.TERM) || TerminalName,
+        name:
+          (process.platform === 'win32'
+            ? Object.entries(env).find(([name]) => name.toUpperCase() === 'TERM')?.[1]
+            : env.TERM) || TerminalName,
       })
     } catch (error) {
       throw AppError.from(error, 'PLATFORM')
@@ -502,8 +520,7 @@ export class TerminalSessions {
     const pending = [...this.pendingStarts].filter(
       ([, start]) => ownerId === undefined || start.ownerId === ownerId
     )
-    for (const [controller] of pending)
-      controller.abort(reason)
+    for (const [controller] of pending) controller.abort(reason)
     const queries = [...this.cliQueries].filter(
       ([, queryOwnerId]) => ownerId === undefined || queryOwnerId === ownerId
     )
@@ -523,12 +540,14 @@ export class TerminalSessions {
     if (outcomes[0]?.status === 'rejected') errors.push(outcomes[0].reason)
     for (const [query, queryOwnerId] of this.cliQueries) {
       if (ownerId !== undefined && queryOwnerId !== ownerId) continue
-      errors.push(new AppError(
-        'UNAVAILABLE',
-        workbenchMainText('process.cliQueryFailed', { program: 'npm-prefix' }),
-        undefined,
-        { ownerId: queryOwnerId, query: query.diagnostics() }
-      ))
+      errors.push(
+        new AppError(
+          'UNAVAILABLE',
+          workbenchMainText('process.cliQueryFailed', { program: 'npm-prefix' }),
+          undefined,
+          { ownerId: queryOwnerId, query: query.diagnostics() }
+        )
+      )
     }
     if (errors.length > 0) throw new AggregateError(errors, 'Failed to close terminal sessions')
   }
@@ -544,7 +563,12 @@ export class TerminalSessions {
       }
       const timeout = setTimeout(() => {
         session.exitWaiters.delete(finish)
-        reject(new AppError('TIMEOUT', 'Terminal process did not report exit before the shutdown deadline.'))
+        reject(
+          new AppError(
+            'TIMEOUT',
+            'Terminal process did not report exit before the shutdown deadline.'
+          )
+        )
       }, this.commandHelper.getForceKillDelayMs() + ExitWaitGraceMs)
       timeout.unref()
       session.exitWaiters.add(finish)

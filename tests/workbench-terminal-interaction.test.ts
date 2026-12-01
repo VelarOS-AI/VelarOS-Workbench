@@ -191,7 +191,9 @@ test('a terminal has a steady cursor and a run console hides it until the run ex
       })
     }
     await page.evaluate(() => (window as any).renderTerminal(true, true))
-    await page.waitForFunction(() => (window as any).runTerminal()?._core.coreService.isCursorHidden)
+    await page.waitForFunction(
+      () => (window as any).runTerminal()?._core.coreService.isCursorHidden
+    )
     const cursorAtRender = await page.evaluate(async () => {
       const terminal = (window as any).runTerminal()
       const frames: boolean[] = []
@@ -207,7 +209,9 @@ test('a terminal has a steady cursor and a run console hides it until the run ex
     assert.ok(cursorAtRender.length > 0)
     assert.ok(cursorAtRender.every(Boolean))
     await page.evaluate(() => (window as any).renderTerminal(true, false))
-    await page.waitForFunction(() => !(window as any).runTerminal()?._core.coreService.isCursorHidden)
+    await page.waitForFunction(
+      () => !(window as any).runTerminal()?._core.coreService.isCursorHidden
+    )
   } finally {
     await browser.close()
   }

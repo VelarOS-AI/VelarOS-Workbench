@@ -12,8 +12,7 @@ import styles from '../../styles/workbenchPageStyles'
 
 import { WorkbenchImagePreview } from './WorkbenchImagePreview'
 
-const codeMirrorEditorModulePromise =
-  import('./CodeMirrorEditor')
+const codeMirrorEditorModulePromise = import('./CodeMirrorEditor')
 
 const LazyCodeMirrorEditor = lazy(async () => {
   const module = await codeMirrorEditorModulePromise

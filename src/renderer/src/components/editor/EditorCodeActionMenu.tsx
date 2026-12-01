@@ -53,7 +53,10 @@ export function EditorCodeActionMenu({
   onClose,
 }: EditorCodeActionMenuProps): ReactElement {
   const menuRef = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState({ left: anchor.left, top: anchor.bottom + MenuAnchorGap })
+  const [position, setPosition] = useState({
+    left: anchor.left,
+    top: anchor.bottom + MenuAnchorGap,
+  })
   const hasActions = !!rows?.some((row) => row.kind === 'action')
 
   useDismissOnWindowInteract({

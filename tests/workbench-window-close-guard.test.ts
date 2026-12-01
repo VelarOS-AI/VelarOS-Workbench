@@ -274,16 +274,23 @@ void describe('closing a window with unsaved editor changes', () => {
     const pageModel = readSource('src/renderer/src/hooks/useStandaloneWorkbenchPageModel.tsx')
     const controller = readSource('src/renderer/src/hooks/useWorkbenchEditorController.ts')
 
-    assert.match(main, /installWorkbenchWindowState\(window\)\n\s*windowCloseGuard\.install\(window\)/u)
+    assert.match(
+      main,
+      /installWorkbenchWindowState\(window\)\n\s*windowCloseGuard\.install\(window\)/u
+    )
     assert.match(main, /registerWorkbenchWindowCloseIpc\(windowCloseGuard\)/u)
     const beforeQuit = main.slice(main.indexOf("app.on('before-quit'"))
     assert.ok(
-      beforeQuit.indexOf('windowCloseGuard.holdQuit()') < beforeQuit.indexOf('shutdownStarted = true')
+      beforeQuit.indexOf('windowCloseGuard.holdQuit()') <
+        beforeQuit.indexOf('shutdownStarted = true')
     )
     assert.match(preload, /exposeInMainWorld\('velarosWorkbenchWindowClose', windowCloseBridge\)/u)
     assert.match(pageModel, /setUnsavedChanges\(hasUnsavedOpenTabs\)/u)
     // 不保存：放弃改动，页面卸载时也不再替它们写回去。
     assert.match(controller, /skipExitFlush\(dirtyTabs\)\n\s*revertOpenFiles\(/u)
-    assert.match(controller, /saveEditorTabs\(dirtyTabs\.filter\(isWorkbenchEditorTabAutosavable\)\)/u)
+    assert.match(
+      controller,
+      /saveEditorTabs\(dirtyTabs\.filter\(isWorkbenchEditorTabAutosavable\)\)/u
+    )
   })
 })

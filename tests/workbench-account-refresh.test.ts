@@ -210,16 +210,21 @@ test('a late logout receipt cannot report signed-out after a newer Google sign-i
   let login: Promise<unknown> | undefined
   try {
     await store.save(session('a', 'old', true))
-    const service = new WorkbenchAccountService(store, async () => {}, 'https://cloud.example.com', (async input => {
-      const url = String(input)
-      if (url.endsWith('/logout')) {
-        logoutEntered.resolve()
-        return logoutResponse.promise
-      }
-      if (url.endsWith('/desktop/start')) return googleStartResponse()
-      assert.ok(url.endsWith('/desktop/session'), url)
-      return Response.json({ status: 'complete', session: winner })
-    }) as typeof fetch)
+    const service = new WorkbenchAccountService(
+      store,
+      async () => {},
+      'https://cloud.example.com',
+      (async (input) => {
+        const url = String(input)
+        if (url.endsWith('/logout')) {
+          logoutEntered.resolve()
+          return logoutResponse.promise
+        }
+        if (url.endsWith('/desktop/start')) return googleStartResponse()
+        assert.ok(url.endsWith('/desktop/session'), url)
+        return Response.json({ status: 'complete', session: winner })
+      }) as typeof fetch
+    )
     logout = service.signOut()
     const rejectedLogout = assert.rejects(logout)
     await logoutEntered.promise
@@ -260,19 +265,24 @@ test('a logout waiting for the shared mutation lock cannot disconnect a newer si
   let remoteLogouts = 0
   try {
     await store.save(previous)
-    const service = new WorkbenchAccountService(store, async () => {}, 'https://cloud.example.com', (async input => {
-      const url = String(input)
-      if (url.endsWith('/desktop/start')) {
-        startEntered.resolve()
-        return startResponse.promise
-      }
-      if (url.endsWith('/logout')) {
-        remoteLogouts += 1
-        return Response.json({})
-      }
-      assert.ok(url.endsWith('/desktop/session'), url)
-      return Response.json({ status: 'complete', session: winner })
-    }) as typeof fetch)
+    const service = new WorkbenchAccountService(
+      store,
+      async () => {},
+      'https://cloud.example.com',
+      (async (input) => {
+        const url = String(input)
+        if (url.endsWith('/desktop/start')) {
+          startEntered.resolve()
+          return startResponse.promise
+        }
+        if (url.endsWith('/logout')) {
+          remoteLogouts += 1
+          return Response.json({})
+        }
+        assert.ok(url.endsWith('/desktop/session'), url)
+        return Response.json({ status: 'complete', session: winner })
+      }) as typeof fetch
+    )
     logout = service.signOut()
     const rejectedLogout = assert.rejects(logout)
     await disconnectEntered.promise

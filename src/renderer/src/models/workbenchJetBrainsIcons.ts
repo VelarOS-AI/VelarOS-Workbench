@@ -40,10 +40,14 @@ const FileExtensions: Record<string, string> = {
   xml: 'xml',
 }
 
-export function getWorkbenchJetBrainsFileIcon(fileName: string, variant: string | null): string | null {
+export function getWorkbenchJetBrainsFileIcon(
+  fileName: string,
+  variant: string | null
+): string | null {
   const name = fileName.toLowerCase()
   const ext = name.slice(name.lastIndexOf('.') + 1)
-  const icon = (Object.hasOwn(FileNames, name) ? FileNames[name] : undefined) ??
+  const icon =
+    (Object.hasOwn(FileNames, name) ? FileNames[name] : undefined) ??
     (Object.hasOwn(FileExtensions, ext) ? FileExtensions[ext] : undefined) ??
     (variant && Object.hasOwn(FileIcons, variant) ? FileIcons[variant] : undefined)
   return icon ? `file-${icon}` : null

@@ -37,10 +37,7 @@ export function isWorkbenchEditorTabAutosavable(tab: WorkbenchOpenEditorTab): bo
 
 /** 第 n 次连续失败之后等多久再试：5 秒起翻倍，最多一分钟。 */
 export function resolveWorkbenchEditorAutosaveRetryDelayMs(attempts: number): number {
-  return Math.min(
-    AUTOSAVE_RETRY_MAX_MS,
-    AUTOSAVE_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1)
-  )
+  return Math.min(AUTOSAVE_RETRY_MAX_MS, AUTOSAVE_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1))
 }
 
 export function recordWorkbenchEditorAutosaveFailure(
@@ -111,7 +108,10 @@ export function resolveNextWorkbenchEditorAutosaveAt(
   for (const tab of tabs) {
     if (!isWorkbenchEditorTabAutosavable(tab)) continue
 
-    const dueAt = Math.max(now + WORKBENCH_EDITOR_AUTOSAVE_DELAY_MS, failures.get(tab.path)?.retryAt ?? 0)
+    const dueAt = Math.max(
+      now + WORKBENCH_EDITOR_AUTOSAVE_DELAY_MS,
+      failures.get(tab.path)?.retryAt ?? 0
+    )
     nextAt = nextAt === null ? dueAt : Math.min(nextAt, dueAt)
   }
   return nextAt

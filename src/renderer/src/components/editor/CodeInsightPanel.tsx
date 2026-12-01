@@ -135,7 +135,9 @@ export function CodeInsightPanel({
     return <WorkbenchProblemSeverityIcon kind={kind} className={styles.problemItemIcon} />
   }
 
-  function problemItemSeverity(problem: WorkbenchProblemLocation): WorkbenchProblemLocationSeverity {
+  function problemItemSeverity(
+    problem: WorkbenchProblemLocation
+  ): WorkbenchProblemLocationSeverity {
     if (problem.isUnused) return 'warning'
     return problem.severity
   }

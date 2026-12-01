@@ -20,13 +20,18 @@ import {
   buildWorkbenchKeymapConflicts,
   DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
 } from '../src/renderer/src/models/layout/workbenchKeyboardShortcuts'
-import type { WorkbenchDebuggerBridge, WorkbenchDebuggerEvent } from '../src/shared/workbenchDebugger'
+import type {
+  WorkbenchDebuggerBridge,
+  WorkbenchDebuggerEvent,
+} from '../src/shared/workbenchDebugger'
 
 import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { WorkbenchLocalizationProvider } = await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
 const { WorkbenchDebugPanel } = await import('../src/renderer/src/components/WorkbenchDebugPanel')
 
 const Mac = 'MacIntel'
@@ -168,7 +173,13 @@ function createSession(): {
   const bridge = {
     start: async () => ({
       ok: true,
-      value: { sessionId: 'debug-1', terminalSessionId: 'terminal-1', command: 'node a.js', cwd: '/p', shell: 'sh' },
+      value: {
+        sessionId: 'debug-1',
+        terminalSessionId: 'terminal-1',
+        command: 'node a.js',
+        cwd: '/p',
+        shell: 'sh',
+      },
     }),
     onEvent: (next: (event: WorkbenchDebuggerEvent) => void) => {
       listener = next
@@ -228,13 +239,19 @@ void describe('debug panel', () => {
     assert.match(html, /aria-label="workbench\.debuggerContinue \(F8\)"/u)
     assert.match(html, /aria-label="workbench\.debuggerStop \(⇧F5\)"/u)
     // 没有在调试：表达式框不能用；「未捕获的异常时暂停」随时能改。
-    assert.match(html, /<input[^>]*disabled=""[^>]*placeholder="workbench\.debuggerExpressionPlaceholder"/u)
+    assert.match(
+      html,
+      /<input[^>]*disabled=""[^>]*placeholder="workbench\.debuggerExpressionPlaceholder"/u
+    )
     assert.match(html, /workbench\.debuggerPauseOnUncaughtExceptions/u)
   })
 
   void test('while the program runs it can be paused or stopped', async () => {
     const { session } = createSession()
-    await session.start({ projectRoot: '/p', target: { kind: 'node-script', script: 'a.js', argv: [] } })
+    await session.start({
+      projectRoot: '/p',
+      target: { kind: 'node-script', script: 'a.js', argv: [] },
+    })
     const html = renderPanel(session)
     assert.match(html, /workbench\.debuggerRunning</u)
     assert.match(html, /workbench\.debuggerRunningHint/u)
@@ -247,7 +264,10 @@ void describe('debug panel', () => {
 
   void test('while paused it lists the call stack, the scopes of the selected frame and what stopped it', async () => {
     const { session, emit } = createSession()
-    await session.start({ projectRoot: '/p', target: { kind: 'node-script', script: 'a.js', argv: [] } })
+    await session.start({
+      projectRoot: '/p',
+      target: { kind: 'node-script', script: 'a.js', argv: [] },
+    })
     emit({
       type: 'paused',
       sessionId: 'debug-1',
@@ -282,16 +302,29 @@ void describe('debug panel', () => {
     assert.match(html, /workbench\.debuggerPausedException</u)
     assert.match(html, />TypeError: x is not a function</u)
     // 调用栈：函数名 + 文件名:行；匿名函数有个说法；项目之外的那一帧标了出来（画得淡）。
-    assert.match(html, /data-active="false" data-external="true"[^>]*>.*?>emit<.*?>node:events:519</su)
+    assert.match(
+      html,
+      /data-active="false" data-external="true"[^>]*>.*?>emit<.*?>node:events:519</su
+    )
     // 选中的是最靠里的、项目里有文件的那一帧。
-    assert.match(html, /data-active="true" data-external="false"[^>]*>.*?>handle<.*?>server\.ts:42</su)
+    assert.match(
+      html,
+      /data-active="true" data-external="false"[^>]*>.*?>handle<.*?>server\.ts:42</su
+    )
     assert.match(html, />workbench\.debuggerAnonymousFunction<.*?>main\.ts:7</su)
     // 变量按选中那一帧的作用域分组。
     assert.match(html, /workbench\.debuggerScopeLocal/u)
-    assert.match(html, /workbench\.debuggerScopeClosureNamed\{&quot;name&quot;:&quot;createServer&quot;\}/u)
+    assert.match(
+      html,
+      /workbench\.debuggerScopeClosureNamed\{&quot;name&quot;:&quot;createServer&quot;\}/u
+    )
     assert.match(html, /workbench\.debuggerScopeGlobal/u)
     // 停着：继续与单步都能按。
-    for (const label of ['workbench.debuggerContinue', 'workbench.debuggerStepInto', 'workbench.debuggerStop'])
+    for (const label of [
+      'workbench.debuggerContinue',
+      'workbench.debuggerStepInto',
+      'workbench.debuggerStop',
+    ])
       assert.equal(isDisabled(html, label), false, label)
 
     // 结束之后说一句是怎么结束的。
@@ -340,7 +373,10 @@ void describe('wiring of the debugger into the workspace', () => {
     )
     assert.match(pageModel, /openPanel: \(\) => openBottomToolLatest\.current\('debug'\)/u)
     // 调试之前先存盘：断点的行号要与磁盘上的文件对得上。
-    assert.match(pageModel, /launch\?\.debug \? launchRunSessionFromEditor : workbench\.launchRunSession/u)
+    assert.match(
+      pageModel,
+      /launch\?\.debug \? launchRunSessionFromEditor : workbench\.launchRunSession/u
+    )
 
     // 捕获阶段：停着的时候 F8 先归调试器，轮不到编辑器里的「下一个问题」。
     assert.match(
@@ -357,7 +393,10 @@ void describe('wiring of the debugger into the workspace', () => {
     // 悬停求值不许有副作用。
     assert.match(hook, /session\.evaluate\(expression, \{ sideEffectFree: true \}\)/u)
     // 只给 JS / TS 文件。
-    assert.match(hook, /if \(!path \|\| disabled \|\| !isWorkbenchDebuggableFilePath\(path\)\) return \[\]/u)
+    assert.match(
+      hook,
+      /if \(!path \|\| disabled \|\| !isWorkbenchDebuggableFilePath\(path\)\) return \[\]/u
+    )
     // 行号上的点击让给断点。
     assert.match(
       readSource('src/renderer/src/models/editor/workbenchCodeMirrorLineNumberSelection.ts'),

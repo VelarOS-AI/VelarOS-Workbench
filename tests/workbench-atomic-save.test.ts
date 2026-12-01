@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import type { FSWatcher } from 'node:fs'
-import { chmod, link, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -43,7 +54,9 @@ void describe('Workbench atomic save', () => {
       await chmod(filePath, 0o750)
       const before = await stat(filePath)
 
-      const saved = await createWorkbenchAppParts(data, { moveToTrash: refuseTrash }).files.saveFile({
+      const saved = await createWorkbenchAppParts(data, {
+        moveToTrash: refuseTrash,
+      }).files.saveFile({
         projectRoot: root,
         path: 'script.sh',
         content: 'echo new\n',
@@ -119,19 +132,22 @@ void describe('Workbench atomic save', () => {
     })
   })
 
-  void test.skipIf(process.platform === 'win32')('saves in a directory without write permission fall back to writing in place', async () => {
-    if (isRoot) return
-    await withDirectory(async (root) => {
-      const filePath = join(root, 'config.txt')
-      await writeFile(filePath, 'old\n')
-      const before = await stat(filePath)
-      await chmod(root, 0o555)
-      await writeFileAtomically(filePath, Buffer.from('new\n'), before)
-      await chmod(root, 0o755)
-      assert.equal(await readFile(filePath, 'utf8'), 'new\n')
-      assert.equal((await stat(filePath)).ino, before.ino)
-    })
-  })
+  void test.skipIf(process.platform === 'win32')(
+    'saves in a directory without write permission fall back to writing in place',
+    async () => {
+      if (isRoot) return
+      await withDirectory(async (root) => {
+        const filePath = join(root, 'config.txt')
+        await writeFile(filePath, 'old\n')
+        const before = await stat(filePath)
+        await chmod(root, 0o555)
+        await writeFileAtomically(filePath, Buffer.from('new\n'), before)
+        await chmod(root, 0o755)
+        assert.equal(await readFile(filePath, 'utf8'), 'new\n')
+        assert.equal((await stat(filePath)).ino, before.ino)
+      })
+    }
+  )
 
   void test('the file watcher ignores the temporary sibling of a save', async () => {
     assert.equal(isWorkbenchSaveTemporaryName('.index.ts.1a2b3c4d.velaros-save'), true)

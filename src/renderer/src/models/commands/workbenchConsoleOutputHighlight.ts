@@ -36,7 +36,7 @@ export interface WorkbenchConsoleOutputToken {
   color?: string
 }
 
-// eslint-disable-next-line no-control-regex -- ANSI escape matching intentionally starts with the ESC control character.
+// ANSI escape matching intentionally starts with the ESC control character.
 const ANSI_PATTERN = /\x1b\[[0-9;:]*m/g
 
 const ANSI_FOREGROUND: Readonly<Record<number, WorkbenchConsoleOutputTokenKind>> = {
@@ -58,8 +58,7 @@ const ANSI_FOREGROUND: Readonly<Record<number, WorkbenchConsoleOutputTokenKind>>
   97: 'ansiBrightWhite',
 }
 
-const ISO_TIMESTAMP =
-  /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?/
+const ISO_TIMESTAMP = /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?/
 const CLOCK_TIMESTAMP = /\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?/
 const LOG_LEVEL = /\[(DBG|DEBUG|INFO|LOG|WARN|WARNING|ERR|ERROR|TRACE|FATAL)\]/i
 const STACK_PREFIX = /^(\s*at\s+)/u
@@ -74,7 +73,7 @@ const NUMBER_LITERAL =
 const BOOLEAN_LITERAL = /\b(?:true|false|null|undefined)\b/g
 // http(s) URL；结尾去掉常见句读（. , ; : ! ? ) ] }）避免把句尾标点吞进链接。
 const URL_LITERAL = /https?:\/\/[^\s<>"'`\])}]*[^\s<>"'`\])}.,;:!?]/gi
-// eslint-disable-next-line no-control-regex -- buffers a trailing ESC until the next process chunk.
+// buffers a trailing ESC until the next process chunk.
 const INCOMPLETE_ANSI_SUFFIX = /\x1b(?:\[[0-9;:]*)?$/u
 const MAX_PENDING_ANSI_LENGTH = 64
 const MAX_SEMANTIC_TEXT_LENGTH = 64 * 1024
@@ -154,7 +153,11 @@ function resolveAnsiIndexedForeground(index: number): Nullable<AnsiForeground> {
   return { kind: 'ansiCustom', color: `rgb(${gray} ${gray} ${gray})` }
 }
 
-function resolveAnsiRgbForeground(red: number, green: number, blue: number): Nullable<AnsiForeground> {
+function resolveAnsiRgbForeground(
+  red: number,
+  green: number,
+  blue: number
+): Nullable<AnsiForeground> {
   const channels = [red, green, blue]
   if (channels.some((channel) => !Number.isInteger(channel) || channel < 0 || channel > 255))
     return null
@@ -254,7 +257,8 @@ function collectRegexMatches(
   text: string,
   pattern: RegExp,
   kind:
-    WorkbenchConsoleOutputTokenKind | ((match: RegExpExecArray) => WorkbenchConsoleOutputTokenKind),
+    | WorkbenchConsoleOutputTokenKind
+    | ((match: RegExpExecArray) => WorkbenchConsoleOutputTokenKind),
   priority: number
 ): SemanticMatch[] {
   const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`
@@ -293,7 +297,10 @@ function collectUnquotedJsonKeyMatches(text: string): SemanticMatch[] {
   return matches
 }
 
-function mergeSemanticMatches(text: string, matches: SemanticMatch[]): WorkbenchConsoleOutputToken[] {
+function mergeSemanticMatches(
+  text: string,
+  matches: SemanticMatch[]
+): WorkbenchConsoleOutputToken[] {
   const selected: SemanticMatch[] = []
   const occupied = new Uint8Array(text.length)
   const byPriority = matches.toSorted(
@@ -394,7 +401,10 @@ function tryHighlightStackTraceLine(line: string): Nullable<WorkbenchConsoleOutp
   return [{ text: prefix, kind: 'plain' }, ...locationTokens]
 }
 
-function highlightLogPrefix(line: string): { consumed: number; tokens: WorkbenchConsoleOutputToken[] } {
+function highlightLogPrefix(line: string): {
+  consumed: number
+  tokens: WorkbenchConsoleOutputToken[]
+} {
   let index = 0
   const tokens: WorkbenchConsoleOutputToken[] = []
 

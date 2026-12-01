@@ -10,7 +10,17 @@
  * 一次性结果」，终端会话是「起 shell → 持续输入/输出 → 手动终止」的持久 PTY 卡片。两者的流式
  * 输出都靠 `event.sender.send(...output 通道...)` 回发给发起窗口，renderer 按 sessionId 路由。
  */
-import { type WorkbenchTerminalAcknowledgeRequest, type WorkbenchTerminalCwdRequest, type WorkbenchTerminalCwdResult, type WorkbenchTerminalInputRequest, type WorkbenchTerminalOutputEvent, type WorkbenchTerminalResizeRequest, type WorkbenchTerminalStartRequest, type WorkbenchTerminalStartResult, type WorkbenchTerminalStopRequest } from '@shared/contracts/workbench'
+import {
+  type WorkbenchTerminalAcknowledgeRequest,
+  type WorkbenchTerminalCwdRequest,
+  type WorkbenchTerminalCwdResult,
+  type WorkbenchTerminalInputRequest,
+  type WorkbenchTerminalOutputEvent,
+  type WorkbenchTerminalResizeRequest,
+  type WorkbenchTerminalStartRequest,
+  type WorkbenchTerminalStartResult,
+  type WorkbenchTerminalStopRequest,
+} from '@shared/contracts/workbench'
 
 import type { WorkbenchFsCallResult } from './workbenchFs'
 
@@ -30,15 +40,9 @@ export interface WorkbenchTerminalBridge {
   startSession: (
     request: WorkbenchTerminalStartRequest
   ) => Promise<WorkbenchFsCallResult<WorkbenchTerminalStartResult>>
-  writeInput: (
-    request: WorkbenchTerminalInputRequest
-  ) => Promise<WorkbenchFsCallResult<void>>
-  resizeSession: (
-    request: WorkbenchTerminalResizeRequest
-  ) => Promise<WorkbenchFsCallResult<void>>
-  stopSession: (
-    request: WorkbenchTerminalStopRequest
-  ) => Promise<WorkbenchFsCallResult<void>>
+  writeInput: (request: WorkbenchTerminalInputRequest) => Promise<WorkbenchFsCallResult<void>>
+  resizeSession: (request: WorkbenchTerminalResizeRequest) => Promise<WorkbenchFsCallResult<void>>
+  stopSession: (request: WorkbenchTerminalStopRequest) => Promise<WorkbenchFsCallResult<void>>
   readCwd: (
     request: WorkbenchTerminalCwdRequest
   ) => Promise<WorkbenchFsCallResult<WorkbenchTerminalCwdResult>>

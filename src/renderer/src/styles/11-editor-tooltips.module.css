@@ -17,19 +17,19 @@
   scrollbar-width: thin;
 }
 
-.editorSymbolTooltip[data-layout='single-code'] {
+.editorSymbolTooltip[data-layout="single-code"] {
   max-height: none;
   padding: 0;
   background: var(--workbench-surface-muted);
   overflow: hidden;
 }
 
-.editorSymbolTooltip[data-layout='single-code'] .editorSymbolTooltipDocs {
+.editorSymbolTooltip[data-layout="single-code"] .editorSymbolTooltipDocs {
   display: contents;
 }
 
-.editorSymbolTooltip[data-layout='single-code'] .editorSymbolTooltipTitle,
-.editorSymbolTooltip[data-layout='single-code'] .editorSymbolTooltipCode {
+.editorSymbolTooltip[data-layout="single-code"] .editorSymbolTooltipTitle,
+.editorSymbolTooltip[data-layout="single-code"] .editorSymbolTooltipCode {
   box-sizing: border-box;
   width: 100%;
   max-width: none;
@@ -165,105 +165,105 @@
   color: var(--workbench-editor-hover-location, #5c6b82) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='keyword'] {
+.editorSymbolTooltip [data-hover-part="keyword"] {
   color: var(--workbench-editor-hover-keyword, #0033b3) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='builtinType'] {
+.editorSymbolTooltip [data-hover-part="builtinType"] {
   color: var(--workbench-editor-hover-builtin-type, #0067c0) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='type'] {
+.editorSymbolTooltip [data-hover-part="type"] {
   color: var(--workbench-editor-hover-type, #007070) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='name'] {
+.editorSymbolTooltip [data-hover-part="name"] {
   color: var(--workbench-editor-hover-name, #871094) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='function'] {
+.editorSymbolTooltip [data-hover-part="function"] {
   color: var(--workbench-editor-hover-function, #795e26) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='number'] {
+.editorSymbolTooltip [data-hover-part="number"] {
   color: var(--workbench-editor-hover-number, #1750eb) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='string'] {
+.editorSymbolTooltip [data-hover-part="string"] {
   color: var(--workbench-editor-hover-string, #067d17) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='operator'],
-.editorSymbolTooltip [data-hover-part='punctuation'] {
+.editorSymbolTooltip [data-hover-part="operator"],
+.editorSymbolTooltip [data-hover-part="punctuation"] {
   color: var(--workbench-editor-hover-plain, var(--workbench-editor-fg, #1f2328)) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='plain'] {
+.editorSymbolTooltip [data-hover-part="plain"] {
   color: var(--workbench-editor-hover-plain, var(--workbench-editor-fg, #1f2328)) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='link'] {
+.editorSymbolTooltip [data-hover-part="link"] {
   color: var(--workbench-editor-hover-link, #2456b3) !important;
 }
 
-.editorSymbolTooltip [data-hover-part='location'] {
+.editorSymbolTooltip [data-hover-part="location"] {
   color: var(--workbench-editor-hover-location, #5c6b82) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='keyword'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='keyword'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="keyword"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="keyword"] {
   color: var(--workbench-editor-hover-keyword, #0033b3) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='builtinType'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='builtinType'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="builtinType"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="builtinType"] {
   color: var(--workbench-editor-hover-builtin-type, #0067c0) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='type'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='type'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="type"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="type"] {
   color: var(--workbench-editor-hover-type, #007070) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='name'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='name'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="name"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="name"] {
   color: var(--workbench-editor-hover-name, #871094) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='function'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='function'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="function"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="function"] {
   color: var(--workbench-editor-hover-function, #795e26) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='number'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='number'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="number"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="number"] {
   color: var(--workbench-editor-hover-number, #1750eb) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='string'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='string'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="string"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="string"] {
   color: var(--workbench-editor-hover-string, #067d17) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='operator'],
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='punctuation'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='operator'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='punctuation'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="operator"],
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="punctuation"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="operator"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="punctuation"] {
   color: var(--workbench-editor-hover-plain, var(--workbench-editor-fg, #1f2328)) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='plain'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='plain'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="plain"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="plain"] {
   color: var(--workbench-editor-hover-plain, var(--workbench-editor-fg, #1f2328)) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='link'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='link'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="link"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="link"] {
   color: var(--workbench-editor-hover-link, #2456b3) !important;
 }
 
-.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='location'],
-:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part='location'] {
+.codeMirrorEditor :global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="location"],
+:global(.cm-tooltip) .editorSymbolTooltip [data-hover-part="location"] {
   color: var(--workbench-editor-hover-location, #5c6b82) !important;
 }
 
@@ -280,18 +280,18 @@
   white-space: pre-wrap;
 }
 
-.editorSymbolTooltipDiagnostic[data-severity='error'] {
+.editorSymbolTooltipDiagnostic[data-severity="error"] {
   border-inline-start: 2px solid var(--workbench-editor-diagnostic-error-fg);
   padding-inline-start: 6px;
 }
 
-.editorSymbolTooltipDiagnostic[data-severity='warning'] {
+.editorSymbolTooltipDiagnostic[data-severity="warning"] {
   border-inline-start: 2px solid var(--workbench-editor-diagnostic-warning-underline);
   padding-inline-start: 6px;
 }
 
-.editorSymbolTooltipDiagnostic[data-severity='info'],
-.editorSymbolTooltipDiagnostic[data-severity='hint'] {
+.editorSymbolTooltipDiagnostic[data-severity="info"],
+.editorSymbolTooltipDiagnostic[data-severity="hint"] {
   border-inline-start: 2px solid var(--workbench-editor-diagnostic-hint-underline);
   padding-inline-start: 6px;
 }
@@ -411,11 +411,11 @@
   pointer-events: none;
 }
 
-.editorSignatureTooltipHost[data-state='measuring'] {
+.editorSignatureTooltipHost[data-state="measuring"] {
   visibility: hidden;
 }
 
-.editorSignatureTooltipHost[data-state='hidden'] {
+.editorSignatureTooltipHost[data-state="hidden"] {
   display: none;
 }
 
@@ -522,13 +522,13 @@
   box-shadow: none;
 }
 
-.editorEmpty[data-embedded='true'] .editorEmptyCard {
+.editorEmpty[data-embedded="true"] .editorEmptyCard {
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.workbenchShell[data-standalone='true'] .editorEmptyCard {
+.workbenchShell[data-standalone="true"] .editorEmptyCard {
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -545,7 +545,7 @@
 }
 
 .editorEmptyShortcutRow span,
-.editorEmptyShortcutRow [data-slot='text'] {
+.editorEmptyShortcutRow [data-slot="text"] {
   @apply min-w-0;
   color: var(--workbench-text-muted);
   font-size: 15px;
@@ -592,7 +592,9 @@
   border-radius: 7px;
   color: var(--workbench-text);
   background-color: var(--workbench-editor-tooltip-bg, var(--workbench-bg));
-  box-shadow: 0 8px 22px #17213826, 0 1px 3px #1721381c;
+  box-shadow:
+    0 8px 22px #17213826,
+    0 1px 3px #1721381c;
   overflow: visible;
 }
 
@@ -628,16 +630,29 @@
   cursor: default;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"]:not([aria-selected="true"]):hover) {
-  background-color: color-mix(in oklab, var(--workbench-text) 5%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"]:not([aria-selected="true"]):hover
+  ) {
+  background-color: color-mix(
+    in oklab,
+    var(--workbench-text) 5%,
+    var(--workbench-editor-tooltip-bg, var(--workbench-bg))
+  );
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"][aria-selected="true"]) {
-  background-color: color-mix(in oklab, var(--workbench-theme-color) 14%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"][aria-selected="true"]) {
+  background-color: color-mix(
+    in oklab,
+    var(--workbench-theme-color) 14%,
+    var(--workbench-editor-tooltip-bg, var(--workbench-bg))
+  );
   color: var(--workbench-text);
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionLabel) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionLabel) {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -648,18 +663,26 @@
   font-weight: 520;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"].cm-workbenchCompletionDeprecated .cm-completionLabel) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"].cm-workbenchCompletionDeprecated
+      .cm-completionLabel
+  ) {
   color: var(--workbench-text-muted);
   text-decoration: line-through;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionMatchedText) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionMatchedText) {
   color: color-mix(in oklab, var(--workbench-theme-color) 62%, var(--workbench-text));
   font-weight: 700;
   text-decoration: none;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionDetail) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionDetail) {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -672,8 +695,12 @@
   opacity: 1;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionType),
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionSource) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionType),
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionSource
+  ) {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -687,12 +714,16 @@
   text-align: end;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionSource) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-workbenchCompletionSource
+  ) {
   font-family: var(--font-ui, system-ui, sans-serif);
   unicode-bidi: plaintext;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon) {
   grid-column: 1;
   display: grid;
   place-items: center;
@@ -711,99 +742,238 @@
   opacity: 1;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon::after) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon::after) {
   content: none;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-class) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-class
+  ) {
   background-image: url("../assets/jetbrains-icons/node-class.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-color) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-color
+  ) {
   background-image: url("../assets/jetbrains-icons/node-property.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constant) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-constant
+  ) {
   background-image: url("../assets/jetbrains-icons/node-constant.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constructor) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-constructor
+  ) {
   background-image: url("../assets/jetbrains-icons/node-constructor.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-enum
+  ) {
   background-image: url("../assets/jetbrains-icons/node-enum.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum-member) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-enum-member
+  ) {
   background-image: url("../assets/jetbrains-icons/node-field.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-event) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-event
+  ) {
   background-image: url("../assets/jetbrains-icons/node-method.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-file) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-file
+  ) {
   background-image: url("../assets/jetbrains-icons/file-text.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-folder) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-folder
+  ) {
   background-image: url("../assets/jetbrains-icons/node-folder.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-function) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-function
+  ) {
   background-image: url("../assets/jetbrains-icons/node-function.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-interface) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-interface
+  ) {
   background-image: url("../assets/jetbrains-icons/node-interface.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-keyword) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-keyword
+  ) {
   background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-method) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-method
+  ) {
   background-image: url("../assets/jetbrains-icons/node-method.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-namespace) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-namespace
+  ) {
   background-image: url("../assets/jetbrains-icons/node-module.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-operator) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-operator
+  ) {
   background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-parameter) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-parameter
+  ) {
   background-image: url("../assets/jetbrains-icons/node-parameter.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-property) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-property
+  ) {
   background-image: url("../assets/jetbrains-icons/node-property.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-snippet) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-snippet
+  ) {
   background-image: url("../assets/jetbrains-icons/node-template.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-tag) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-tag
+  ) {
   background-image: url("../assets/jetbrains-icons/node-tag.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-text) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-text
+  ) {
   background-image: url("../assets/jetbrains-icons/node-word.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-type) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-type
+  ) {
   background-image: url("../assets/jetbrains-icons/node-type.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-value) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-value
+  ) {
   background-image: url("../assets/jetbrains-icons/node-constant.svg?no-inline");
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-variable) {
+.codeMirrorEditor
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-variable
+  ) {
   background-image: url("../assets/jetbrains-icons/node-variable.svg?no-inline");
 }
 
@@ -814,14 +984,17 @@
   border-radius: 7px;
   color: var(--workbench-text);
   background-color: var(--workbench-editor-tooltip-bg, var(--workbench-bg));
-  box-shadow: 0 8px 22px #17213826, 0 1px 3px #1721381c;
+  box-shadow:
+    0 8px 22px #17213826,
+    0 1px 3px #1721381c;
   font-size: var(--workbench-editor-font-size, 12.5px);
   line-height: 1.5;
   overflow: auto;
   scrollbar-width: thin;
 }
 
-.codeMirrorEditor :global(.cm-tooltip.cm-completionInfo:has(> .cm-workbenchCompletionPreview[hidden])) {
+.codeMirrorEditor
+  :global(.cm-tooltip.cm-completionInfo:has(> .cm-workbenchCompletionPreview[hidden])) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -829,7 +1002,11 @@
 .codeMirrorEditor :global(.cm-workbenchCompletionSignature) {
   display: block;
   padding: 8px 10px;
-  background-color: color-mix(in oklab, var(--workbench-text) 4%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+  background-color: color-mix(
+    in oklab,
+    var(--workbench-text) 4%,
+    var(--workbench-editor-tooltip-bg, var(--workbench-bg))
+  );
   font-family: var(--font-mono, ui-monospace, monospace);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -844,7 +1021,11 @@
 
 .codeMirrorEditor :global(.cm-workbenchCompletionDocumentation code) {
   font-family: var(--font-mono, ui-monospace, monospace);
-  background-color: color-mix(in oklab, var(--workbench-text) 6%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+  background-color: color-mix(
+    in oklab,
+    var(--workbench-text) 6%,
+    var(--workbench-editor-tooltip-bg, var(--workbench-bg))
+  );
 }
 
 .codeMirrorEditor :global(.cm-workbenchCompletionCodeBlock) {
@@ -905,114 +1086,263 @@
   overflow-wrap: anywhere;
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete) {
-  box-shadow: 0 8px 22px #0008, 0 1px 3px #0008;
+.codeMirrorEditor[data-code-theme-dark="true"] :global(.cm-tooltip.cm-tooltip-autocomplete) {
+  box-shadow:
+    0 8px 22px #0008,
+    0 1px 3px #0008;
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"][aria-selected="true"]) {
-  background-color: color-mix(in oklab, var(--workbench-theme-color) 22%, var(--workbench-editor-tooltip-bg, var(--workbench-bg)));
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"][aria-selected="true"]) {
+  background-color: color-mix(
+    in oklab,
+    var(--workbench-theme-color) 22%,
+    var(--workbench-editor-tooltip-bg, var(--workbench-bg))
+  );
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionMatchedText) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionMatchedText) {
   color: color-mix(in oklab, var(--workbench-theme-color) 65%, var(--workbench-text));
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon) {
   background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-class) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-class
+  ) {
   background-image: url("../assets/jetbrains-icons/node-class_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-color) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-color
+  ) {
   background-image: url("../assets/jetbrains-icons/node-property_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constant) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-constant
+  ) {
   background-image: url("../assets/jetbrains-icons/node-constant_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-constructor) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-constructor
+  ) {
   background-image: url("../assets/jetbrains-icons/node-constructor_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-enum
+  ) {
   background-image: url("../assets/jetbrains-icons/node-enum_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-enum-member) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-enum-member
+  ) {
   background-image: url("../assets/jetbrains-icons/node-field_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-event) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-event
+  ) {
   background-image: url("../assets/jetbrains-icons/node-method_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-file) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-file
+  ) {
   background-image: url("../assets/jetbrains-icons/file-text_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-folder) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-folder
+  ) {
   background-image: url("../assets/jetbrains-icons/node-folder_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-function) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-function
+  ) {
   background-image: url("../assets/jetbrains-icons/node-function_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-interface) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-interface
+  ) {
   background-image: url("../assets/jetbrains-icons/node-interface_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-keyword) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-keyword
+  ) {
   background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-method) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-method
+  ) {
   background-image: url("../assets/jetbrains-icons/node-method_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-namespace) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-namespace
+  ) {
   background-image: url("../assets/jetbrains-icons/node-module_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-operator) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-operator
+  ) {
   background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-parameter) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-parameter
+  ) {
   background-image: url("../assets/jetbrains-icons/node-parameter_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-property) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-property
+  ) {
   background-image: url("../assets/jetbrains-icons/node-property_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-snippet) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-snippet
+  ) {
   background-image: url("../assets/jetbrains-icons/node-template_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-tag) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-tag
+  ) {
   background-image: url("../assets/jetbrains-icons/node-tag_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-text) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-text
+  ) {
   background-image: url("../assets/jetbrains-icons/node-word_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-type) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-type
+  ) {
   background-image: url("../assets/jetbrains-icons/node-type_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-value) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-value
+  ) {
   background-image: url("../assets/jetbrains-icons/node-constant_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-tooltip-autocomplete > ul > li[role="option"] .cm-completionIcon.cm-completionIcon-variable) {
+.codeMirrorEditor[data-code-theme-dark="true"]
+  :global(
+    .cm-tooltip.cm-tooltip-autocomplete
+      > ul
+      > li[role="option"]
+      .cm-completionIcon.cm-completionIcon-variable
+  ) {
   background-image: url("../assets/jetbrains-icons/node-variable_dark.svg?no-inline");
 }
 
-.codeMirrorEditor[data-code-theme-dark='true'] :global(.cm-tooltip.cm-completionInfo) {
-  box-shadow: 0 8px 22px #0008, 0 1px 3px #0008;
+.codeMirrorEditor[data-code-theme-dark="true"] :global(.cm-tooltip.cm-completionInfo) {
+  box-shadow:
+    0 8px 22px #0008,
+    0 1px 3px #0008;
 }

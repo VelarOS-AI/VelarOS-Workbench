@@ -15,7 +15,11 @@ afterEach(async () => {
 async function fixture(platform: string, files: string[]) {
   const root = await mkdtemp(join(tmpdir(), 'workbench-release-terminal-'))
   roots.push(root)
-  const prefix = join(root, 'app.asar.unpacked/node_modules/@lydell', `node-pty-${platform}-x64/prebuilds/${platform}-x64`)
+  const prefix = join(
+    root,
+    'app.asar.unpacked/node_modules/@lydell',
+    `node-pty-${platform}-x64/prebuilds/${platform}-x64`
+  )
   for (const name of files) {
     const file = join(prefix, name)
     await mkdir(join(file, '..'), { recursive: true })
@@ -26,9 +30,10 @@ async function fixture(platform: string, files: string[]) {
 
 for (const platform of ['linux', 'win32']) {
   void test(`${platform} verifies its own terminal files without requiring a macOS helper`, async () => {
-    const files = platform === 'win32'
-      ? ['conpty.node', 'conpty_console_list.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe']
-      : ['pty.node']
+    const files =
+      platform === 'win32'
+        ? ['conpty.node', 'conpty_console_list.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe']
+        : ['pty.node']
     const { root, prefix } = await fixture(platform, files)
     await verifyPackagedTerminalBackend(root, platform)
     for (const name of files) {
@@ -39,13 +44,16 @@ for (const platform of ['linux', 'win32']) {
   })
 }
 
-void test.skipIf(process.platform === 'win32')('macOS requires an executable spawn helper', async () => {
-  const { root, prefix } = await fixture('darwin', ['pty.node'])
-  await assert.rejects(verifyPackagedTerminalBackend(root, 'darwin'), /missing spawn-helper/u)
-  const helper = join(prefix, 'spawn-helper')
-  await writeFile(helper, 'native')
-  await chmod(helper, 0o644)
-  await assert.rejects(verifyPackagedTerminalBackend(root, 'darwin'), /not executable/u)
-  await chmod(helper, 0o755)
-  await verifyPackagedTerminalBackend(root, 'darwin')
-})
+void test.skipIf(process.platform === 'win32')(
+  'macOS requires an executable spawn helper',
+  async () => {
+    const { root, prefix } = await fixture('darwin', ['pty.node'])
+    await assert.rejects(verifyPackagedTerminalBackend(root, 'darwin'), /missing spawn-helper/u)
+    const helper = join(prefix, 'spawn-helper')
+    await writeFile(helper, 'native')
+    await chmod(helper, 0o644)
+    await assert.rejects(verifyPackagedTerminalBackend(root, 'darwin'), /not executable/u)
+    await chmod(helper, 0o755)
+    await verifyPackagedTerminalBackend(root, 'darwin')
+  }
+)

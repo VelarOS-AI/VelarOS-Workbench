@@ -143,8 +143,11 @@ export function useWorkbenchLayoutController(
           y: pointerY - startY,
         })
         if (!shell) return
-        const { viewportSize: viewport, commandPanelOpen: commandOpen, rightToolOpen: rightOpen } =
-          latest.current
+        const {
+          viewportSize: viewport,
+          commandPanelOpen: commandOpen,
+          rightToolOpen: rightOpen,
+        } = latest.current
         const effective = resolveWorkbenchLayoutSizesForViewport(viewport, draftSizes, {
           commandPanelOpen: commandOpen,
           rightToolOpen: rightOpen,

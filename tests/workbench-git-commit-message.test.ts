@@ -49,7 +49,11 @@ void describe('Workbench Git suggested commit messages', () => {
       [[modified('src/app.ts')], 'Update app.ts', '更新 app.ts'],
       [[untracked('a.ts'), untracked('b.ts')], 'Add 2 files', '添加 2 个文件'],
       [[modified('src/a.ts'), untracked('src/b.ts')], 'Update src changes', '更新 src 相关改动'],
-      [[modified('src/a.ts'), modified('docs/b.md'), deleted('c.ts')], 'Update 3 files', '更新 3 个文件'],
+      [
+        [modified('src/a.ts'), modified('docs/b.md'), deleted('c.ts')],
+        'Update 3 files',
+        '更新 3 个文件',
+      ],
     ]
     for (const [entries, english, chinese] of cases) {
       assert.equal(draft('en-US', entries), english)

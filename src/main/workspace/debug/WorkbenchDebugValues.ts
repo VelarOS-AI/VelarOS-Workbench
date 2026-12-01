@@ -91,7 +91,9 @@ function describeObjectPreview(preview: InspectorObjectPreview, arrayLike: boole
   const items = preview.entries?.length
     ? preview.entries.map(describeEntry)
     : (preview.properties ?? []).map((property) =>
-        arrayLike ? describePreviewProperty(property) : `${property.name}: ${describePreviewProperty(property)}`
+        arrayLike
+          ? describePreviewProperty(property)
+          : `${property.name}: ${describePreviewProperty(property)}`
       )
   if (preview.overflow) items.push('…')
   const body = clip(items.join(', '), MaxPreviewLength)

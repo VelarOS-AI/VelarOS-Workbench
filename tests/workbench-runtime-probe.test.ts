@@ -15,26 +15,35 @@ void test('runtime probes finish cleanup before exiting despite retained native 
   const probe = join(directory, 'probe.mjs')
   const runner = resolve('scripts/probe/electronProbeEntrypoint.mjs')
   try {
-    await writeFile(probe, `
+    await writeFile(
+      probe,
+      `
       setInterval(() => {}, 1000)
       try { await new Promise(resolve => setTimeout(resolve, 20)) }
       finally { console.log('cleanup complete') }
-    `)
+    `
+    )
     const passed = await exec('node', [runner, probe], { timeout: 5_000 })
     assert.match(passed.stdout, /cleanup complete/u)
 
     await writeFile(probe, `setInterval(() => {}, 1000); throw new Error('probe assertion failed')`)
-    await assert.rejects(() => exec('node', [runner, probe], { timeout: 5_000 }), (error: unknown) => {
-      assert.equal((error as { code: number }).code, 1)
-      assert.match((error as { stderr: string }).stderr, /probe assertion failed/u)
-      return true
-    })
+    await assert.rejects(
+      () => exec('node', [runner, probe], { timeout: 5_000 }),
+      (error: unknown) => {
+        assert.equal((error as { code: number }).code, 1)
+        assert.match((error as { stderr: string }).stderr, /probe assertion failed/u)
+        return true
+      }
+    )
 
     await writeFile(probe, `setInterval(() => {}, 1000); process.exitCode = 7`)
-    await assert.rejects(() => exec('node', [runner, probe], { timeout: 5_000 }), (error: unknown) => {
-      assert.equal((error as { code: number }).code, 7)
-      return true
-    })
+    await assert.rejects(
+      () => exec('node', [runner, probe], { timeout: 5_000 }),
+      (error: unknown) => {
+        assert.equal((error as { code: number }).code, 7)
+        return true
+      }
+    )
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -48,7 +57,9 @@ void test('runtime probe supervisor keeps unconfirmed resources after actual chi
   let passed = false
   try {
     await mkdir(temporaryRoot)
-    await writeFile(fixture, `
+    await writeFile(
+      fixture,
+      `
       import { writeFileSync } from 'node:fs'
       const temporaryRoot = ${JSON.stringify(temporaryRoot)}
       process.on('message', message => {
@@ -60,9 +71,12 @@ void test('runtime probe supervisor keeps unconfirmed resources after actual chi
         type: 'probe-register', id: 'unreleased-root', kind: 'temporary-root',
         pid: process.pid, temporaryRoot,
       })
-    `)
+    `
+    )
     // Production's supervisor runs in Node too; keep Bun's IPC emulation out of this fault.
-    await writeFile(supervisor, `
+    await writeFile(
+      supervisor,
+      `
       import assert from 'node:assert/strict'
       import { fork } from 'node:child_process'
       import { readFile } from 'node:fs/promises'
@@ -95,7 +109,8 @@ void test('runtime probe supervisor keeps unconfirmed resources after actual chi
           await withinDeadline(closed, deadlineAt, 'Probe fixture child close')
         }
       }
-    `)
+    `
+    )
     const completed = await exec('node', [supervisor], { timeout: 5_000 })
     assert.match(completed.stdout, /missing receipt rejected after actual close/u)
     assert.equal((await stat(temporaryRoot)).isDirectory(), true)

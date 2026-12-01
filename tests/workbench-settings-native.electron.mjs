@@ -76,17 +76,19 @@ try {
   await expect(settings.getByRole('heading', { name: '外观', exact: true })).toBeVisible({
     timeout: 15000,
   })
-  const darkBackground = await page.locator('html').evaluate((element) =>
-    getComputedStyle(element).getPropertyValue('--workbench-bg').trim()
-  )
-  await expect.poll(() => app.evaluate(() => globalThis.__settingsFirstAppearance)).toEqual({
-    theme: 'dark-modern',
-    background: darkBackground,
-    mounted: true,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-  })
+  const darkBackground = await page
+    .locator('html')
+    .evaluate((element) => getComputedStyle(element).getPropertyValue('--workbench-bg').trim())
+  await expect
+    .poll(() => app.evaluate(() => globalThis.__settingsFirstAppearance))
+    .toEqual({
+      theme: 'dark-modern',
+      background: darkBackground,
+      mounted: true,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+    })
   await app.evaluate(({ BrowserWindow }) => {
     for (const w of BrowserWindow.getAllWindows()) {
       if (w.__observed) continue
@@ -103,7 +105,9 @@ try {
     await expect(settings.locator('html')).toHaveAttribute('data-workbench-theme', theme)
     await expect(page.locator('html')).toHaveAttribute('data-workbench-theme', theme)
     const colors = await settings.evaluate(() => ({
-      toolbar: getComputedStyle(document.documentElement).getPropertyValue('--workbench-toolbar').trim(),
+      toolbar: getComputedStyle(document.documentElement)
+        .getPropertyValue('--workbench-toolbar')
+        .trim(),
       ink: getComputedStyle(document.documentElement).getPropertyValue('--workbench-text').trim(),
     }))
     await expect

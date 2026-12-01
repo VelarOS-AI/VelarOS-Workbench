@@ -31,9 +31,10 @@ export function useEditorSymbolLocations(): EditorSymbolLocations {
     setLocations((current) => {
       const opened = openWorkbenchSymbolLocations(request)
       if (
-        current?.returnLocation
-        && sameWorkbenchSymbolLocation(current.activeLocation, opened.activeLocation)
-      ) return { ...opened, returnLocation: current.returnLocation }
+        current?.returnLocation &&
+        sameWorkbenchSymbolLocation(current.activeLocation, opened.activeLocation)
+      )
+        return { ...opened, returnLocation: current.returnLocation }
       return opened
     })
     if (nextVisible !== undefined) setVisible(nextVisible)

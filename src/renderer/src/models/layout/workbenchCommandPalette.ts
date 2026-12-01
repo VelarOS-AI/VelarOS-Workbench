@@ -21,7 +21,10 @@ import {
   type WorkbenchKeyboardShortcutAction,
   type WorkbenchKeyboardShortcutMap,
 } from './workbenchKeyboardShortcuts'
-import { DEFAULT_WORKBENCH_KEYMAP_PRESET, type WorkbenchKeymapPresetId } from './workbenchKeymapPresets'
+import {
+  DEFAULT_WORKBENCH_KEYMAP_PRESET,
+  type WorkbenchKeymapPresetId,
+} from './workbenchKeymapPresets'
 
 export type WorkbenchPaletteCommandId =
   | 'call-hierarchy'
@@ -97,10 +100,22 @@ export const WORKBENCH_PALETTE_COMMANDS: readonly WorkbenchPaletteCommandDefinit
   // 编辑器里的跳到行；面板里是快速打开的 `:` 模式。
   { id: 'go-to-line', labelKey: 'workbench.commandGoToLine', shortcut: { editor: 'go-to-line' } },
   // 当前文件里的符号（大纲）；面板里是快速打开的 `@` 模式。
-  { id: 'go-to-symbol', labelKey: 'workbench.commandGoToSymbol', shortcut: { action: 'go-to-symbol' } },
+  {
+    id: 'go-to-symbol',
+    labelKey: 'workbench.commandGoToSymbol',
+    shortcut: { action: 'go-to-symbol' },
+  },
   // 侧栏的项目搜索与替换；编辑器里选中了一行以内的文字就拿它当查找词。
-  { id: 'find-in-files', labelKey: 'workbench.commandFindInFiles', shortcut: { action: 'find-in-files' } },
-  { id: 'navigate-back', labelKey: 'workbench.commandNavigateBack', shortcut: { action: 'navigate-back' } },
+  {
+    id: 'find-in-files',
+    labelKey: 'workbench.commandFindInFiles',
+    shortcut: { action: 'find-in-files' },
+  },
+  {
+    id: 'navigate-back',
+    labelKey: 'workbench.commandNavigateBack',
+    shortcut: { action: 'navigate-back' },
+  },
   {
     id: 'navigate-forward',
     labelKey: 'workbench.commandNavigateForward',
@@ -170,11 +185,23 @@ export const WORKBENCH_PALETTE_COMMANDS: readonly WorkbenchPaletteCommandDefinit
   { id: 'toggle-git-blame', labelKey: 'workbench.commandToggleGitBlame' },
   { id: 'reveal-active-file', labelKey: 'workbench.commandRevealActiveFile' },
   { id: 'toggle-project-panel', labelKey: 'workbench.commandToggleProjectPanel' },
-  { id: 'toggle-problems', labelKey: 'workbench.commandToggleProblems', shortcut: { action: 'toggle-problems' } },
-  { id: 'toggle-git', labelKey: 'workbench.commandToggleGit', shortcut: { action: 'toggle-changes' } },
+  {
+    id: 'toggle-problems',
+    labelKey: 'workbench.commandToggleProblems',
+    shortcut: { action: 'toggle-problems' },
+  },
+  {
+    id: 'toggle-git',
+    labelKey: 'workbench.commandToggleGit',
+    shortcut: { action: 'toggle-changes' },
+  },
   { id: 'toggle-terminal', labelKey: 'workbench.commandToggleTerminal' },
   { id: 'new-terminal', labelKey: 'workbench.commandNewTerminal' },
-  { id: 'toggle-chat', labelKey: 'workbench.commandToggleChat', shortcut: { action: 'toggle-actions' } },
+  {
+    id: 'toggle-chat',
+    labelKey: 'workbench.commandToggleChat',
+    shortcut: { action: 'toggle-actions' },
+  },
   {
     id: 'run-last-command',
     labelKey: 'workbench.commandRunLastCommand',
@@ -190,11 +217,27 @@ export const WORKBENCH_PALETTE_COMMANDS: readonly WorkbenchPaletteCommandDefinit
   { id: 'debug-configuration', labelKey: 'workbench.commandDebugConfiguration' },
   { id: 'toggle-breakpoint', labelKey: 'workbench.commandToggleBreakpoint' },
   { id: 'toggle-debug-panel', labelKey: 'workbench.commandToggleDebugPanel' },
-  { id: 'debug-continue', labelKey: 'workbench.commandDebugContinue', shortcut: { action: 'debug-continue' } },
+  {
+    id: 'debug-continue',
+    labelKey: 'workbench.commandDebugContinue',
+    shortcut: { action: 'debug-continue' },
+  },
   { id: 'debug-pause', labelKey: 'workbench.commandDebugPause' },
-  { id: 'debug-step-over', labelKey: 'workbench.commandDebugStepOver', shortcut: { action: 'debug-step-over' } },
-  { id: 'debug-step-into', labelKey: 'workbench.commandDebugStepInto', shortcut: { action: 'debug-step-into' } },
-  { id: 'debug-step-out', labelKey: 'workbench.commandDebugStepOut', shortcut: { action: 'debug-step-out' } },
+  {
+    id: 'debug-step-over',
+    labelKey: 'workbench.commandDebugStepOver',
+    shortcut: { action: 'debug-step-over' },
+  },
+  {
+    id: 'debug-step-into',
+    labelKey: 'workbench.commandDebugStepInto',
+    shortcut: { action: 'debug-step-into' },
+  },
+  {
+    id: 'debug-step-out',
+    labelKey: 'workbench.commandDebugStepOut',
+    shortcut: { action: 'debug-step-out' },
+  },
   { id: 'debug-stop', labelKey: 'workbench.commandDebugStop', shortcut: { action: 'debug-stop' } },
   // 应用菜单「视图」里的放大、缩小、重置编辑器。
   { id: 'zoom-in', labelKey: 'workbench.commandZoomIn', shortcut: { fixed: 'Mod++' } },
@@ -277,9 +320,9 @@ export function isWorkbenchPaletteCommandAvailable(
     case 'refactor':
     case 'organize-imports':
       return (
-        textEditorInFront
-        && context.canEditActiveFile
-        && context.activeFileLanguageService === 'typescript'
+        textEditorInFront &&
+        context.canEditActiveFile &&
+        context.activeFileLanguageService === 'typescript'
       )
     // 引用是语言服务给的；只读的文件照样能查。
     case 'find-references':

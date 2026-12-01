@@ -121,7 +121,15 @@ void describe('Quick Open input', () => {
   void test('only changes that can add or remove files make the file list stale', () => {
     for (const path of ['.', 'src/a.ts', 'src/dist', 'packages/app/build', 'README.md'])
       assert.equal(isWorkbenchProjectFileListChange(path), true, path)
-    for (const path of ['.git/HEAD', '.git/refs/heads/main', 'node_modules', 'packages/a/node_modules', 'dist', 'build', 'out'])
+    for (const path of [
+      '.git/HEAD',
+      '.git/refs/heads/main',
+      'node_modules',
+      'packages/a/node_modules',
+      'dist',
+      'build',
+      'out',
+    ])
       assert.equal(isWorkbenchProjectFileListChange(path), false, path)
   })
 })
@@ -147,11 +155,18 @@ void describe('Quick Open file ranking', () => {
   })
 
   void test('the exact path wins over everything else', () => {
-    assert.deepEqual(findPaths(['src/app.ts', 'app.ts', 'src/app.tsx'], 'src/app.ts')[0], 'src/app.ts')
+    assert.deepEqual(
+      findPaths(['src/app.ts', 'app.ts', 'src/app.tsx'], 'src/app.ts')[0],
+      'src/app.ts'
+    )
   })
 
   void test('every space-separated piece must match', () => {
-    const files = ['src/models/quickOpenModel.ts', 'src/components/QuickOpen.tsx', 'src/models/other.ts']
+    const files = [
+      'src/models/quickOpenModel.ts',
+      'src/components/QuickOpen.tsx',
+      'src/models/other.ts',
+    ]
     assert.deepEqual(findPaths(files, 'quick model'), ['src/models/quickOpenModel.ts'])
     assert.deepEqual(findPaths(files, 'models quick'), ['src/models/quickOpenModel.ts'])
     assert.deepEqual(findPaths(files, 'quick nothing'), [])
@@ -182,10 +197,10 @@ void describe('Quick Open file ranking', () => {
 
   void test('boosts recently opened files within the same kind of match', () => {
     assert.deepEqual(findPaths(['a/util.ts', 'b/util.ts'], 'util'), ['a/util.ts', 'b/util.ts'])
-    assert.deepEqual(findPaths(['a/util.ts', 'b/util.ts'], 'util', { recentPaths: ['b/util.ts'] }), [
-      'b/util.ts',
-      'a/util.ts',
-    ])
+    assert.deepEqual(
+      findPaths(['a/util.ts', 'b/util.ts'], 'util', { recentPaths: ['b/util.ts'] }),
+      ['b/util.ts', 'a/util.ts']
+    )
     // 越近的提得越多。
     assert.deepEqual(
       findPaths(['a/util.ts', 'b/util.ts', 'c/util.ts'], 'util', {
@@ -221,7 +236,9 @@ void describe('Quick Open file ranking', () => {
   })
 
   void test('finds open tabs that are not in the file list yet', () => {
-    assert.deepEqual(findPaths([], 'draft', { openTabPaths: ['notes/draft.md'] }), ['notes/draft.md'])
+    assert.deepEqual(findPaths([], 'draft', { openTabPaths: ['notes/draft.md'] }), [
+      'notes/draft.md',
+    ])
     assert.deepEqual(findPaths(['notes/draft.md'], 'draft', { openTabPaths: ['notes/draft.md'] }), [
       'notes/draft.md',
     ])

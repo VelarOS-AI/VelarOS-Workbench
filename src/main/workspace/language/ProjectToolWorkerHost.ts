@@ -22,8 +22,7 @@ async function withinProjectToolDeadline<T>(pending: Promise<T>, deadlineAt: num
         )
       }),
     ])
-    if (Date.now() >= deadlineAt)
-      throw new AppError('TIMEOUT', 'Project tool request timed out')
+    if (Date.now() >= deadlineAt) throw new AppError('TIMEOUT', 'Project tool request timed out')
     return result
   } finally {
     clearTimeout(timer)
@@ -137,7 +136,10 @@ export class ProjectToolRequest {
     for (const call of this.thread?.calls.values() ?? []) call.reject(this.failure ?? stopReason)
     this.thread?.calls.clear()
     // 请求可以已经超时。调用方停止等待时，实际线程仍须退出，项目释放可继续等待同一份回执。
-    await this.starting?.then(() => undefined, () => undefined)
+    await this.starting?.then(
+      () => undefined,
+      () => undefined
+    )
     const thread = this.thread
     if (thread && thread.exitCode === undefined) {
       await thread.worker.terminate()

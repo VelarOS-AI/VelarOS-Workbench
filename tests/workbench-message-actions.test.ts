@@ -45,7 +45,10 @@ void describe('Workbench message actions', () => {
 
     assert.equal(formatWorkbenchChatPathForDisplay('/work/project/src/app.ts', Root), 'src/app.ts')
     assert.equal(formatWorkbenchChatPathForDisplay('/work/project', Root), '/work/project')
-    assert.equal(formatWorkbenchChatPathForDisplay('/work/projects/other.ts', Root), '/work/projects/other.ts')
+    assert.equal(
+      formatWorkbenchChatPathForDisplay('/work/projects/other.ts', Root),
+      '/work/projects/other.ts'
+    )
     assert.equal(formatWorkbenchChatPathForDisplay('src/app.ts', Root), 'src/app.ts')
 
     assert.equal(resolveWorkbenchChatWorkspacePath('/work/project/src/app.ts', Root), 'src/app.ts')
@@ -83,10 +86,10 @@ void describe('Workbench message actions', () => {
 
     assert.equal(view.hasActionItems, true)
     // 项目里的文件显示相对路径，项目外的原样；每一行都能打开、也能在访达中显示。
-    assert.deepEqual(
-      view.actionRows.map((row) => row.displayTitle).sort(),
-      ['/tmp/archive/old.md', 'docs/guide.md']
-    )
+    assert.deepEqual(view.actionRows.map((row) => row.displayTitle).sort(), [
+      '/tmp/archive/old.md',
+      'docs/guide.md',
+    ])
     assert.ok(view.actionRows.every((row) => !!row.onClick && !!row.onReveal))
     assert.equal(view.formatPathForDisplay('/work/project/src/app.ts'), 'src/app.ts')
   })

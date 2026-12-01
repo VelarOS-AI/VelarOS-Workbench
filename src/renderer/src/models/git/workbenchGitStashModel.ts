@@ -29,7 +29,9 @@ export function isSameWorkbenchGitStashList(
 ): boolean {
   return (
     left.length === right.length &&
-    left.every((stash, index) => stash.sha === right[index]?.sha && stash.index === right[index]?.index)
+    left.every(
+      (stash, index) => stash.sha === right[index]?.sha && stash.index === right[index]?.index
+    )
   )
 }
 

@@ -20,7 +20,9 @@ export interface WorkbenchMenuKey {
   item: string
 }
 
-type RoleKeys = (platform: KeymapTestPlatform) => ReadonlyArray<readonly [item: string, accelerator: string]>
+type RoleKeys = (
+  platform: KeymapTestPlatform
+) => ReadonlyArray<readonly [item: string, accelerator: string]>
 
 const mac = (platform: KeymapTestPlatform): boolean => platform === 'MacIntel'
 
@@ -105,7 +107,8 @@ export function listWorkbenchMenuKeys(platform: KeymapTestPlatform): WorkbenchMe
     ),
     ...listWorkbenchMenuRoles().flatMap((role) => {
       const roleKeys = RoleAccelerators[role]
-      if (!roleKeys) throw new Error(`Menu role "${role}" has no accelerator entry in the test helper`)
+      if (!roleKeys)
+        throw new Error(`Menu role "${role}" has no accelerator entry in the test helper`)
       // macOS 才有的菜单项在别的平台上不存在。
       return (role === 'appMenu' || role === 'front') && !mac(platform) ? [] : roleKeys(platform)
     }),

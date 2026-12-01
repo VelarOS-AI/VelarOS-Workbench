@@ -26,10 +26,7 @@ interface WorkbenchLayoutSizeSnapshot {
   rightPaneWidth: number
 }
 
-const WORKBENCH_PANE_SIZE_LIMITS: Record<
-  WorkbenchResizablePane,
-  { max: number; min: number }
-> = {
+const WORKBENCH_PANE_SIZE_LIMITS: Record<WorkbenchResizablePane, { max: number; min: number }> = {
   command: { min: 96, max: 560 },
   file: { min: 200, max: 380 },
   right: { min: 360, max: 720 },
@@ -100,8 +97,4 @@ export {
   WORKBENCH_DESKTOP_VIEWPORT,
   WORKBENCH_PANE_SIZE_LIMITS,
 }
-export type {
-  WorkbenchLayoutSizeSnapshot,
-  WorkbenchResizablePane,
-  WorkbenchViewportProfile,
-}
+export type { WorkbenchLayoutSizeSnapshot, WorkbenchResizablePane, WorkbenchViewportProfile }

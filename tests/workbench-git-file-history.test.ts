@@ -48,15 +48,22 @@ void describe('Workbench Git file history', () => {
     const hook = readSource('src/renderer/src/hooks/useWorkbenchFileHistory.ts')
     const view = readSource('src/renderer/src/components/editor/FileHistoryView.tsx')
 
-    assert.match(hook, /formerPath: toOptional\(resolveWorkbenchGitHistoryFormerPath\(commit, path\)\)/u)
+    assert.match(
+      hook,
+      /formerPath: toOptional\(resolveWorkbenchGitHistoryFormerPath\(commit, path\)\)/u
+    )
     assert.match(view, /t\('workbench\.fileHistoryFormerPath', \{ path: record\.formerPath \}\)/u)
     assert.match(view, /<HistoryTimeline\s+items=\{timelineItems\}/u)
     assert.equal(
-      translateWorkbenchAppMessage('en-US', 'workbench.fileHistoryFormerPath', { path: 'src/old.ts' }),
+      translateWorkbenchAppMessage('en-US', 'workbench.fileHistoryFormerPath', {
+        path: 'src/old.ts',
+      }),
       'was src/old.ts'
     )
     assert.equal(
-      translateWorkbenchAppMessage('zh-CN', 'workbench.fileHistoryFormerPath', { path: 'src/old.ts' }),
+      translateWorkbenchAppMessage('zh-CN', 'workbench.fileHistoryFormerPath', {
+        path: 'src/old.ts',
+      }),
       '当时是 src/old.ts'
     )
   })

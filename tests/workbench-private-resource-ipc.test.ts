@@ -28,7 +28,8 @@ import {
 const handlers = new Map<string, (...args: unknown[]) => unknown>()
 void mock.module('electron', () => ({
   ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) => handlers.set(channel, handler),
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
+      handlers.set(channel, handler),
     removeHandler: (channel: string) => handlers.delete(channel),
   },
   BrowserWindow: { getAllWindows: () => [] },
@@ -40,7 +41,9 @@ async function fixture() {
   const admissions: string[] = []
   let retiring = false
   let receivePreparation!: (task: WorkbenchPeerTask) => void
-  const preparation = new Promise<WorkbenchPeerTask>((yes) => { receivePreparation = yes })
+  const preparation = new Promise<WorkbenchPeerTask>((yes) => {
+    receivePreparation = yes
+  })
   const sender = Object.assign(new EventEmitter(), {
     id: 7,
     isDestroyed: () => false,
@@ -55,7 +58,7 @@ async function fixture() {
       contents === sender
         ? { getState: () => ({ currentProject: { path: projectRoot, name: 'project' } }) }
         : null,
-    getWebContentsForProject: (root: string) => resolve(root) === projectRoot ? sender : null,
+    getWebContentsForProject: (root: string) => (resolve(root) === projectRoot ? sender : null),
     assertProjectForWebContents: (contents: WebContents, root: string): void => {
       admissions.push(root)
       if (contents !== sender || resolve(root) !== projectRoot)
@@ -100,16 +103,26 @@ async function fixture() {
     leaveSite: record('browser-leave'),
     onChanged: () => () => undefined,
   } as unknown as WorkbenchBrowserService
-  const { registerWorkbenchConversationIpc } = await import('../src/main/conversation/WorkbenchConversationIpc')
-  const { registerWorkbenchSessionPeersIpc } = await import('../src/main/conversation/WorkbenchSessionPeersIpc')
-  const { registerWorkbenchAgentProcessesIpc } = await import('../src/main/conversation/WorkbenchAgentProcessesIpc')
+  const { registerWorkbenchConversationIpc } = await import(
+    '../src/main/conversation/WorkbenchConversationIpc'
+  )
+  const { registerWorkbenchSessionPeersIpc } = await import(
+    '../src/main/conversation/WorkbenchSessionPeersIpc'
+  )
+  const { registerWorkbenchAgentProcessesIpc } = await import(
+    '../src/main/conversation/WorkbenchAgentProcessesIpc'
+  )
   const { registerWorkbenchBrowserIpc } = await import('../src/main/browser/WorkbenchBrowserIpc')
   const disposeConversation = registerWorkbenchConversationIpc({
-    runtime, recovery, windows: windows as never, backupDir: () => projectRoot,
+    runtime,
+    recovery,
+    windows: windows as never,
+    backupDir: () => projectRoot,
   })
   const peers = registerWorkbenchSessionPeersIpc({ runtime, recovery, windows: windows as never })
   const disposeAgent = registerWorkbenchAgentProcessesIpc({
-    shells, windows: windows as never,
+    shells,
+    windows: windows as never,
   })
   const disposeBrowser = registerWorkbenchBrowserIpc({ browser, windows: windows as never })
   const ref = { projectRoot, sessionId: 'a' }
@@ -132,7 +145,9 @@ async function fixture() {
     preparation,
     ref,
     request,
-    retire: () => { retiring = true },
+    retire: () => {
+      retiring = true
+    },
     invoke: async (channel: string, input: unknown): Promise<{ ok: boolean; code?: string }> => {
       const handler = handlers.get(channel)
       assert.ok(handler, `missing IPC handler ${channel}`)
@@ -156,7 +171,10 @@ test('retiring project IPC rejects new resources before their service starts', a
       [Conversation.send, f.request],
       [Agent.input, { ...f.ref, taskId: 'console-1', text: 'npm run dev\n' }],
       [Browser.attachPage, { ...f.ref, webContentsId: 101 }],
-      [Peers.catalog, { projectRoot: f.ref.projectRoot, members: [{ sessionId: 'a', title: null }] }],
+      [
+        Peers.catalog,
+        { projectRoot: f.ref.projectRoot, members: [{ sessionId: 'a', title: null }] },
+      ],
     ] as const) {
       const result = await f.invoke(channel, input)
       assert.equal(result.ok, false, channel)
@@ -172,12 +190,23 @@ test('retiring project IPC rejects new resources before their service starts', a
 test('retiring projects still settle admitted peer receipts and existing handles', async () => {
   const f = await fixture()
   try {
-    assert.equal((await f.invoke(Peers.catalog, {
-      projectRoot: f.ref.projectRoot,
-      members: [{ sessionId: 'a', title: 'source' }, { sessionId: 'b', title: 'target' }],
-    })).ok, true)
+    assert.equal(
+      (
+        await f.invoke(Peers.catalog, {
+          projectRoot: f.ref.projectRoot,
+          members: [
+            { sessionId: 'a', title: 'source' },
+            { sessionId: 'b', title: 'target' },
+          ],
+        })
+      ).ok,
+      true
+    )
     const port = f.peers.forSession(f.request)
-    const delivery = port.tell({ to: 'b', message: 'prepared before retirement' }, new AbortController().signal)
+    const delivery = port.tell(
+      { to: 'b', message: 'prepared before retirement' },
+      new AbortController().signal
+    )
     void delivery.catch(() => undefined)
     const task = await f.preparation
     f.retire()
@@ -186,7 +215,10 @@ test('retiring projects still settle admitted peer receipts and existing handles
     assert.equal((await delivery).status, 'queued')
     for (const [channel, input] of [
       [Conversation.cancel, f.ref],
-      [Conversation.answer, { ...f.ref, requestId: 'question', answer: { text: 'finish existing question' } }],
+      [
+        Conversation.answer,
+        { ...f.ref, requestId: 'question', answer: { text: 'finish existing question' } },
+      ],
       [Agent.stop, { ...f.ref, taskId: 'console-1', force: true }],
       [Browser.detachPage, f.ref],
     ] as const)

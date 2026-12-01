@@ -87,7 +87,7 @@ export async function startWorkbenchAgentLocalServer({
 
     function write(value: unknown): void {
       if (socket.destroyed) return
-      const message = `${JSON.stringify(value)  }\n`
+      const message = `${JSON.stringify(value)}\n`
       if (socket.writableLength + Buffer.byteLength(message) > 4 * MaxMessageBytes) {
         socket.destroy()
         return

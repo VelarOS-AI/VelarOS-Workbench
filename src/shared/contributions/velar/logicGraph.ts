@@ -72,10 +72,11 @@ export interface VelarLogicGraphResponse {
   activity: VelarLogicGraphActivity
 }
 
-export interface VelarLogicGraphSnapshot extends Omit<
-  VelarLogicGraphResponse,
-  'mode' | 'baseRevision' | 'removedNodeIds' | 'removedEdgeIds'
-> {
+export interface VelarLogicGraphSnapshot
+  extends Omit<
+    VelarLogicGraphResponse,
+    'mode' | 'baseRevision' | 'removedNodeIds' | 'removedEdgeIds'
+  > {
   mode: 'snapshot'
 }
 

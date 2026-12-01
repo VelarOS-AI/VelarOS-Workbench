@@ -141,17 +141,20 @@ export class WorkbenchWindowCloseGuard {
   private shouldAsk(record: WorkbenchCloseGuardRecord): boolean {
     const contents = record.window.webContents
     return (
-      !this.shuttingDown
-      && record.unsaved
-      && !record.approved
-      && !record.window.isDestroyed()
-      && !contents.isDestroyed()
+      !this.shuttingDown &&
+      record.unsaved &&
+      !record.approved &&
+      !record.window.isDestroyed() &&
+      !contents.isDestroyed() &&
       // renderer 崩了就没人能回答：放行，不能让窗口永远关不掉。
-      && !contents.isCrashed()
+      !contents.isCrashed()
     )
   }
 
-  private requestClose(record: WorkbenchCloseGuardRecord, reason: WorkbenchWindowCloseReason): void {
+  private requestClose(
+    record: WorkbenchCloseGuardRecord,
+    reason: WorkbenchWindowCloseReason
+  ): void {
     const { window } = record
     if (window.isMinimized()) window.restore()
     if (!window.isVisible()) window.show()

@@ -92,7 +92,10 @@ interface MarkerLine {
 function isMarkerLine(text: string): boolean {
   return (
     MarkerFirstCharacters.has(text.charCodeAt(0)) &&
-    (StartMarker.test(text) || BaseMarker.test(text) || Separator.test(text) || EndMarker.test(text))
+    (StartMarker.test(text) ||
+      BaseMarker.test(text) ||
+      Separator.test(text) ||
+      EndMarker.test(text))
   )
 }
 
@@ -214,7 +217,10 @@ interface MergeConflictState {
 }
 
 /** 一段范围里各行的行首与正文。 */
-function linesIn(doc: Text, range: WorkbenchMergeConflictRange): Array<{ from: number; text: string }> {
+function linesIn(
+  doc: Text,
+  range: WorkbenchMergeConflictRange
+): Array<{ from: number; text: string }> {
   const lines: Array<{ from: number; text: string }> = []
   if (range.to <= range.from) return lines
   for (let line = doc.lineAt(range.from); ; line = doc.line(line.number + 1)) {
@@ -240,12 +246,17 @@ function blockLineClasses(doc: Text, block: WorkbenchMergeConflictBlock): Array<
   if (block.baseMarker !== null)
     ranges.push(lineClass(block.baseMarker, 'cm-mergeConflictMarker cm-mergeConflictMarker-base'))
   if (block.base)
-    ranges.push(...linesIn(doc, block.base).map((line) => lineClass(line.from, 'cm-mergeConflictBase')))
+    ranges.push(
+      ...linesIn(doc, block.base).map((line) => lineClass(line.from, 'cm-mergeConflictBase'))
+    )
   return ranges
 }
 
 /** 对比：只在一边有的行加一道竖线，两边都有的行淡下去。 */
-function compareLineClasses(doc: Text, block: WorkbenchMergeConflictBlock): Array<Range<Decoration>> {
+function compareLineClasses(
+  doc: Text,
+  block: WorkbenchMergeConflictBlock
+): Array<Range<Decoration>> {
   const current = linesIn(doc, block.current)
   const incoming = linesIn(doc, block.incoming)
   const ranges: Array<Range<Decoration>> = []
@@ -258,8 +269,10 @@ function compareLineClasses(doc: Text, block: WorkbenchMergeConflictBlock): Arra
     const count = part.value.length
     const currentLines = part.added ? [] : current.slice(currentIndex, currentIndex + count)
     const incomingLines = part.removed ? [] : incoming.slice(incomingIndex, incomingIndex + count)
-    const className = part.added || part.removed ? 'cm-mergeConflictOnlyHere' : 'cm-mergeConflictSame'
-    for (const line of [...currentLines, ...incomingLines]) ranges.push(lineClass(line.from, className))
+    const className =
+      part.added || part.removed ? 'cm-mergeConflictOnlyHere' : 'cm-mergeConflictSame'
+    for (const line of [...currentLines, ...incomingLines])
+      ranges.push(lineClass(line.from, className))
     currentIndex += currentLines.length
     incomingIndex += incomingLines.length
   }
@@ -446,11 +459,13 @@ export function collectWorkbenchMergeConflictLineKinds(
     ['cm-mergeConflictOnlyHere', 'only'],
     ['cm-mergeConflictSame', 'same'],
   ]
-  state.field(mergeConflictField, false)?.decorations.between(0, state.doc.length, (from, _to, value) => {
-    const className = (value.spec as { class?: string }).class
-    const kind = classes.find(([candidate]) => candidate === className)?.[1]
-    if (kind) kinds[kind].push(state.doc.lineAt(from).number)
-  })
+  state
+    .field(mergeConflictField, false)
+    ?.decorations.between(0, state.doc.length, (from, _to, value) => {
+      const className = (value.spec as { class?: string }).class
+      const kind = classes.find(([candidate]) => candidate === className)?.[1]
+      if (kind) kinds[kind].push(state.doc.lineAt(from).number)
+    })
   return kinds
 }
 

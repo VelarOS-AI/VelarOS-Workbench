@@ -46,7 +46,9 @@ void describe('Workbench Git read-only status', () => {
 
       // 读到的状态照样是对的。
       assert.deepEqual(
-        summary.status?.entries.map((entry) => `${entry.indexStatus}${entry.workTreeStatus} ${entry.path}`),
+        summary.status?.entries.map(
+          (entry) => `${entry.indexStatus}${entry.workTreeStatus} ${entry.path}`
+        ),
         [' M tracked.ts', '?? added.ts']
       )
 

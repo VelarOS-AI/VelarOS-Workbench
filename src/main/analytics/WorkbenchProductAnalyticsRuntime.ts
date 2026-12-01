@@ -16,8 +16,8 @@ export function installWorkbenchProductAnalyticsRuntime(input: {
   readonly privacyDetailsUrl: string
   readonly reporter?: WorkbenchProductAnalyticsReporter
 }): () => Promise<void> {
-  const startup = Result.wrapSync(() =>
-    new WorkbenchProductAnalyticsPreferencesStore(input.dataRootDir)
+  const startup = Result.wrapSync(
+    () => new WorkbenchProductAnalyticsPreferencesStore(input.dataRootDir)
   )
   const removeHandlers = (): void => {
     for (const channel of Object.values(WorkbenchProductAnalyticsChannels))
@@ -114,10 +114,7 @@ export function installWorkbenchProductAnalyticsRuntime(input: {
 
   applyReporterState()
   void synchronizeConsentReceipt()
-  const consentReceiptRetryTimer = setInterval(
-    () => void synchronizeConsentReceipt(),
-    10 * 60_000
-  )
+  const consentReceiptRetryTimer = setInterval(() => void synchronizeConsentReceipt(), 10 * 60_000)
   consentReceiptRetryTimer.unref?.()
 
   ipcMain.handle(WorkbenchProductAnalyticsChannels.getState, getState)

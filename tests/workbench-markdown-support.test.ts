@@ -89,17 +89,17 @@ void describe('Workbench Markdown support', () => {
   void test('keeps project links clickable and renders document blocks without chat chrome', async () => {
     const root = resolve(import.meta.dir, '..')
     const [previewSource, editorStyles] = await Promise.all([
-      readFile(join(root, 'src/renderer/src/components/editor/WorkbenchMarkdownPreview.tsx'), 'utf8'),
+      readFile(
+        join(root, 'src/renderer/src/components/editor/WorkbenchMarkdownPreview.tsx'),
+        'utf8'
+      ),
       readFile(join(root, 'src/renderer/src/styles/09-editor.module.css'), 'utf8'),
     ])
 
     assert.match(previewSource, /name !== 'harden'/u)
     assert.match(previewSource, /rehypePlugins=\{WORKBENCH_MARKDOWN_REHYPE_PLUGINS\}/u)
     assert.match(previewSource, /controls=\{false\}/u)
-    assert.match(
-      editorStyles,
-      /\[data-streamdown='table-wrapper'\][\s\S]*?display:\s*contents/u
-    )
+    assert.match(editorStyles, /\[data-streamdown='table-wrapper'\][\s\S]*?display:\s*contents/u)
     assert.match(editorStyles, /\[data-streamdown='code-block-header'\][\s\S]*?display:\s*none/u)
   })
 
@@ -120,9 +120,13 @@ void describe('Workbench Markdown support', () => {
 
       const stringClass = highlightingFor(state, [tags.string])
       const spans: Array<{ from: number; to: number; css: string }> = []
-      highlightTree(tree, { style: (tagSet) => highlightingFor(state, tagSet) }, (from, to, css) => {
-        spans.push({ from, to, css })
-      })
+      highlightTree(
+        tree,
+        { style: (tagSet) => highlightingFor(state, tagSet) },
+        (from, to, css) => {
+          spans.push({ from, to, css })
+        }
+      )
       for (const token of ['bun run check', 'bun run build', fence, '"ok"']) {
         const position = content.indexOf(token)
         assert.equal(
@@ -220,9 +224,11 @@ void describe('Workbench Markdown support', () => {
         path: 'README.md',
         content: readme,
       })
-      assert.ok(diagnostics.diagnostics.some((diagnostic) =>
-        diagnostic.message.toLowerCase().includes('missing.md')
-      ))
+      assert.ok(
+        diagnostics.diagnostics.some((diagnostic) =>
+          diagnostic.message.toLowerCase().includes('missing.md')
+        )
+      )
 
       const definition = await services.getDefinition({
         projectRoot,

@@ -437,7 +437,10 @@ export const WorkbenchDebugPanel = memo(function WorkbenchDebugPanel({
         <section className={styles.column} aria-label={t('workbench.debuggerVariables')}>
           <div className={styles.columnTitle}>{t('workbench.debuggerVariables')}</div>
           {/* 换了一次停下、换了一帧：上一帧里点开的、取回来的都不算数了，整块重来。 */}
-          <div className={styles.columnBody} key={`${pause?.sequence}:${pause?.selectedFrameIndex}`}>
+          <div
+            className={styles.columnBody}
+            key={`${pause?.sequence}:${pause?.selectedFrameIndex}`}
+          >
             {frame?.scopes.map((scope, index) => (
               <DebugScope
                 key={scope.objectId}
@@ -473,7 +476,9 @@ export const WorkbenchDebugPanel = memo(function WorkbenchDebugPanel({
                     name=""
                     value={entry.value}
                     depth={0}
-                    expandable={entry.pauseSequence !== null && entry.pauseSequence === pause?.sequence}
+                    expandable={
+                      entry.pauseSequence !== null && entry.pauseSequence === pause?.sequence
+                    }
                   />
                 ) : (
                   <div className={styles.evaluationError}>{entry.error}</div>

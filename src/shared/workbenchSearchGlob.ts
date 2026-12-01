@@ -48,10 +48,13 @@ export function compileWorkbenchSearchPathFilter(
 }
 
 /** 这个文件在不在搜索范围里：对上任一包含模式（没写包含模式就都算），且不对上任一排除模式。 */
-export function isWorkbenchSearchPathIncluded(filter: WorkbenchSearchPathFilter, path: string): boolean {
+export function isWorkbenchSearchPathIncluded(
+  filter: WorkbenchSearchPathFilter,
+  path: string
+): boolean {
   return (
-    (filter.include.length === 0 || filter.include.some((pattern) => pattern.test(path)))
-    && !filter.exclude.some((pattern) => pattern.test(path))
+    (filter.include.length === 0 || filter.include.some((pattern) => pattern.test(path))) &&
+    !filter.exclude.some((pattern) => pattern.test(path))
   )
 }
 

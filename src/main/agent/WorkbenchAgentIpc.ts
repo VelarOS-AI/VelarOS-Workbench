@@ -29,12 +29,16 @@ export function registerWorkbenchAgentIpc(
     }
   >()
   const tracked = new Map<number, () => void>()
-  const settingsTargets = new Map<number, ReturnType<WorkbenchSettingsWindows['openForAgent']> & { leaseId: string }>()
+  const settingsTargets = new Map<
+    number,
+    ReturnType<WorkbenchSettingsWindows['openForAgent']> & { leaseId: string }
+  >()
   const restoreSettings = (ownerId: number): void => {
     const target = settingsTargets.get(ownerId)
     settingsTargets.delete(ownerId)
     if (!target) return
-    if (!target.contents.isDestroyed()) target.contents.send(Channels.control, { kind: 'closed', leaseId: target.leaseId })
+    if (!target.contents.isDestroyed())
+      target.contents.send(Channels.control, { kind: 'closed', leaseId: target.leaseId })
     target.restore()
   }
   const primary = (projectRoot: string, ownerId: number): WebContents | undefined => {
@@ -95,10 +99,14 @@ export function registerWorkbenchAgentIpc(
             reject(
               new WorkbenchAgentFailure(
                 response.error,
-                response.error.details?.outcome === 'partial' ? 'partial'
-                  : response.error.details?.outcome === 'none' ? 'none'
-                    : response.error.details?.outcome === 'unknown' || (signal.aborted && commitPossible)
-                      ? 'unknown' : 'none'
+                response.error.details?.outcome === 'partial'
+                  ? 'partial'
+                  : response.error.details?.outcome === 'none'
+                    ? 'none'
+                    : response.error.details?.outcome === 'unknown' ||
+                        (signal.aborted && commitPossible)
+                      ? 'unknown'
+                      : 'none'
               )
             )
         },
@@ -125,7 +133,11 @@ export function registerWorkbenchAgentIpc(
         throw new WorkbenchAgentFailure(
           agentError('UNAVAILABLE', 'The Workbench window is unavailable.')
         )
-      if (request.kind === 'invoke' && request.action === 'settings.reveal' && request.view?.show !== false) {
+      if (
+        request.kind === 'invoke' &&
+        request.action === 'settings.reveal' &&
+        request.view?.show !== false
+      ) {
         await send(sender, request, signal)
         const { key } = WorkbenchAgentActions['settings.reveal'].input.parse(request.args)
         let window = settingsTargets.get(ownerId)
@@ -139,13 +151,12 @@ export function registerWorkbenchAgentIpc(
       if (request.kind === 'invoke') restoreSettings(ownerId)
       if (
         request.kind === 'invoke' &&
-        (request.view?.show || (
-          request.view?.show !== false &&
-          request.mode === 'apply' &&
-          request.action !== 'search.start' &&
-          request.action !== 'console.run' &&
-          WorkbenchAgentActions[request.action].effects.includes('window')
-        ))
+        (request.view?.show ||
+          (request.view?.show !== false &&
+            request.mode === 'apply' &&
+            request.action !== 'search.start' &&
+            request.action !== 'console.run' &&
+            WorkbenchAgentActions[request.action].effects.includes('window')))
       ) {
         const owner = windows.getWindowForWebContents(sender)
         if (owner?.isMinimized()) owner.restore()

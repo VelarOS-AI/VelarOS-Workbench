@@ -69,7 +69,10 @@ void describe('Workbench merge conflicts in the editor', () => {
     assert.equal(blocks.length, 2)
     const [first, second] = blocks
     assert.equal(state.doc.sliceString(first.current.from, first.current.to), 'ours 1\nshared\n')
-    assert.equal(state.doc.sliceString(first.incoming.from, first.incoming.to), 'theirs 1\nshared\n')
+    assert.equal(
+      state.doc.sliceString(first.incoming.from, first.incoming.to),
+      'theirs 1\nshared\n'
+    )
     assert.equal(first.base, null)
     assert.equal(
       state.doc.sliceString(first.from, first.to),
@@ -89,7 +92,9 @@ void describe('Workbench merge conflicts in the editor', () => {
 
   void test('ignores unfinished blocks and a lone ======= such as a Markdown heading', () => {
     const doc = createState(
-      ['Title', '=======', '<<<<<<< HEAD', 'ours', '=======', 'theirs', 'no end marker', ''].join('\n')
+      ['Title', '=======', '<<<<<<< HEAD', 'ours', '=======', 'theirs', 'no end marker', ''].join(
+        '\n'
+      )
     ).doc
     assert.deepEqual(findWorkbenchMergeConflicts(doc), [])
   })
@@ -118,7 +123,9 @@ void describe('Workbench merge conflicts in the editor', () => {
     const [block] = findWorkbenchMergeConflicts(state.doc)
     assert.ok(block)
     assert.equal(block.to, state.doc.length)
-    const accepted = state.update(buildWorkbenchMergeConflictResolution(state, block, 'incoming')).state
+    const accepted = state.update(
+      buildWorkbenchMergeConflictResolution(state, block, 'incoming')
+    ).state
     assert.equal(accepted.doc.toString(), 'b\n')
   })
 
@@ -126,20 +133,25 @@ void describe('Workbench merge conflicts in the editor', () => {
     const state = createState(Conflicted)
     const [first, second] = readWorkbenchMergeConflicts(state)
 
-    const current = state.update(buildWorkbenchMergeConflictResolution(state, first, 'current')).state
-    assert.equal(
-      current.doc.toString().split('between')[0],
-      'before\nours 1\nshared\n'
-    )
+    const current = state.update(
+      buildWorkbenchMergeConflictResolution(state, first, 'current')
+    ).state
+    assert.equal(current.doc.toString().split('between')[0], 'before\nours 1\nshared\n')
     assert.equal(readWorkbenchMergeConflicts(current).length, 1)
     assert.equal(undone(current).doc.toString(), Conflicted)
 
     const both = state.update(buildWorkbenchMergeConflictResolution(state, second, 'both')).state
     assert.match(both.doc.toString(), /between\nours 2\ntheirs 2\nafter\n$/)
 
-    const incoming = state.update(buildWorkbenchMergeConflictResolution(state, first, 'incoming')).state
+    const incoming = state.update(
+      buildWorkbenchMergeConflictResolution(state, first, 'incoming')
+    ).state
     const resolved = incoming.update(
-      buildWorkbenchMergeConflictResolution(incoming, readWorkbenchMergeConflicts(incoming)[0], 'current')
+      buildWorkbenchMergeConflictResolution(
+        incoming,
+        readWorkbenchMergeConflicts(incoming)[0],
+        'current'
+      )
     ).state
     assert.equal(resolved.doc.toString(), 'before\ntheirs 1\nshared\nbetween\nours 2\nafter\n')
     assert.equal(readWorkbenchMergeConflicts(resolved).length, 0)
@@ -174,10 +186,19 @@ void describe('Workbench merge conflicts in the editor', () => {
     const saved = scanWorkbenchMergeResolutions(opened.markers, conflicted, [tab('resolved\n')])
     assert.deepEqual(saved.resolved, ['a.ts'])
     // 再存一次、或者打开时就已经没有标记：不再问。
-    assert.deepEqual(scanWorkbenchMergeResolutions(saved.markers, conflicted, [tab('again\n')]).resolved, [])
-    assert.deepEqual(scanWorkbenchMergeResolutions(new Map(), conflicted, [tab('clean\n')]).resolved, [])
+    assert.deepEqual(
+      scanWorkbenchMergeResolutions(saved.markers, conflicted, [tab('again\n')]).resolved,
+      []
+    )
+    assert.deepEqual(
+      scanWorkbenchMergeResolutions(new Map(), conflicted, [tab('clean\n')]).resolved,
+      []
+    )
     // git 里已经不是冲突了：不问。
-    assert.deepEqual(scanWorkbenchMergeResolutions(opened.markers, new Set(), [tab('x\n')]).resolved, [])
+    assert.deepEqual(
+      scanWorkbenchMergeResolutions(opened.markers, new Set(), [tab('x\n')]).resolved,
+      []
+    )
   })
 
   void test('is wired into every file state the editor builds', () => {

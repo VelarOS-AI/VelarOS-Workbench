@@ -31,11 +31,7 @@ interface CwdRead {
  */
 export function useWorkbenchTerminalFileLinks(
   projectRoot: string | undefined
-): (
-  paths: readonly string[],
-  cwd: string,
-  sessionId: string
-) => Promise<Array<Nullable<string>>> {
+): (paths: readonly string[], cwd: string, sessionId: string) => Promise<Array<Nullable<string>>> {
   const hostRuntime = useWorkbenchHostRuntime()
   const checksRef = useRef(new Map<string, FileCheck>())
   const cwdReadsRef = useRef(new Map<string, CwdRead>())
@@ -77,7 +73,10 @@ export function useWorkbenchTerminalFileLinks(
             () => new Set<string>()
           )
         for (const path of unchecked)
-          checks.set(keyOf(path), { checkedAt: now, isFile: found.then((files) => files.has(path)) })
+          checks.set(keyOf(path), {
+            checkedAt: now,
+            isFile: found.then((files) => files.has(path)),
+          })
       }
 
       const isFile = new Map(

@@ -170,9 +170,10 @@ export function WorkbenchGitBranchMenu({
     const view = menu?.ownerDocument.defaultView
     if (!menu || !details || !row || !panel || !view) return
 
-    const gap = Number.parseFloat(
-      view.getComputedStyle(details).getPropertyValue('--git-branch-submenu-gap')
-    ) || 0
+    const gap =
+      Number.parseFloat(
+        view.getComputedStyle(details).getPropertyValue('--git-branch-submenu-gap')
+      ) || 0
 
     const position = (): void => {
       const origin = menu.getBoundingClientRect()

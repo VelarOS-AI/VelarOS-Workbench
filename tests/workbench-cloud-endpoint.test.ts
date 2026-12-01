@@ -47,7 +47,9 @@ const ProductionRoutingManifest: SignedWorkbenchCloudRoutingManifest = {
 }
 
 afterEach(async () => {
-  await Promise.all(temporaryRoots.splice(0).map((path) => rm(path, { recursive: true, force: true })))
+  await Promise.all(
+    temporaryRoots.splice(0).map((path) => rm(path, { recursive: true, force: true }))
+  )
 })
 
 function createSignedManifest(
@@ -175,10 +177,7 @@ describe('WorkbenchCloudEndpointResolver', () => {
         revision: valid.revision + 1,
       },
       createSignedManifest(createPayload({ market: 'global' }), privateKey),
-      createSignedManifest(
-        createPayload({ expiresAt: '2026-09-02T23:59:59.000Z' }),
-        privateKey
-      ),
+      createSignedManifest(createPayload({ expiresAt: '2026-09-02T23:59:59.000Z' }), privateKey),
       createSignedManifest(createPayload({ revision: 1 }), privateKey),
       createSignedManifest(
         createPayload({
@@ -378,15 +377,9 @@ describe('WorkbenchCloudEndpointResolver', () => {
       now: () => FixedNow,
     })
 
-    expect(await resolver.candidates()).toEqual([
-      'https://8.152.209.233/api',
-      EmbeddedBaseUrl,
-    ])
+    expect(await resolver.candidates()).toEqual(['https://8.152.209.233/api', EmbeddedBaseUrl])
     resolver.markHealthy('https://attacker.example.com/api')
-    expect(await resolver.candidates()).toEqual([
-      'https://8.152.209.233/api',
-      EmbeddedBaseUrl,
-    ])
+    expect(await resolver.candidates()).toEqual(['https://8.152.209.233/api', EmbeddedBaseUrl])
   })
 
   test('uses an explicit local override without reading or refreshing signed routes', async () => {

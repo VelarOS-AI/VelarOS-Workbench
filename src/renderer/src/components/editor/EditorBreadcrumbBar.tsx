@@ -34,9 +34,7 @@ export function EditorBreadcrumbBar({
       <div className={styles.editorBreadcrumbTrail}>
         {breadcrumbItems.map((item, index) => (
           <Fragment key={item.id}>
-            {!!index && (
-              <CaretRightIcon className={styles.editorBreadcrumbSeparator} size={11} />
-            )}
+            {!!index && <CaretRightIcon className={styles.editorBreadcrumbSeparator} size={11} />}
             <Button
               variant="ghost"
               size="sm"

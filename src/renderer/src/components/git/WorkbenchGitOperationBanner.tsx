@@ -6,7 +6,10 @@ import {
   getWorkbenchGitOperationName,
 } from '@renderer/models/git/workbenchGitOperationModel'
 
-import { type WorkspaceGitOperationAction, type WorkspaceGitOperationState } from '@shared/contracts/workspaceGit'
+import {
+  type WorkspaceGitOperationAction,
+  type WorkspaceGitOperationState,
+} from '@shared/contracts/workspaceGit'
 
 import styles from '../../styles/workbenchPageStyles'
 

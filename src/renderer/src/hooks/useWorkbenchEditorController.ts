@@ -691,7 +691,8 @@ export function useWorkbenchEditorController({
         pendingOpenKeepsTabRef.current = false
       }
       const ownsRead = (): boolean =>
-        (generation === null || isActive(generation)) && activeProjectRef.current?.id === owningProjectId
+        (generation === null || isActive(generation)) &&
+        activeProjectRef.current?.id === owningProjectId
 
       try {
         const result = await readWorkbenchEditorFile(activeProject.rootPath, path, 300_000)
@@ -704,7 +705,9 @@ export function useWorkbenchEditorController({
           rememberOpenFile(result, result.content)
         showOpenTab(
           result.path,
-          generation !== null && pendingOpenKeepsTabRef.current ? { ...options, preview: false } : options
+          generation !== null && pendingOpenKeepsTabRef.current
+            ? { ...options, preview: false }
+            : options
         )
         return result.path
       } catch (error) {
@@ -719,9 +722,10 @@ export function useWorkbenchEditorController({
         }
         return null
       } finally {
-        if (generation !== null) completeIfActive(generation, () => {
-          if (pendingFilePathRef.current === path) pendingFilePathRef.current = null
-        })
+        if (generation !== null)
+          completeIfActive(generation, () => {
+            if (pendingFilePathRef.current === path) pendingFilePathRef.current = null
+          })
       }
     }
   )
@@ -823,7 +827,11 @@ export function useWorkbenchEditorController({
     })
     paths.forEach((path) => savedSnapshotTrailsRef.current.delete(path))
     if (activeProject)
-      paths.forEach((path) => WorkbenchAgentPendingReviews.delete(workbenchEditorFileStateKey(activeProject.rootPath, path)))
+      paths.forEach((path) =>
+        WorkbenchAgentPendingReviews.delete(
+          workbenchEditorFileStateKey(activeProject.rootPath, path)
+        )
+      )
   }
 
   /** 把这些标签从正文表与标签布局里一起拿掉；布局给每一组选好接下来显示哪个。 */

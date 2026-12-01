@@ -852,7 +852,8 @@ export function WorkbenchLogicGraphEditor({
             projectRoot,
             path,
             language: 'velar',
-            content: openFileContent(path, openTabs, selectedFilePath, selectedContent) ?? undefined,
+            content:
+              openFileContent(path, openTabs, selectedFilePath, selectedContent) ?? undefined,
             openFiles: dirtyOpenFiles(openTabs),
             requestId: VelarOwnershipGraphRequestId,
             parameters: {

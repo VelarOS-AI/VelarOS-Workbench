@@ -45,10 +45,8 @@ import styles from '../../styles/workbenchPageStyles'
 import { FileSearchResults } from './FileSearchResults'
 import { ProjectSearchForm, ProjectSearchSummary } from './ProjectSearchForm'
 
-export interface ProjectSearchViewProps extends Omit<
-  WorkbenchProjectSearchEngineOptions,
-  'panel' | 'query'
-> {
+export interface ProjectSearchViewProps
+  extends Omit<WorkbenchProjectSearchEngineOptions, 'panel' | 'query'> {
   panel: WorkbenchProjectSearchPanelModel
   /** 输入框里的查找词（原样）。 */
   query: string

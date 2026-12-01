@@ -115,11 +115,13 @@ export function toOpenedFileSnapshots(
   return openTabs.flatMap((tab) =>
     tab.file.imagePreview
       ? []
-      : [{
-          path: tab.path,
-          content: tab.content,
-          language: fileLanguage(tab.path),
-        }]
+      : [
+          {
+            path: tab.path,
+            content: tab.content,
+            language: fileLanguage(tab.path),
+          },
+        ]
   )
 }
 

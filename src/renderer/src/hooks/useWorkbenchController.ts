@@ -212,7 +212,12 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
         indexedFiles: projectIndex.indexedFileSnapshots,
         files: projectContextFiles,
       }),
-    [tree.childrenByPath, editor.openedFileSnapshots, projectIndex.indexedFileSnapshots, projectContextFiles]
+    [
+      tree.childrenByPath,
+      editor.openedFileSnapshots,
+      projectIndex.indexedFileSnapshots,
+      projectContextFiles,
+    ]
   )
   const languageServiceInsights = useWorkbenchLanguageServiceInsights({
     projectRoot: project.rootPath,

@@ -137,7 +137,10 @@ export function workbenchGitBlameGutter(locale: string): Extension {
     month: '2-digit',
     day: '2-digit',
   })
-  const dateTimeFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const dateTimeFormat = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
   const describe = (commit: WorkbenchGitBlameCommit, first: boolean): BlameMarker => {
     const when = new Date(commit.authorTime * 1000)
     const author =

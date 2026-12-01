@@ -41,7 +41,7 @@
 }
 
 .agentControlBanner::before {
-  content: '';
+  content: "";
   position: absolute;
   border-radius: inherit;
 }
@@ -49,20 +49,28 @@
 .agentControlEdge,
 .agentControlBanner::before {
   inset: 0;
-  border: 1px solid color-mix(in srgb, var(--workbench-theme-color, var(--primary)) 70%, transparent);
-  box-shadow: inset 0 0 14px color-mix(in srgb, var(--workbench-theme-color, var(--primary)) 26%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--workbench-theme-color, var(--primary)) 70%, transparent);
+  box-shadow: inset 0 0 14px
+    color-mix(in srgb, var(--workbench-theme-color, var(--primary)) 26%, transparent);
   pointer-events: none;
   animation: agentControlEdgePulse 3s ease-in-out infinite alternate;
 }
 
 @keyframes agentControlEdgePulse {
-  from { opacity: 0.6; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .agentControlEdge,
-  .agentControlBanner::before { animation: none; }
+  .agentControlBanner::before {
+    animation: none;
+  }
 }
 
 .agentControlStatus > button {
@@ -70,18 +78,18 @@
   -webkit-app-region: no-drag;
 }
 
-.workbenchShell[data-standalone='true'] .panelHeader,
-.workbenchShell[data-standalone='true'] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"] .panelHeader,
+.workbenchShell[data-standalone="true"] .leftToolRailColumn {
   -webkit-app-region: drag;
 }
 
-.workbenchShell[data-standalone='true'] .editorTabBar,
-.workbenchShell[data-standalone='true'] .bottomToolWindowSlot,
-.workbenchShell[data-standalone='true'] .panelHeader button,
-.workbenchShell[data-standalone='true'] .panelHeader [data-slot='button'],
-.workbenchShell[data-standalone='true'] .panelTitleButton,
-.workbenchShell[data-standalone='true'] .leftToolButton,
-.workbenchShell[data-standalone='true'] .treeActionForm {
+.workbenchShell[data-standalone="true"] .editorTabBar,
+.workbenchShell[data-standalone="true"] .bottomToolWindowSlot,
+.workbenchShell[data-standalone="true"] .panelHeader button,
+.workbenchShell[data-standalone="true"] .panelHeader [data-slot="button"],
+.workbenchShell[data-standalone="true"] .panelTitleButton,
+.workbenchShell[data-standalone="true"] .leftToolButton,
+.workbenchShell[data-standalone="true"] .treeActionForm {
   -webkit-app-region: no-drag;
 }
 
@@ -111,7 +119,7 @@
   color: var(--workbench-text);
 }
 
-.gitBranchMenuPanel[data-topbar-panel='picker'][data-slot='popover-content'] {
+.gitBranchMenuPanel[data-topbar-panel="picker"][data-slot="popover-content"] {
   overflow: visible;
 }
 
@@ -190,9 +198,9 @@
   padding: 0;
 }
 
-.gitBranchMenuAction:hover:not([aria-disabled='true']),
+.gitBranchMenuAction:hover:not([aria-disabled="true"]),
 .gitBranchMenuCreate:hover:not(:disabled),
-.gitBranchMenuCommand:hover:not(:disabled):not([aria-disabled='true']),
+.gitBranchMenuCommand:hover:not(:disabled):not([aria-disabled="true"]),
 .gitBranchMenuAction:focus-visible,
 .gitBranchMenuCreate:focus-visible,
 .gitBranchMenuCommand:focus-visible {
@@ -207,8 +215,8 @@
   outline-offset: -1px;
 }
 
-.gitBranchMenuAction[aria-disabled='true'],
-.gitBranchMenuCommand[aria-disabled='true'],
+.gitBranchMenuAction[aria-disabled="true"],
+.gitBranchMenuCommand[aria-disabled="true"],
 .gitBranchMenuCommand:disabled,
 .gitBranchMenuCreate:disabled {
   cursor: default;
@@ -317,7 +325,7 @@
   transition: transform 150ms ease;
 }
 
-.gitBranchMenuFolderCaret[data-collapsed='true'] {
+.gitBranchMenuFolderCaret[data-collapsed="true"] {
   transform: rotate(-90deg);
 }
 
@@ -332,11 +340,11 @@
   background: var(--workbench-hover);
 }
 
-.gitBranchMenuRow[data-current='true'] {
+.gitBranchMenuRow[data-current="true"] {
   background: color-mix(in srgb, var(--workbench-theme-color) 12%, transparent);
 }
 
-.gitBranchMenuRow[data-selected='true'] {
+.gitBranchMenuRow[data-selected="true"] {
   background: color-mix(in srgb, var(--workbench-theme-color) 22%, transparent);
 }
 
@@ -367,13 +375,13 @@
   color: var(--workbench-text-muted);
 }
 
-.gitBranchMenuRow[data-current='true'] .gitBranchMenuRowMain > svg:first-child,
-.gitBranchMenuRow[data-selected='true'] .gitBranchMenuRowMain > svg:last-child {
+.gitBranchMenuRow[data-current="true"] .gitBranchMenuRowMain > svg:first-child,
+.gitBranchMenuRow[data-selected="true"] .gitBranchMenuRowMain > svg:last-child {
   color: var(--workbench-theme-color);
 }
 
-.gitBranchMenuRow[data-current='true'] .gitBranchMenuBranchName,
-.gitBranchMenuRow[data-selected='true'] .gitBranchMenuBranchName {
+.gitBranchMenuRow[data-current="true"] .gitBranchMenuBranchName,
+.gitBranchMenuRow[data-selected="true"] .gitBranchMenuBranchName {
   font-weight: 600;
 }
 
@@ -416,10 +424,10 @@
   position: absolute;
   inset: 0 100% 0 auto;
   width: calc(var(--git-branch-submenu-gap) + 1px);
-  content: '';
+  content: "";
 }
 
-.gitBranchMenuDetails[data-side='left']::before {
+.gitBranchMenuDetails[data-side="left"]::before {
   inset-inline: 100% auto;
 }
 
@@ -449,8 +457,8 @@
   overflow-wrap: anywhere;
 }
 
-.gitBranchMenuAction[data-running='true'] > svg,
-.gitBranchMenuCommand[data-running='true'] > svg {
+.gitBranchMenuAction[data-running="true"] > svg,
+.gitBranchMenuCommand[data-running="true"] > svg {
   color: var(--workbench-theme-color);
 }
 

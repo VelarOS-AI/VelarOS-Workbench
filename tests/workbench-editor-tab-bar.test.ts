@@ -10,7 +10,9 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { WorkbenchLocalizationProvider } = await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
 const { EditorTabBar } = await import('../src/renderer/src/components/editor/EditorTabBar')
 
 type TabBarProps = Parameters<typeof EditorTabBar>[0]
@@ -132,13 +134,17 @@ void describe('editor tab bar', () => {
     const single = contextMenu(render({ openTabs: tabs, tabContextMenu: menu }))
     assert.match(single, /workbench\.splitEditorTabRight/u)
     assert.doesNotMatch(single, /workbench\.moveEditorTabToOtherGroup/u)
-    assert.doesNotMatch(single, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*workbench\.splitEditorTabRight/u)
+    assert.doesNotMatch(
+      single,
+      /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*workbench\.splitEditorTabRight/u
+    )
 
     // 唯一一组里只有这一个标签：挪过去等于没挪，不让点。
-    const alone = contextMenu(
-      render({ openTabs: [tabs[1]!], tabContextMenu: menu })
+    const alone = contextMenu(render({ openTabs: [tabs[1]!], tabContextMenu: menu }))
+    assert.match(
+      alone,
+      /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*workbench\.splitEditorTabRight/u
     )
-    assert.match(alone, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*workbench\.splitEditorTabRight/u)
 
     const split = contextMenu(
       render({ openTabs: tabs, groupIndex: 1, groupCount: 2, tabContextMenu: menu })

@@ -604,7 +604,10 @@ export function useWorkbenchMutationController({
         setDeleteConfirmation(confirmation)
         const confirmed = await promise
         setDeleteConfirmation((current) => (current === confirmation ? null : current))
-        if (!confirmed || !deletePreviews.every(({ entry }) => ensureNoUnsavedFilesInPath(entry.path)))
+        if (
+          !confirmed ||
+          !deletePreviews.every(({ entry }) => ensureNoUnsavedFilesInPath(entry.path))
+        )
           return
       }
 

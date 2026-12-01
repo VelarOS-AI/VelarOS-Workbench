@@ -6,7 +6,11 @@ import { describe, setDefaultTimeout, test } from 'bun:test'
 
 import type { WorkbenchDebuggerControlAction } from '../src/shared/workbenchDebugger'
 
-import { createDebugTestProject, type DebugTestProject, frameSummary } from './helpers/debugSessions'
+import {
+  createDebugTestProject,
+  type DebugTestProject,
+  frameSummary,
+} from './helpers/debugSessions'
 
 /**
  * 单步走出用户的代码之后停在哪：调试的是真的 Node 程序。Node 自己的代码（模块加载、事件分发、定时器）和
@@ -131,7 +135,8 @@ void describe('stepping out of the program’s own code', () => {
       assert.equal(describeStop(leaving.at(-1)!), 'step (anonymous)@main.js:2')
 
       const rest = await stepUntil(project, sessionId, 'step-over', never)
-      for (const stop of rest.slice(0, -1)) assert.equal(topPath(stop), 'main.js', describeStop(stop))
+      for (const stop of rest.slice(0, -1))
+        assert.equal(topPath(stop), 'main.js', describeStop(stop))
       assert.equal(describeStop(rest.at(-1)!), 'ended exited 0')
       assert.match(project.launched[0]!.output(), /value 4/u)
     } finally {
@@ -323,12 +328,16 @@ void describe('stepping out of the program’s own code', () => {
       assert.equal(describeStop(leavingLoop.at(-1)!), 'step (anonymous)@emit.js:11')
 
       const rest = await stepUntil(project, sessionId, 'step-over', never)
-      for (const stop of rest.slice(0, -1)) assert.equal(topPath(stop), 'emit.js', describeStop(stop))
+      for (const stop of rest.slice(0, -1))
+        assert.equal(topPath(stop), 'emit.js', describeStop(stop))
       assert.equal(describeStop(rest.at(-1)!), 'ended exited 0')
-      assert.deepEqual(
-        project.launched[0]!.output().match(/^(?:ping \d+|joined .+|done)$/gmu),
-        ['ping 2', `joined ${join('a', 'b')}`, 'ping 20', 'ping 22', 'done']
-      )
+      assert.deepEqual(project.launched[0]!.output().match(/^(?:ping \d+|joined .+|done)$/gmu), [
+        'ping 2',
+        `joined ${join('a', 'b')}`,
+        'ping 20',
+        'ping 22',
+        'done',
+      ])
     } finally {
       await project.dispose()
     }
@@ -417,11 +426,13 @@ void describe('stepping out of the program’s own code', () => {
         'step-over',
         (stop) => topFunction(stop) !== 'first'
       )
-      for (const stop of leaving.slice(0, -1)) assert.equal(describeStop(stop).slice(0, 21), 'step first@timers.js:')
+      for (const stop of leaving.slice(0, -1))
+        assert.equal(describeStop(stop).slice(0, 21), 'step first@timers.js:')
       assert.equal(describeStop(leaving.at(-1)!), 'breakpoint second@timers.js:5')
 
       const rest = await stepUntil(project, sessionId, 'step-over', never)
-      for (const stop of rest.slice(0, -1)) assert.equal(topPath(stop), 'timers.js', describeStop(stop))
+      for (const stop of rest.slice(0, -1))
+        assert.equal(topPath(stop), 'timers.js', describeStop(stop))
       assert.equal(describeStop(rest.at(-1)!), 'ended exited 0')
     } finally {
       await project.dispose()
@@ -602,7 +613,8 @@ void describe('stepping across modules a loader compiles in place', () => {
         'step-over',
         (stop) => topPath(stop) !== 'util.ts'
       )
-      for (const stop of leaving.slice(0, -1)) assert.equal(topPath(stop), 'util.ts', describeStop(stop))
+      for (const stop of leaving.slice(0, -1))
+        assert.equal(topPath(stop), 'util.ts', describeStop(stop))
       assert.equal(describeStop(leaving.at(-1)!), 'step (anonymous)@app.ts:2')
       assert.equal(describeStop(await act(project, sessionId, 'continue')), 'ended exited 0')
     } finally {

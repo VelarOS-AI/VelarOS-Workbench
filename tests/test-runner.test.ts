@@ -5,10 +5,7 @@ import path from 'node:path'
 
 import { describe, test } from 'bun:test'
 
-import {
-  discoverTestFiles,
-  runWithConcurrency,
-} from '../scripts/test/runIsolatedTests.mjs'
+import { discoverTestFiles, runWithConcurrency } from '../scripts/test/runIsolatedTests.mjs'
 
 void describe('isolated test runner', () => {
   void test('discovers supported test files recursively in stable order', async () => {
@@ -24,11 +21,10 @@ void describe('isolated test runner', () => {
 
       const files = await discoverTestFiles(root)
 
-      assert.deepEqual(files.map((file) => path.relative(root, file)), [
-        path.join('nested', 'a.test.cjs'),
-        path.join('nested', 'b.test.mjs'),
-        'z.test.ts',
-      ])
+      assert.deepEqual(
+        files.map((file) => path.relative(root, file)),
+        [path.join('nested', 'a.test.cjs'), path.join('nested', 'b.test.mjs'), 'z.test.ts']
+      )
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -48,6 +44,9 @@ void describe('isolated test runner', () => {
     })
 
     assert.equal(maximumActive, 4)
-    assert.deepEqual(results, items.map((item) => item * 2))
+    assert.deepEqual(
+      results,
+      items.map((item) => item * 2)
+    )
   })
 })

@@ -12,7 +12,9 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { WorkbenchLocalizationProvider } = await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
 const { WorkbenchGitLogList } = await import(
   '../src/renderer/src/components/git/WorkbenchGitLogList'
 )
@@ -57,13 +59,17 @@ function render(commits: WorkspaceGitLogEntry[], options: { graph: boolean }): s
 
 void describe('Workbench Git log list', () => {
   const commits = [
-    commit('merge', ['main1', 'feat1'], [
-      { kind: 'remote', name: 'origin/main' },
-      { kind: 'branch', name: 'main', current: true },
-      { kind: 'tag', name: 'v1.0' },
-      { kind: 'branch', name: 'release' },
-      { kind: 'tag', name: 'extra' },
-    ]),
+    commit(
+      'merge',
+      ['main1', 'feat1'],
+      [
+        { kind: 'remote', name: 'origin/main' },
+        { kind: 'branch', name: 'main', current: true },
+        { kind: 'tag', name: 'v1.0' },
+        { kind: 'branch', name: 'release' },
+        { kind: 'tag', name: 'extra' },
+      ]
+    ),
     commit('main1', ['base']),
     commit('feat1', ['base'], [{ kind: 'branch', name: 'feature' }]),
     commit('base', []),
@@ -80,10 +86,17 @@ void describe('Workbench Git log list', () => {
     // 分叉点：右边那条线并回来。
     assert.match(markup, /<path d="M 24 0 Q 24 13 12 13"/u)
     // 引用标签：当前分支在最前，最多三个，多的收成 +N。
-    const labels = [...markup.matchAll(/data-kind="(\w+)"(?: data-current="true")? title="([^"]*)"/gu)]
+    const labels = [
+      ...markup.matchAll(/data-kind="(\w+)"(?: data-current="true")? title="([^"]*)"/gu),
+    ]
       .slice(0, 4)
       .map((match) => `${match[1]}:${match[2]?.replace(/\s|&#x?\w+;/gu, ' ')}`)
-    assert.deepEqual(labels, ['branch:main', 'branch:release', 'tag:v1.0', 'more:extra origin/main'])
+    assert.deepEqual(labels, [
+      'branch:main',
+      'branch:release',
+      'tag:v1.0',
+      'more:extra origin/main',
+    ])
     assert.match(markup, /data-kind="more"[^>]*>\+2</u)
     assert.match(markup, /data-kind="branch" data-current="true" title="main"/u)
     assert.match(markup, /aria-selected="true"[^>]*data-active="true"/u)

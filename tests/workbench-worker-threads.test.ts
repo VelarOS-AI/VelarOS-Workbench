@@ -163,7 +163,10 @@ void describe('Workbench sub-agent threads', () => {
       ]
     )
     const [first] = threads()
-    assert.deepEqual(threads().map((thread) => thread.agentId), ['job-1', 'job-1'])
+    assert.deepEqual(
+      threads().map((thread) => thread.agentId),
+      ['job-1', 'job-1']
+    )
     // 卡挂在派发它的脚本卡后面；点开看完整任务；原位更新时开始时刻不变。
     assert.equal(first?.anchorId, anchorOf(Execution))
     assert.equal(first?.input, '\n  审计 Project 事务核心\n先读 src/core')

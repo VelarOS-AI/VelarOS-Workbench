@@ -10,8 +10,11 @@ import { WorkbenchLanguageServiceWorkerClient } from '../src/main/workspace/lang
 import { ProjectToolWorkerHost } from '../src/main/workspace/language/ProjectToolWorkerHost'
 
 test('a timed-out project tool still stops before project release completes', async () => {
-  const workerSource = "import { parentPort } from 'node:worker_threads'; parentPort.on('message', () => {})"
-  const host = new ProjectToolWorkerHost(new URL(`data:text/javascript,${encodeURIComponent(workerSource)}`))
+  const workerSource =
+    "import { parentPort } from 'node:worker_threads'; parentPort.on('message', () => {})"
+  const host = new ProjectToolWorkerHost(
+    new URL(`data:text/javascript,${encodeURIComponent(workerSource)}`)
+  )
   const projectRoot = process.cwd()
   const request = host.createRequest({}, 1, projectRoot, Date.now() + 500)
   try {
@@ -25,7 +28,11 @@ test('a timed-out project tool still stops before project release completes', as
     await assert.rejects(lint, /Project tool request timed out/u)
     await assert.rejects(request.close(), /Project tool request timed out/u)
     await host.closeProject(projectRoot, Date.now() + 2_000)
-    assert.notEqual(request.thread.exitCode, undefined, 'project release must wait for the worker to exit')
+    assert.notEqual(
+      request.thread.exitCode,
+      undefined,
+      'project release must wait for the worker to exit'
+    )
   } finally {
     await request.thread?.worker.terminate()
   }

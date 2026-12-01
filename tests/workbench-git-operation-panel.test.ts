@@ -28,7 +28,9 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { WorkbenchLocalizationProvider } = await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
 const { WorkbenchGitOperationBanner } = await import(
   '../src/renderer/src/components/git/WorkbenchGitOperationBanner'
 )
@@ -73,7 +75,10 @@ const rebaseStopped: WorkspaceGitOperationState = {
 void describe('Workbench Git operation requests', () => {
   void test('a branch is handed to git by a name that cannot be mistaken for a tag', () => {
     // 日志里的标签：名字是截出来的，拼回完整的引用名。
-    assert.deepEqual(resolveWorkbenchGitRefBranch({ kind: 'branch', name: 'feature/login' }), feature)
+    assert.deepEqual(
+      resolveWorkbenchGitRefBranch({ kind: 'branch', name: 'feature/login' }),
+      feature
+    )
     assert.deepEqual(resolveWorkbenchGitRefBranch({ kind: 'remote', name: 'origin/main' }), {
       name: 'origin/main',
       revision: 'refs/remotes/origin/main',
@@ -138,8 +143,11 @@ void describe('Workbench Git operation requests', () => {
     assert.ok(long && long.length < 140 && long.includes('…'))
 
     assert.match(
-      buildWorkbenchGitOperationConfirm({ action: 'abort' }, { current: 'main', kind: 'rebase' }, english) ??
-        '',
+      buildWorkbenchGitOperationConfirm(
+        { action: 'abort' },
+        { current: 'main', kind: 'rebase' },
+        english
+      ) ?? '',
       /^Abort the rebase\?.*Untracked files are left alone\.$/u
     )
     assert.match(
@@ -214,14 +222,20 @@ void describe('Workbench Git operation notices', () => {
   void test('conflicts, aborting and skipping are told apart from success', () => {
     const stopped = describeWorkbenchGitOperationOutcome(
       merge,
-      outcome({ conflicts: ['a.ts', 'b.ts'] }, { kind: 'merge', step: null, total: null, detail: null }),
+      outcome(
+        { conflicts: ['a.ts', 'b.ts'] },
+        { kind: 'merge', step: null, total: null, detail: null }
+      ),
       context,
       english
     )
     assert.equal(stopped.tone, 'warning')
     assert.equal(stopped.conflicts, true)
     assert.equal(stopped.title, 'The merge stopped on conflicts')
-    assert.match(stopped.description ?? '', /^2 files conflict.*press Continue at the top of the panel/u)
+    assert.match(
+      stopped.description ?? '',
+      /^2 files conflict.*press Continue at the top of the panel/u
+    )
     assert.equal(
       describeWorkbenchGitOperationOutcome(
         { action: 'continue' },
@@ -431,15 +445,20 @@ void describe('Workbench Git operation wiring', () => {
       toolPanel,
       /const branch = resolveWorkbenchGitRefBranch\(ref\)\s*if \(branch\) openBranchMenu\(branch, !!ref\.current, event\)\s*else openCommitMenu\(commit, event\)/u
     )
-    assert.match(refsPane, /onContextMenu=\{\(event\) => \{\s*event\.preventDefault\(\)\s*onContextMenu\(branch, event\)/u)
+    assert.match(
+      refsPane,
+      /onContextMenu=\{\(event\) => \{\s*event\.preventDefault\(\)\s*onContextMenu\(branch, event\)/u
+    )
   })
 
-  void test('a step saves nothing behind the user\'s back: it asks first and reports conflicts', () => {
+  void test("a step saves nothing behind the user's back: it asks first and reports conflicts", () => {
     const hook = readSource('src/renderer/src/hooks/useWorkbenchGitOperation.ts')
     // 顺序：没保存的内容先拦下，再确认，然后才登记、才请求。
     const unsaved = hook.indexOf('if (hasUnsavedOpenTabs) {')
     const confirm = hook.indexOf('if (confirmation && !window.confirm(confirmation)) return')
-    const begin = hook.indexOf('if (!beginWorkbenchGitOperation(workspaceRoot, intent.action)) return')
+    const begin = hook.indexOf(
+      'if (!beginWorkbenchGitOperation(workspaceRoot, intent.action)) return'
+    )
     const request = hook.indexOf('performWorkspaceGitOperation(')
     assert.ok(unsaved > 0 && unsaved < confirm && confirm < begin && begin < request)
     // 合并、变基要有当前分支；拉取、同步在跑时等它。
@@ -449,7 +468,10 @@ void describe('Workbench Git operation wiring', () => {
     )
     assert.match(hook, /remote\?\.action === 'pull' \|\| remote\?\.action === 'sync'/u)
     // 做完刷新；停在冲突上时把提交面板打开；不管成败都收场。
-    assert.match(hook, /await onRefresh\(\)[\s\S]*?if \(notice\.conflicts\) onOpenCommitTool\?\.\(\)/u)
+    assert.match(
+      hook,
+      /await onRefresh\(\)[\s\S]*?if \(notice\.conflicts\) onOpenCommitTool\?\.\(\)/u
+    )
     assert.match(hook, /finally \{\s*endWorkbenchGitOperation\(workspaceRoot\)/u)
   })
 

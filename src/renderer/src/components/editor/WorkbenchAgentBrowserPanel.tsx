@@ -50,9 +50,12 @@ export function WorkbenchAgentBrowserPanel({
         .catch((error: unknown) => ({ ok: false as const, message: String(error) }))
         .then((result) => {
           if (
-            ownerRef.current !== owner || !activeRef.current ||
-            result.ok || attachedIdRef.current !== webContentsId
-          ) return
+            ownerRef.current !== owner ||
+            !activeRef.current ||
+            result.ok ||
+            attachedIdRef.current !== webContentsId
+          )
+            return
           attachedIdRef.current = null
           if (attempt + 1 < AttachRetries)
             owner.retry = setTimeout(() => {
@@ -72,7 +75,9 @@ export function WorkbenchAgentBrowserPanel({
     }
     if (attachedIdRef.current === null) return
     attachedIdRef.current = null
-    void window.velarosWorkbenchBrowser.detachPage({ projectRoot, sessionId }).catch(() => undefined)
+    void window.velarosWorkbenchBrowser
+      .detachPage({ projectRoot, sessionId })
+      .catch(() => undefined)
   }, [projectRoot, sessionId])
 
   useLayoutEffect(() => {

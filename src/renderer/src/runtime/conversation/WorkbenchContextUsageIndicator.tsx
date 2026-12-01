@@ -23,7 +23,9 @@ export function WorkbenchContextUsageIndicator({
   const percentLabel = usage
     ? formatChatContextUsagePercent(usage.percent)
     : t('workbench.contextUsagePending')
-  const capacityNote = usage?.contextWindowEstimated ? ` · ${t('workbench.contextCapacityProvisional')}` : ''
+  const capacityNote = usage?.contextWindowEstimated
+    ? ` · ${t('workbench.contextCapacityProvisional')}`
+    : ''
   const detail = usage
     ? `${percentLabel} · ${formatCompactTokens(locale, usage.estimatedTokens)} / ${formatCompactTokens(locale, usage.usableContextWindow)} ${t('workbench.tokenUnit')}${capacityNote}`
     : t('workbench.contextUsagePendingHint')

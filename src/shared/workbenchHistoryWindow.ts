@@ -27,7 +27,8 @@ export interface WorkbenchHistoryWindowState extends WorkbenchHistoryWindowFile 
 
 export type WorkbenchHistoryRestoreFailure = 'stale' | 'closed' | 'read-only' | 'unavailable'
 export type WorkbenchHistoryRestoreResult =
-  { ok: true } | { ok: false; reason: WorkbenchHistoryRestoreFailure }
+  | { ok: true }
+  | { ok: false; reason: WorkbenchHistoryRestoreFailure }
 
 export interface WorkbenchHistoryRestoreRequest {
   requestId: string

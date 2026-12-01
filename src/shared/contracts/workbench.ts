@@ -176,7 +176,15 @@ export interface WorkbenchGetCodeGraphResult {
 }
 
 export type WorkbenchProjectAiRuleSource =
-  'velar' | 'reasonix' | 'codex' | 'claude' | 'cursor' | 'copilot' | 'windsurf' | 'cline' | 'roo'
+  | 'velar'
+  | 'reasonix'
+  | 'codex'
+  | 'claude'
+  | 'cursor'
+  | 'copilot'
+  | 'windsurf'
+  | 'cline'
+  | 'roo'
 
 export interface WorkbenchProjectAiRulesRequest {
   projectRoot: string
@@ -288,7 +296,8 @@ export interface WorkbenchLanguageServicePositionRequest extends WorkbenchLangua
   position: WorkbenchLanguageServicePosition
 }
 
-export interface WorkbenchLanguageServiceRenameRequest extends WorkbenchLanguageServicePositionRequest {
+export interface WorkbenchLanguageServiceRenameRequest
+  extends WorkbenchLanguageServicePositionRequest {
   newName: string
 }
 
@@ -394,7 +403,8 @@ export interface WorkbenchLanguageServiceCompletionResult {
 }
 
 /** 补全项接受前后的细节：位置与正文取发起补全时的那一份。 */
-export interface WorkbenchLanguageServiceCompletionResolveRequest extends WorkbenchLanguageServicePositionRequest {
+export interface WorkbenchLanguageServiceCompletionResolveRequest
+  extends WorkbenchLanguageServicePositionRequest {
   item: WorkbenchLanguageServiceCompletionResolveData
 }
 
@@ -627,7 +637,8 @@ export interface WorkbenchLanguageServiceSemanticTokensResult {
   tokens: WorkbenchLanguageServiceSemanticToken[]
 }
 
-export interface WorkbenchLanguageServiceCodeActionsRequest extends WorkbenchLanguageServiceRequest {
+export interface WorkbenchLanguageServiceCodeActionsRequest
+  extends WorkbenchLanguageServiceRequest {
   range: WorkbenchLanguageServiceRange
   /**
    * 编辑器里落在这段范围上的诊断，外部语言服务器按它们给修复。内置 TypeScript 不看这份：它自己按当前正文
@@ -675,7 +686,8 @@ export interface WorkbenchLanguageServiceCodeActionsResult {
 }
 
 /** 选中了一个带 `resolve` 的动作：按发起时的正文与范围算出它的改动。 */
-export interface WorkbenchLanguageServiceCodeActionResolveRequest extends WorkbenchLanguageServiceRequest {
+export interface WorkbenchLanguageServiceCodeActionResolveRequest
+  extends WorkbenchLanguageServiceRequest {
   range: WorkbenchLanguageServiceRange
   resolve: WorkbenchLanguageServiceCodeActionResolveData
 }
@@ -706,7 +718,8 @@ export type WorkbenchLanguageServiceCallHierarchyDirection = 'incoming' | 'outgo
  * 某个位置上的函数的一层调用关系。界面先拿光标的位置问，再拿某个调用方（被调用方）名字的位置问它的下一层，
  * 一层一层展开。
  */
-export interface WorkbenchLanguageServiceCallHierarchyRequest extends WorkbenchLanguageServicePositionRequest {
+export interface WorkbenchLanguageServiceCallHierarchyRequest
+  extends WorkbenchLanguageServicePositionRequest {
   direction: WorkbenchLanguageServiceCallHierarchyDirection
 }
 

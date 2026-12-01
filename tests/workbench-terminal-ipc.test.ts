@@ -39,28 +39,41 @@ async function registerTerminalIpc(retiring = false): Promise<{
   )
   const started: Array<{ request: WorkbenchTerminalStartRequest; ownerId: Nullable<number> }> = []
   const admissions: Array<{ ownerId: number; projectRoot: string }> = []
-  registerWorkbenchTerminalIpc({
-    startTerminalSession: async (
-      request: WorkbenchTerminalStartRequest,
-      _onOutput: unknown,
-      ownerId: Nullable<number>
-    ) => {
-      assert.deepEqual(admissions.at(-1), { ownerId, projectRoot: request.projectRoot })
-      started.push({ request, ownerId })
-      return { sessionId: 'terminal-1', projectRoot: request.projectRoot, cwd: '/p', shell: 'sh', startedAt: 1 }
-    },
-  } as never, {
-    assertProjectForWebContents: (sender, projectRoot) => {
-      admissions.push({ ownerId: sender.id, projectRoot })
-      if (sender.id !== 7 || projectRoot !== '/p')
-        throw new AppError('PERMISSION', 'Project does not belong to this window')
-      if (retiring) throw new AppError('CANCELLED', 'Project is retiring')
-    },
-  })
+  registerWorkbenchTerminalIpc(
+    {
+      startTerminalSession: async (
+        request: WorkbenchTerminalStartRequest,
+        _onOutput: unknown,
+        ownerId: Nullable<number>
+      ) => {
+        assert.deepEqual(admissions.at(-1), { ownerId, projectRoot: request.projectRoot })
+        started.push({ request, ownerId })
+        return {
+          sessionId: 'terminal-1',
+          projectRoot: request.projectRoot,
+          cwd: '/p',
+          shell: 'sh',
+          startedAt: 1,
+        }
+      },
+    } as never,
+    {
+      assertProjectForWebContents: (sender, projectRoot) => {
+        admissions.push({ ownerId: sender.id, projectRoot })
+        if (sender.id !== 7 || projectRoot !== '/p')
+          throw new AppError('PERMISSION', 'Project does not belong to this window')
+        if (retiring) throw new AppError('CANCELLED', 'Project is retiring')
+      },
+    }
+  )
   const handler = ipcHandlers.get(WorkbenchTerminalChannels.start)
   assert.ok(handler)
   const sender = { id: 7, isDestroyed: () => false, send: () => undefined }
-  return { start: async (request) => (await handler({ sender }, request)) as Envelope, started, admissions }
+  return {
+    start: async (request) => (await handler({ sender }, request)) as Envelope,
+    started,
+    admissions,
+  }
 }
 
 void describe('Workbench terminal IPC', () => {

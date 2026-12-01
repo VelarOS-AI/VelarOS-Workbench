@@ -258,11 +258,7 @@ export function WorkbenchGitLogList({
                 }}
               >
                 {!!row && (
-                  <GraphCell
-                    row={row}
-                    lanes={graphLanes}
-                    head={isWorkbenchGitHeadCommit(commit)}
-                  />
+                  <GraphCell row={row} lanes={graphLanes} head={isWorkbenchGitHeadCommit(commit)} />
                 )}
                 <span className={styles.gitGraphSummary}>
                   {!!refs.length && (

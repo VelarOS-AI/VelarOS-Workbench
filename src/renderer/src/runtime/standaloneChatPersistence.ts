@@ -58,5 +58,7 @@ export function createCoalescedChatPersistence<Target>(options: {
 
 /** 两份身份列表逐项 `Object.is` 相同。 */
 export function isSameIdentityList(left: readonly unknown[], right: readonly unknown[]): boolean {
-  return left.length === right.length && left.every((value, index) => Object.is(value, right[index]))
+  return (
+    left.length === right.length && left.every((value, index) => Object.is(value, right[index]))
+  )
 }

@@ -1,10 +1,5 @@
 import type { ComponentProps, MouseEvent, ReactElement } from 'react'
-import {
-  type Components,
-  defaultRehypePlugins,
-  type ExtraProps,
-  Streamdown,
-} from 'streamdown'
+import { type Components, defaultRehypePlugins, type ExtraProps, Streamdown } from 'streamdown'
 
 import {
   prepareStreamdownMarkdownText,

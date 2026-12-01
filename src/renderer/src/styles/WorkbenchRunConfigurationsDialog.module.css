@@ -65,12 +65,12 @@
   background: var(--workbench-hover);
 }
 
-.listItem[data-active='true'] {
+.listItem[data-active="true"] {
   background: var(--workbench-active);
   color: var(--workbench-active-fg);
 }
 
-.listItem[data-invalid='true'] {
+.listItem[data-invalid="true"] {
   color: var(--status-red);
 }
 

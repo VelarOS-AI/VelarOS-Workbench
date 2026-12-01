@@ -45,7 +45,10 @@ export function parseWorkbenchEditorConfig(text: string): WorkbenchEditorConfigF
   let current: Nullable<{ glob: string; properties: Map<string, string> }> = null
   const finish = (): void => {
     if (current)
-      file.sections.push({ matches: compileEditorConfigGlob(current.glob), properties: current.properties })
+      file.sections.push({
+        matches: compileEditorConfigGlob(current.glob),
+        properties: current.properties,
+      })
   }
 
   for (const rawLine of text.split(/\r?\n/u)) {
@@ -98,7 +101,8 @@ export function resolveWorkbenchEditorConfig(
   const tabWidth = positiveInteger(merged.get('tab_width') ?? '')
   if (tabWidth) properties.tabWidth = tabWidth
   const trimTrailingWhitespace = booleanValue(merged.get('trim_trailing_whitespace'))
-  if (trimTrailingWhitespace !== undefined) properties.trimTrailingWhitespace = trimTrailingWhitespace
+  if (trimTrailingWhitespace !== undefined)
+    properties.trimTrailingWhitespace = trimTrailingWhitespace
   const insertFinalNewline = booleanValue(merged.get('insert_final_newline'))
   if (insertFinalNewline !== undefined) properties.insertFinalNewline = insertFinalNewline
   return properties
@@ -162,7 +166,10 @@ function translateGlob(glob: string): string {
       }
       const content = glob.slice(index + 1, close)
       const negated = content.startsWith('!')
-      const members = (negated ? content.slice(1) : content).replace(/[\\\]^]/gu, (match) => `\\${match}`)
+      const members = (negated ? content.slice(1) : content).replace(
+        /[\\\]^]/gu,
+        (match) => `\\${match}`
+      )
       result += negated ? `[^/${members}]` : `[${members}]`
       index = close + 1
     } else if (char === '{') {

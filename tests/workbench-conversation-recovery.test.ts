@@ -88,7 +88,10 @@ test('ignores a crash-torn uncommitted tail', async () => {
     await journal.append(run, { type: 'state', payload: { kind: 'done' } })
     const [file] = await readdir(directory)
     const filePath = join(directory, file!)
-    const legacy = (await readFile(filePath, 'utf8')).replace(/"inputId":"a",(?="projectRoot")/u, '')
+    const legacy = (await readFile(filePath, 'utf8')).replace(
+      /"inputId":"a",(?="projectRoot")/u,
+      ''
+    )
     await writeFile(filePath, legacy)
     await appendFile(filePath, '{"envelope":')
     const recovered = await new WorkbenchConversationRecovery(directory).read(ref, {}, false)

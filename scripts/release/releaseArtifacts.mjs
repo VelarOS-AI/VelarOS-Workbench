@@ -117,8 +117,7 @@ function artifactDistributionDescriptor(name, platform, requestedDistribution) {
     arch: distribution.arch,
     format,
     artifactRole,
-    signatureStatus:
-      artifactRole === 'update-metadata' ? 'verified' : distribution.signatureStatus,
+    signatureStatus: artifactRole === 'update-metadata' ? 'verified' : distribution.signatureStatus,
   }
 }
 
@@ -268,10 +267,7 @@ export async function validateStagedRelease({
   const expectedChecksums = manifest.artifacts
     .map((artifact) => `${artifact.sha256}  ${artifact.fileName}`)
     .join('\n')
-  const actualChecksums = await readFile(
-    path.join(directory, `SHA256SUMS-${platform}.txt`),
-    'utf8'
-  )
+  const actualChecksums = await readFile(path.join(directory, `SHA256SUMS-${platform}.txt`), 'utf8')
   if (actualChecksums !== `${expectedChecksums}\n`) {
     throw new Error(`SHA256SUMS-${platform}.txt does not match the Workbench release manifest.`)
   }
@@ -457,7 +453,9 @@ async function collectPlatformArtifacts(
       const yamlVersion = body.match(/^version:\s*['"]?([^'"\s]+)['"]?\s*$/m)?.[1]
       if (!yamlVersion) throw new Error(`${name} does not declare a version.`)
       if (yamlVersion !== version) {
-        throw new Error(`${name} version ${yamlVersion} must equal ${version}; mixed releases fail.`)
+        throw new Error(
+          `${name} version ${yamlVersion} must equal ${version}; mixed releases fail.`
+        )
       }
     }
   }
@@ -480,9 +478,7 @@ async function sha512File(file) {
 async function verifyMacUpdateMetadata(directory, artifacts) {
   const packageNames = artifacts.filter((name) => /\.(?:dmg|zip)$/iu.test(name))
   const blockmapNames = artifacts.filter((name) => /\.blockmap$/iu.test(name))
-  const metadataNames = artifacts.filter((name) =>
-    /^latest-mac(?:-[^.]+)?\.ya?ml$/iu.test(name)
-  )
+  const metadataNames = artifacts.filter((name) => /^latest-mac(?:-[^.]+)?\.ya?ml$/iu.test(name))
   const packageIdentities = new Map(
     await Promise.all(
       packageNames.map(async (name) => {
@@ -511,10 +507,10 @@ async function verifyMacUpdateMetadata(directory, artifacts) {
     for (const entry of document.files) {
       const name = entry?.url
       if (
-        typeof name !== 'string'
-        || path.basename(name) !== name
-        || name.includes('\\')
-        || entriesByName.has(name)
+        typeof name !== 'string' ||
+        path.basename(name) !== name ||
+        name.includes('\\') ||
+        entriesByName.has(name)
       ) {
         throw new Error(`${metadataName} contains an invalid or duplicate file URL.`)
       }
@@ -690,8 +686,8 @@ function assertArtifactVersion(name, platform, version) {
   if (!name.startsWith(`VelarOS-Workbench-${version}-`)) {
     const detected = name.match(/^VelarOS-Workbench-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-/)?.[1]
     throw new Error(
-      `${platform} artifact ${name} version ${detected ?? '<unknown>'} `
-      + `must equal ${version}; mixed releases fail.`
+      `${platform} artifact ${name} version ${detected ?? '<unknown>'} ` +
+        `must equal ${version}; mixed releases fail.`
     )
   }
 }
@@ -795,7 +791,11 @@ async function main() {
   })
   await loadWorkbenchReleaseNote(versions.version)
   if (command === 'stage') {
-    const [platform, releaseDir = 'artifacts/desktop', stageDir = `artifacts/release-stage/${platform}`] = args
+    const [
+      platform,
+      releaseDir = 'artifacts/desktop',
+      stageDir = `artifacts/release-stage/${platform}`,
+    ] = args
     const resolvedReleaseDir = path.resolve(repoRoot, releaseDir)
     const distribution = await resolveNativeDistributionIdentity({
       releaseDir: resolvedReleaseDir,
@@ -815,8 +815,11 @@ async function main() {
     return
   }
   if (command === 'reuse') {
-    const [platform, existingDir = 'artifacts/release-existing', stageDir = `artifacts/release-stage/${platform}`] =
-      args
+    const [
+      platform,
+      existingDir = 'artifacts/release-existing',
+      stageDir = `artifacts/release-stage/${platform}`,
+    ] = args
     const resolvedExistingDir = path.resolve(repoRoot, existingDir)
     const entries = await safeReadDirectory(resolvedExistingDir)
     const existingManifestName = releaseManifestName(platform)
@@ -824,13 +827,14 @@ async function main() {
       ? JSON.parse(await readFile(path.join(resolvedExistingDir, existingManifestName), 'utf8'))
           .schemaVersion
       : null
-    const distribution = existingSchema === 2
-      ? undefined
-      : await resolveNativeDistributionIdentity({
-          releaseDir: resolvedExistingDir,
-          platform,
-          version: versions.version,
-        })
+    const distribution =
+      existingSchema === 2
+        ? undefined
+        : await resolveNativeDistributionIdentity({
+            releaseDir: resolvedExistingDir,
+            platform,
+            version: versions.version,
+          })
     const result = await reuseReleaseArtifacts({
       existingDir: resolvedExistingDir,
       stageDir: path.resolve(repoRoot, stageDir),
@@ -842,9 +846,7 @@ async function main() {
     })
     await writeGithubOutput('reuse', result.reused ? 'true' : 'false')
     await writeGithubOutput('adopted_checkpoint', result.adoptedCheckpoint ? 'true' : 'false')
-    console.info(
-      result.reused ? `Reused ${platform} release checkpoint.` : 'No checkpoint found.'
-    )
+    console.info(result.reused ? `Reused ${platform} release checkpoint.` : 'No checkpoint found.')
     return
   }
   if (command === 'verify') {
@@ -860,8 +862,8 @@ async function main() {
     return
   }
   throw new Error(
-    'Usage: appReleaseArtifacts.mjs '
-    + 'validate-tag <tag> | validate-source | stage <platform> | reuse <platform> | verify <platform>'
+    'Usage: appReleaseArtifacts.mjs ' +
+      'validate-tag <tag> | validate-source | stage <platform> | reuse <platform> | verify <platform>'
   )
 }
 
@@ -869,10 +871,7 @@ function releaseSourceSha() {
   return process.env.RELEASE_SOURCE_SHA ?? process.env.GITHUB_SHA ?? ''
 }
 
-export {
-  artifactDistributionDescriptor,
-  resolveNativeDistributionIdentity,
-}
+export { artifactDistributionDescriptor, resolveNativeDistributionIdentity }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   await main()

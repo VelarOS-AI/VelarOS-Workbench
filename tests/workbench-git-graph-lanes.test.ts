@@ -42,7 +42,14 @@ void describe('Workbench Git commit graph lanes', () => {
 
   void test('a merged feature branch leaves the mainline, runs beside it and joins at the fork point', () => {
     const { rows, state } = layoutWorkbenchGitGraph(
-      history('merge:main2,feat2', 'main2:main1', 'feat2:feat1', 'main1:base', 'feat1:base', 'base:')
+      history(
+        'merge:main2,feat2',
+        'main2:main1',
+        'feat2:feat1',
+        'main1:base',
+        'feat1:base',
+        'base:'
+      )
     )
     assert.deepEqual(draw(rows), [
       '* tip >0,1', // 合并提交：主线留在第 0 列，另一个父提交接到第 1 列
@@ -98,7 +105,14 @@ void describe('Workbench Git commit graph lanes', () => {
 
   void test('the graph column is as wide as the busiest row, up to a cap', () => {
     const { rows } = layoutWorkbenchGitGraph(
-      history('merge:main2,feat2', 'main2:main1', 'feat2:feat1', 'main1:base', 'feat1:base', 'base:')
+      history(
+        'merge:main2,feat2',
+        'main2:main1',
+        'feat2:feat1',
+        'main1:base',
+        'feat1:base',
+        'base:'
+      )
     )
     assert.equal(measureWorkbenchGitGraphLanes(rows), 2)
     assert.equal(measureWorkbenchGitGraphLanes([]), 1)

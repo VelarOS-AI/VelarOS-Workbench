@@ -30,7 +30,12 @@ interface UseWorkbenchProjectSearchPanelOptions {
  */
 export function readWorkbenchProjectSearchSeed(
   content: string,
-  selection: LooseOptional<{ startLine: number; startColumn: number; endLine: number; endColumn: number }>
+  selection: LooseOptional<{
+    startLine: number
+    startColumn: number
+    endLine: number
+    endColumn: number
+  }>
 ): string | undefined {
   if (!selection || selection.startLine !== selection.endLine) return undefined
 
@@ -55,7 +60,8 @@ export function useWorkbenchProjectSearchPanel(options: UseWorkbenchProjectSearc
 
   /** 打开搜索（⇧⌘F、放大镜、右键菜单）：给了 seed 就拿它当查找词（正则模式下按字面转义）。 */
   const openPanel = useMemoizedFn((seed?: string): void => {
-    if (seed) options.onQueryChange(searchOptions.regex ? escapeWorkbenchTextSearchRegExp(seed) : seed)
+    if (seed)
+      options.onQueryChange(searchOptions.regex ? escapeWorkbenchTextSearchRegExp(seed) : seed)
     setIsOpen(true)
     setFocusPending(true)
   })

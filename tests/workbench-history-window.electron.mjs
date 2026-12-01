@@ -138,11 +138,19 @@ try {
   }
   let history = await openHistory()
   for (const kind of ['typescript', 'javascript']) {
-    const mark = owner.locator(`[data-file-icon-kind="${kind}"][data-compact-language-mark]`).first()
-    const sizes = await mark.evaluate(svg => ({ slot: svg.getBoundingClientRect().width, mark: svg.querySelector('[data-language-mark-paint]').getBoundingClientRect().width }))
-    assert.ok(sizes.mark / sizes.slot < 0.89 && sizes.mark / sizes.slot > 0.80, JSON.stringify({kind,...sizes}))
+    const mark = owner
+      .locator(`[data-file-icon-kind="${kind}"][data-compact-language-mark]`)
+      .first()
+    const sizes = await mark.evaluate((svg) => ({
+      slot: svg.getBoundingClientRect().width,
+      mark: svg.querySelector('[data-language-mark-paint]').getBoundingClientRect().width,
+    }))
+    assert.ok(
+      sizes.mark / sizes.slot < 0.89 && sizes.mark / sizes.slot > 0.8,
+      JSON.stringify({ kind, ...sizes })
+    )
   }
-  const activeTab = owner.getByRole('tab', {name:'main.ts',exact:true})
+  const activeTab = owner.getByRole('tab', { name: 'main.ts', exact: true })
   const iconBox = await activeTab.locator('[data-file-icon-kind="typescript"]').boundingBox()
   const nameBox = await activeTab.locator('.wb_editorTabName').boundingBox()
   assert.ok(Math.abs(nameBox.x - iconBox.x - iconBox.width - 6) < 0.5)
@@ -208,8 +216,18 @@ try {
       path.join(output, `history-${theme}.png`),
       Buffer.from(image.split(',')[1], 'base64')
     )
-    const icons = await ownerWindow.evaluate(async window => (await window.webContents.capturePage({x:0,y:0,width:420,height:240},{stayAwake:true})).toDataURL())
-    await writeFile(path.join(output, `icons-${theme}.png`), Buffer.from(icons.split(',')[1],'base64'))
+    const icons = await ownerWindow.evaluate(async (window) =>
+      (
+        await window.webContents.capturePage(
+          { x: 0, y: 0, width: 420, height: 240 },
+          { stayAwake: true }
+        )
+      ).toDataURL()
+    )
+    await writeFile(
+      path.join(output, `icons-${theme}.png`),
+      Buffer.from(icons.split(',')[1], 'base64')
+    )
     observations.push({ theme, ...colors })
   }
   await app.evaluate(({ BrowserWindow }) =>

@@ -36,12 +36,18 @@ const ShapesFile = [
   '',
 ].join('\n')
 
-const Files = { 'tsconfig.json': StrictTsconfig, 'src/math.ts': MathFile, 'src/shapes.ts': ShapesFile }
+const Files = {
+  'tsconfig.json': StrictTsconfig,
+  'src/math.ts': MathFile,
+  'src/shapes.ts': ShapesFile,
+}
 
 /** 每个调用方（被调用方）一行：`外层.名字 [种类] 文件:行 <- 调用处的行:列…`。 */
 function describeCalls(result: WorkbenchLanguageServiceCallHierarchyResult): string[] {
   return result.calls.map((call) => {
-    const name = call.item.containerName ? `${call.item.containerName}.${call.item.name}` : call.item.name
+    const name = call.item.containerName
+      ? `${call.item.containerName}.${call.item.name}`
+      : call.item.name
     const sites = call.sites.map((site) => `${site.path}:${site.line}:${site.column}`).join(' ')
     return `${name} [${call.item.kind}] ${call.item.path}:${call.item.line} <- ${sites}`
   })
@@ -88,7 +94,10 @@ void describe('call hierarchy', () => {
         position: positionOf(ShapesFile, 'add', 2),
         direction: 'incoming',
       })
-      assert.deepEqual([result.item?.name, result.item?.path, result.item?.line], ['add', 'src/math.ts', 1])
+      assert.deepEqual(
+        [result.item?.name, result.item?.path, result.item?.line],
+        ['add', 'src/math.ts', 1]
+      )
       assert.equal(result.calls.length, 2)
     } finally {
       await project.dispose()
@@ -116,11 +125,15 @@ void describe('call hierarchy', () => {
       ])
       const total = level2.calls[0]!.item
       const level3 = await ask(total.path, total.line, total.column)
-      assert.deepEqual(describeCalls(level3), ['helper [function] src/shapes.ts:13 <- src/shapes.ts:13:51'])
+      assert.deepEqual(describeCalls(level3), [
+        'helper [function] src/shapes.ts:13 <- src/shapes.ts:13:51',
+      ])
       const helper = level3.calls[0]!.item
       const level4 = await ask(helper.path, helper.line, helper.column)
       // 写在文件最外层的调用：调用方是这个文件，叫它的文件名。
-      assert.deepEqual(describeCalls(level4), ['shapes.ts [module] src/shapes.ts:1 <- src/shapes.ts:15:13'])
+      assert.deepEqual(describeCalls(level4), [
+        'shapes.ts [module] src/shapes.ts:1 <- src/shapes.ts:15:13',
+      ])
     } finally {
       await project.dispose()
     }

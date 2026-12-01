@@ -310,7 +310,10 @@ const JetBrainsEditorKeys: WorkbenchEditorKeymapTable = {
   'jump-to-bracket': { mac: ['Ctrl+M'], other: ['Mod+Shift+M'] },
 }
 
-const WorkbenchEditorKeymapTables: Record<WorkbenchKeymapTablePresetId, WorkbenchEditorKeymapTable> = {
+const WorkbenchEditorKeymapTables: Record<
+  WorkbenchKeymapTablePresetId,
+  WorkbenchEditorKeymapTable
+> = {
   workbench: WorkbenchEditorKeys,
   vscode: VsCodeEditorKeys,
   jetbrains: JetBrainsEditorKeys,
@@ -327,7 +330,11 @@ export const WorkbenchEditorKeymapSharedChords: ReadonlyArray<{
   note: string
 }> = [
   { command: 'save', action: 'save-current', note: '同一件事：编辑器里的保存带着「保存时格式化」' },
-  { command: 'navigate-back', action: 'navigate-back', note: '同一件事：编辑器把键接下来交给同一个后退' },
+  {
+    command: 'navigate-back',
+    action: 'navigate-back',
+    note: '同一件事：编辑器把键接下来交给同一个后退',
+  },
   { command: 'navigate-forward', action: 'navigate-forward', note: '同一件事：同上' },
   {
     command: 'insert-blank-line',
@@ -355,7 +362,10 @@ export interface WorkbenchEditorChord {
   key: string
 }
 
-function parseWorkbenchEditorChord(chord: string, platform: WorkbenchKeymapPlatform): WorkbenchEditorChord {
+function parseWorkbenchEditorChord(
+  chord: string,
+  platform: WorkbenchKeymapPlatform
+): WorkbenchEditorChord {
   const parts = chord.split(/\b\+/u)
   const key = parts.pop() ?? ''
   const modifiers = new Set(parts)

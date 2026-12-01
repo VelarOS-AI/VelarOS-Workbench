@@ -205,14 +205,15 @@ export function StandaloneWorkbenchPagePresentation({
   const [velarStructureActiveTab, setVelarStructureActiveTab] = useState<'structure' | 'source'>(
     'structure'
   )
-  const [velarSourcePreview, setVelarSourcePreview] = useState<
-    Nullable<{
-      path: string
-      content: string
-      line?: number
-      column?: number
-    }>
-  >(null)
+  const [velarSourcePreview, setVelarSourcePreview] =
+    useState<
+      Nullable<{
+        path: string
+        content: string
+        line?: number
+        column?: number
+      }>
+    >(null)
   /*
    * 结构面板要看到项目里**全部**的 VelarScript 源文件，所以这里主动搜一遍磁盘。
    *

@@ -20,7 +20,7 @@ import {
 import type { WorkbenchThemeId } from '../src/renderer/src/models/workbenchPreferences'
 
 void test('horizontal highlighting leaves off-screen marks out and preserves bidirectional and short lines', () => {
-  const doc = Text.of(['a'.repeat(800), 'short', `שלום ${  'z'.repeat(500)}`, 'b'.repeat(600)])
+  const doc = Text.of(['a'.repeat(800), 'short', `שלום ${'z'.repeat(500)}`, 'b'.repeat(600)])
   const visible = [{ from: 0, to: doc.length }]
   assert.deepEqual(clipWorkbenchHighlightRanges(doc, visible, 200), [
     { from: 0, to: 200 },
@@ -36,24 +36,42 @@ function semanticThemeRules(theme: WorkbenchThemeId): string {
   const state = EditorState.create({ extensions: [getWorkbenchSemanticTokenTheme(theme)] })
   const attributes = state.facet(EditorView.editorAttributes)[0]
   assert.ok(attributes && typeof attributes !== 'function' && attributes.style)
-  const palette = new Map(attributes.style.split(';').map((token) => {
-    const [name, color] = token.split(':')
-    return [name, color]
-  }))
-  const css = readFileSync(new URL('../src/renderer/src/styles/09-editor.module.css', import.meta.url), 'utf8')
-  return css.split('}').filter((rule) => rule.includes('.cm-workbench-semantic ')).map((rule) =>
-    `${rule.trim()}}`
-      .replaceAll(/:global\(([^)]+)\)/gu, '$1')
-      .replaceAll(/var\((--workbench-code-token-[^)]+)\)/gu, (_, name: string) => palette.get(name) ?? '')
-      .replaceAll(/\s+/gu, ' ')
-      .replaceAll(/\{ | \}/gu, (space) => space.trim())
-  ).join('\n')
+  const palette = new Map(
+    attributes.style.split(';').map((token) => {
+      const [name, color] = token.split(':')
+      return [name, color]
+    })
+  )
+  const css = readFileSync(
+    new URL('../src/renderer/src/styles/09-editor.module.css', import.meta.url),
+    'utf8'
+  )
+  return css
+    .split('}')
+    .filter((rule) => rule.includes('.cm-workbench-semantic '))
+    .map((rule) =>
+      `${rule.trim()}}`
+        .replaceAll(/:global\(([^)]+)\)/gu, '$1')
+        .replaceAll(
+          /var\((--workbench-code-token-[^)]+)\)/gu,
+          (_, name: string) => palette.get(name) ?? ''
+        )
+        .replaceAll(/\s+/gu, ' ')
+        .replaceAll(/\{ | \}/gu, (space) => space.trim())
+    )
+    .join('\n')
 }
 
-function syntaxTheme(theme: WorkbenchThemeId): { readonly rules: string; readonly state: EditorState } {
+function syntaxTheme(theme: WorkbenchThemeId): {
+  readonly rules: string
+  readonly state: EditorState
+} {
   const state = EditorState.create({ extensions: [getWorkbenchCodeMirrorTheme(theme)] })
   return {
-    rules: state.facet(EditorView.styleModule).flatMap((module) => module.getRules()).join('\n'),
+    rules: state
+      .facet(EditorView.styleModule)
+      .flatMap((module) => module.getRules())
+      .join('\n'),
     state,
   }
 }
@@ -75,19 +93,25 @@ function colorForSemanticRole(rules: string, role: string): string {
 }
 
 void test('basic syntax and semantic tokens share one role palette in every theme', () => {
-  const cases: ReadonlyArray<[
-    keyof Pick<
-      WorkbenchCodeTokenPalette,
-      'frameworkDefinition' | 'function' | 'keyword' | 'property' | 'type' | 'variable'
-    >,
-    Tag,
-    string,
-  ]> = [
+  const cases: ReadonlyArray<
+    [
+      keyof Pick<
+        WorkbenchCodeTokenPalette,
+        'frameworkDefinition' | 'function' | 'keyword' | 'property' | 'type' | 'variable'
+      >,
+      Tag,
+      string,
+    ]
+  > = [
     ['keyword', tags.keyword, 'keyword'],
     ['function', tags.function(tags.variableName), 'function'],
     ['type', tags.typeName, 'type'],
     ['property', tags.propertyName, 'property'],
-    ['frameworkDefinition', tags.special(tags.definition(tags.variableName)), 'frameworkDefinition'],
+    [
+      'frameworkDefinition',
+      tags.special(tags.definition(tags.variableName)),
+      'frameworkDefinition',
+    ],
     ['variable', tags.variableName, 'variable'],
   ]
   const themes: readonly WorkbenchThemeId[] = [
@@ -114,10 +138,22 @@ void test('semantic keywords are blue while class-like built-ins use the type co
   const dark = semanticThemeRules('dark-modern')
   const light = semanticThemeRules('light-modern')
 
-  assert.match(dark, /cm-workbenchSemantic-keyword, .*cm-workbenchSemantic-keyword \* \{color: #569cd6 !important;\}/u)
-  assert.match(light, /cm-workbenchSemantic-keyword, .*cm-workbenchSemantic-keyword \* \{color: #0033b3 !important;\}/u)
-  assert.match(dark, /cm-workbenchSemantic-decorator, .*cm-workbenchSemantic-decorator \* \{color: #c8a56c !important;\}/u)
-  assert.match(light, /cm-workbenchSemantic-decorator, .*cm-workbenchSemantic-decorator \* \{color: #808000 !important;\}/u)
+  assert.match(
+    dark,
+    /cm-workbenchSemantic-keyword, .*cm-workbenchSemantic-keyword \* \{color: #569cd6 !important;\}/u
+  )
+  assert.match(
+    light,
+    /cm-workbenchSemantic-keyword, .*cm-workbenchSemantic-keyword \* \{color: #0033b3 !important;\}/u
+  )
+  assert.match(
+    dark,
+    /cm-workbenchSemantic-decorator, .*cm-workbenchSemantic-decorator \* \{color: #c8a56c !important;\}/u
+  )
+  assert.match(
+    light,
+    /cm-workbenchSemantic-decorator, .*cm-workbenchSemantic-decorator \* \{color: #808000 !important;\}/u
+  )
   assert.match(dark, /cm-workbenchSemantic-builtinType \* \{color: #4ec9b0 !important;\}/u)
   assert.match(light, /cm-workbenchSemantic-builtinType \* \{color: #007f73 !important;\}/u)
   assert.match(dark, /cm-workbenchSemantic-frameworkDefinition \* \{color: #ff8c42 !important;\}/u)
@@ -197,13 +233,14 @@ void test('reactive references keep the declaration color while resolved ordinar
     [4, 12, 'parameter', [], 'parameter'],
     [5, 7, 'variable', ['frameworkDefinition'], 'frameworkDefinition'],
   ]
-  const decorations = buildWorkbenchSemanticTokenDecorations(content, spans.map(
-    ([line, column, type, modifiers]) => ({
+  const decorations = buildWorkbenchSemanticTokenDecorations(
+    content,
+    spans.map(([line, column, type, modifiers]) => ({
       range: { startLine: line, startColumn: column, endLine: line, endColumn: column + 5 },
       type,
       modifiers: [...modifiers],
-    })
-  ))
+    }))
+  )
   const classes: string[] = []
   decorations.between(0, content.length, (from, to, value) => {
     assert.equal(content.slice(from, to), 'count')
@@ -275,28 +312,16 @@ void test('built-in runtime objects and nested semantic spans keep their semanti
   assert.match(classes[2] ?? '', /cm-workbenchSemantic-class/u)
 
   const light = semanticThemeRules('light-modern')
-  assert.match(
-    light,
-    /cm-workbenchSemantic-class \*[^\n]*\{color: #007f73 !important;/u
-  )
-  assert.match(
-    light,
-    /cm-workbenchSemantic-builtinType \* \{color: #007f73 !important;/u
-  )
+  assert.match(light, /cm-workbenchSemantic-class \*[^\n]*\{color: #007f73 !important;/u)
+  assert.match(light, /cm-workbenchSemantic-builtinType \* \{color: #007f73 !important;/u)
 })
 
 void test('readonly local variables retain the ordinary variable color', () => {
   const light = semanticThemeRules('light-modern')
   const dark = semanticThemeRules('dark-modern')
 
-  assert.match(
-    light,
-    /cm-workbenchSemantic-variable \* \{color: #202124 !important;/u
-  )
-  assert.match(
-    dark,
-    /cm-workbenchSemantic-variable \* \{color: #d8dee9 !important;/u
-  )
+  assert.match(light, /cm-workbenchSemantic-variable \* \{color: #202124 !important;/u)
+  assert.match(dark, /cm-workbenchSemantic-variable \* \{color: #d8dee9 !important;/u)
   assert.doesNotMatch(light, /variable\.cm-workbenchSemanticModifier-readonly/u)
   assert.doesNotMatch(dark, /variable\.cm-workbenchSemanticModifier-readonly/u)
 })
@@ -305,12 +330,6 @@ void test('function parameters retain the ordinary variable color', () => {
   const light = semanticThemeRules('light-modern')
   const dark = semanticThemeRules('dark-modern')
 
-  assert.match(
-    light,
-    /cm-workbenchSemantic-parameter \* \{color: #202124 !important;/u
-  )
-  assert.match(
-    dark,
-    /cm-workbenchSemantic-parameter \* \{color: #d8dee9 !important;/u
-  )
+  assert.match(light, /cm-workbenchSemantic-parameter \* \{color: #202124 !important;/u)
+  assert.match(dark, /cm-workbenchSemantic-parameter \* \{color: #d8dee9 !important;/u)
 })

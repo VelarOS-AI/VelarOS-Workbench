@@ -37,7 +37,7 @@
   text-align: left;
 }
 
-.workbenchChatSessionMenuButton:is(:focus-visible, [data-open='true']) {
+.workbenchChatSessionMenuButton:is(:focus-visible, [data-open="true"]) {
   color: var(--workbench-text);
   background: var(--workbench-hover);
   transform: none;
@@ -57,7 +57,7 @@
   @apply flex-none;
 }
 
-.workbenchChatIconButton:is(:focus-visible, [data-active='true']) {
+.workbenchChatIconButton:is(:focus-visible, [data-active="true"]) {
   color: var(--workbench-text);
   background: var(--workbench-hover);
   transform: none;
@@ -95,7 +95,7 @@
   padding: 5px 8px;
 }
 
-.workbenchChatSessionMenuItem[data-active='true'] {
+.workbenchChatSessionMenuItem[data-active="true"] {
   color: var(--workbench-text);
 }
 
@@ -135,29 +135,29 @@
  * - 侧栏消息列表（Stack 原语 gap-lg）：共享包 side 变体写的消息间距是 12px。
  * 类名按共享包 CSS Module 的 `velar_<文件哈希>_<local>` 后缀选中，并带上原语类，只命中这两个位置。
  */
-.workbenchChatBody :global(.velar-paragraph)[class*='_textContent'] {
+.workbenchChatBody :global(.velar-paragraph)[class*="_textContent"] {
   line-height: var(--ui-line-default);
 }
 
-.workbenchChatBody :global(.velar-stack-gap-lg)[class*='_messageListInnerSide'] {
+.workbenchChatBody :global(.velar-stack-gap-lg)[class*="_messageListInnerSide"] {
   gap: var(--ui-space-4);
 }
 
-.workbenchChatBody :global([data-tour-id='chat-output']) {
+.workbenchChatBody :global([data-tour-id="chat-output"]) {
   position: relative;
 }
 
 /* Let the model button and its menu anchor shrink before they reach the usage controls. */
-.workbenchChatBody :global(span:has(> [data-tour-id='chat-model-run-controls'])),
-.workbenchChatBody :global([data-tour-id='chat-model-run-controls']) {
+.workbenchChatBody :global(span:has(> [data-tour-id="chat-model-run-controls"])),
+.workbenchChatBody :global([data-tour-id="chat-model-run-controls"]) {
   flex-shrink: 1;
   min-width: 0;
 }
 
 /* The shared composer adds a fallback icon to model-menu toggles. */
 :global(
-  [data-tour-id='chat-model-run-menu']
-    [data-capability-placement='model-menu']
+  [data-tour-id="chat-model-run-menu"]
+    [data-capability-placement="model-menu"]
     > button[aria-pressed]
     > svg
 ) {
@@ -298,11 +298,11 @@
   flex: none;
 }
 
-.workbenchFileMentionRow[data-referenced='true'] {
+.workbenchFileMentionRow[data-referenced="true"] {
   background: color-mix(in srgb, var(--workbench-theme-color) 8%, transparent);
 }
 
-.workbenchFileMentionRow[aria-selected='true'] {
+.workbenchFileMentionRow[aria-selected="true"] {
   background: color-mix(in srgb, var(--workbench-theme-color) 18%, transparent);
 }
 
@@ -332,7 +332,7 @@
   line-height: 13px;
 }
 
-.workbenchChatBody :global([data-chat-input-root='true']) :global(.velar-textarea:focus-visible) {
+.workbenchChatBody :global([data-chat-input-root="true"]) :global(.velar-textarea:focus-visible) {
   box-shadow: none;
 }
 
@@ -456,7 +456,7 @@
   background: color-mix(in oklab, var(--workbench-selection-bg) 42%, transparent);
 }
 
-.problemItem[data-selected='true'] {
+.problemItem[data-selected="true"] {
   background: var(--workbench-selection-bg);
 }
 
@@ -476,20 +476,20 @@
   opacity: 0.72;
 }
 
-.problemItem[data-severity='warning'] .problemItemIcon {
+.problemItem[data-severity="warning"] .problemItemIcon {
   color: var(--status-amber);
 }
 
-.problemItem[data-severity='hint'] .problemItemIcon {
+.problemItem[data-severity="hint"] .problemItemIcon {
   color: var(--workbench-text-muted);
 }
 
-.problemItem[data-muted='true'] .problemItemMessage,
-.problemItem[data-muted='true'] .problemItemLine {
+.problemItem[data-muted="true"] .problemItemMessage,
+.problemItem[data-muted="true"] .problemItemLine {
   color: var(--workbench-text-muted);
 }
 
-.problemItem[data-muted='true'] .problemItemIcon {
+.problemItem[data-muted="true"] .problemItemIcon {
   opacity: 0.72;
 }
 
@@ -534,12 +534,12 @@
   font-size: 12px;
 }
 
-.gitIdeRail button:hover:not([data-active='true']) {
+.gitIdeRail button:hover:not([data-active="true"]) {
   color: var(--workbench-text);
   background: var(--chrome-rail-hover-bg);
 }
 
-.gitIdeRail button[data-active='true'] {
+.gitIdeRail button[data-active="true"] {
   color: var(--workbench-text);
   background: var(--chrome-rail-selected-bg);
   font-weight: 600;

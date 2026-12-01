@@ -302,7 +302,11 @@ export function hasWorkbenchLanguageHoverDetails(
   )
     return true
 
-  const signature = (hover.displayText || hover.displayParts?.map((part) => part.text).join('') || '')
+  const signature = (
+    hover.displayText ||
+    hover.displayParts?.map((part) => part.text).join('') ||
+    ''
+  )
     .replace(
       /^\s*\((?:alias|parameter|property|field|constant|variable|local variable|method)\)\s*/iu,
       ''
@@ -640,9 +644,16 @@ export function createWorkbenchLanguageServiceHoverTooltip(
             .catch(() => null)
         : Promise.resolve(null)
       // 用静止等待的时间查询；让已测量的完整气泡直接出现，避免占位内容先贴着行尾显示。
-      const [resolvedHover] = await Promise.all([hoverRequest, waitForWorkbenchEditorHoverDelay(view)])
-      if (!isCurrentHover() || (diagnosticRange && !isWorkbenchPointerOnDiagnostic(view)) ||
-        (!resolvedHover && !diagnosticRange)) return null
+      const [resolvedHover] = await Promise.all([
+        hoverRequest,
+        waitForWorkbenchEditorHoverDelay(view),
+      ])
+      if (
+        !isCurrentHover() ||
+        (diagnosticRange && !isWorkbenchPointerOnDiagnostic(view)) ||
+        (!resolvedHover && !diagnosticRange)
+      )
+        return null
 
       return {
         pos: diagnosticRange?.from ?? tokenRange.from,

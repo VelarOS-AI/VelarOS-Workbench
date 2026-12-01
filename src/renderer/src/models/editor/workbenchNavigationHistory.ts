@@ -11,7 +11,10 @@ export interface WorkbenchNavigationPoint {
 const MaxNavigationPoints = 50
 
 /** 同一个文件的同一行算同一个位置：后退不会停在只差几列的地方。 */
-function sameNavigationPoint(left: WorkbenchNavigationPoint, right: WorkbenchNavigationPoint): boolean {
+function sameNavigationPoint(
+  left: WorkbenchNavigationPoint,
+  right: WorkbenchNavigationPoint
+): boolean {
   return left.path === right.path && left.line === right.line
 }
 

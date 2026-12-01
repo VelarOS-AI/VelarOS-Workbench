@@ -32,7 +32,10 @@ function rows(...lines: string[]): WorkbenchUnifiedDiffRow[] {
 }
 
 /** 每个有行内变化的行：行的下标 → 变了的那几段文字。 */
-function changedText(diffRows: WorkbenchUnifiedDiffRow[], limits = WorkbenchDiffInlineDefaultLimits) {
+function changedText(
+  diffRows: WorkbenchUnifiedDiffRow[],
+  limits = WorkbenchDiffInlineDefaultLimits
+) {
   const changes = computeWorkbenchDiffInlineChanges(diffRows, limits)
   return Object.fromEntries(
     [...changes].map(([row, ranges]) => [
@@ -106,7 +109,10 @@ void describe('Workbench diff word-level changes', () => {
       1: ['userNames'],
     })
     // 表情这类占两个 UTF-16 单元的字符不会被拆开。
-    assert.deepEqual(changedText(rows('-status: 😀 ok', '+status: 😎 ok')), { 0: ['😀'], 1: ['😎'] })
+    assert.deepEqual(changedText(rows('-status: 😀 ok', '+status: 😎 ok')), {
+      0: ['😀'],
+      1: ['😎'],
+    })
   })
 
   void test('a block over the per-block limit is skipped, the ones after it are still compared', () => {
@@ -148,8 +154,14 @@ void describe('Workbench diff word-level changes', () => {
 
   void test('a huge rewritten block costs next to nothing', () => {
     // 两千行对两千行、互不相同：远超上限，不拆词也不比。
-    const removed = Array.from({ length: 2_000 }, (_, index) => `-const before${index} = compute(${index}, ${'x'.repeat(200)})`)
-    const added = Array.from({ length: 2_000 }, (_, index) => `+let after${index} = derive(${index}, ${'y'.repeat(200)})`)
+    const removed = Array.from(
+      { length: 2_000 },
+      (_, index) => `-const before${index} = compute(${index}, ${'x'.repeat(200)})`
+    )
+    const added = Array.from(
+      { length: 2_000 },
+      (_, index) => `+let after${index} = derive(${index}, ${'y'.repeat(200)})`
+    )
     const diffRows = rows(...removed, ...added)
     const startedAt = performance.now()
     const changes = computeWorkbenchDiffInlineChanges(diffRows)
@@ -166,7 +178,12 @@ void describe('Workbench diff word-level changes', () => {
 
   void test('a whole-file diff with few changes stays fast', () => {
     const context = Array.from({ length: 60_000 }, (_, index) => ` line ${index}`)
-    const diffRows = rows(...context.slice(0, 30_000), '-value = 1', '+value = 2', ...context.slice(30_000))
+    const diffRows = rows(
+      ...context.slice(0, 30_000),
+      '-value = 1',
+      '+value = 2',
+      ...context.slice(30_000)
+    )
     const startedAt = performance.now()
     const changes = computeWorkbenchDiffInlineChanges(diffRows)
     const elapsed = performance.now() - startedAt

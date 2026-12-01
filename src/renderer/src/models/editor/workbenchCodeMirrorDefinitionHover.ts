@@ -1,5 +1,11 @@
 import { type Extension, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state'
-import { closeHoverTooltips, Decoration, type DecorationSet, EditorView, hasHoverTooltips } from '@codemirror/view'
+import {
+  closeHoverTooltips,
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  hasHoverTooltips,
+} from '@codemirror/view'
 
 export interface WorkbenchDefinitionHoverRange {
   from: number
@@ -22,7 +28,10 @@ const WorkbenchHoverDisplayDelayMs = 1200
 export function clearWorkbenchEditorHover(view: EditorView): void {
   // A pending CodeMirror hover can restart after a transaction using its previous pointer position.
   editorsAwaitingPointerMovement.add(view)
-  if ((view.state.field(workbenchDefinitionHoverField, false)?.size ?? 0) > 0 || hasHoverTooltips(view.state))
+  if (
+    (view.state.field(workbenchDefinitionHoverField, false)?.size ?? 0) > 0 ||
+    hasHoverTooltips(view.state)
+  )
     view.dispatch({ effects: [setWorkbenchDefinitionHoverRange.of(null), closeHoverTooltips] })
 }
 
@@ -34,7 +43,9 @@ export function isWorkbenchEditorHoverSuppressed(view: EditorView): boolean {
   return (
     editorsAwaitingPointerMovement.has(view) ||
     editorsOutsidePointer.has(view) ||
-    Boolean(pointerElement(view)?.closest('.cm-workbenchCommentMarker, [data-workbench-agent-review]')) ||
+    Boolean(
+      pointerElement(view)?.closest('.cm-workbenchCommentMarker, [data-workbench-agent-review]')
+    ) ||
     view.state.selection.ranges.some((range) => !range.empty)
   )
 }
@@ -91,7 +102,11 @@ export const workbenchDefinitionHoverExtension: Extension = [
     mousemove: (event, view) => {
       resumeWorkbenchEditorHover(view)
       editorsOutsidePointer.delete(view)
-      lastPointerMoveByEditor.set(view, { time: performance.now(), x: event.clientX, y: event.clientY })
+      lastPointerMoveByEditor.set(view, {
+        time: performance.now(),
+        x: event.clientX,
+        y: event.clientY,
+      })
     },
     mouseleave: (_event, view) => {
       editorsOutsidePointer.add(view)

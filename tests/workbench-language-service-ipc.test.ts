@@ -61,13 +61,16 @@ void test('retiring projects cannot start a language request or inline model req
   const calls = await registerWithRecorder(true)
   const requests: Array<[string, unknown]> = [
     [WorkbenchLanguageChannels.diagnostics, Base],
-    [WorkbenchLanguageChannels.inlineCompletion, {
-      projectRoot: '/project',
-      language: 'typescript',
-      prefix: 'const value = ',
-      suffix: '',
-      modelSelection: { provider: 'velaros', model: 'fixture', apiKey: '', baseURL: '' },
-    }],
+    [
+      WorkbenchLanguageChannels.inlineCompletion,
+      {
+        projectRoot: '/project',
+        language: 'typescript',
+        prefix: 'const value = ',
+        suffix: '',
+        modelSelection: { provider: 'velaros', model: 'fixture', apiKey: '', baseURL: '' },
+      },
+    ],
   ]
   for (const [channel, request] of requests) {
     const handler = ipcHandlers.get(channel)
@@ -84,7 +87,11 @@ void describe('language service IPC: code actions', () => {
     const channel = WorkbenchLanguageChannels.codeActionResolve
 
     assert.equal(
-      await invoke(channel, { ...Base, range: Range, resolve: { kind: 'fix-all', fixId: 'fixMissingImport' } }),
+      await invoke(channel, {
+        ...Base,
+        range: Range,
+        resolve: { kind: 'fix-all', fixId: 'fixMissingImport' },
+      }),
       true
     )
     assert.deepEqual(calls['resolveCodeAction'], [
@@ -97,7 +104,10 @@ void describe('language service IPC: code actions', () => {
     ])
 
     const refactor = { kind: 'refactor', refactor: 'Extract Symbol', action: 'constant_scope_0' }
-    assert.equal(await invoke(channel, { ...Base, range: Range, resolve: { ...refactor, extra: true } }), true)
+    assert.equal(
+      await invoke(channel, { ...Base, range: Range, resolve: { ...refactor, extra: true } }),
+      true
+    )
     assert.deepEqual((calls['resolveCodeAction']?.[1] as { resolve: unknown }).resolve, refactor)
 
     for (const request of [
@@ -107,7 +117,11 @@ void describe('language service IPC: code actions', () => {
       { ...Base, range: Range, resolve: { kind: 'fix-all', fixId: '' } },
       { ...Base, range: Range, resolve: { kind: 'fix-all', fixId: 42 } },
       { ...Base, range: Range, resolve: { kind: 'refactor', refactor: 'Extract Symbol' } },
-      { ...Base, range: Range, resolve: { kind: 'refactor', refactor: 'x'.repeat(300), action: 'a' } },
+      {
+        ...Base,
+        range: Range,
+        resolve: { kind: 'refactor', refactor: 'x'.repeat(300), action: 'a' },
+      },
       { ...Base, range: { ...Range, endColumn: 'six' }, resolve: { kind: 'fix-all', fixId: 'x' } },
       { range: Range, resolve: { kind: 'fix-all', fixId: 'x' } },
     ])
@@ -152,7 +166,10 @@ void describe('language service IPC: call hierarchy', () => {
     const channel = WorkbenchLanguageChannels.callHierarchy
     const position = { line: 3, column: 7 }
 
-    assert.equal(await invoke(channel, { ...Base, position, direction: 'incoming', extra: 1 }), true)
+    assert.equal(
+      await invoke(channel, { ...Base, position, direction: 'incoming', extra: 1 }),
+      true
+    )
     assert.equal(await invoke(channel, { ...Base, position, direction: 'outgoing' }), true)
     assert.deepEqual(
       calls['getCallHierarchy']?.map((call) => {
@@ -187,13 +204,22 @@ void describe('language service IPC: imports after a file rename', () => {
     ]
     const openFiles = [{ path: 'src/main.ts', content: "import './a'\n" }]
 
-    assert.equal(await invoke(channel, { projectRoot: '/project', renames, openFiles, extra: 1 }), true)
-    assert.deepEqual(calls['getFileRenameEdits'], [{ projectRoot: '/project', renames, openFiles }])
     assert.equal(
-      await invoke(channel, { projectRoot: '/project', renames: [{ ...renames[0], kind: 'file' }] }),
+      await invoke(channel, { projectRoot: '/project', renames, openFiles, extra: 1 }),
       true
     )
-    assert.deepEqual(calls['getFileRenameEdits']?.[1], { projectRoot: '/project', renames: [renames[0]] })
+    assert.deepEqual(calls['getFileRenameEdits'], [{ projectRoot: '/project', renames, openFiles }])
+    assert.equal(
+      await invoke(channel, {
+        projectRoot: '/project',
+        renames: [{ ...renames[0], kind: 'file' }],
+      }),
+      true
+    )
+    assert.deepEqual(calls['getFileRenameEdits']?.[1], {
+      projectRoot: '/project',
+      renames: [renames[0]],
+    })
 
     for (const request of [
       null,

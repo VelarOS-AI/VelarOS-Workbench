@@ -44,7 +44,7 @@ export function EditorFileDiagnosticSummary({
       aria-label={summaryLabel}
       title={summaryLabel}
     >
-      {(errorCount > 0) && (
+      {errorCount > 0 && (
         <button
           type="button"
           className={styles.editorViewportDiagnosticGroup}
@@ -57,7 +57,7 @@ export function EditorFileDiagnosticSummary({
           <span>{errorCount}</span>
         </button>
       )}
-      {(warningCount > 0) && (
+      {warningCount > 0 && (
         <button
           type="button"
           className={styles.editorViewportDiagnosticGroup}

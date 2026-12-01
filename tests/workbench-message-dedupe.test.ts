@@ -26,7 +26,10 @@ void describe('Workbench message dedupe', () => {
 
     assert.equal(dedupe.shouldSkip({ tone: 'error', title: '失败', description: 'A' }, 1000), false)
     assert.equal(dedupe.shouldSkip({ tone: 'error', title: '失败', description: 'B' }, 1001), false)
-    assert.equal(dedupe.shouldSkip({ tone: 'warning', title: '失败', description: 'A' }, 1002), false)
+    assert.equal(
+      dedupe.shouldSkip({ tone: 'warning', title: '失败', description: 'A' }, 1002),
+      false
+    )
   })
 
   void test('uses the visible message identity as the stable Sonner id', () => {

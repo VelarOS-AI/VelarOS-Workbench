@@ -63,7 +63,11 @@ const StatusBarIndentationOptions: ReadonlyArray<{ style: 'space' | 'tab'; size:
 
 function StatusBarCursor({ store }: { store: WorkbenchEditorCursorStore }): ReactElement {
   const { t } = useWorkbenchI18n()
-  const { line, column } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const { line, column } = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot
+  )
   return (
     <Text truncate tone="caption" className={styles.statusBarItem}>
       {t('workbench.cursorPosition', { line, column })}
@@ -256,8 +260,8 @@ function StatusBarIndentation({
       <div role="menu" aria-label={t('workbench.indentationMenuLabel')}>
         {StatusBarIndentationOptions.map((option) => {
           const current =
-            option.style === indentation.style
-            && option.size === (option.style === 'tab' ? indentation.tabSize : indentation.size)
+            option.style === indentation.style &&
+            option.size === (option.style === 'tab' ? indentation.tabSize : indentation.size)
           return (
             <button
               key={`${option.style}:${option.size}`}

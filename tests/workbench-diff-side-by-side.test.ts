@@ -25,7 +25,9 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 
 shareHostReactWithLinkedUi()
 
-const { WorkbenchLocalizationProvider } = await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
 const { buildReadOnlyDiffDecorations } = await import(
   '../src/renderer/src/components/editor/ReadOnlyDiffCodeMirror'
 )
@@ -150,7 +152,9 @@ void describe('Workbench side-by-side diff rows', () => {
         ['new', 'buttons'],
       ]
     )
-    const [left, right] = layout.panes.map((pane) => getWorkbenchDiffPaneText(sample, pane).split('\n'))
+    const [left, right] = layout.panes.map((pane) =>
+      getWorkbenchDiffPaneText(sample, pane).split('\n')
+    )
     assert.deepEqual(left, [
       'import a',
       'const one = 1',
@@ -175,11 +179,14 @@ void describe('Workbench side-by-side diff rows', () => {
     ])
     // 每处改动从哪一行开始（上一处、下一处按它跳）；每块的按钮放在哪一行上方，两栏同一行。
     assert.deepEqual(layout.anchors, [2, 5, 8])
-    assert.deepEqual([...layout.hunkLines], [
-      [1, 0],
-      [4, 1],
-      [7, 2],
-    ])
+    assert.deepEqual(
+      [...layout.hunkLines],
+      [
+        [1, 0],
+        [4, 1],
+        [7, 2],
+      ]
+    )
   })
 
   void test('the unified layout is one pane with every row in order', () => {
@@ -188,11 +195,14 @@ void describe('Workbench side-by-side diff rows', () => {
     assert.equal(layout.panes[0].side, 'unified')
     assert.deepEqual(layout.panes[0].rowIndexes, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
     assert.deepEqual(layout.anchors, [2, 6, 9])
-    assert.deepEqual([...layout.hunkLines], [
-      [1, 0],
-      [5, 1],
-      [8, 2],
-    ])
+    assert.deepEqual(
+      [...layout.hunkLines],
+      [
+        [1, 0],
+        [5, 1],
+        [8, 2],
+      ]
+    )
   })
 })
 
@@ -260,7 +270,10 @@ void describe('Workbench diff layout preference', () => {
   void test('the switch is in every diff toolbar and writes the preference', () => {
     const toggle = readSource('src/renderer/src/components/git/WorkbenchDiffLayoutToggle.tsx')
     assert.match(toggle, /const split = useWorkbenchDiffLayout\(\) === 'split'/u)
-    assert.match(toggle, /onClick=\{\(\) => saveWorkbenchDiffLayout\(split \? 'unified' : 'split'\)\}/u)
+    assert.match(
+      toggle,
+      /onClick=\{\(\) => saveWorkbenchDiffLayout\(split \? 'unified' : 'split'\)\}/u
+    )
     assert.match(toggle, /aria-pressed=\{split\}/u)
     for (const consumer of [
       'src/renderer/src/components/git/GitDiffEditorPanel.tsx',
@@ -328,7 +341,10 @@ void describe('Workbench diff viewer loading', () => {
   void test('two panes scroll together and the view stays on the row it showed', () => {
     const viewer = readSource('src/renderer/src/components/editor/ReadOnlyDiffCodeMirror.tsx')
     assert.match(viewer, /views\.length > 1 \? linkDiffPaneScroll\(views\[0\], primary\) : null/u)
-    assert.match(viewer, /target\.scrollTop = source\.scrollTop\s*target\.scrollLeft = source\.scrollLeft/u)
+    assert.match(
+      viewer,
+      /target\.scrollTop = source\.scrollTop\s*target\.scrollLeft = source\.scrollLeft/u
+    )
     // 换排法、重读差异之后按「看的是哪一行」回到原处，不是按像素。
     assert.match(viewer, /scrollRef\.current = readDiffScrollPosition\(primary, panes, path\)/u)
     assert.match(viewer, /restoreDiffScrollPosition\(primary, panes, saved\)/u)

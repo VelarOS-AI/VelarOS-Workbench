@@ -24,7 +24,9 @@ const exitListeners = new Set<(exit: WorkbenchRunSessionExit) => void>()
 const restartListeners = new Set<(previousSessionId: string, nextSessionId: string) => void>()
 
 /** 页面装上起运行卡的办法；卸载时传 null。 */
-export function installWorkbenchRunSessionLauncher(next: Nullable<WorkbenchRunSessionLauncher>): void {
+export function installWorkbenchRunSessionLauncher(
+  next: Nullable<WorkbenchRunSessionLauncher>
+): void {
   launcher = next
 }
 

@@ -62,7 +62,10 @@ void describe('debugging a Node.js program', () => {
       )
 
       // 单步越过这一行：sum 有值了。
-      await project.sessions.controlDebugSession({ sessionId: started.sessionId, action: 'step-over' }, 1)
+      await project.sessions.controlDebugSession(
+        { sessionId: started.sessionId, action: 'step-over' },
+        1
+      )
       await project.next('resumed')
       const afterStep = await project.next('paused')
       assert.equal(afterStep.reason, 'step')
@@ -74,7 +77,10 @@ void describe('debugging a Node.js program', () => {
       const inner = afterStep.frames[0]!.id
       const outer = afterStep.frames[1]!.id
       const evaluate = (expression: string, frameId?: string, sideEffectFree = false) =>
-        project.sessions.evaluate({ sessionId: started.sessionId, expression, frameId, sideEffectFree }, 1)
+        project.sessions.evaluate(
+          { sessionId: started.sessionId, expression, frameId, sideEffectFree },
+          1
+        )
       assert.deepEqual(await evaluate('a * 10 + sum', inner), {
         value: { type: 'number', text: '25', objectId: null },
         error: null,
@@ -89,18 +95,23 @@ void describe('debugging a Node.js program', () => {
       assert.equal((await evaluate('values.list.length', outer)).value?.text, '3')
 
       // 步出回到模块顶层：赋值那一行已经没有可停的地方了，停在下一句上。
-      await project.sessions.controlDebugSession({ sessionId: started.sessionId, action: 'step-out' }, 1)
+      await project.sessions.controlDebugSession(
+        { sessionId: started.sessionId, action: 'step-out' },
+        1
+      )
       const atStatement = await project.next('paused')
       assert.equal(atStatement.reason, 'step')
       assert.equal(frameSummary(atStatement.frames[0]), '(anonymous)@main.js:7')
 
       // 对象按需展开：先是一行预览，展开才取它的属性。
-      const moduleScope = await variablesOf(project, started.sessionId, atStatement.frames[0]!, 'local')
-      assert.equal(moduleScope.total?.text, '5')
-      assert.equal(
-        moduleScope.values?.text,
-        '{list: Array(3), nested: {…}, label: "two words"}'
+      const moduleScope = await variablesOf(
+        project,
+        started.sessionId,
+        atStatement.frames[0]!,
+        'local'
       )
+      assert.equal(moduleScope.total?.text, '5')
+      assert.equal(moduleScope.values?.text, '{list: Array(3), nested: {…}, label: "two words"}')
       assert.ok(moduleScope.values?.objectId)
       const properties = await project.sessions.getVariables(
         { sessionId: started.sessionId, objectId: moduleScope.values.objectId },
@@ -119,14 +130,20 @@ void describe('debugging a Node.js program', () => {
       )
 
       // 继续跑完：程序自己退出，输出照常。
-      await project.sessions.controlDebugSession({ sessionId: started.sessionId, action: 'continue' }, 1)
+      await project.sessions.controlDebugSession(
+        { sessionId: started.sessionId, action: 'continue' },
+        1
+      )
       const ended = await project.next('ended')
       assert.deepEqual([ended.reason, ended.exitCode, ended.message], ['exited', 0, null])
       assert.match(project.launched[0]!.output(), /total 5 3/u)
       assert.equal(isProcessAlive(project.launched[0]!.pid), false)
       // 会话结束之后再发命令：说它已经结束了。
       await assert.rejects(
-        project.sessions.controlDebugSession({ sessionId: started.sessionId, action: 'continue' }, 1),
+        project.sessions.controlDebugSession(
+          { sessionId: started.sessionId, action: 'continue' },
+          1
+        ),
         /调试会话已结束/u
       )
     } finally {
@@ -201,7 +218,10 @@ void describe('debugging a Node.js program', () => {
         },
         1
       )
-      assert.deepEqual(statusOf(changed.breakpoints), ['lib.js:2 verified@3', 'main.js:5 verified@5'])
+      assert.deepEqual(statusOf(changed.breakpoints), [
+        'lib.js:2 verified@3',
+        'main.js:5 verified@5',
+      ])
 
       const resume = (): Promise<void> =>
         project.sessions.controlDebugSession({ sessionId, action: 'continue' }, 1)
@@ -211,13 +231,19 @@ void describe('debugging a Node.js program', () => {
         'helper@lib.js:3',
         '(anonymous)@main.js:3',
       ])
-      assert.equal((await variablesOf(project, sessionId, inHelper.frames[0]!, 'local')).n?.text, '1')
+      assert.equal(
+        (await variablesOf(project, sessionId, inHelper.frames[0]!, 'local')).n?.text,
+        '1'
+      )
       await resume()
       const again = await project.next('paused')
       assert.equal((await variablesOf(project, sessionId, again.frames[0]!, 'local')).n?.text, '2')
 
       // 跑着的时候（这里是停着）摘掉 lib.js 的断点：不再停在那里。
-      await project.sessions.setBreakpoints({ sessionId, breakpoints: [{ path: 'main.js', line: 5 }] }, 1)
+      await project.sessions.setBreakpoints(
+        { sessionId, breakpoints: [{ path: 'main.js', line: 5 }] },
+        1
+      )
       await resume()
       const last = await project.next('paused')
       assert.equal(frameSummary(last.frames[0]), '(anonymous)@main.js:5')
@@ -260,7 +286,10 @@ void describe('debugging a Node.js program', () => {
       ])
       assert.equal(thrown.exception?.type, 'object')
       assert.equal(thrown.exception?.text, 'Error: boom uncaught')
-      assert.equal((await variablesOf(project, sessionId, thrown.frames[0]!, 'local')).label?.text, '"uncaught"')
+      assert.equal(
+        (await variablesOf(project, sessionId, thrown.frames[0]!, 'local')).label?.text,
+        '"uncaught"'
+      )
 
       await project.sessions.controlDebugSession({ sessionId, action: 'continue' }, 1)
       const ended = await project.next('ended')
@@ -275,7 +304,10 @@ void describe('debugging a Node.js program', () => {
     try {
       await quiet.start({ target: { kind: 'node-script', script: 'main.js', argv: [] } })
       assert.equal((await quiet.next('ended')).exitCode, 1)
-      assert.equal(quiet.events.some((event) => event.type === 'paused'), false)
+      assert.equal(
+        quiet.events.some((event) => event.type === 'paused'),
+        false
+      )
     } finally {
       await quiet.dispose()
     }
@@ -345,7 +377,11 @@ void describe('debugging TypeScript through source maps', () => {
       const statuses = project.events.findLast((event) => event.type === 'breakpoints')
       assert.deepEqual(
         statuses?.type === 'breakpoints'
-          ? statuses.breakpoints.map((status) => [status.line, status.verified, status.resolvedLine])
+          ? statuses.breakpoints.map((status) => [
+              status.line,
+              status.verified,
+              status.resolvedLine,
+            ])
           : [],
         [
           [11, true, 11],
@@ -371,8 +407,12 @@ void describe('debugging TypeScript through source maps', () => {
       const stepped = await project.next('paused')
       assert.equal(frameSummary(stepped.frames[0]), 'combine@src/main.ts:12')
       assert.equal(
-        (await project.sessions.evaluate({ sessionId, expression: 'sum', frameId: stepped.frames[0]!.id }, 1))
-          .value?.text,
+        (
+          await project.sessions.evaluate(
+            { sessionId, expression: 'sum', frameId: stepped.frames[0]!.id },
+            1
+          )
+        ).value?.text,
         '5'
       )
 
@@ -424,11 +464,18 @@ void describe('debugging TypeScript through source maps', () => {
         'combine@app.ts:12',
         '(anonymous)@app.ts:16',
       ])
-      assert.equal((await variablesOf(project, sessionId, inFunction.frames[0]!, 'local')).sum?.text, '5')
+      assert.equal(
+        (await variablesOf(project, sessionId, inFunction.frames[0]!, 'local')).sum?.text,
+        '5'
+      )
       const statuses = project.events.findLast((event) => event.type === 'breakpoints')
       assert.deepEqual(
         statuses?.type === 'breakpoints'
-          ? statuses.breakpoints.map((status) => [status.line, status.verified, status.resolvedLine])
+          ? statuses.breakpoints.map((status) => [
+              status.line,
+              status.verified,
+              status.resolvedLine,
+            ])
           : [],
         [
           [6, true, 6],
@@ -506,7 +553,8 @@ void describe('debugging TypeScript through source maps', () => {
     const project = await createDebugTestProject({
       'package.json': JSON.stringify({ type: 'module' }),
       'hooks.mjs': hooks,
-      'register.mjs': "import { register } from 'node:module'\nregister('./hooks.mjs', import.meta.url)\n",
+      'register.mjs':
+        "import { register } from 'node:module'\nregister('./hooks.mjs', import.meta.url)\n",
       'lib.ts': [
         '// the first statement of a dependency: it runs before the main module', // 1
         'const created = Date.now()', // 2
@@ -539,21 +587,35 @@ void describe('debugging TypeScript through source maps', () => {
 
       // 依赖先执行：先停在它的第一句上——不是停在前面那句辅助代码上。
       const inDependency = await project.next('paused')
-      assert.deepEqual([inDependency.reason, frameSummary(inDependency.frames[0])], ['breakpoint', '(anonymous)@lib.ts:2'])
+      assert.deepEqual(
+        [inDependency.reason, frameSummary(inDependency.frames[0])],
+        ['breakpoint', '(anonymous)@lib.ts:2']
+      )
       await resume()
       const inMain = await project.next('paused')
-      assert.deepEqual([inMain.reason, frameSummary(inMain.frames[0])], ['breakpoint', '(anonymous)@main.ts:2'])
+      assert.deepEqual(
+        [inMain.reason, frameSummary(inMain.frames[0])],
+        ['breakpoint', '(anonymous)@main.ts:2']
+      )
       await resume()
       const inFunction = await project.next('paused')
-      assert.deepEqual(inFunction.frames.slice(0, 2).map(frameSummary), ['scale@lib.ts:4', '(anonymous)@main.ts:3'])
-      assert.equal((await variablesOf(project, sessionId, inFunction.frames[0]!, 'local')).factor?.text, '3')
+      assert.deepEqual(inFunction.frames.slice(0, 2).map(frameSummary), [
+        'scale@lib.ts:4',
+        '(anonymous)@main.ts:3',
+      ])
+      assert.equal(
+        (await variablesOf(project, sessionId, inFunction.frames[0]!, 'local')).factor?.text,
+        '3'
+      )
       await resume()
       assert.equal((await project.next('ended')).exitCode, 0)
       assert.match(project.launched[0]!.output(), /result 21/u)
 
       // 调试器自己要的那几次停顿（启动即停、脚本执行前、入口断点）都没有露给用户，也没有在同一处停两次。
       assert.deepEqual(
-        project.events.flatMap((event) => (event.type === 'paused' ? [frameSummary(event.frames[0])] : [])),
+        project.events.flatMap((event) =>
+          event.type === 'paused' ? [frameSummary(event.frames[0])] : []
+        ),
         ['(anonymous)@lib.ts:2', '(anonymous)@main.ts:2', 'scale@lib.ts:4']
       )
     } finally {

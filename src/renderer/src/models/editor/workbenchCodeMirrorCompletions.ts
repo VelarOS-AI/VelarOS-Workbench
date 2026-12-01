@@ -6,7 +6,10 @@ import {
 } from '@codemirror/autocomplete'
 import { csharpCompletion } from '@codincod/codemirror-lang-csharp'
 
-import { getWorkbenchPathExtension, WorkbenchCppFileExtensions } from '@shared/workbenchLanguageServices'
+import {
+  getWorkbenchPathExtension,
+  WorkbenchCppFileExtensions,
+} from '@shared/workbenchLanguageServices'
 
 import type { WorkbenchProjectContextIndex } from '../project/workbenchProjectContextIndex'
 
@@ -71,8 +74,20 @@ const commonCFamilyKeywords =
 
 function cFamilyKeywordCompletion(keywords: string): CompletionSource {
   return ifNotIn(
-    ['LineComment', 'BlockComment', 'String', 'RawString', 'Char', 'SystemLibString',
-      'comment', 'lineComment', 'blockComment', 'string', 'character', 'meta'],
+    [
+      'LineComment',
+      'BlockComment',
+      'String',
+      'RawString',
+      'Char',
+      'SystemLibString',
+      'comment',
+      'lineComment',
+      'blockComment',
+      'string',
+      'character',
+      'meta',
+    ],
     completeFromList(keywords.split(' ').map((label) => ({ label, type: 'keyword' })))
   )
 }
@@ -148,7 +163,11 @@ export function buildWorkbenchCodeMirrorCompletionResult({
     usesWorkbenchBuiltinLanguageService(path) && !usesTsLanguageService
   const suggestions = buildLocalWorkbenchEditorSuggestions(request, {
     projectContext: usesTsLanguageService ? projectContextIndex : undefined,
-    limit: usesTsLanguageService ? LANGUAGE_SERVICE_LOCAL_SUGGESTION_LIMIT : usesMarkupLanguageService ? 0 : undefined,
+    limit: usesTsLanguageService
+      ? LANGUAGE_SERVICE_LOCAL_SUGGESTION_LIMIT
+      : usesMarkupLanguageService
+        ? 0
+        : undefined,
   })
 
   if (!explicit && !shouldAutoOpenWorkbenchEditorSuggestions(request, suggestions)) return null
@@ -157,7 +176,8 @@ export function buildWorkbenchCodeMirrorCompletionResult({
 
   if (!suggestions.length && (usesTsLanguageService || usesMarkupLanguageService)) {
     const previousCharacter = request.beforeCursor.at(-1) ?? ''
-    if (!explicit && request.prefix.length < 1 && !['.', '/', '@', '<'].includes(previousCharacter)) return null
+    if (!explicit && request.prefix.length < 1 && !['.', '/', '@', '<'].includes(previousCharacter))
+      return null
   }
 
   return {

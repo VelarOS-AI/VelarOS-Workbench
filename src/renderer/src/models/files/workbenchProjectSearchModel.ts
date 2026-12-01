@@ -7,7 +7,11 @@
  */
 import { type WorkbenchTranslateParams } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
-import { type WorkbenchContentSearchFileResult, type WorkbenchContentSearchMatchResult, type WorkbenchDirectoryEntry } from '@shared/contracts/workbench'
+import {
+  type WorkbenchContentSearchFileResult,
+  type WorkbenchContentSearchMatchResult,
+  type WorkbenchDirectoryEntry,
+} from '@shared/contracts/workbench'
 import { compareWorkbenchSearchPaths } from '@shared/workbenchSearchGlob'
 import {
   buildWorkbenchTextSearchPreview,
@@ -133,7 +137,8 @@ export function buildWorkbenchProjectSearchRows(options: {
       collapsed: options.entriesCollapsed,
     })
     if (!options.entriesCollapsed)
-      for (const entry of options.entries) rows.push({ kind: 'entry', key: `entry:${entry.path}`, entry })
+      for (const entry of options.entries)
+        rows.push({ kind: 'entry', key: `entry:${entry.path}`, entry })
   }
 
   for (const file of options.files) {
@@ -142,7 +147,12 @@ export function buildWorkbenchProjectSearchRows(options: {
     if (collapsed) continue
 
     for (const match of file.matches)
-      rows.push({ kind: 'match', key: workbenchProjectSearchMatchKey(file.path, match), file, match })
+      rows.push({
+        kind: 'match',
+        key: workbenchProjectSearchMatchKey(file.path, match),
+        file,
+        match,
+      })
     const hidden = file.matchCount - file.matches.length
     if (hidden > 0) rows.push({ kind: 'more', key: `more:${file.path}`, file, hidden })
   }

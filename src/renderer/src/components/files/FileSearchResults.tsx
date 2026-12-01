@@ -29,7 +29,10 @@ import { StyleUtils } from '@velaros-ai/ui'
 import { IconButton } from '@velaros-ai/ui/primitives/buttons/IconButton'
 import { Text } from '@velaros-ai/ui/primitives/display/Text'
 
-import { type WorkbenchContentSearchMatchResult, type WorkbenchDirectoryEntry } from '@shared/contracts/workbench'
+import {
+  type WorkbenchContentSearchMatchResult,
+  type WorkbenchDirectoryEntry,
+} from '@shared/contracts/workbench'
 
 import styles from '../../styles/workbenchPageStyles'
 import { WorkbenchCodeSnippet } from '../editor/WorkbenchCodeSnippet'
@@ -68,7 +71,10 @@ interface FileSearchResultsProps {
     intent?: WorkbenchEditorOpenTabIntent
   ) => void
   onReplaceFile: (file: WorkbenchProjectSearchFile) => void
-  onReplaceMatch: (file: WorkbenchProjectSearchFile, match: WorkbenchContentSearchMatchResult) => void
+  onReplaceMatch: (
+    file: WorkbenchProjectSearchFile,
+    match: WorkbenchContentSearchMatchResult
+  ) => void
   onContextMenuEntry: (entry: WorkbenchDirectoryEntry, event: MouseEvent) => void
 }
 
@@ -159,7 +165,10 @@ export function FileSearchResults({
               replacement={
                 previewReplacement
                   ? previewReplacement(
-                      row.match.excerpt.slice(row.match.excerptMatchStart, row.match.excerptMatchEnd)
+                      row.match.excerpt.slice(
+                        row.match.excerptMatchStart,
+                        row.match.excerptMatchEnd
+                      )
                     )
                   : undefined
               }
@@ -216,7 +225,8 @@ export function FileSearchResults({
       style={{ height: rows.length * rowHeight }}
     >
       {rows.slice(start, end).map((row, offset) => {
-        const path = row.kind === 'entry' ? row.entry.path : row.kind === 'file' ? row.file.path : null
+        const path =
+          row.kind === 'entry' ? row.entry.path : row.kind === 'file' ? row.file.path : null
         const collapsed = row.kind === 'entries' || row.kind === 'file' ? row.collapsed : undefined
         return (
           <div
@@ -228,7 +238,9 @@ export function FileSearchResults({
             className={cx(
               'projectSearchRow',
               activeRowKey === row.key && 'projectSearchRowActive',
-              row.kind === 'entry' && selectedEntryPath === row.entry.path && 'projectSearchRowSelected'
+              row.kind === 'entry' &&
+                selectedEntryPath === row.entry.path &&
+                'projectSearchRowSelected'
             )}
             style={
               {
@@ -240,13 +252,21 @@ export function FileSearchResults({
             data-search-row
             data-workbench-agent-control
             data-git-tone={path ? gitDecorations.get(path)?.tone : undefined}
-            title={row.kind === 'match' ? `${row.file.path}:${row.match.line}:${row.match.column}` : undefined}
+            title={
+              row.kind === 'match'
+                ? `${row.file.path}:${row.match.line}:${row.match.column}`
+                : undefined
+            }
             onClick={() => handleClick(row)}
             onDoubleClick={() => handleDoubleClick(row)}
             onMouseEnter={
-              row.kind === 'entry' || row.kind === 'match' ? () => onActivateRow(row.key) : undefined
+              row.kind === 'entry' || row.kind === 'match'
+                ? () => onActivateRow(row.key)
+                : undefined
             }
-            onContextMenu={row.kind === 'entry' ? (event) => onContextMenuEntry(row.entry, event) : undefined}
+            onContextMenu={
+              row.kind === 'entry' ? (event) => onContextMenuEntry(row.entry, event) : undefined
+            }
           >
             {renderRow(row)}
           </div>
@@ -274,7 +294,12 @@ function FileIcon({ path, name }: { path: string; name: string }): ReactElement 
     >
       <WorkbenchFileTypeIcon fileName={name} size={15} />
       {isTestFile && (
-        <PlayCircleIcon size={8} weight="fill" className={styles.treeTestFileBadge} aria-hidden="true" />
+        <PlayCircleIcon
+          size={8}
+          weight="fill"
+          className={styles.treeTestFileBadge}
+          aria-hidden="true"
+        />
       )}
     </span>
   )

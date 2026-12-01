@@ -42,13 +42,7 @@ void describe('Workbench cross-platform lifecycle', () => {
     )
     assert.equal(
       resolvePackagedWorkbenchPaths('/tmp/mac-arm64', 'darwin').appArchive,
-      join(
-        '/tmp/mac-arm64',
-        'VelarOS Workbench.app',
-        'Contents',
-        'Resources',
-        'app.asar'
-      )
+      join('/tmp/mac-arm64', 'VelarOS Workbench.app', 'Contents', 'Resources', 'app.asar')
     )
     assert.equal(
       resolvePackagedWorkbenchPaths('C:\\release\\win-unpacked', 'win32').appArchive,
@@ -58,8 +52,12 @@ void describe('Workbench cross-platform lifecycle', () => {
       resolvePackagedWorkbenchPaths('/tmp/linux-unpacked', 'linux').typeScriptLibRoot,
       join('/tmp/linux-unpacked', 'resources', 'typescript', 'lib')
     )
-    const groupedLayoutCss = '.wb_filePanel,.wb_shell{display:flex}.wb_filePanelBody,.wb_tree{display:flex}'
-    assert.equal(requiredLayoutRules.every((rule) => rule.test(groupedLayoutCss)), true)
+    const groupedLayoutCss =
+      '.wb_filePanel,.wb_shell{display:flex}.wb_filePanelBody,.wb_tree{display:flex}'
+    assert.equal(
+      requiredLayoutRules.every((rule) => rule.test(groupedLayoutCss)),
+      true
+    )
   })
 
   void test('loads TypeScript standard libraries from packaged resources', async () => {

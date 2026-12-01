@@ -47,9 +47,17 @@ void describe('TypeScript quick fixes', () => {
       'src/util/values.ts': 'export const unused = 1\n',
     })
     try {
-      const request = { projectRoot: project.projectRoot, path: 'src/main.ts', content: main, diagnostics: [] }
+      const request = {
+        projectRoot: project.projectRoot,
+        path: 'src/main.ts',
+        content: main,
+        diagnostics: [],
+      }
 
-      const missing = await project.services.getCodeActions({ ...request, range: rangeOf(main, 'helper') })
+      const missing = await project.services.getCodeActions({
+        ...request,
+        range: rangeOf(main, 'helper'),
+      })
       const addImport = action(missing.actions, /^Add import from/u)
       assert.equal(addImport.kind, 'quickfix')
       assert.equal(
@@ -64,18 +72,31 @@ void describe('TypeScript quick fixes', () => {
         ].join('\n')
       )
       // 只有一处「找不到名字」：不再多列一项「全部修复」。
-      assert.equal(missing.actions.some((candidate) => candidate.resolve), false, titles(missing.actions).join(' | '))
+      assert.equal(
+        missing.actions.some((candidate) => candidate.resolve),
+        false,
+        titles(missing.actions).join(' | ')
+      )
 
-      const unused = await project.services.getCodeActions({ ...request, range: rangeOf(main, 'unused') })
+      const unused = await project.services.getCodeActions({
+        ...request,
+        range: rangeOf(main, 'unused'),
+      })
       assert.equal(
         applyTo(main, 'src/main.ts', action(unused.actions, /^Remove import/u).changes),
         ['', 'export const total = helper() + 1', 'export const label: string = 2', ''].join('\n')
       )
 
       // 光标停在没有问题的地方、或问题没有现成的修复：什么都不给。
-      const clean = await project.services.getCodeActions({ ...request, range: rangeOf(main, 'total') })
+      const clean = await project.services.getCodeActions({
+        ...request,
+        range: rangeOf(main, 'total'),
+      })
       assert.deepEqual(clean.actions, [])
-      const unfixable = await project.services.getCodeActions({ ...request, range: rangeOf(main, 'label') })
+      const unfixable = await project.services.getCodeActions({
+        ...request,
+        range: rangeOf(main, 'label'),
+      })
       assert.deepEqual(unfixable.actions, [])
     } finally {
       await project.dispose()
@@ -125,12 +146,16 @@ void describe('TypeScript quick fixes', () => {
       assert.deepEqual(fixAll.resolve, { kind: 'fix-all', fixId: 'fixMissingImport' })
       // 单个修复排在前面，「全部修复」在后。
       assert.ok(
-        titles(result.actions).indexOf(fixAll.title)
-          > titles(result.actions).findIndex((title) => title.startsWith('Add import from')),
+        titles(result.actions).indexOf(fixAll.title) >
+          titles(result.actions).findIndex((title) => title.startsWith('Add import from')),
         titles(result.actions).join(' | ')
       )
 
-      const resolved = await project.services.resolveCodeAction({ ...request, range, resolve: fixAll.resolve! })
+      const resolved = await project.services.resolveCodeAction({
+        ...request,
+        range,
+        resolve: fixAll.resolve!,
+      })
       assert.deepEqual(resolved.createFiles, [])
       assert.equal(
         applyTo(main, 'src/main.ts', resolved.changes),
@@ -172,7 +197,10 @@ void describe('TypeScript quick fixes', () => {
         diagnostics: [],
       })
       const declare = action(result.actions, /^Declare method 'reset'$/u)
-      assert.deepEqual(declare.changes.map((change) => change.path), ['src/counter.ts'])
+      assert.deepEqual(
+        declare.changes.map((change) => change.path),
+        ['src/counter.ts']
+      )
       const fixed = applyTo(counter, 'src/counter.ts', declare.changes)
       assert.equal(
         fixed,
@@ -205,7 +233,10 @@ void describe('TypeScript quick fixes', () => {
       '}',
       '',
     ].join('\n')
-    const project = await createLanguageProject({ 'tsconfig.json': StrictTsconfig, 'src/main.ts': main })
+    const project = await createLanguageProject({
+      'tsconfig.json': StrictTsconfig,
+      'src/main.ts': main,
+    })
     try {
       const request = {
         projectRoot: project.projectRoot,
@@ -214,10 +245,12 @@ void describe('TypeScript quick fixes', () => {
         range: rangeOf(main, 'open'),
         diagnostics: [],
       }
-      const declared = (await project.services.getCodeActions({
-        ...request,
-        format: { tabSize: 4, indentSize: 4, insertSpaces: true },
-      })).actions
+      const declared = (
+        await project.services.getCodeActions({
+          ...request,
+          format: { tabSize: 4, indentSize: 4, insertSpaces: true },
+        })
+      ).actions
       assert.equal(
         applyTo(main, 'src/main.ts', action(declared, /^Declare method 'open'$/u).changes),
         main.replace(
@@ -269,7 +302,11 @@ void describe('TypeScript quick fixes', () => {
           format: { tabSize: 2, indentSize: 2, insertSpaces: true },
         })
         assert.equal(
-          applyTo(counter, 'src/counter.ts', action(result.actions, /^Declare method 'reset'$/u).changes),
+          applyTo(
+            counter,
+            'src/counter.ts',
+            action(result.actions, /^Declare method 'reset'$/u).changes
+          ),
           counter.replace(
             `${unit}value = 0\n`,
             `${unit}reset() {\n${unit}${unit}throw new Error('Method not implemented.')\n${unit}}\n${unit}value = 0\n`
@@ -310,18 +347,28 @@ void describe('TypeScript quick fixes', () => {
         diagnostics: [],
         format: { tabSize: 4, indentSize: 4, insertSpaces: false },
       }
-      const open = await project.services.getCodeActions({ ...request, range: rangeOf(main, 'open') })
+      const open = await project.services.getCodeActions({
+        ...request,
+        range: rangeOf(main, 'open'),
+      })
       assert.ok(
-        applyTo(main, 'src/main.ts', action(open.actions, /^Declare method 'open'$/u).changes).includes(
-          '\topen() {\n\t\tthrow new Error("Method not implemented.");\n\t}\n'
-        ),
+        applyTo(
+          main,
+          'src/main.ts',
+          action(open.actions, /^Declare method 'open'$/u).changes
+        ).includes('\topen() {\n\t\tthrow new Error("Method not implemented.");\n\t}\n'),
         applyTo(main, 'src/main.ts', action(open.actions, /^Declare method 'open'$/u).changes)
       )
-      const helper = await project.services.getCodeActions({ ...request, range: rangeOf(main, 'helper') })
+      const helper = await project.services.getCodeActions({
+        ...request,
+        range: rangeOf(main, 'helper'),
+      })
       assert.ok(
-        applyTo(main, 'src/main.ts', action(helper.actions, /^Add import from/u).changes).startsWith(
-          'import { a } from "./a";\nimport { helper } from "./helper";\n'
-        )
+        applyTo(
+          main,
+          'src/main.ts',
+          action(helper.actions, /^Add import from/u).changes
+        ).startsWith('import { a } from "./a";\nimport { helper } from "./helper";\n')
       )
     } finally {
       await project.dispose()
@@ -329,7 +376,10 @@ void describe('TypeScript quick fixes', () => {
   })
 
   void test('answer nothing for files TypeScript does not serve', async () => {
-    const project = await createLanguageProject({ 'notes.md': '# notes\n', 'style.css': 'a { color: red }\n' })
+    const project = await createLanguageProject({
+      'notes.md': '# notes\n',
+      'style.css': 'a { color: red }\n',
+    })
     try {
       for (const path of ['notes.md', 'style.css']) {
         const result = await project.services.getCodeActions({

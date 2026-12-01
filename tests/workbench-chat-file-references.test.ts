@@ -92,7 +92,10 @@ void describe('Workbench chat file references', () => {
     const adapter = readSource('src/renderer/src/runtime/standaloneWorkbenchChatAdapter.tsx')
 
     assert.match(adapter, /currentFilePath \? \[currentFilePath\] : \[\],\s*openFilePaths/u)
-    assert.match(adapter, /selectedIds: selectedFileReferencePaths\.map\(workbenchChatFileReferenceId\)/u)
+    assert.match(
+      adapter,
+      /selectedIds: selectedFileReferencePaths\.map\(workbenchChatFileReferenceId\)/u
+    )
     assert.doesNotMatch(adapter, /workbenchCurrentFilePath|currentFileContext/u)
   })
 

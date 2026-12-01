@@ -16,8 +16,8 @@ test('Workbench preserves split UTF-8 in both returned output and streamed event
     const script = `const bytes=Buffer.from(${JSON.stringify(text)});(async()=>{for(const byte of bytes){process.stdout.write(Buffer.from([byte]));process.stderr.write(Buffer.from([byte]));await new Promise(r=>setTimeout(r,10))}})()`
     const scriptPath = join(root, 'output.cjs')
     await writeFile(scriptPath, script)
-    const quote = (value: string) => process.platform === 'win32'
-      ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`
+    const quote = (value: string) =>
+      process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`
     const runner = new CommandRunner(new PathResolver(), new CommandHelper())
     const events = { stdout: '', stderr: '' }
     const result = await runner.runCommand(
@@ -31,7 +31,7 @@ test('Workbench preserves split UTF-8 in both returned output and streamed event
           events[event.stream] += event.chunk
       },
       undefined,
-      true,
+      true
     )
     assert.equal(result.success, true, JSON.stringify(result))
     assert.equal(result.stdout, text, JSON.stringify(result))

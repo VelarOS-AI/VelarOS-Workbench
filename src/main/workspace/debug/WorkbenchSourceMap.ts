@@ -247,7 +247,8 @@ export function decodeInlineSourceMap(sourceMapUrl: string): Nullable<string> {
       } else if (code < 0x80) bytes += 1
       else if (code < 0x800) bytes += 2
       else if (
-        code >= 0xd800 && code <= 0xdbff &&
+        code >= 0xd800 &&
+        code <= 0xdbff &&
         sourceMapUrl.charCodeAt(index + 1) >= 0xdc00 &&
         sourceMapUrl.charCodeAt(index + 1) <= 0xdfff
       ) {

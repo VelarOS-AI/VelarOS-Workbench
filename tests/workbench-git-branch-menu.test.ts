@@ -24,12 +24,15 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 shareHostReactWithLinkedUi()
 
 // 翻译表那个模块会连带加载 UI 包：和组件一样，要等上面把 React 对齐之后再加载。
-const { translateWorkbenchAppMessage } =
-  await import('../src/renderer/src/i18n/useStandaloneWorkbenchLocalization')
-const { WorkbenchLocalizationProvider } =
-  await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
-const { WorkbenchGitBranchMenu } =
-  await import('../src/renderer/src/components/git/WorkbenchGitBranchMenu')
+const { translateWorkbenchAppMessage } = await import(
+  '../src/renderer/src/i18n/useStandaloneWorkbenchLocalization'
+)
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
+const { WorkbenchGitBranchMenu } = await import(
+  '../src/renderer/src/components/git/WorkbenchGitBranchMenu'
+)
 
 type MenuProps = Parameters<typeof WorkbenchGitBranchMenu>[0]
 

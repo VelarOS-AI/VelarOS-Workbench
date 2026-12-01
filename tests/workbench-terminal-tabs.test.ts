@@ -26,22 +26,31 @@ void describe('terminal tabs', () => {
     ] as const) {
       const result = closeWorkbenchTerminalSessions(tabs, active, closing)
       assert.equal(result.activeSessionId, expected)
-      assert.deepEqual(result.sessions.map((item) => item.id), tabs
-        .filter((item) => !(closing as readonly string[]).includes(item.id))
-        .map((item) => item.id))
+      assert.deepEqual(
+        result.sessions.map((item) => item.id),
+        tabs
+          .filter((item) => !(closing as readonly string[]).includes(item.id))
+          .map((item) => item.id)
+      )
     }
     assert.deepEqual(closeWorkbenchTerminalSessions([], null, []), {
-      sessions: [], activeSessionId: null,
+      sessions: [],
+      activeSessionId: null,
     })
   })
 
   void test('new terminal titles reuse the first available number', () => {
-    const titleAt = (index: number) => buildWorkbenchTerminalSessionTitle(index, {
-      local: '本地', localIndexed: (number) => `本地 (${number})`,
-    })
+    const titleAt = (index: number) =>
+      buildWorkbenchTerminalSessionTitle(index, {
+        local: '本地',
+        localIndexed: (number) => `本地 (${number})`,
+      })
     assert.equal(pickWorkbenchTerminalTitle([], titleAt), '本地')
     const tabs = [session('a', '本地'), session('c', '本地 (3)')]
     assert.equal(pickWorkbenchTerminalTitle(tabs, titleAt), '本地 (2)')
-    assert.equal(pickWorkbenchTerminalTitle([...tabs, session('b', '本地 (2)')], titleAt), '本地 (4)')
+    assert.equal(
+      pickWorkbenchTerminalTitle([...tabs, session('b', '本地 (2)')], titleAt),
+      '本地 (4)'
+    )
   })
 })

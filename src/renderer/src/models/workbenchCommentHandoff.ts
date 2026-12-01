@@ -1,9 +1,6 @@
 import { type AppLocale } from '@velaros-ai/ui/conversation/contracts'
 
-import {
-  formatWorkbenchCommentLocation,
-  type WorkbenchComment,
-} from './workbenchCommentStore'
+import { formatWorkbenchCommentLocation, type WorkbenchComment } from './workbenchCommentStore'
 
 const COMMENT_SNIPPET_LIMIT = 2000
 

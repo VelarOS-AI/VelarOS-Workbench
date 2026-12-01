@@ -1,7 +1,4 @@
-import {
-  getWorkbenchGitChangeDisplayPath,
-  type WorkbenchGitChangeItem,
-} from './workbenchGitModel'
+import { getWorkbenchGitChangeDisplayPath, type WorkbenchGitChangeItem } from './workbenchGitModel'
 
 /**
  * 提交面板的分组，自上而下：还没解决的合并冲突、已暂存、更改（工作区里没暂存的）、未跟踪的文件。
@@ -37,7 +34,9 @@ export function commitPanelStatusTitle(item: WorkbenchGitChangeItem): string {
 }
 
 /** 面板里一行的身份：同一个文件暂存区、工作区两侧各一行，路径相同，分组不同。 */
-export function getCommitPanelItemKey(item: Pick<WorkbenchGitChangeItem, 'group' | 'path'>): string {
+export function getCommitPanelItemKey(
+  item: Pick<WorkbenchGitChangeItem, 'group' | 'path'>
+): string {
   return `${item.group}\0${item.path}`
 }
 

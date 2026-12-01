@@ -7,10 +7,7 @@ import {
   type WorkbenchUnifiedDiffRow,
 } from '../src/renderer/src/models/git/workbenchGitDiffModel'
 
-function row(
-  id: string,
-  kind: WorkbenchUnifiedDiffRow['kind']
-): WorkbenchUnifiedDiffRow {
+function row(id: string, kind: WorkbenchUnifiedDiffRow['kind']): WorkbenchUnifiedDiffRow {
   return { id, kind, oldLine: null, newLine: null, marker: '', text: id }
 }
 

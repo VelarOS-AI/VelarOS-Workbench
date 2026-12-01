@@ -289,7 +289,8 @@ function previewInvocation(summary: ActInvocationSummary): ActInvocationSummary 
     inputTruncated:
       summary.inputTruncated || summary.input.length > ConversationScriptPreviewLimits.inputChars,
     outputTruncated:
-      summary.outputTruncated || summary.output.length > ConversationScriptPreviewLimits.outputChars,
+      summary.outputTruncated ||
+      summary.output.length > ConversationScriptPreviewLimits.outputChars,
   }
 }
 

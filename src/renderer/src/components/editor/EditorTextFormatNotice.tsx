@@ -76,8 +76,8 @@ export function EditorTextFormatNotice({
             {description}
           </Text>
         </div>
-        {!!onConvert
-          && (notice.kind === 'mixed-eol' ? (
+        {!!onConvert &&
+          (notice.kind === 'mixed-eol' ? (
             <Button
               size="sm"
               variant="outline"

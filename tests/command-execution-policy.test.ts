@@ -94,7 +94,7 @@ const workbenchDangerous = [
   'cat <<EOF > notes.md\nhello\nEOF\ngit checkout main',
   // 解释器把引号里的脚本当命令跑
   'bash -lc "git reset --hard"',
-  'sudo -u me sh -c \'git checkout -- .\'',
+  "sudo -u me sh -c 'git checkout -- .'",
   'pwsh -NoProfile -Command git reset --hard',
   'cmd /c "git checkout main"',
   'gh pr checkout 12',
@@ -223,7 +223,11 @@ void describe('Workbench command execution policy', () => {
     // 包装命令列不全，只认命令位置就会漏掉 `watch -n 1 git pull` 这类写法；漏一次就是一次静默丢改动。
     // 代价是命令文本里出现的 git 调用也会问一句——有意接受的误判。
     for (const command of ['echo git reset --hard', 'watch -n 1 git pull']) {
-      assert.equal(analyzeWorkbenchCommandExecution(command, projectRoot).isDangerous, true, command)
+      assert.equal(
+        analyzeWorkbenchCommandExecution(command, projectRoot).isDangerous,
+        true,
+        command
+      )
     }
   })
 
@@ -240,7 +244,11 @@ void describe('Workbench command execution policy', () => {
       'git rm -rf ./directory',
       'rm ./directory -Recurse',
     ]) {
-      assert.equal(analyzeWorkbenchCommandExecution(command, projectRoot).isDangerous, true, command)
+      assert.equal(
+        analyzeWorkbenchCommandExecution(command, projectRoot).isDangerous,
+        true,
+        command
+      )
     }
     for (const command of [
       'rm ./file',
@@ -271,9 +279,15 @@ void describe('Workbench command execution policy', () => {
       assert.ok(confirmation, `补充层应补问: ${command}`)
       // 确认卡只摊开一行：短标题说清这条命令要干什么，完整理由回答之后回看。
       assert.ok(confirmation.title.length > 0 && confirmation.title.length <= 20, command)
-      assert.equal(confirmation.reason, analyzeWorkbenchCommandExecution(command, projectRoot).dangerousReason)
+      assert.equal(
+        confirmation.reason,
+        analyzeWorkbenchCommandExecution(command, projectRoot).dangerousReason
+      )
     }
-    assert.equal(resolveWorkspaceIntegrityConfirmation('git reset --hard', projectRoot)?.title, '重置 Git 工作区')
+    assert.equal(
+      resolveWorkspaceIntegrityConfirmation('git reset --hard', projectRoot)?.title,
+      '重置 Git 工作区'
+    )
     assert.equal(
       resolveWorkspaceIntegrityConfirmation('mv src /usr/local/lib', projectRoot)?.title,
       '改动项目之外的路径'
@@ -287,14 +301,19 @@ void describe('Workbench command execution policy', () => {
       assert.equal(reset?.title, 'Reset the Git working tree')
       assert.match(reset?.reason ?? '', /uncommitted changes may be overwritten/u)
       assert.match(
-        analyzeWorkbenchCommandExecution('mv src /usr/local/lib', projectRoot).dangerousReason ?? '',
+        analyzeWorkbenchCommandExecution('mv src /usr/local/lib', projectRoot).dangerousReason ??
+          '',
         /outside the current workspace: \/usr\/local\/lib/u
       )
       // 补充层的每一种判定都有英文的标题与理由，不留中文。
       for (const command of workbenchDangerous) {
         const confirmation = resolveWorkspaceIntegrityConfirmation(command, projectRoot)
         if (!confirmation) continue
-        assert.doesNotMatch(`${confirmation.title}${confirmation.reason}`, /[\u4e00-\u9fff]/u, command)
+        assert.doesNotMatch(
+          `${confirmation.title}${confirmation.reason}`,
+          /[\u4e00-\u9fff]/u,
+          command
+        )
       }
     } finally {
       setWorkbenchMainLocale('zh-CN')

@@ -111,7 +111,9 @@ export function useWorkbenchEditorNavigationState({
   const requestEditorCommand = useCallback((command: WorkbenchEditorCommandId): void => {
     setEditorCommandRequest((current) => ({ id: (current?.id ?? 0) + 1, command }))
   }, [])
-  const [activeProblemStore] = useState(() => createWorkbenchEditorFrameStore<Nullable<string>>(null))
+  const [activeProblemStore] = useState(() =>
+    createWorkbenchEditorFrameStore<Nullable<string>>(null)
+  )
   const { set: setActiveProblemId } = activeProblemStore
 
   useEffect(() => {
@@ -155,7 +157,10 @@ export function useWorkbenchEditorNavigationState({
     if ((resolveFileGroupIndexLatest.current?.(path, groupIndex) ?? 0) === 0) uncoverPrimaryGroup()
   }
 
-  async function selectFile(path: string, intent?: WorkbenchEditorOpenTabRequest): Promise<Nullable<string>> {
+  async function selectFile(
+    path: string,
+    intent?: WorkbenchEditorOpenTabRequest
+  ): Promise<Nullable<string>> {
     if (path !== selectedFilePathLatest.current) recordNavigationPoint()
     revealFileGroup(path, intent?.groupIndex)
     return (await onSelectFileLatest.current(path, intent)) ?? null

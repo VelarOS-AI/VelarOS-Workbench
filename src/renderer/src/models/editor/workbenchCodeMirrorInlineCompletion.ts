@@ -121,7 +121,9 @@ const inlineSuggestionKeymap = Prec.highest(
   ])
 )
 
-const inlineSuggestionTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-inline-completion' })
+const inlineSuggestionTheme = EditorView.editorAttributes.of({
+  class: 'cm-workbench-inline-completion',
+})
 
 function buildInlineSuggestionPlugin(runtime: WorkbenchInlineCompletionRuntime): Extension {
   return ViewPlugin.fromClass(
@@ -167,7 +169,8 @@ function buildInlineSuggestionPlugin(runtime: WorkbenchInlineCompletionRuntime):
       }
 
       private async run(contextToken: object): Promise<void> {
-        if (this.destroyed || !runtime.isEnabled() || runtime.getContextToken() !== contextToken) return
+        if (this.destroyed || !runtime.isEnabled() || runtime.getContextToken() !== contextToken)
+          return
 
         const state = this.view.state
         const selection = state.selection.main

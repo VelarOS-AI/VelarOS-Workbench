@@ -20,7 +20,9 @@ void describe('Workbench file watcher language synchronization', () => {
       onFilesChanged: (event) => languageEvents.push(event),
     })
     try {
-      const subscription = await watcher.subscribe(projectRoot, (event) => rendererEvents.push(event))
+      const subscription = await watcher.subscribe(projectRoot, (event) =>
+        rendererEvents.push(event)
+      )
       const testPort = watcher as unknown as {
         queuePath(rootPath: string, path: string): void
       }

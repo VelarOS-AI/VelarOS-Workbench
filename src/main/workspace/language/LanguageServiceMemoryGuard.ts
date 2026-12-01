@@ -67,8 +67,8 @@ export function isWorkbenchLanguageMemoryNotification(
   value: unknown
 ): value is WorkbenchLanguageMemoryNotification {
   return (
-    typeof value === 'object'
-    && value !== null
-    && (value as { notification?: unknown }).notification === 'memory'
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { notification?: unknown }).notification === 'memory'
   )
 }

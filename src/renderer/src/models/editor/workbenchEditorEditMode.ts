@@ -43,5 +43,7 @@ export function isWorkbenchFileEditable(
   file: Pick<WorkbenchReadFileResult, 'gitIgnored' | 'imagePreview' | 'textIssue' | 'truncated'>,
   chosenMode: LooseOptional<WorkbenchEditorEditMode>
 ): boolean {
-  return canEditWorkbenchFileContent(file) && resolveWorkbenchEditorEditMode(file, chosenMode) === 'edit'
+  return (
+    canEditWorkbenchFileContent(file) && resolveWorkbenchEditorEditMode(file, chosenMode) === 'edit'
+  )
 }

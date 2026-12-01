@@ -197,7 +197,10 @@ void describe('Workbench window and chat chrome details', () => {
     // 文件历史使用独立原生窗口；内容头部不重复实现窗口关闭与拖拽区。
     assert.doesNotMatch(editorPanel, /<FileHistoryView|fileHistoryMode/u)
     assert.match(editorPanel, /velarosWorkbenchHistoryWindow\.open/u)
-    assert.match(readSource('src/renderer/src/app/StandaloneWorkbenchHistoryWindow.tsx'), /<FileHistoryView/u)
+    assert.match(
+      readSource('src/renderer/src/app/StandaloneWorkbenchHistoryWindow.tsx'),
+      /<FileHistoryView/u
+    )
     assert.match(historyView, /<header className=\{styles\.fileHistoryHeader\}>/u)
     assert.doesNotMatch(historyStyles, /78px|-webkit-app-region/u)
   })

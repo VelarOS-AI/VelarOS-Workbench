@@ -46,7 +46,11 @@ export function WorkbenchTreeEntryIcon({
   const testFile = isWorkbenchTestFilePath(path)
   const icon = testFile ? null : getWorkbenchJetBrainsFileIcon(fileName, variant)
   return (
-    <span className={styles.treeFileIcon} data-kind={variant} data-test-file={testFile || undefined}>
+    <span
+      className={styles.treeFileIcon}
+      data-kind={variant}
+      data-test-file={testFile || undefined}
+    >
       {icon ? (
         <img
           src={getWorkbenchJetBrainsIcon(icon, false)}
@@ -60,7 +64,12 @@ export function WorkbenchTreeEntryIcon({
         <WorkbenchFileTypeIcon fileName={fileName} size={15} weight="regular" />
       )}
       {testFile && (
-        <PlayCircleIcon size={8} weight="fill" className={styles.treeTestFileBadge} aria-hidden="true" />
+        <PlayCircleIcon
+          size={8}
+          weight="fill"
+          className={styles.treeTestFileBadge}
+          aria-hidden="true"
+        />
       )}
     </span>
   )

@@ -8,7 +8,10 @@ import { URI } from 'vscode-uri'
 import { Log, optionalWhen } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
-import { getWorkbenchLanguageServiceDocumentId, type WorkbenchLanguageServiceDescriptor } from '@shared/workbenchLanguageServices'
+import {
+  getWorkbenchLanguageServiceDocumentId,
+  type WorkbenchLanguageServiceDescriptor,
+} from '@shared/workbenchLanguageServices'
 
 import { workbenchMainText } from '../../i18n/workbenchMainMessages'
 import { isPathInsideRoot } from '../PathContainmentHelper'

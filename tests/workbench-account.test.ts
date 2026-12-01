@@ -226,7 +226,8 @@ void describe('Workbench shared VelarOS account', () => {
     const rootDir = await mkdtemp(join(tmpdir(), 'velaros-managed-chat-'))
     const store = new WorkbenchSharedAccountStore({ rootDir })
     let chatRequest:
-      { url: string; authorization: string | null; idempotencyKey: string | null } | undefined
+      | { url: string; authorization: string | null; idempotencyKey: string | null }
+      | undefined
     try {
       await store.save(session('internal-account'))
       const service = new WorkbenchAccountService(

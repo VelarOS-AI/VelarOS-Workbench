@@ -63,11 +63,7 @@ export function WorkbenchWorkerThreadPanel({
   return (
     <div className={styles.workbenchWorkerThreadPanel}>
       {threads.map((thread) => (
-        <WorkbenchWorkerThreadCard
-          key={thread.threadId}
-          thread={thread}
-          sessionId={sessionId}
-        />
+        <WorkbenchWorkerThreadCard key={thread.threadId} thread={thread} sessionId={sessionId} />
       ))}
     </div>
   )
@@ -89,9 +85,7 @@ function WorkbenchWorkerThreadCard({
   const taskTitle = thread.title
   const agentName = thread.agentName
   const modelName = thread.model?.split('/').at(-1)
-  const identity = [agentName, modelName ? `(${modelName})` : null]
-    .filter(Boolean)
-    .join(' ')
+  const identity = [agentName, modelName ? `(${modelName})` : null].filter(Boolean).join(' ')
 
   return (
     <ToolDisclosureCard

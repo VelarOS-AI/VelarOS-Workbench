@@ -164,7 +164,8 @@ function buildGitChangeMarkers(
   const ranges: Array<Range<GutterMarker>> = []
   for (const change of changes) {
     if (change.kind === 'deleted') {
-      const marker = change.fromLine === 0 ? gitChangeMarkers['deleted-top'] : gitChangeMarkers.deleted
+      const marker =
+        change.fromLine === 0 ? gitChangeMarkers['deleted-top'] : gitChangeMarkers.deleted
       ranges.push(marker.range(doc.line(Math.max(1, change.fromLine)).from))
       continue
     }

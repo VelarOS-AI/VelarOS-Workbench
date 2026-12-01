@@ -56,10 +56,12 @@ class ProjectCapabilityProvider implements WorkbenchProjectCapabilityProvider {
   private readonly createKernel: (projectRoot: string) => Promise<ProjectKernel>
 
   public constructor(options: ProjectCapabilityProviderOptions = {}) {
-    this.createKernel = options.createKernel ?? (async (projectRoot) => {
-      const { createProjectKernel } = await import('@velaros-ai/capabilities/project')
-      return createProjectKernel({ root: projectRoot })
-    })
+    this.createKernel =
+      options.createKernel ??
+      (async (projectRoot) => {
+        const { createProjectKernel } = await import('@velaros-ai/capabilities/project')
+        return createProjectKernel({ root: projectRoot })
+      })
   }
 
   public async invoke(request: WorkbenchWorkspaceInvokeRequest): Promise<unknown> {

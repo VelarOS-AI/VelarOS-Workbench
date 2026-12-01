@@ -35,7 +35,10 @@ interface EditorCallHierarchyPanelProps {
   onFocusEditor: () => void
 }
 
-const Directions: readonly WorkbenchLanguageServiceCallHierarchyDirection[] = ['incoming', 'outgoing']
+const Directions: readonly WorkbenchLanguageServiceCallHierarchyDirection[] = [
+  'incoming',
+  'outgoing',
+]
 
 /**
  * 调用层次：光标处的函数是根，下面一层一层是调用它的函数（或它调用的函数）。停在编辑器的右上角，跳到别的
@@ -57,7 +60,10 @@ export function EditorCallHierarchyPanel({
   const rows = useMemo(() => listWorkbenchCallHierarchyRows(state), [state])
   const root = state.nodes.get(state.rootId)
   const [activeId, setActiveId] = useState(state.rootId)
-  const activeIndex = Math.max(0, rows.findIndex((row) => row.id === activeId))
+  const activeIndex = Math.max(
+    0,
+    rows.findIndex((row) => row.id === activeId)
+  )
 
   const focusRow = (index: number): void => {
     const row = rows[index]
@@ -70,7 +76,9 @@ export function EditorCallHierarchyPanel({
 
   // 面板一出来键盘焦点放到根上，接着就能用方向键看。（换一棵树、换个方向，面板是重新挂上的。）
   useEffect(() => {
-    panelRef.current?.querySelector<HTMLElement>('[data-row-index="0"]')?.focus({ preventScroll: true })
+    panelRef.current
+      ?.querySelector<HTMLElement>('[data-row-index="0"]')
+      ?.focus({ preventScroll: true })
   }, [])
 
   const close = (): void => {
@@ -87,7 +95,8 @@ export function EditorCallHierarchyPanel({
       return
     }
     // 方向切换按钮、关闭按钮上的按键归它们自己。
-    if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-row-index')) return
+    if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-row-index'))
+      return
 
     const node = rows[activeIndex]
     if (event.key === 'Enter') {
@@ -96,11 +105,12 @@ export function EditorCallHierarchyPanel({
       return
     }
     if (
-      event.key !== 'ArrowUp'
-      && event.key !== 'ArrowDown'
-      && event.key !== 'ArrowLeft'
-      && event.key !== 'ArrowRight'
-    ) return
+      event.key !== 'ArrowUp' &&
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowLeft' &&
+      event.key !== 'ArrowRight'
+    )
+      return
 
     event.preventDefault()
     const move = moveInWorkbenchCallHierarchy(rows, activeIndex, event.key)
@@ -158,7 +168,11 @@ export function EditorCallHierarchyPanel({
         </button>
       </header>
 
-      <div className={styles.editorSymbolLocationsBody} role="tree" aria-label={t('workbench.callHierarchyTitle')}>
+      <div
+        className={styles.editorSymbolLocationsBody}
+        role="tree"
+        aria-label={t('workbench.callHierarchyTitle')}
+      >
         {rows.map((node, index) => {
           const expandable = canExpandWorkbenchCallHierarchyNode(node)
           const mask = workbenchDocumentSymbolGlyphMask(node.item.kind)
@@ -189,7 +203,9 @@ export function EditorCallHierarchyPanel({
                 data-loading={node.loading ? 'true' : undefined}
                 disabled={!expandable || node.loading}
                 aria-label={t(
-                  node.expanded ? 'workbench.callHierarchyCollapse' : 'workbench.callHierarchyExpand'
+                  node.expanded
+                    ? 'workbench.callHierarchyCollapse'
+                    : 'workbench.callHierarchyExpand'
                 )}
                 onClick={(event) => {
                   event.stopPropagation()
@@ -211,8 +227,8 @@ export function EditorCallHierarchyPanel({
                 {node.item.name}
               </span>
               <span className={styles.editorCallHierarchyMeta}>
-                {node.error
-                  ?? (node.recursive
+                {node.error ??
+                  (node.recursive
                     ? t('workbench.callHierarchyRecursive')
                     : `${displayPath}:${node.item.line}${node.sites.length > 1 ? ` · ×${node.sites.length}` : ''}`)}
               </span>

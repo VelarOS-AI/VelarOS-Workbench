@@ -5,7 +5,10 @@
  * - 有输入：按名字模糊匹配（空格隔开的几段都要命中，名字里没有的那段可以命中在外层名字上），不再缩进，
  *   命中在名字上的排在只命中外层名字的前面，同分按文件里的先后。
  */
-import { type WorkbenchLanguageServiceDocumentSymbol, type WorkbenchLanguageServiceDocumentSymbolKind } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceDocumentSymbol,
+  type WorkbenchLanguageServiceDocumentSymbolKind,
+} from '@shared/contracts/workbench'
 
 import { scoreWorkbenchFuzzy } from '../shared/workbenchFuzzyScore'
 
@@ -83,7 +86,9 @@ export function buildWorkbenchQuickOpenSymbolItems({
 
   if (pieces.length === 0)
     return {
-      items: symbols.slice(0, limit).map((symbol, index) => toItem(index, Math.max(0, symbol.depth), [], [])),
+      items: symbols
+        .slice(0, limit)
+        .map((symbol, index) => toItem(index, Math.max(0, symbol.depth), [], [])),
       truncated: symbols.length > limit,
     }
 
@@ -107,8 +112,12 @@ export function buildWorkbenchQuickOpenSymbolItems({
     }
     // 只命中了外层名字的不算：那是外层那个符号的事，它自己会被列出来。
     if (nameMatches.size === 0) return
-    const ascending = (values: Set<number>): number[] => [...values].sort((left, right) => left - right)
-    scored.push({ item: toItem(index, 0, ascending(nameMatches), ascending(containerMatches)), score })
+    const ascending = (values: Set<number>): number[] =>
+      [...values].sort((left, right) => left - right)
+    scored.push({
+      item: toItem(index, 0, ascending(nameMatches), ascending(containerMatches)),
+      score,
+    })
   })
 
   scored.sort((left, right) => right.score - left.score || left.item.index - right.item.index)
@@ -123,7 +132,9 @@ function startsAtOrBefore(
   position: { line: number; column: number }
 ): boolean {
   const { startLine, startColumn } = symbol.range
-  return startLine < position.line || (startLine === position.line && startColumn <= position.column)
+  return (
+    startLine < position.line || (startLine === position.line && startColumn <= position.column)
+  )
 }
 
 function endsAtOrAfter(

@@ -1228,8 +1228,13 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     t
   )
   const agentControl = useWorkbenchAgentActions({
-    workbench, navigation: editorNavigation, surface, search: projectSearch,
-    runConfigurations: namedRunConfigurations, commandPalette, translate: (key) => t(key),
+    workbench,
+    navigation: editorNavigation,
+    surface,
+    search: projectSearch,
+    runConfigurations: namedRunConfigurations,
+    commandPalette,
+    translate: (key) => t(key),
     revealEditor: showEditorSurface,
     revealSearch: () => navigate({ target: 'search' }),
     showRunConfiguration: (id) => {

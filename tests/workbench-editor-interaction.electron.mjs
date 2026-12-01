@@ -109,9 +109,19 @@ try {
   const firstLine = page.locator('.cm-line').first()
   await page.evaluate(() => {
     const editor = document.querySelector('#editor')
-    editor.addEventListener('mousemove', () => { window.hoverStartedAt = performance.now() }, { once: true })
+    editor.addEventListener(
+      'mousemove',
+      () => {
+        window.hoverStartedAt = performance.now()
+      },
+      { once: true }
+    )
     const observer = new MutationObserver(() => {
-      if (typeof window.hoverStartedAt !== 'number' || !editor.querySelector('.wb_editorSymbolTooltip')) return
+      if (
+        typeof window.hoverStartedAt !== 'number' ||
+        !editor.querySelector('.wb_editorSymbolTooltip')
+      )
+        return
       window.firstHoverDelay = performance.now() - window.hoverStartedAt
       observer.disconnect()
     })

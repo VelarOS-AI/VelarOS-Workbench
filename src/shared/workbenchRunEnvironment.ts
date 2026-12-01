@@ -25,7 +25,9 @@ export function isWorkbenchEnvironmentVariableName(name: string): boolean {
 }
 
 export function isWorkbenchEnvironmentVariableValue(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= MaxVariableValueLength && !value.includes('\0')
+  return (
+    typeof value === 'string' && value.length <= MaxVariableValueLength && !value.includes('\0')
+  )
 }
 
 /**

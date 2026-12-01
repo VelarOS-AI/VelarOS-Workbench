@@ -67,6 +67,4 @@ export const VELAR_WEB_CONTEXTUAL_KEYWORDS = [
   'watch',
 ] as const
 
-export const VELAR_NODE_CONTEXTUAL_KEYWORDS = [
-  'server',
-] as const
+export const VELAR_NODE_CONTEXTUAL_KEYWORDS = ['server'] as const

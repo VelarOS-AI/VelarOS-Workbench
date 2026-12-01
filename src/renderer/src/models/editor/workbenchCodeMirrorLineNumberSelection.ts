@@ -35,9 +35,8 @@ export const toggleWorkbenchLineNumberMarker = StateEffect.define<number>()
  * 别的扩展接管行号上的点击：JavaScript / TypeScript 文件里点行号是下断点（见 `workbenchBreakpointGutter.ts`）。
  * 有人接了（返回 true）就不再打这里的标记。`line` 是行号，从 1 起。
  */
-export const workbenchLineNumberClickFacet = Facet.define<
-  (view: EditorView, line: number) => boolean
->()
+export const workbenchLineNumberClickFacet =
+  Facet.define<(view: EditorView, line: number) => boolean>()
 
 export function workbenchLineNumberToDocumentPosition(
   state: EditorState,

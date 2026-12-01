@@ -15,7 +15,9 @@ export class WorkbenchConversationStore {
   }
 
   public path(projectRoot: string, sessionId: string): string {
-    const key = createHash('sha256').update(`${resolve(projectRoot)}\0${sessionId}`).digest('hex')
+    const key = createHash('sha256')
+      .update(`${resolve(projectRoot)}\0${sessionId}`)
+      .digest('hex')
     return join(this.root, 'foundation-v1', key)
   }
 

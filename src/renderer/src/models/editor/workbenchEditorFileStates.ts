@@ -46,7 +46,10 @@ export class WorkbenchEditorFileStates {
    * 取出并移除这个文件的状态。给了 `holder`（取的那个编辑器接下来显示这个文件）就登记下来；文件此刻还在
    * 另一个编辑器里显示着时，给的是那个编辑器此刻的状态。
    */
-  public take(key: string, holder?: WorkbenchEditorFileStateHolder): WorkbenchEditorFileState | undefined {
+  public take(
+    key: string,
+    holder?: WorkbenchEditorFileStateHolder
+  ): WorkbenchEditorFileState | undefined {
     const current = this.holders.get(key)
     const saved = this.states.get(key)
     this.states.delete(key)

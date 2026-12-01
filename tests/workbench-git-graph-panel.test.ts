@@ -112,7 +112,10 @@ void describe('Workbench Git commit graph: the tool window', () => {
     const service = readSource('src/main/workspace/git/WorkbenchGitService.ts')
 
     // 默认跟随当前分支；显式选中的分支或全部分支覆盖默认值。
-    assert.match(panel, /const logBranch = \(isSelectionAvailable \? selectedBranch : currentBranch\) \?\? ''/u)
+    assert.match(
+      panel,
+      /const logBranch = \(isSelectionAvailable \? selectedBranch : currentBranch\) \?\? ''/u
+    )
     assert.match(panel, /setLogSelection\(logBranch \? \{ workspaceRoot, branch: '' \} : null\)/u)
     assert.match(refsPane, /data-active=\{logBranch === branch\.name\}/u)
     assert.doesNotMatch(refsPane, /gitLogAllBranches/u)

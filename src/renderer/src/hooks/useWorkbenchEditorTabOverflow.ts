@@ -61,11 +61,8 @@ export function resolveActiveEditorTabScroll({
   )
     return null
   const viewportEnd = scrollLeft + clientWidth
-  const nextScrollLeft = tabStart < scrollLeft
-    ? tabStart
-    : tabEnd > viewportEnd
-      ? tabEnd - clientWidth
-      : scrollLeft
+  const nextScrollLeft =
+    tabStart < scrollLeft ? tabStart : tabEnd > viewportEnd ? tabEnd - clientWidth : scrollLeft
   const clampedScrollLeft = Math.min(maxScrollLeft, Math.max(0, nextScrollLeft))
   return clampedScrollLeft === scrollLeft ? null : clampedScrollLeft
 }

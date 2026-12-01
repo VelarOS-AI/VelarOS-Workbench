@@ -35,9 +35,8 @@ export function resolveWorkbenchMarkdownLink(
   if (value.startsWith('#')) return { kind: 'fragment', fragment: value.slice(1) }
 
   const scheme = value.match(/^[A-Za-z][A-Za-z\d+.-]*:/u)?.[0]?.toLowerCase()
-  if (scheme) return ExternalLinkSchemes.has(scheme)
-      ? { kind: 'external', url: value }
-      : { kind: 'blocked' }
+  if (scheme)
+    return ExternalLinkSchemes.has(scheme) ? { kind: 'external', url: value } : { kind: 'blocked' }
   if (value.startsWith('//')) return { kind: 'blocked' }
 
   const [pathWithQuery, fragment] = value.split('#', 2)

@@ -15,7 +15,10 @@ import { parseWorkbenchGitBlame } from '../src/shared/workbenchGitBlame'
 import { createGitService, git, withRepository } from './helpers/gitRepository'
 
 /** 每一行归谁：提交说明，还没提交的行是 null。 */
-function owners(blame: { commits: Array<{ summary: string }>; lines: number[] }): Array<string | null> {
+function owners(blame: {
+  commits: Array<{ summary: string }>
+  lines: number[]
+}): Array<string | null> {
   return blame.lines.map((index) => blame.commits[index]?.summary ?? null)
 }
 
@@ -124,14 +127,23 @@ void describe('Git blame for the editor', () => {
 })
 
 void describe('Git blame annotations follow edits', () => {
-  const alice = { sha: 'a'.repeat(40), author: 'Alice', authorTime: 1_700_000_000, summary: 'first' }
+  const alice = {
+    sha: 'a'.repeat(40),
+    author: 'Alice',
+    authorTime: 1_700_000_000,
+    summary: 'first',
+  }
   const bob = { sha: 'b'.repeat(40), author: 'Bob', authorTime: 1_700_000_100, summary: 'second' }
   const authors = (state: EditorState): Array<string | null> =>
-    Array.from({ length: state.doc.lines }, (_, index) =>
-      workbenchGitBlameAtLine(state, index + 1)?.author ?? null
+    Array.from(
+      { length: state.doc.lines },
+      (_, index) => workbenchGitBlameAtLine(state, index + 1)?.author ?? null
     )
   const annotated = (): EditorState =>
-    EditorState.create({ doc: 'one\ntwo\nthree\nfour', extensions: [workbenchGitBlameField] }).update({
+    EditorState.create({
+      doc: 'one\ntwo\nthree\nfour',
+      extensions: [workbenchGitBlameField],
+    }).update({
       effects: setWorkbenchGitBlame.of({ commits: [alice, bob], lines: [0, 1, -1, 0] }),
     }).state
 

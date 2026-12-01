@@ -1,9 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 
-import {
-  WorkbenchAccountChannels,
-  type WorkbenchAccountState,
-} from '../../shared/workbenchAccount'
+import { WorkbenchAccountChannels, type WorkbenchAccountState } from '../../shared/workbenchAccount'
 
 import type { WorkbenchAccountService } from './WorkbenchAccountService'
 
@@ -16,12 +13,14 @@ export function registerWorkbenchAccountIpc(service: WorkbenchAccountService): (
   }
   ipcMain.handle(WorkbenchAccountChannels.getState, () => service.getState())
   ipcMain.handle(WorkbenchAccountChannels.ensureSignedIn, () =>
-    service.ensureSignedIn().then(publish))
+    service.ensureSignedIn().then(publish)
+  )
   ipcMain.handle(WorkbenchAccountChannels.signIn, () => service.signIn().then(publish))
   ipcMain.handle(WorkbenchAccountChannels.signOut, () => service.signOut().then(publish))
   // 价格目录拿不到只是不显示约价，不算错误。
   ipcMain.handle(WorkbenchAccountChannels.getModelPricing, () =>
-    service.getPublicModelPricing().catch(() => null))
+    service.getPublicModelPricing().catch(() => null)
+  )
   return () => {
     ipcMain.removeHandler(WorkbenchAccountChannels.getState)
     ipcMain.removeHandler(WorkbenchAccountChannels.ensureSignedIn)

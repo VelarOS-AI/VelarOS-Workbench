@@ -77,8 +77,11 @@ const vimHost = Facet.define<WorkbenchEditorVimHost, Nullable<WorkbenchEditorVim
  * 不问就丢掉改动。
  */
 export function installWorkbenchVimExCommands(
-  vim: { defineEx: (name: string, prefix: string, run: (editor: { cm6: EditorView }) => void) => void },
-  hostOf: (view: EditorView) => Nullable<WorkbenchEditorVimHost> = (view) => view.state.facet(vimHost)
+  vim: {
+    defineEx: (name: string, prefix: string, run: (editor: { cm6: EditorView }) => void) => void
+  },
+  hostOf: (view: EditorView) => Nullable<WorkbenchEditorVimHost> = (view) =>
+    view.state.facet(vimHost)
 ): void {
   for (const command of WorkbenchVimExCommands)
     vim.defineEx(command.name, command.prefix, (editor) => {
@@ -90,7 +93,10 @@ export function installWorkbenchVimExCommands(
  * 按键归属：包一层 `Vim.vimKeyFromEvent`。没有编辑器状态的调用（命令行、查找输入框里的按键走的是包内部
  * 另一条路，不经这里）原样返回。
  */
-export function installWorkbenchVimKeyOwnership<Event extends WorkbenchEditorKeyEventLike, State extends VimModeState>(
+export function installWorkbenchVimKeyOwnership<
+  Event extends WorkbenchEditorKeyEventLike,
+  State extends VimModeState,
+>(
   vim: { vimKeyFromEvent: (event: Event, state?: State) => string | undefined },
   getKeymap: () => WorkbenchKeyboardShortcutMap,
   getPlatform: () => string = currentWorkbenchPlatform
@@ -129,7 +135,10 @@ function workbenchVimBridge({ CodeMirror, getCM }: VimPackage): Extension {
         private readonly editor: Nullable<VimEditor>
         private destroyed = false
 
-        private readonly handleModeChange = (event: { mode?: unknown; subMode?: unknown }): void => {
+        private readonly handleModeChange = (event: {
+          mode?: unknown
+          subMode?: unknown
+        }): void => {
           const mode = resolveWorkbenchEditorVimMode(event.mode, event.subMode)
           setWorkbenchEditorVimMode(this.view, mode)
           if (mode === 'insert' || mode === 'replace') return

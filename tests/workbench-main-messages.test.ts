@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'bun:test'
 
 import { setWorkbenchMainLocale } from '../src/main/i18n/workbenchMainLocale'
-import { workbenchMainMessageTables, workbenchMainText } from '../src/main/i18n/workbenchMainMessages'
+import {
+  workbenchMainMessageTables,
+  workbenchMainText,
+} from '../src/main/i18n/workbenchMainMessages'
 
 function placeholders(template: string): string[] {
   return [...template.matchAll(/\{(\w+)\}/gu)].map((match) => match[1]!).sort()
@@ -40,7 +43,10 @@ void describe('main-process message table', () => {
         'The VelarOS account service request failed (503).'
       )
       // 少给了参数：占位符原样留着，一眼能看出来，不悄悄变成 undefined。
-      assert.equal(workbenchMainText('engines.exited', { engine: 'Codex' }), 'Codex exited ({status}).')
+      assert.equal(
+        workbenchMainText('engines.exited', { engine: 'Codex' }),
+        'Codex exited ({status}).'
+      )
     } finally {
       setWorkbenchMainLocale('zh-CN')
     }

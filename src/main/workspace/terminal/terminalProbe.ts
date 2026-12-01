@@ -11,7 +11,11 @@ import { CommandHelper } from '../CommandHelper'
 import { PathResolver } from '../PathResolver'
 
 import { ProbeResourceOwner } from './ProbeResourceOwner'
-import { buildTerminalEnvironment, clampTerminalDimension, TerminalSessions } from './TerminalSessions'
+import {
+  buildTerminalEnvironment,
+  clampTerminalDimension,
+  TerminalSessions,
+} from './TerminalSessions'
 
 let assertionCount = 0
 
@@ -35,7 +39,11 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-async function waitFor(predicate: () => boolean, message: string, timeoutMs = 8_000): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  message: string,
+  timeoutMs = 8_000
+): Promise<void> {
   probe.signal.throwIfAborted()
   const deadline = Date.now() + timeoutMs
   while (!predicate()) {
@@ -50,7 +58,11 @@ async function waitFor(predicate: () => boolean, message: string, timeoutMs = 8_
 const environment = buildTerminalEnvironment({ PATH: '/usr/bin' }, 'darwin')
 equal(environment.TERM, 'xterm-256color', '终端必须自称 xterm-256color')
 equal(environment.LANG, 'en_US.UTF-8', '没有 locale 时必须补 UTF-8，否则中文进不了 shell')
-equal(buildTerminalEnvironment({ LANG: 'zh_CN.UTF-8' }, 'darwin').LANG, 'zh_CN.UTF-8', '用户自己的 locale 优先')
+equal(
+  buildTerminalEnvironment({ LANG: 'zh_CN.UTF-8' }, 'darwin').LANG,
+  'zh_CN.UTF-8',
+  '用户自己的 locale 优先'
+)
 equal(clampTerminalDimension(undefined, 80, 1000), 80, '没给尺寸用默认值')
 equal(clampTerminalDimension(0, 80, 1000), 1, '尺寸至少 1')
 equal(clampTerminalDimension(5000, 24, 500), 500, '尺寸不超过上限')
@@ -81,7 +93,13 @@ try {
   let commandOutput = ''
   let commandClosed = false
   const command = await startTerminal(
-    { projectRoot, initialCommand: process.platform === 'win32' ? 'echo VELAROS_TERMINAL_PROBE_OK' : "printf 'VELAROS_TERMINAL_PROBE_OK\\n'" },
+    {
+      projectRoot,
+      initialCommand:
+        process.platform === 'win32'
+          ? 'echo VELAROS_TERMINAL_PROBE_OK'
+          : "printf 'VELAROS_TERMINAL_PROBE_OK\\n'",
+    },
     (event) => {
       commandOutput += event.chunk
       if (event.closed) commandClosed = true
@@ -135,11 +153,17 @@ try {
     101
   )
   terminal.writeTerminalInput({ sessionId: shell.sessionId, input: 'echo 探针_中文_OK\r' }, 101)
-  await waitFor(() => shellOutput.split('探针_中文_OK').length >= 3, '交互 shell 必须回显输入并打印中文结果')
+  await waitFor(
+    () => shellOutput.split('探针_中文_OK').length >= 3,
+    '交互 shell 必须回显输入并打印中文结果'
+  )
   // 文件链接解析使用 shell 当前目录（Windows 上无法查询）。
   if (process.platform !== 'win32') {
     terminal.writeTerminalInput(
-      { sessionId: shell.sessionId, input: 'mkdir -p 子目录 && cd 子目录 && echo CD_DONE_$((40+2))\r' },
+      {
+        sessionId: shell.sessionId,
+        input: 'mkdir -p 子目录 && cd 子目录 && echo CD_DONE_$((40+2))\r',
+      },
       101
     )
     await waitFor(() => shellOutput.includes('CD_DONE_42'), '交互 shell 必须完成 cd')
@@ -166,7 +190,10 @@ try {
       },
       303
     )
-    await waitFor(() => new RegExp(`${marker} \\d+`).test(backgroundOutput), '运行卡必须打印后台任务的 pid')
+    await waitFor(
+      () => new RegExp(`${marker} \\d+`).test(backgroundOutput),
+      '运行卡必须打印后台任务的 pid'
+    )
     const sleepPid = Number(new RegExp(`${marker} (\\d+)`).exec(backgroundOutput)?.[1])
     check(isProcessAlive(sleepPid), '后台任务在停止前必须还活着')
     await terminal.stopTerminalSession({ sessionId: background.sessionId, waitForExit: true }, 303)

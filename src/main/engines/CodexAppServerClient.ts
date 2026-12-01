@@ -125,7 +125,10 @@ export class CodexAppServerClient {
       try {
         await this.close(AppError.from(error))
       } catch (closeError) {
-        throw new AggregateError([error, closeError], [error, closeError].map((failure) => AppError.getMessage(failure)).join('\n'))
+        throw new AggregateError(
+          [error, closeError],
+          [error, closeError].map((failure) => AppError.getMessage(failure)).join('\n')
+        )
       }
       throw error
     }
@@ -133,7 +136,9 @@ export class CodexAppServerClient {
 
   public request(method: string, params?: unknown): Promise<unknown> {
     if (!this.writable)
-      return Promise.reject(this.failure ?? new AppError('CLOSED', workbenchMainText('engines.codexExited')))
+      return Promise.reject(
+        this.failure ?? new AppError('CLOSED', workbenchMainText('engines.codexExited'))
+      )
     const id = this.nextId++
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject })

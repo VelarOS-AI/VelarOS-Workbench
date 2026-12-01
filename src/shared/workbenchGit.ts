@@ -125,7 +125,8 @@ export interface WorkbenchGitFileActionRequest extends WorkbenchGitRootRequest {
 }
 
 export interface WorkbenchGitHunkActionRequest
-  extends WorkbenchGitRootRequest, WorkspaceGitHunkActionOptions {}
+  extends WorkbenchGitRootRequest,
+    WorkspaceGitHunkActionOptions {}
 
 export interface WorkbenchGitSwitchBranchRequest extends WorkbenchGitRootRequest {
   branch: string
@@ -145,7 +146,8 @@ export type WorkbenchGitEditBranchRequest = WorkbenchGitRootRequest & {
 } & WorkbenchGitBranchEdit
 
 export interface WorkbenchGitRemoteActionRequest
-  extends WorkbenchGitRootRequest, WorkspaceGitRemoteActionOptions {
+  extends WorkbenchGitRootRequest,
+    WorkspaceGitRemoteActionOptions {
   action: WorkspaceGitRemoteAction
 }
 
@@ -160,7 +162,8 @@ export interface WorkbenchGitCancelRemoteActionResult {
 }
 
 export interface WorkbenchGitStashRequest
-  extends WorkbenchGitRootRequest, WorkspaceGitStashOptions {}
+  extends WorkbenchGitRootRequest,
+    WorkspaceGitStashOptions {}
 
 /** 取回或删掉一条贮藏，凭贮藏提交的对象名（不是 `stash@{n}`：序号会变）。 */
 export interface WorkbenchGitStashActionRequest extends WorkbenchGitRootRequest {
@@ -170,7 +173,8 @@ export interface WorkbenchGitStashActionRequest extends WorkbenchGitRootRequest 
 
 /** 合并、变基、拣选、撤销，或者继续、放弃、跳过进行到一半的那个。 */
 export interface WorkbenchGitOperationRequest
-  extends WorkbenchGitRootRequest, WorkspaceGitOperationRequest {}
+  extends WorkbenchGitRootRequest,
+    WorkspaceGitOperationRequest {}
 
 const GitOperationKinds: ReadonlySet<string> = new Set(['merge', 'rebase', 'cherry-pick', 'revert'])
 const GitOperationSteps: ReadonlySet<string> = new Set(['continue', 'abort', 'skip'])

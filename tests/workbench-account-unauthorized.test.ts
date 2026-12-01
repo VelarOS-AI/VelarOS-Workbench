@@ -31,12 +31,14 @@ for (const operation of ['usage', 'models'] as const) {
     let bodyClosed = false
     let pending: Promise<unknown> | undefined
     const access = {
-      managedModels: [{
-        providerId: 'velar-dev',
-        displayName: 'Velar Dev',
-        enabled: true,
-        models: [{ id: 'old-model', status: 'available' }],
-      }],
+      managedModels: [
+        {
+          providerId: 'velar-dev',
+          displayName: 'Velar Dev',
+          enabled: true,
+          models: [{ id: 'old-model', status: 'available' }],
+        },
+      ],
       updatedAt: new Date().toISOString(),
     }
     try {
@@ -45,28 +47,44 @@ for (const operation of ['usage', 'models'] as const) {
         store,
         async () => {},
         'https://cloud.example.com',
-        (async input => {
+        (async (input) => {
           const url = String(input)
           if (url.endsWith('/logout')) return Response.json({})
           if (operation === 'models' && url.endsWith('/v1/account/usage'))
             return Response.json(access)
-          assert.ok(url.endsWith(operation === 'usage' ? '/v1/account/usage' : '/v1/velar-dev/models'), url)
-          return new Response(new ReadableStream<Uint8Array>({
-            start: controller => { body = controller },
-            pull: () => { readingBody.resolve() },
-          }, { highWaterMark: 0 }), { status: 200 })
+          assert.ok(
+            url.endsWith(operation === 'usage' ? '/v1/account/usage' : '/v1/velar-dev/models'),
+            url
+          )
+          return new Response(
+            new ReadableStream<Uint8Array>(
+              {
+                start: (controller) => {
+                  body = controller
+                },
+                pull: () => {
+                  readingBody.resolve()
+                },
+              },
+              { highWaterMark: 0 }
+            ),
+            { status: 200 }
+          )
         }) as typeof fetch
       )
-      pending = operation === 'usage'
-        ? service.getManagedModelAccess()
-        : service.listManagedProviderModels('velar-dev')
+      pending =
+        operation === 'usage'
+          ? service.getManagedModelAccess()
+          : service.listManagedProviderModels('velar-dev')
       const rejected = assert.rejects(pending)
       await readingBody.promise
       await service.signOut()
       assert.ok(body)
-      body.enqueue(new TextEncoder().encode(JSON.stringify(operation === 'usage'
-        ? access
-        : { data: [{ id: 'old-model' }] })))
+      body.enqueue(
+        new TextEncoder().encode(
+          JSON.stringify(operation === 'usage' ? access : { data: [{ id: 'old-model' }] })
+        )
+      )
       body.close()
       bodyClosed = true
       await rejected

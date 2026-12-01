@@ -9,7 +9,9 @@ import { test } from 'bun:test'
 import { NodeDefaultPackages } from '@velaros-ai/velaros/script'
 
 import { assertNodeRuntimePackageFiles } from '../scripts/release/nodeRuntimePackages.mjs'
-import WorkbenchNodePackages from '../src/main/conversation/workbenchNodePackages.json' with { type: 'json' }
+import WorkbenchNodePackages from '../src/main/conversation/workbenchNodePackages.json' with {
+  type: 'json',
+}
 
 test('Workbench owns its code libraries and verifies every declared resource without weakening integrity checks', async () => {
   assert.equal(NodeDefaultPackages.includes('prettier'), false)

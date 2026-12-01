@@ -1,4 +1,7 @@
-import { type ChatMessage, isConversationTurnInputMessage } from '@velaros-ai/ui/conversation/contracts'
+import {
+  type ChatMessage,
+  isConversationTurnInputMessage,
+} from '@velaros-ai/ui/conversation/contracts'
 
 import type {
   WorkbenchChatRunChangesSummary,
@@ -158,13 +161,15 @@ function toTreeNodes(directory: MutableDirectory): WorkbenchAiChangeTreeNode[] {
     })
   const files = [...directory.files]
     .sort((left, right) => compareNames(left.path, right.path))
-    .map((change): WorkbenchAiChangeTreeNode => ({
-      kind: 'file',
-      key: `file:${change.path}`,
-      name: change.path.slice(change.path.lastIndexOf('/') + 1),
-      path: change.path,
-      change,
-    }))
+    .map(
+      (change): WorkbenchAiChangeTreeNode => ({
+        kind: 'file',
+        key: `file:${change.path}`,
+        name: change.path.slice(change.path.lastIndexOf('/') + 1),
+        path: change.path,
+        change,
+      })
+    )
   return [...directories, ...files]
 }
 

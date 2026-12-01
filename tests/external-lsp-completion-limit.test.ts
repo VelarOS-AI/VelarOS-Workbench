@@ -22,11 +22,13 @@ function isInside(projectRoot: string, absolutePath: string): boolean {
 const languagePathResolver: WorkbenchLanguagePathResolver = {
   async resolveProjectRoot(input) {
     const root = await realpath(resolve(input))
-    if (!(await stat(root)).isDirectory()) throw new Error('The language project root must be a directory')
+    if (!(await stat(root)).isDirectory())
+      throw new Error('The language project root must be a directory')
     return root
   },
   assertAllowedProjectPath(projectRoot, absolutePath, inputPath) {
-    if (!isInside(projectRoot, absolutePath)) throw new Error(`Language path escapes the project: ${inputPath}`)
+    if (!isInside(projectRoot, absolutePath))
+      throw new Error(`Language path escapes the project: ${inputPath}`)
   },
   isAllowedProjectPath(projectRoot, absolutePath) {
     return isInside(projectRoot, absolutePath)

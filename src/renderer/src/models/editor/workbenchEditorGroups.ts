@@ -213,7 +213,10 @@ export function openWorkbenchEditorTab(
     activePath: options.background ? group.activePath : path,
   }
   return {
-    layout: { ...replaceGroup(layout, targetIndex, nextGroup), focusedGroup: options.background ? layout.focusedGroup : targetIndex },
+    layout: {
+      ...replaceGroup(layout, targetIndex, nextGroup),
+      focusedGroup: options.background ? layout.focusedGroup : targetIndex,
+    },
     replacedPath,
   }
 }

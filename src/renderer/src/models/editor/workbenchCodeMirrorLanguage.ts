@@ -38,7 +38,10 @@ import {
   WorkbenchCppFileExtensions,
 } from '@shared/workbenchLanguageServices'
 
-import { hideUnchangedWorkbenchCompletions, isWorkbenchJavaScriptMemberCompletion } from './workbenchCodeMirrorCompletionPresentation'
+import {
+  hideUnchangedWorkbenchCompletions,
+  isWorkbenchJavaScriptMemberCompletion,
+} from './workbenchCodeMirrorCompletionPresentation'
 import { workbenchJavaLanguage } from './workbenchCodeMirrorJava'
 import { resolveWorkbenchEditorLanguage } from './workbenchEditorLanguageContributions'
 import { workbenchGitIgnoreLanguage } from './workbenchGitIgnoreLanguage'
@@ -277,14 +280,18 @@ export function resolveWorkbenchCodeMirrorLanguage(
     const jsx = JsxTokens.has(token)
     const support = javascript({ jsx, typescript: TypeScriptTokens.has(token) })
     // Reuse the language package's own keyword, snippet and local binding sources.
-    const sources = EditorState.create({ extensions: support.extension })
-      .languageDataAt<CompletionSource>('autocomplete', 0)
+    const sources = EditorState.create({
+      extensions: support.extension,
+    }).languageDataAt<CompletionSource>('autocomplete', 0)
     return {
       extension: new LanguageSupport(support.language, [
-        ...sources.map((source) => support.language.data.of({
-          autocomplete: hideUnchangedWorkbenchCompletions((context) =>
-            isWorkbenchJavaScriptMemberCompletion(context) ? null : source(context)),
-        })),
+        ...sources.map((source) =>
+          support.language.data.of({
+            autocomplete: hideUnchangedWorkbenchCompletions((context) =>
+              isWorkbenchJavaScriptMemberCompletion(context) ? null : source(context)
+            ),
+          })
+        ),
         jsx ? autoCloseTags : [],
       ]),
       languageId: token,

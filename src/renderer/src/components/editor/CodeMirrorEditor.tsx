@@ -102,7 +102,11 @@ import {
   suppressWorkbenchActiveLine,
   workbenchActiveLineExtension,
 } from '@renderer/models/editor/workbenchCodeMirrorActiveLine'
-import { attachWorkbenchAgentReviews, clearWorkbenchAgentPlayback, workbenchAgentEditExtensions } from '@renderer/models/editor/workbenchCodeMirrorAgentEdits'
+import {
+  attachWorkbenchAgentReviews,
+  clearWorkbenchAgentPlayback,
+  workbenchAgentEditExtensions,
+} from '@renderer/models/editor/workbenchCodeMirrorAgentEdits'
 import { getWorkbenchCodeMirrorAutocompleteTheme } from '@renderer/models/editor/workbenchCodeMirrorAutocompleteTheme'
 import { createWorkbenchBasicSyntaxExtension } from '@renderer/models/editor/workbenchCodeMirrorBasicSyntax'
 import {
@@ -587,7 +591,9 @@ const workbenchCodeMirrorBaseExtensions: Extension[] = [
 ]
 
 /** 覆盖编辑器挂载组件的视觉样式；几何尺寸由 metrics compartment 统一管理。 */
-const workbenchEditorChromeTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-editor-chrome' })
+const workbenchEditorChromeTheme = EditorView.editorAttributes.of({
+  class: 'cm-workbench-editor-chrome',
+})
 
 function clampPosition(position: number, docLength: number): number {
   return Math.min(Math.max(0, position), docLength)
@@ -1697,15 +1703,22 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     // 按存储里的行号，把当前文件的评论重新锚定成实时块（换进一个文件时调用）。
     const reanchorWorkbenchComments = (view: EditorView, reset = true): void => {
       const currentPath = pathRef.current
-      const comments = currentPath ? commentStore.listForPath(projectRootRef.current, currentPath) : []
+      const comments = currentPath
+        ? commentStore.listForPath(projectRootRef.current, currentPath)
+        : []
       const invalid: string[] = []
       const anchors = comments.flatMap((comment) => {
         const anchor = anchorFromLineRange(
-          view.state.doc, comment.id, comment.startLine, comment.endLine, !!comment.explanation
+          view.state.doc,
+          comment.id,
+          comment.startLine,
+          comment.endLine,
+          !!comment.explanation
         )
-        if (comment.explanation && (
-          !anchor || view.state.doc.sliceString(anchor.from, anchor.to) !== comment.snippet
-        )) {
+        if (
+          comment.explanation &&
+          (!anchor || view.state.doc.sliceString(anchor.from, anchor.to) !== comment.snippet)
+        ) {
           if (reset) invalid.push(comment.id)
           return []
         }
@@ -1838,7 +1851,9 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
                 const syncOpenFiles =
                   !syncedInlayHintOpenFiles ||
                   syncedInlayHintOpenFiles.size !== siblingOpenTabs.length ||
-                  siblingOpenTabs.some((tab) => syncedInlayHintOpenFiles?.get(tab.path) !== tab.content)
+                  siblingOpenTabs.some(
+                    (tab) => syncedInlayHintOpenFiles?.get(tab.path) !== tab.content
+                  )
                 if (syncOpenFiles) {
                   syncedInlayHintOpenFiles = new Map(
                     siblingOpenTabs.map((tab) => [tab.path, tab.content])
@@ -3255,7 +3270,9 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     }, [gitBlameExtension, gitBlameForFile, path])
 
     const workbenchComments = useWorkbenchComments(projectRoot)
-    const syncWorkbenchComments = useMemoizedFn((view: EditorView) => reanchorWorkbenchComments(view, false))
+    const syncWorkbenchComments = useMemoizedFn((view: EditorView) =>
+      reanchorWorkbenchComments(view, false)
+    )
     useEffect(() => {
       const view = viewRef.current
       if (view) syncWorkbenchComments(view)

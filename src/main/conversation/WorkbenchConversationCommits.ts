@@ -56,7 +56,9 @@ export class WorkbenchConversationCommits {
     private readonly sessionId: string,
     private readonly workspace: string,
     private readonly read: TraceReader,
-    private readonly readCommitDiff: ((sessionId: string, transactionId: string) => string | undefined) | undefined,
+    private readonly readCommitDiff:
+      | ((sessionId: string, transactionId: string) => string | undefined)
+      | undefined,
     private readonly checkpoints: ReadonlyMap<string, number>
   ) {}
 
@@ -64,12 +66,7 @@ export class WorkbenchConversationCommits {
     turnIds: readonly string[],
     editorSaves: readonly AgentEditorSave[] = []
   ): Promise<CommitChanges> {
-    const invocations = await readInvocations(
-      this.read,
-      this.sessionId,
-      this.checkpoints,
-      turnIds
-    )
+    const invocations = await readInvocations(this.read, this.sessionId, this.checkpoints, turnIds)
     const seen = new Set<string>()
     const operations = invocations.flatMap(({ sessionId, invocation }) => {
       const commit = readCommit(sessionId, invocation)
@@ -84,7 +81,9 @@ export class WorkbenchConversationCommits {
     })
     const sources = [
       ...operations,
-      ...editorSaves.filter(({ path }) => safePath(path)).map((save) => ({ save, at: save.savedAt })),
+      ...editorSaves
+        .filter(({ path }) => safePath(path))
+        .map((save) => ({ save, at: save.savedAt })),
     ]
     if (editorSaves.length) sources.sort((left, right) => left.at - right.at)
     const files = new Map<string, WorkbenchChatRunFileChange>()
@@ -94,15 +93,20 @@ export class WorkbenchConversationCommits {
     for (const source of sources) {
       const commit = 'commit' in source ? source.commit : undefined
       // 项目事务的回执只有预览，从事务读取完整差异。编辑器保存已有实际磁盘前后版本。
-      const diff = 'save' in source
-        ? createTwoFilesPatch(
-            `a/${source.save.path}`, `b/${source.save.path}`,
-            source.save.before, source.save.after,
-            undefined, undefined, { timeout: 150 }
-          )
-        : source.commit.patchOmitted
-          ? this.readCommitDiff?.(source.sessionId, source.commit.transactionId)
-          : source.commit.diff
+      const diff =
+        'save' in source
+          ? createTwoFilesPatch(
+              `a/${source.save.path}`,
+              `b/${source.save.path}`,
+              source.save.before,
+              source.save.after,
+              undefined,
+              undefined,
+              { timeout: 150 }
+            )
+          : source.commit.patchOmitted
+            ? this.readCommitDiff?.(source.sessionId, source.commit.transactionId)
+            : source.commit.diff
       const patches = splitPatches(diff ?? '')
       const paths = 'save' in source ? [source.save.path] : source.commit.paths
       for (const path of paths) {
@@ -206,19 +210,13 @@ async function readInvocations(
         }
       }
       for (const branch of page.branches)
-        if (
-          branch.rootSessionId === rootSessionId &&
-          childSessions.has(branch.sessionId)
-        )
+        if (branch.rootSessionId === rootSessionId && childSessions.has(branch.sessionId))
           sessions.add(branch.sessionId)
       const invocations = [
         ...(!turnsDone ? selectedTurns.flatMap((turn) => turn.invocations) : []),
         ...(!activityDone
           ? page.sessionActivity.entries
-              .filter(
-                (entry) =>
-                  sessionId !== rootSessionId || executionIds.has(entry.executionId)
-              )
+              .filter((entry) => sessionId !== rootSessionId || executionIds.has(entry.executionId))
               .flatMap((entry) => entry.invocations)
           : []),
       ]
@@ -306,9 +304,10 @@ function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit>
       return null
     const value = isPlainObject(receipt.value) ? receipt.value : {}
     if (isFalse(value.changed)) return null
-    const settledAt = isPlainObject(receipt.lifecycle) && isString(receipt.lifecycle.settledAt)
-      ? Date.parse(receipt.lifecycle.settledAt)
-      : Number.NaN
+    const settledAt =
+      isPlainObject(receipt.lifecycle) && isString(receipt.lifecycle.settledAt)
+        ? Date.parse(receipt.lifecycle.settledAt)
+        : Number.NaN
     // 领域诊断有独立的字符上限。完整成功回执仍在时，用它恢复被该上限省掉的路径。
     const completePaths = value.changedFiles
     const paths =

@@ -42,9 +42,7 @@ export function buildWorkbenchEditorTabLabels(
     // 比的是目录本身，不算 `…/`：`a/x` 与 `x` 末一级都是 x，要再往上一级才分得开。
     let depth = 1
     while (depth < deepest) {
-      const suffixes = group.map((path) =>
-        (parentsByPath.get(path) ?? []).slice(-depth).join('/')
-      )
+      const suffixes = group.map((path) => (parentsByPath.get(path) ?? []).slice(-depth).join('/'))
       if (new Set(suffixes).size === suffixes.length) break
       depth += 1
     }

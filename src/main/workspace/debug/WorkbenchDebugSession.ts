@@ -501,7 +501,8 @@ export class WorkbenchDebugSession {
         return
       case 'Runtime.executionContextCreated': {
         const context = event.params.context as
-          { id?: number; auxData?: { isDefault?: boolean } } | undefined
+          | { id?: number; auxData?: { isDefault?: boolean } }
+          | undefined
         if (context?.auxData?.isDefault && typeof context.id === 'number')
           this.mainContextId ??= context.id
         return

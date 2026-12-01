@@ -2,7 +2,12 @@
  * 调用层次面板的纯逻辑：一棵按需展开的树。根是光标处的函数，它下面是调用它的（或它调用的）函数，再往下一层
  * 在展开时才去问语言服务。请求、跳转和呈现在编辑器组件那边。
  */
-import { type WorkbenchLanguageServiceCallHierarchyCall, type WorkbenchLanguageServiceCallHierarchyDirection, type WorkbenchLanguageServiceCallHierarchyItem, type WorkbenchLanguageServiceLocation } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCallHierarchyCall,
+  type WorkbenchLanguageServiceCallHierarchyDirection,
+  type WorkbenchLanguageServiceCallHierarchyItem,
+  type WorkbenchLanguageServiceLocation,
+} from '@shared/contracts/workbench'
 
 export interface WorkbenchCallHierarchyNode {
   id: string
@@ -129,7 +134,10 @@ export function toggleWorkbenchCallHierarchyNode(
   const node = state.nodes.get(nodeId)
   if (!node || node.recursive || node.loading) return { state, load: false }
   if (node.childIds === null)
-    return { state: withNode(state, { ...node, expanded: true, loading: true, error: null }), load: true }
+    return {
+      state: withNode(state, { ...node, expanded: true, loading: true, error: null }),
+      load: true,
+    }
   return { state: withNode(state, { ...node, expanded: !node.expanded }), load: false }
 }
 

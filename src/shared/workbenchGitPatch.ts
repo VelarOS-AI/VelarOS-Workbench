@@ -140,8 +140,7 @@ function isControlCharacter(char: string): boolean {
 /** 补丁头里的路径：含引号、反斜杠、控制字符时按 git 的 C 风格加引号，别的（空格、中文）原样。 */
 function quotePatchPath(path: string): string {
   const chars = [...path]
-  if (!chars.some((char) => char === '"' || char === '\\' || isControlCharacter(char)))
-    return path
+  if (!chars.some((char) => char === '"' || char === '\\' || isControlCharacter(char))) return path
   const body = chars
     .map((char) => {
       const escaped = QuotedPathEscapes[char]

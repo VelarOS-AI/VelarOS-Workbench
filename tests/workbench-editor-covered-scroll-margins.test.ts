@@ -20,12 +20,16 @@ void describe('editor scroll margins under the bottom tool window', () => {
   void test('the covered height runs from the top of the overlay to the bottom of the editor', () => {
     // 默认高度的底部工具窗：210px，横跨左右。
     assert.equal(
-      measureWorkbenchEditorCoveredBottom(scroller, [{ left: 38, right: 1244, top: 564, bottom: 774 }]),
+      measureWorkbenchEditorCoveredBottom(scroller, [
+        { left: 38, right: 1244, top: 564, bottom: 774 },
+      ]),
       210
     )
     // 拉高了的：盖住大半个编辑器。
     assert.equal(
-      measureWorkbenchEditorCoveredBottom(scroller, [{ left: 38, right: 1244, top: 291, bottom: 774 }]),
+      measureWorkbenchEditorCoveredBottom(scroller, [
+        { left: 38, right: 1244, top: 291, bottom: 774 },
+      ]),
       483
     )
     // 两块都盖着时取高的那块。
@@ -42,22 +46,30 @@ void describe('editor scroll margins under the bottom tool window', () => {
     assert.equal(measureWorkbenchEditorCoveredBottom(scroller, []), 0)
     // 收起来了（没有高度）。
     assert.equal(
-      measureWorkbenchEditorCoveredBottom(scroller, [{ left: 38, right: 1244, top: 774, bottom: 774 }]),
+      measureWorkbenchEditorCoveredBottom(scroller, [
+        { left: 38, right: 1244, top: 774, bottom: 774 },
+      ]),
       0
     )
     // 在编辑器下面，没碰到它。
     assert.equal(
-      measureWorkbenchEditorCoveredBottom(scroller, [{ left: 38, right: 1244, top: 774, bottom: 800 }]),
+      measureWorkbenchEditorCoveredBottom(scroller, [
+        { left: 38, right: 1244, top: 774, bottom: 800 },
+      ]),
       0
     )
     // 在旁边的栏里（横向不相交）。
     assert.equal(
-      measureWorkbenchEditorCoveredBottom(scroller, [{ left: 0, right: 383, top: 500, bottom: 774 }]),
+      measureWorkbenchEditorCoveredBottom(scroller, [
+        { left: 0, right: 383, top: 500, bottom: 774 },
+      ]),
       0
     )
     // 悬在中间的浮层（下沿没到编辑器的下沿）不是从下面盖上来的。
     assert.equal(
-      measureWorkbenchEditorCoveredBottom(scroller, [{ left: 500, right: 900, top: 200, bottom: 400 }]),
+      measureWorkbenchEditorCoveredBottom(scroller, [
+        { left: 500, right: 900, top: 200, bottom: 400 },
+      ]),
       0
     )
   })

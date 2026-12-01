@@ -22,7 +22,10 @@ import { isWorkbenchEditorNavigationCommand } from '../src/renderer/src/models/e
 // 这几个键现在在编辑器命令的键位表里；下面查的是 Workbench 方案（不给方案时的默认）。
 import { resolveWorkbenchEditorKeymapCommand as resolveWorkbenchEditorCommandFromKey } from '../src/renderer/src/models/editor/workbenchEditorKeymapResolver'
 import { buildWorkbenchLanguageServiceEditReport } from '../src/renderer/src/models/editor/workbenchLanguageServiceEditReport'
-import { type WorkbenchLanguageServiceCodeAction, type WorkbenchLanguageServiceDiagnostic } from '../src/shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCodeAction,
+  type WorkbenchLanguageServiceDiagnostic,
+} from '../src/shared/contracts/workbench'
 
 import { createLanguageProject, rangeOf, StrictTsconfig } from './helpers/languageProject'
 
@@ -44,7 +47,10 @@ function key(
   }
 }
 
-function action(title: string, extra: Partial<WorkbenchLanguageServiceCodeAction> = {}): WorkbenchLanguageServiceCodeAction {
+function action(
+  title: string,
+  extra: Partial<WorkbenchLanguageServiceCodeAction> = {}
+): WorkbenchLanguageServiceCodeAction {
   return { title, changes: [], ...extra }
 }
 
@@ -53,41 +59,80 @@ const english = (messageKey: string, params?: Record<string, string | number>): 
 
 void describe('editor code action keys', () => {
   void test('Alt+Enter and Mod+. open the quick fix menu', () => {
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('Enter', 'Enter', { alt: true }), Mac), 'quick-fix')
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('NumpadEnter', 'Enter', { alt: true }), Linux), 'quick-fix')
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('Period', '.', { meta: true }), Mac), 'quick-fix')
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('Period', '.', { ctrl: true }), Linux), 'quick-fix')
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('Enter', 'Enter', { alt: true }), Mac),
+      'quick-fix'
+    )
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('NumpadEnter', 'Enter', { alt: true }), Linux),
+      'quick-fix'
+    )
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('Period', '.', { meta: true }), Mac),
+      'quick-fix'
+    )
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('Period', '.', { ctrl: true }), Linux),
+      'quick-fix'
+    )
     // 键位不在句点上的布局：照打出来的字认。
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyV', '.', { meta: true }), Mac), 'quick-fix')
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('KeyV', '.', { meta: true }), Mac),
+      'quick-fix'
+    )
   })
 
   void test('needs exactly the modifiers of the binding', () => {
     assert.equal(resolveWorkbenchEditorCommandFromKey(key('Enter', 'Enter'), Mac), null)
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('Enter', 'Enter', { alt: true, shift: true }), Mac), null)
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('Enter', 'Enter', { alt: true, shift: true }), Mac),
+      null
+    )
     // ⌘↩ 是同一张键位表里的另一个命令（在下面插入空行），不是快速修复。
     assert.equal(
       resolveWorkbenchEditorCommandFromKey(key('Enter', 'Enter', { meta: true }), Mac),
       'insert-blank-line'
     )
     // 主修饰键跟着平台：macOS 上的 ⌃. 、别处的 Win+. 都不是。
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('Period', '.', { ctrl: true }), Mac), null)
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('Period', '.', { meta: true }), Linux), null)
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('Period', '.', { ctrl: true }), Mac),
+      null
+    )
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('Period', '.', { meta: true }), Linux),
+      null
+    )
     assert.equal(resolveWorkbenchEditorCommandFromKey(key('Period', '.'), Linux), null)
   })
 
   void test('Ctrl+T on macOS and Ctrl+Alt+Shift+T elsewhere open the refactor menu', () => {
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyT', 't', { ctrl: true }), Mac), 'refactor')
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('KeyT', 't', { ctrl: true }), Mac),
+      'refactor'
+    )
     // 带 Alt 的字符键只认键位：打出来的字随布局与 AltGr 变。
     assert.equal(
-      resolveWorkbenchEditorCommandFromKey(key('KeyT', 'þ', { ctrl: true, alt: true, shift: true }), Linux),
+      resolveWorkbenchEditorCommandFromKey(
+        key('KeyT', 'þ', { ctrl: true, alt: true, shift: true }),
+        Linux
+      ),
       'refactor'
     )
     // 别的平台上 Ctrl+T 不占；macOS 上 ⌘T、⇧⌃T 也不是。
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyT', 't', { ctrl: true }), Linux), null)
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyT', 't', { meta: true }), Mac), null)
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyT', 'T', { ctrl: true, shift: true }), Mac), null)
     assert.equal(
-      resolveWorkbenchEditorCommandFromKey(key('KeyY', 't', { ctrl: true, alt: true, shift: true }), Linux),
+      resolveWorkbenchEditorCommandFromKey(key('KeyT', 't', { ctrl: true }), Linux),
+      null
+    )
+    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyT', 't', { meta: true }), Mac), null)
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('KeyT', 'T', { ctrl: true, shift: true }), Mac),
+      null
+    )
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(
+        key('KeyY', 't', { ctrl: true, alt: true, shift: true }),
+        Linux
+      ),
       null
     )
   })
@@ -104,7 +149,10 @@ void describe('editor code action keys', () => {
     )
     assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyO', 'ø', { alt: true }), Mac), null)
     assert.equal(
-      resolveWorkbenchEditorCommandFromKey(key('KeyO', 'O', { alt: true, shift: true, meta: true }), Mac),
+      resolveWorkbenchEditorCommandFromKey(
+        key('KeyO', 'O', { alt: true, shift: true, meta: true }),
+        Mac
+      ),
       null
     )
   })
@@ -120,10 +168,16 @@ void describe('editor code action keys', () => {
         'find-references'
       )
       // F12 本身是跳到定义（同一张键位表里的另一个命令），⌘⇧F12 之类不是。
-      assert.equal(resolveWorkbenchEditorCommandFromKey(key('F12', 'F12'), platform), 'go-to-definition')
+      assert.equal(
+        resolveWorkbenchEditorCommandFromKey(key('F12', 'F12'), platform),
+        'go-to-definition'
+      )
       assert.equal(resolveWorkbenchEditorCommandFromKey(key('F7', 'F7'), platform), null)
       assert.equal(
-        resolveWorkbenchEditorCommandFromKey(key('F12', 'F12', { shift: true, alt: true }), platform),
+        resolveWorkbenchEditorCommandFromKey(
+          key('F12', 'F12', { shift: true, alt: true }),
+          platform
+        ),
         null
       )
     }
@@ -139,7 +193,9 @@ void describe('code action menu model', () => {
       action('Add import'),
       action('Fix spelling', { preferred: true }),
       action('Add import'),
-      action('Add all missing imports', { resolve: { kind: 'fix-all', fixId: 'fixMissingImport' } }),
+      action('Add all missing imports', {
+        resolve: { kind: 'fix-all', fixId: 'fixMissingImport' },
+      }),
     ])
     assert.deepEqual(
       rows.map((row) => (row.kind === 'action' ? row.action.title : row.title)),
@@ -161,7 +217,10 @@ void describe('code action menu model', () => {
     // 分组标题不是按钮，方向键自然跳过它。
     assert.match(menu, /row\.kind === 'header' \? \(\s*<div[^>]*role="presentation"/u)
     // Esc 在菜单里收住，不再交给全局快捷键（那里 Esc 还管着收起右侧面板）。
-    assert.match(menu, /event\.key === 'Escape'[\s\S]{0,120}stopPropagation\(\)[\s\S]{0,40}onClose\(\)/u)
+    assert.match(
+      menu,
+      /event\.key === 'Escape'[\s\S]{0,120}stopPropagation\(\)[\s\S]{0,40}onClose\(\)/u
+    )
   })
 
   void test('knows which files have quick fixes and which have refactorings', () => {
@@ -179,19 +238,31 @@ void describe('code action menu model', () => {
   void test('asks the language service only for what the menu and the file can show', () => {
     const typescript = resolveWorkbenchCodeActionSupport('src/a.ts')
     const python = resolveWorkbenchCodeActionSupport('src/a.py')
-    assert.deepEqual(resolveWorkbenchCodeActionCategories('all', typescript), ['quickfix', 'refactor'])
+    assert.deepEqual(resolveWorkbenchCodeActionCategories('all', typescript), [
+      'quickfix',
+      'refactor',
+    ])
     assert.deepEqual(resolveWorkbenchCodeActionCategories('refactor', typescript), ['refactor'])
     assert.deepEqual(resolveWorkbenchCodeActionCategories('all', python), ['quickfix'])
     // 没有可问的：菜单不打开。
     assert.deepEqual(resolveWorkbenchCodeActionCategories('refactor', python), [])
-    assert.deepEqual(resolveWorkbenchCodeActionCategories('all', resolveWorkbenchCodeActionSupport('a.css')), [])
+    assert.deepEqual(
+      resolveWorkbenchCodeActionCategories('all', resolveWorkbenchCodeActionSupport('a.css')),
+      []
+    )
   })
 
   void test('puts refactorings after the fixes, grouped by what they do', () => {
     const labels = {
       quickFixes: 'Quick fixes',
       refactors: 'Refactor',
-      refactorGroups: { extract: 'Extract', inline: 'Inline', move: 'Move', rewrite: 'Rewrite', other: 'Other' },
+      refactorGroups: {
+        extract: 'Extract',
+        inline: 'Inline',
+        move: 'Move',
+        rewrite: 'Rewrite',
+        other: 'Other',
+      },
     }
     const refactor = (title: string, kind?: string) => action(title, { category: 'refactor', kind })
     const actions = [
@@ -205,40 +276,52 @@ void describe('code action menu model', () => {
     const describeRows = (rows: ReturnType<typeof buildWorkbenchCodeActionMenuRows>) =>
       rows.map((row) => (row.kind === 'header' ? `# ${row.title}` : row.action.title))
 
-    assert.deepEqual(describeRows(buildWorkbenchCodeActionMenuRows(actions, { mode: 'all', labels })), [
-      '# Quick fixes',
-      'Add import',
-      '# Refactor',
-      'Extract to constant',
-      'Extract to function',
-      'Move to a new file',
-      'Convert to arrow function',
-      'Something else',
-    ])
-    // 只列重构：修复不列，每组一个标题。
-    assert.deepEqual(describeRows(buildWorkbenchCodeActionMenuRows(actions, { mode: 'refactor', labels })), [
-      '# Extract',
-      'Extract to constant',
-      'Extract to function',
-      '# Move',
-      'Move to a new file',
-      '# Rewrite',
-      'Convert to arrow function',
-      '# Other',
-      'Something else',
-    ])
-    // 只有一类、只有一组时不加标题。
-    assert.deepEqual(describeRows(buildWorkbenchCodeActionMenuRows(actions.slice(0, 1), { mode: 'all', labels })), [
-      'Add import',
-    ])
-    assert.deepEqual(describeRows(buildWorkbenchCodeActionMenuRows(actions.slice(1, 2), { mode: 'all', labels })), [
-      'Move to a new file',
-    ])
     assert.deepEqual(
-      describeRows(buildWorkbenchCodeActionMenuRows(actions.slice(1, 2), { mode: 'refactor', labels })),
+      describeRows(buildWorkbenchCodeActionMenuRows(actions, { mode: 'all', labels })),
+      [
+        '# Quick fixes',
+        'Add import',
+        '# Refactor',
+        'Extract to constant',
+        'Extract to function',
+        'Move to a new file',
+        'Convert to arrow function',
+        'Something else',
+      ]
+    )
+    // 只列重构：修复不列，每组一个标题。
+    assert.deepEqual(
+      describeRows(buildWorkbenchCodeActionMenuRows(actions, { mode: 'refactor', labels })),
+      [
+        '# Extract',
+        'Extract to constant',
+        'Extract to function',
+        '# Move',
+        'Move to a new file',
+        '# Rewrite',
+        'Convert to arrow function',
+        '# Other',
+        'Something else',
+      ]
+    )
+    // 只有一类、只有一组时不加标题。
+    assert.deepEqual(
+      describeRows(buildWorkbenchCodeActionMenuRows(actions.slice(0, 1), { mode: 'all', labels })),
+      ['Add import']
+    )
+    assert.deepEqual(
+      describeRows(buildWorkbenchCodeActionMenuRows(actions.slice(1, 2), { mode: 'all', labels })),
       ['Move to a new file']
     )
-    const keys = buildWorkbenchCodeActionMenuRows(actions, { mode: 'refactor', labels }).map((row) => row.key)
+    assert.deepEqual(
+      describeRows(
+        buildWorkbenchCodeActionMenuRows(actions.slice(1, 2), { mode: 'refactor', labels })
+      ),
+      ['Move to a new file']
+    )
+    const keys = buildWorkbenchCodeActionMenuRows(actions, { mode: 'refactor', labels }).map(
+      (row) => row.key
+    )
     assert.equal(new Set(keys).size, keys.length)
   })
 
@@ -283,7 +366,10 @@ void describe('code action edits in the editor', () => {
     // 文档末尾（最后一行之后的空行）也是合法位置。
     assert.deepEqual(
       buildWorkbenchCodeMirrorChanges(state, [
-        { range: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 1 }, newText: 'export {}\n' },
+        {
+          range: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 1 },
+          newText: 'export {}\n',
+        },
       ]),
       [{ from: 24, to: 24, insert: 'export {}\n' }]
     )
@@ -300,7 +386,10 @@ void describe('code action edits in the editor', () => {
     assert.equal(buildWorkbenchCodeMirrorChanges(state, [range(1, 40, 1, 41)]), null)
     assert.equal(buildWorkbenchCodeMirrorChanges(state, [range(1, 0, 1, 2)]), null)
     assert.equal(buildWorkbenchCodeMirrorChanges(state, [range(1, 5, 1, 2)]), null)
-    assert.equal(buildWorkbenchCodeMirrorChanges(state, [range(1, 1, 1, 6), range(1, 4, 1, 8)]), null)
+    assert.equal(
+      buildWorkbenchCodeMirrorChanges(state, [range(1, 1, 1, 6), range(1, 4, 1, 8)]),
+      null
+    )
     assert.deepEqual(buildWorkbenchCodeMirrorChanges(state, []), [])
   })
 
@@ -342,7 +431,9 @@ void describe('code action edits in the editor', () => {
     ])
     // 选区盖住两行：两条都在。
     assert.deepEqual(
-      collectWorkbenchDiagnosticsInRange(state, 0, state.doc.length).map((diagnostic) => diagnostic.code),
+      collectWorkbenchDiagnosticsInRange(state, 0, state.doc.length).map(
+        (diagnostic) => diagnostic.code
+      ),
       ['prefer-const', 2304]
     )
     assert.deepEqual(collectWorkbenchDiagnosticsInRange(state, 0, 3), [])
@@ -370,10 +461,17 @@ void describe('code action edits in the editor', () => {
         row.kind === 'action' && row.action.resolve ? [row.action] : []
       )[0]
       assert.ok(fixAll)
-      const resolved = await project.services.resolveCodeAction({ ...request, range, resolve: fixAll.resolve! })
+      const resolved = await project.services.resolveCodeAction({
+        ...request,
+        range,
+        resolve: fixAll.resolve!,
+      })
 
       const state = EditorState.create({ doc: main })
-      const { current, others } = partitionWorkbenchCodeActionChanges('src/main.ts', resolved.changes)
+      const { current, others } = partitionWorkbenchCodeActionChanges(
+        'src/main.ts',
+        resolved.changes
+      )
       assert.deepEqual(others, [])
       const changes = buildWorkbenchCodeMirrorChanges(state, current)
       assert.ok(changes)
@@ -476,7 +574,11 @@ void describe('reporting language service edits', () => {
       'workbench.editorRefactorGroupOther',
     ]) {
       for (const locale of ['zh-CN', 'en-US'] as const)
-        assert.notEqual(translateWorkbenchAppMessage(locale, messageKey), messageKey, `${locale} ${messageKey}`)
+        assert.notEqual(
+          translateWorkbenchAppMessage(locale, messageKey),
+          messageKey,
+          `${locale} ${messageKey}`
+        )
     }
   })
 })

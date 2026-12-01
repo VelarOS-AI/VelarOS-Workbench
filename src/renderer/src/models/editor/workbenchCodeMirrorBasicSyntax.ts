@@ -166,17 +166,8 @@ const PythonKeywordPattern =
   /\b(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b/g
 const JsonKeywordPattern = /\b(?:false|null|true)\b/g
 const JavaScriptLanguageIds = new Set(['javascript', 'js', 'jsx', 'mjs', 'cjs'])
-const TypeScriptLanguageIds = new Set([
-  'typescript',
-  'ts',
-  'tsx',
-  'mts',
-  'cts',
-])
-const JavaScriptFamilyLanguageIds = new Set([
-  ...JavaScriptLanguageIds,
-  ...TypeScriptLanguageIds,
-])
+const TypeScriptLanguageIds = new Set(['typescript', 'ts', 'tsx', 'mts', 'cts'])
+const JavaScriptFamilyLanguageIds = new Set([...JavaScriptLanguageIds, ...TypeScriptLanguageIds])
 
 const basicKeywordTheme = EditorView.editorAttributes.of({ class: 'cm-workbench-editor-keywords' })
 
@@ -184,7 +175,9 @@ function keywordPatternFor(languageId: string): Nullable<RegExp> {
   const normalized = languageId.trim().toLowerCase()
   const injected = resolveWorkbenchEditorLanguage(normalized)?.basicSyntax
   if (injected) {
-    const keywords = injected.keywords.map((keyword) => keyword.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    const keywords = injected.keywords.map((keyword) =>
+      keyword.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    )
     return new RegExp(`\\b(?:${keywords.join('|')})\\b`, 'g')
   }
   if (JavaScriptLanguageIds.has(normalized)) return JavaScriptKeywordPattern

@@ -75,7 +75,10 @@ void describe('Workbench skipped directories', () => {
             ['packages/app/dist/index.js']
           )
           const build = await parts.search.searchEntries({ projectRoot, query: 'compile' })
-          assert.deepEqual(build.entries.map((entry) => entry.path), ['src/build/compile.ts'])
+          assert.deepEqual(
+            build.entries.map((entry) => entry.path),
+            ['src/build/compile.ts']
+          )
 
           // 只搜一个子目录时，那里的 `dist` 也不是工程根目录下的构建产物。
           const scoped = await parts.search.searchContent({

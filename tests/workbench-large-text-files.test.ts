@@ -37,7 +37,10 @@ void describe('Workbench large text files', () => {
     await withProject(async (root) => {
       // 结尾是一个认不出的字节：只读开头就不会碰到它，文件仍按 UTF-8 截断显示。
       const filePath = join(root, 'huge.log')
-      await writeFile(filePath, Buffer.concat([Buffer.from('line\r\n'.repeat(200_000)), Buffer.from([0xff])]))
+      await writeFile(
+        filePath,
+        Buffer.concat([Buffer.from('line\r\n'.repeat(200_000)), Buffer.from([0xff])])
+      )
       const read = await readWorkbenchTextFile(filePath, 1_000)
       assert.equal(read.truncated, true)
       assert.equal(read.content.length, 1_000)
@@ -70,7 +73,9 @@ void describe('Workbench large text files', () => {
       assert.equal(opened.truncated, false)
 
       const before = await stat(filePath)
-      const saved = await createWorkbenchAppParts(data, { moveToTrash: refuseTrash }).files.saveFile({
+      const saved = await createWorkbenchAppParts(data, {
+        moveToTrash: refuseTrash,
+      }).files.saveFile({
         projectRoot: root,
         path: 'grown.ts',
         content: `${original}${'y'.repeat(20_000)}\n`,

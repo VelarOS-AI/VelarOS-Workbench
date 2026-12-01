@@ -1,7 +1,11 @@
 import type { WorkbenchProjectContextIndex } from '../project/workbenchProjectContextIndex'
 
 export type WorkbenchEditorSuggestionKind =
-  'file' | 'keyword' | 'project-symbol' | 'property' | 'symbol'
+  | 'file'
+  | 'keyword'
+  | 'project-symbol'
+  | 'property'
+  | 'symbol'
 
 export interface WorkbenchEditorSuggestionRequest {
   path: Nullable<string>

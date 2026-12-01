@@ -29,13 +29,24 @@ import {
  * 正则替换认捕获组；包含 / 排除的文件模式与 VS Code 的搜索面板一致。
  */
 
-function matcher(query: string, options: Partial<WorkbenchTextSearchQuery> = {}): WorkbenchTextSearchMatcher {
-  const compiled = compileWorkbenchTextSearch({ ...DefaultWorkbenchTextSearchOptions, query, ...options })
+function matcher(
+  query: string,
+  options: Partial<WorkbenchTextSearchQuery> = {}
+): WorkbenchTextSearchMatcher {
+  const compiled = compileWorkbenchTextSearch({
+    ...DefaultWorkbenchTextSearchOptions,
+    query,
+    ...options,
+  })
   if (compiled.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(compiled)}`)
   return compiled.matcher
 }
 
-function hits(content: string, query: string, options: Partial<WorkbenchTextSearchQuery> = {}): WorkbenchTextSearchHit[] {
+function hits(
+  content: string,
+  query: string,
+  options: Partial<WorkbenchTextSearchQuery> = {}
+): WorkbenchTextSearchHit[] {
   const found: WorkbenchTextSearchHit[] = []
   scanWorkbenchTextSearch(content, matcher(query, options), (hit) => {
     found.push({ ...hit, groups: [...hit.groups] })
@@ -43,17 +54,33 @@ function hits(content: string, query: string, options: Partial<WorkbenchTextSear
   return found
 }
 
-function texts(content: string, query: string, options: Partial<WorkbenchTextSearchQuery> = {}): string[] {
-  return hits(content, query, options).map((hit) => `${hit.line}:${hit.column}:${content.slice(hit.from, hit.to)}`)
+function texts(
+  content: string,
+  query: string,
+  options: Partial<WorkbenchTextSearchQuery> = {}
+): string[] {
+  return hits(content, query, options).map(
+    (hit) => `${hit.line}:${hit.column}:${content.slice(hit.from, hit.to)}`
+  )
 }
 
 const source = 'const calc = new Calculator()\ncalc.add(1)\nconst recalc = calc\n'
 
 describe('project search matching', () => {
   test('is case-insensitive by default and honours match case, whole word and regex', () => {
-    expect(texts(source, 'calc')).toEqual(['1:7:calc', '1:18:Calc', '2:1:calc', '3:9:calc', '3:16:calc'])
+    expect(texts(source, 'calc')).toEqual([
+      '1:7:calc',
+      '1:18:Calc',
+      '2:1:calc',
+      '3:9:calc',
+      '3:16:calc',
+    ])
     expect(texts(source, 'calc', { matchCase: true })).toHaveLength(4)
-    expect(texts(source, 'calc', { wholeWord: true })).toEqual(['1:7:calc', '2:1:calc', '3:16:calc'])
+    expect(texts(source, 'calc', { wholeWord: true })).toEqual([
+      '1:7:calc',
+      '2:1:calc',
+      '3:16:calc',
+    ])
     expect(texts(source, 'c(al)c\\b', { regex: true, matchCase: true })).toEqual([
       '1:7:calc',
       '2:1:calc',
@@ -67,12 +94,20 @@ describe('project search matching', () => {
   test('treats plain queries literally and reports an invalid regex instead of throwing', () => {
     expect(texts('a.b axb a\\nb', 'a.b')).toEqual(['1:1:a.b'])
     expect(texts('a.b axb a\\nb', 'a\\nb')).toEqual(['1:9:a\\nb'])
-    const invalid = compileWorkbenchTextSearch({ ...DefaultWorkbenchTextSearchOptions, query: 'foo(', regex: true })
+    const invalid = compileWorkbenchTextSearch({
+      ...DefaultWorkbenchTextSearchOptions,
+      query: 'foo(',
+      regex: true,
+    })
     expect(invalid.status).toBe('invalid')
     // 只有原因（引擎不同，说法不同），不带「Invalid regular expression」那句开头。
     expect(invalid.status === 'invalid' && invalid.message.length > 0).toBe(true)
-    expect(invalid.status === 'invalid' && invalid.message).not.toMatch(/^Invalid regular expression/u)
-    expect(compileWorkbenchTextSearch({ ...DefaultWorkbenchTextSearchOptions, query: '' }).status).toBe('empty')
+    expect(invalid.status === 'invalid' && invalid.message).not.toMatch(
+      /^Invalid regular expression/u
+    )
+    expect(
+      compileWorkbenchTextSearch({ ...DefaultWorkbenchTextSearchOptions, query: '' }).status
+    ).toBe('empty')
   })
 
   test('gives editor line and column numbers, also across lines and after surrogate pairs', () => {
@@ -112,7 +147,9 @@ describe('project search matching', () => {
     const spanning = 'let a = 1\nlet b = 2'
     const [spanningHit] = hits(spanning, '1\\s+let', { regex: true })
     const spanningPreview = buildWorkbenchTextSearchPreview(spanning, spanningHit!)
-    expect(spanningPreview.text.slice(spanningPreview.matchStart, spanningPreview.matchEnd)).toBe('1')
+    expect(spanningPreview.text.slice(spanningPreview.matchStart, spanningPreview.matchEnd)).toBe(
+      '1'
+    )
   })
 })
 
@@ -162,7 +199,11 @@ describe('project search agrees with the in-file find', () => {
         // 编辑器的正文把 \r\n 当成一次换行；项目搜索拿到的正文已经统一成 LF，这里也按编辑器的正文比。
         const content = state.doc.toString()
         const actual = hits(content, query.query, query).map((hit) => `${hit.from}-${hit.to}`)
-        expect({ doc: content, spec, ranges: actual }).toEqual({ doc: content, spec, ranges: expected })
+        expect({ doc: content, spec, ranges: actual }).toEqual({
+          doc: content,
+          spec,
+          ranges: expected,
+        })
       }
     }
   })
@@ -176,15 +217,17 @@ describe('project search replacement', () => {
 
   test('expands $1, $&, $$ and escapes in regex replacements', () => {
     const regex = matcher('(\\w+)@(\\w+)', { regex: true })
-    expect(replaceWorkbenchTextSearchMatches('mail alice@home now', regex, '$2:$1 [$&] $$ $3').content).toBe(
-      'mail home:alice [alice@home] $ $3 now'
-    )
+    expect(
+      replaceWorkbenchTextSearchMatches('mail alice@home now', regex, '$2:$1 [$&] $$ $3').content
+    ).toBe('mail home:alice [alice@home] $ $3 now')
     // `$12` 在只有两个捕获组时是 `$1` 跟着 2；`\n`、`\t` 是换行、制表符。
-    expect(expandWorkbenchTextSearchReplacement({ ...DefaultWorkbenchTextSearchOptions, regex: true }, '$12\\n\\t\\\\', [
-      'ab',
-      'a',
-      'b',
-    ])).toBe('a2\n\t\\')
+    expect(
+      expandWorkbenchTextSearchReplacement(
+        { ...DefaultWorkbenchTextSearchOptions, regex: true },
+        '$12\\n\\t\\\\',
+        ['ab', 'a', 'b']
+      )
+    ).toBe('a2\n\t\\')
   })
 
   test('previews a regex replacement from the matched text alone', () => {
@@ -205,7 +248,10 @@ describe('project search replacement', () => {
       selected.has(workbenchTextSearchRangeKey(hit))
     )
     expect(result).toEqual({ content: 'foo bar\nqux baz\nfoo', count: 1 })
-    expect(replaceWorkbenchTextSearchMatches(content, matcher('nothing'), 'x')).toEqual({ content, count: 0 })
+    expect(replaceWorkbenchTextSearchMatches(content, matcher('nothing'), 'x')).toEqual({
+      content,
+      count: 0,
+    })
   })
 })
 
@@ -250,7 +296,11 @@ describe('project search file patterns', () => {
       'README.md',
       'docs/guide.md',
     ])
-    expect(included('./src', '', paths)).toEqual(['src/app.ts', 'src/app.test.ts', 'src/view/button.tsx'])
+    expect(included('./src', '', paths)).toEqual([
+      'src/app.ts',
+      'src/app.test.ts',
+      'src/view/button.tsx',
+    ])
     expect(included('src/', '', paths)).toEqual(included('src/**', '', paths))
     expect(included('*.{ts,tsx}', '**/*.test.ts', paths)).toEqual([
       'src/app.ts',
@@ -265,7 +315,10 @@ describe('project search file patterns', () => {
       'packages/web/src/index.ts',
       'build.ts',
     ])
-    expect(included('src/*/button.tsx, [ab]uild.ts', '', paths)).toEqual(['src/view/button.tsx', 'build.ts'])
+    expect(included('src/*/button.tsx, [ab]uild.ts', '', paths)).toEqual([
+      'src/view/button.tsx',
+      'build.ts',
+    ])
     expect(included('src/**/index.ts', '', paths)).toEqual(['packages/web/src/index.ts'])
     // 写不成正则的字符集按字面算，不抛错。
     expect(included('[z-a].ts', '', ['[z-a].ts', 'z.ts'])).toEqual(['[z-a].ts'])
@@ -280,12 +333,10 @@ describe('project search file patterns', () => {
   })
 
   test('orders paths folder by folder, ignoring case', () => {
-    expect(['src-old/a.ts', 'src/b.ts', 'Src/c.ts', 'README.md', 'src/a/z.ts'].sort(compareWorkbenchSearchPaths)).toEqual([
-      'README.md',
-      'src/a/z.ts',
-      'src/b.ts',
-      'Src/c.ts',
-      'src-old/a.ts',
-    ])
+    expect(
+      ['src-old/a.ts', 'src/b.ts', 'Src/c.ts', 'README.md', 'src/a/z.ts'].sort(
+        compareWorkbenchSearchPaths
+      )
+    ).toEqual(['README.md', 'src/a/z.ts', 'src/b.ts', 'Src/c.ts', 'src-old/a.ts'])
   })
 })

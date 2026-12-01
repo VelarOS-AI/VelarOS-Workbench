@@ -42,7 +42,8 @@ export type WorkbenchBuiltinFilePresentationVariant =
   | 'shell'
 
 export type WorkbenchFilePresentationVariant =
-  WorkbenchBuiltinFilePresentationVariant | (string & {})
+  | WorkbenchBuiltinFilePresentationVariant
+  | (string & {})
 
 export interface WorkbenchFilePresentationInput {
   fileName?: LooseOptional<string>

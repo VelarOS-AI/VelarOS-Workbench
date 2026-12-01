@@ -24,8 +24,11 @@ await writeFile(file, greeting)
 await writeFile(join(project, 'hover.ts'), 'const count: number = "wrong"\nconsole.log(count)\n')
 const guide = Array.from({ length: 350 }, (_, index) => `Guide line ${index + 1}`).join('\n')
 await writeFile(join(project, 'guide.txt'), guide)
-const mentionPaths = ['src/index.txt', 'test/index.txt',
-  ...Array.from({ length: 10 }, (_, index) => `src/notes-${index}.txt`)]
+const mentionPaths = [
+  'src/index.txt',
+  'test/index.txt',
+  ...Array.from({ length: 10 }, (_, index) => `src/notes-${index}.txt`),
+]
 await mkdir(join(project, 'src'))
 await mkdir(join(project, 'test'))
 await Promise.all(mentionPaths.map((path) => writeFile(join(project, path), path)))
@@ -153,15 +156,21 @@ try {
   assert.equal(handshake.serverInfo.name, 'velaros-workbench')
   assert.ok((await rpc('tools/list')).tools.some(({ name }) => name === 'workbench_invoke'))
   const catalog = unwrap(await call('discover'))
-  assert.ok(catalog.actions.some(({ id, inputSchema }) => id === 'editor.open' &&
-    inputSchema.properties.path.description.includes('relative')))
+  assert.ok(
+    catalog.actions.some(
+      ({ id, inputSchema }) =>
+        id === 'editor.open' && inputSchema.properties.path.description.includes('relative')
+    )
+  )
   const banner = page.getByText('VelarOS is using your Workbench · 按Esc退出', { exact: true })
-  const batch = unwrap(await call('run', {
-    steps: [
-      { action: 'editor.open', args: { path: 'sample.txt' } },
-      { action: 'settings.read', args: { key: 'agentReviewChanges' } },
-    ],
-  }))
+  const batch = unwrap(
+    await call('run', {
+      steps: [
+        { action: 'editor.open', args: { path: 'sample.txt' } },
+        { action: 'settings.read', args: { key: 'agentReviewChanges' } },
+      ],
+    })
+  )
   assert.equal(batch[0].document.id, 'sample.txt')
   assert.equal(batch[1].value, true)
   await expect(banner).toBeHidden()
@@ -174,9 +183,7 @@ try {
   await expect(banner).toBeVisible()
   const box = await banner.boundingBox()
   const editorPane = await page.locator('[data-tour-id="workbench-editor"]').boundingBox()
-  assert.ok(
-    Math.abs(box.x + box.width / 2 - (editorPane.x + editorPane.width / 2)) < 4
-  )
+  assert.ok(Math.abs(box.x + box.width / 2 - (editorPane.x + editorPane.width / 2)) < 4)
   assert.equal(Math.round(box.y - editorPane.y), 12)
   const edge = page.locator('[data-workbench-agent-edge]')
   await expect(edge).toBeVisible()
@@ -185,16 +192,23 @@ try {
     await banner.evaluate((element) => getComputedStyle(element, '::before').animationName),
     await edge.evaluate((element) => getComputedStyle(element).animationName)
   )
-  assert.ok(await banner.evaluate((element) => {
-    const probe = document.createElement('span')
-    probe.style.color = 'var(--workbench-theme-color, var(--primary))'
-    element.append(probe)
-    const matches = getComputedStyle(element).color === getComputedStyle(probe).color
-    probe.remove()
-    return matches
-  }))
-  assert.ok(await banner.evaluate((element, { x, y, width, height }) =>
-    document.elementFromPoint(x + width / 2, y + height / 2) === element, box))
+  assert.ok(
+    await banner.evaluate((element) => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--workbench-theme-color, var(--primary))'
+      element.append(probe)
+      const matches = getComputedStyle(element).color === getComputedStyle(probe).color
+      probe.remove()
+      return matches
+    })
+  )
+  assert.ok(
+    await banner.evaluate(
+      (element, { x, y, width, height }) =>
+        document.elementFromPoint(x + width / 2, y + height / 2) === element,
+      box
+    )
+  )
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 110, { steps: 5 })
@@ -279,7 +293,10 @@ try {
   })
   await expect(page.locator('.cm-content')).toContainText('hello world')
   const composer = page.locator('textarea').filter({ visible: true })
-  await expect(composer).toHaveAttribute('placeholder', /^(用 @ 引用文件|Use @ to reference files)$/u)
+  await expect(composer).toHaveAttribute(
+    'placeholder',
+    /^(用 @ 引用文件|Use @ to reference files)$/u
+  )
   await composer.fill('@')
   const fileOptions = page.getByRole('listbox', { name: /Reference a file|引用文件/u })
   await expect(fileOptions.getByRole('option')).toHaveCount(2)
@@ -296,17 +313,21 @@ try {
   await composer.press('ArrowDown')
   await composer.press('Enter')
   await expect(fileOptions).toBeHidden()
-  await expect(page.locator('[data-chat-input-root="true"]').getByText('guide.txt', { exact: true })).toBeVisible()
+  await expect(
+    page.locator('[data-chat-input-root="true"]').getByText('guide.txt', { exact: true })
+  ).toBeVisible()
   await expect(composer).toHaveValue('')
   for (const path of mentionPaths) await action('editor.open', { path })
   await composer.fill('@')
   await expect(fileOptions.locator('small')).toHaveText(['src/index.txt', 'test/index.txt'])
   for (const detail of await fileOptions.locator('small').all()) {
-    assert.ok(await detail.evaluate((path) => {
-      const name = path.previousElementSibling.getBoundingClientRect()
-      const detail = path.getBoundingClientRect()
-      return detail.left >= name.right && detail.top < name.bottom && name.top < detail.bottom
-    }))
+    assert.ok(
+      await detail.evaluate((path) => {
+        const name = path.previousElementSibling.getBoundingClientRect()
+        const detail = path.getBoundingClientRect()
+        return detail.left >= name.right && detail.top < name.bottom && name.top < detail.bottom
+      })
+    )
   }
   await expect(fileOptions.getByRole('option')).toHaveCount(14)
   const list = fileOptions.locator('[class*="workbenchFileMentionList"]')
@@ -354,34 +375,61 @@ try {
   const savedKept = await action('editor.save', {}, kept.value.document, 'apply')
   assert.equal(await readFile(file, 'utf8'), 'hello Workbench\n')
 
-  const another = await action('editor.open', { path: 'src/notes-0.txt' }, undefined, undefined, { show: false })
+  const another = await action('editor.open', { path: 'src/notes-0.txt' }, undefined, undefined, {
+    show: false,
+  })
   await expect(page.locator('[data-workbench-code-path="sample.txt"]')).toBeVisible()
-  const allEdited = unwrap(await call('run', { steps: [
-    { action: 'editor.applyEdits', args: { edits: [{ from: 0, to: 0, text: 'note ' }] }, target: another.value.document, view: { show: false } },
-    { action: 'editor.applyEdits', args: { edits: [{ from: 0, to: 0, text: '// ' }] }, target: savedKept.value.document, view: { show: false } },
-  ] }))
+  const allEdited = unwrap(
+    await call('run', {
+      steps: [
+        {
+          action: 'editor.applyEdits',
+          args: { edits: [{ from: 0, to: 0, text: 'note ' }] },
+          target: another.value.document,
+          view: { show: false },
+        },
+        {
+          action: 'editor.applyEdits',
+          args: { edits: [{ from: 0, to: 0, text: '// ' }] },
+          target: savedKept.value.document,
+          view: { show: false },
+        },
+      ],
+    })
+  )
   assert.ok(allEdited.every(({ changed }) => changed))
   await expect(page.locator('[data-workbench-code-path="sample.txt"]')).toBeVisible()
   await action('editor.open', { path: 'src/notes-0.txt' })
   await expect(page.locator('.cm-line.cm-diffLineAdd')).toContainText('note src/notes-0.txt')
   const editedSample = await action('editor.open', { path: 'sample.txt' })
   await action('editor.save', {}, editedSample.value.document, 'apply')
-  await page.getByRole('tab', { name: 'sample.txt', exact: true }).locator('..')
-    .getByRole('button', { name: /Close tab|关闭标签/u }).click()
+  await page
+    .getByRole('tab', { name: 'sample.txt', exact: true })
+    .locator('..')
+    .getByRole('button', { name: /Close tab|关闭标签/u })
+    .click()
   await expect(page.getByRole('tab', { name: 'sample.txt', exact: true })).toHaveCount(0)
   await action('editor.open', { path: 'sample.txt' })
   await expect(page.locator('.cm-line').filter({ hasText: '// hello Workbench' })).toBeVisible()
   await expect(review).toHaveCount(0)
 
   const hoverFile = await action('editor.open', { path: 'hover.ts' })
-  const diagnostic = page.locator('[data-workbench-code-path="hover.ts"] .cm-lintRange-error').first()
+  const diagnostic = page
+    .locator('[data-workbench-code-path="hover.ts"] .cm-lintRange-error')
+    .first()
   await expect(diagnostic).toBeVisible({ timeout: 15_000 })
   await diagnostic.hover()
   await expect(page.locator('.cm-tooltip-hover')).toBeVisible()
-  const hoverExplanation = await action('editor.annotate', {
-    annotations: [{ startLine: 1, endLine: 1, body: 'Explaining this line.' }],
-  }, hoverFile.value.document)
-  const hoverBubble = page.locator(`[data-comment-id="${hoverExplanation.value.annotations[0].id}"] .cm-workbenchCommentMarkerBubble`)
+  const hoverExplanation = await action(
+    'editor.annotate',
+    {
+      annotations: [{ startLine: 1, endLine: 1, body: 'Explaining this line.' }],
+    },
+    hoverFile.value.document
+  )
+  const hoverBubble = page.locator(
+    `[data-comment-id="${hoverExplanation.value.annotations[0].id}"] .cm-workbenchCommentMarkerBubble`
+  )
   await hoverBubble.hover({ position: { x: 20, y: 20 } })
   await delay(1350)
   await expect(page.locator('.cm-tooltip-hover')).toHaveCount(0)
@@ -399,10 +447,7 @@ try {
   await expect(globalSearch.getByRole('combobox')).toHaveValue('hello')
   await displayedSearch
 
-  const setting = await action(
-    'settings.read',
-    { key: 'editorWordWrap' }
-  )
+  const setting = await action('settings.read', { key: 'editorWordWrap' })
   await action(
     'settings.update',
     {
@@ -413,7 +458,9 @@ try {
     'apply'
   )
   await expect(globalSearch).toBeHidden()
-  assert.ok(!app.windows().some((window) => new URL(window.url()).searchParams.get('view') === 'settings'))
+  assert.ok(
+    !app.windows().some((window) => new URL(window.url()).searchParams.get('view') === 'settings')
+  )
   await action('settings.reveal', { key: 'editorWordWrap' })
   const settings = app
     .windows()
@@ -426,8 +473,9 @@ try {
   ).toHaveAttribute('aria-checked', String(!setting.value.value))
   await action('settings.reveal', { key: 'agentReviewChanges' })
   await expect(settings.locator('[data-settings-page="ide-control"]')).toBeVisible()
-  await expect(settings.locator('[data-workbench-agent-setting="agentReviewChanges"] [role="switch"]'))
-    .toHaveAttribute('aria-checked', 'true')
+  await expect(
+    settings.locator('[data-workbench-agent-setting="agentReviewChanges"] [role="switch"]')
+  ).toHaveAttribute('aria-checked', 'true')
   const settingsClosed = settings.waitForEvent('close')
 
   const startup = await action(
@@ -457,13 +505,14 @@ try {
   await expect(runConfigurationDialog).toBeHidden()
   await expect(page.locator('[data-terminal-chrome="true"]')).toBeHidden()
   await expect
-    .poll(
-      async () =>
-        (await action('console.output', {}, run.value.job, 'read')).value.lines,
-      { timeout: 10_000 }
-    )
+    .poll(async () => (await action('console.output', {}, run.value.job, 'read')).value.lines, {
+      timeout: 10_000,
+    })
     .toContain('workbench-agent-ready')
-  const displayedRun = action('console.output', {}, run.value.job, 'read', { show: true, holdMs: 500 })
+  const displayedRun = action('console.output', {}, run.value.job, 'read', {
+    show: true,
+    holdMs: 500,
+  })
   await expect(page.locator('[data-terminal-chrome="true"]')).toBeVisible()
   await displayedRun
 
@@ -472,17 +521,22 @@ try {
   const playback = call('invoke', {
     action: 'editor.demonstrate',
     target: beforePause.value.document,
-    args: { steps: [
-      { at: { line: 1, column: 1 }, replace: 8, text: 'hi', intervalMs: 16 },
-      { pauseMs: 150 },
-      { at: { line: 1, column: 4 }, replace: 9, text: 'interrupted block '.repeat(16), intervalMs: 25 },
-    ] },
+    args: {
+      steps: [
+        { at: { line: 1, column: 1 }, replace: 8, text: 'hi', intervalMs: 16 },
+        { pauseMs: 150 },
+        {
+          at: { line: 1, column: 4 },
+          replace: 9,
+          text: 'interrupted block '.repeat(16),
+          intervalMs: 25,
+        },
+      ],
+    },
   })
   await expect(page.locator('[data-workbench-agent-playback]')).toContainText('interrupted')
 
-  await (
-    await app.browserWindow(page)
-  ).evaluate((project) => {
+  await (await app.browserWindow(page)).evaluate((project) => {
     project.focus()
     project.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
     project.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
@@ -496,19 +550,12 @@ try {
   assert.equal(interrupted.error.details.interruptedStep, 3)
   await expect(page.locator('[data-workbench-agent-playback]')).toHaveCount(0)
   await expect(page.locator('.cm-content')).toContainText('hi Workbench')
-  const events = unwrap(
-    await call('watch', { limit: 200 })
-  )
+  const events = unwrap(await call('watch', { limit: 200 }))
   const pause = events.events.find(({ event }) => event.kind === 'control.paused')?.event
   assert.equal(pause?.reason, 'USER_ESCAPE')
-  assert.equal(
-    (await call('inspect')).error.code,
-    'PAUSED'
-  )
+  assert.equal((await call('inspect')).error.code, 'PAUSED')
   await page.getByRole('button', { name: /Allow Agent to resume|允许 Agent 继续操作/u }).click()
-  const resumed = unwrap(
-    await call('watch', { after: events.next, waitMs: 1000 })
-  )
+  const resumed = unwrap(await call('watch', { after: events.next, waitMs: 1000 }))
   assert.ok(resumed.events.some(({ event }) => event.kind === 'control.resumable'))
   assert.equal(unwrap(await call('acquire')).active, true)
   assert.equal(unwrap(await call('release')).released, true)

@@ -9,8 +9,14 @@ import {
   mergeWorkbenchProjectSearchFiles,
   searchWorkbenchEditorText,
 } from '../src/renderer/src/models/files/workbenchProjectSearchModel'
-import { type WorkbenchContentSearchFileResult, type WorkbenchDirectoryEntry } from '../src/shared/contracts/workbench'
-import { compileWorkbenchTextSearch, DefaultWorkbenchTextSearchOptions } from '../src/shared/workbenchTextSearch'
+import {
+  type WorkbenchContentSearchFileResult,
+  type WorkbenchDirectoryEntry,
+} from '../src/shared/contracts/workbench'
+import {
+  compileWorkbenchTextSearch,
+  DefaultWorkbenchTextSearchOptions,
+} from '../src/shared/workbenchTextSearch'
 
 /**
  * 项目搜索面板的结果模型：开着的文件按编辑器正文算、盖过磁盘上的结果；结果展开成一样高的行，收起的文件
@@ -18,7 +24,11 @@ import { compileWorkbenchTextSearch, DefaultWorkbenchTextSearchOptions } from '.
  */
 
 function matcher(query: string, regex = false) {
-  const compiled = compileWorkbenchTextSearch({ ...DefaultWorkbenchTextSearchOptions, query, regex })
+  const compiled = compileWorkbenchTextSearch({
+    ...DefaultWorkbenchTextSearchOptions,
+    query,
+    regex,
+  })
   if (compiled.status !== 'ready') throw new Error('query not ready')
   return compiled.matcher
 }
@@ -126,8 +136,14 @@ describe('project search results model', () => {
     expect(on(1, 7, 2, 5)).toBeUndefined()
     expect(on(1, 3, 1, 3)).toBeUndefined()
     expect(readWorkbenchProjectSearchSeed(content, undefined)).toBeUndefined()
-    expect(readWorkbenchProjectSearchSeed('x'.repeat(500), { startLine: 1, startColumn: 1, endLine: 1, endColumn: 501 }))
-      .toHaveLength(200)
+    expect(
+      readWorkbenchProjectSearchSeed('x'.repeat(500), {
+        startLine: 1,
+        startColumn: 1,
+        endLine: 1,
+        endColumn: 501,
+      })
+    ).toHaveLength(200)
   })
 
   test('counts read naturally in both languages', () => {

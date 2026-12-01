@@ -116,9 +116,10 @@ function parseStartRequest(input: unknown): Nullable<WorkbenchTerminalStartReque
   if (input['initialCommand'] !== undefined && typeof input['initialCommand'] !== 'string')
     return null
   if (input['initialCommand'] !== undefined && input['initialProcess'] !== undefined) return null
-  const initialProcess = input['initialProcess'] === undefined
-    ? null
-    : readWorkbenchProcessTarget(input['initialProcess'])
+  const initialProcess =
+    input['initialProcess'] === undefined
+      ? null
+      : readWorkbenchProcessTarget(input['initialProcess'])
   if (input['initialProcess'] !== undefined && !initialProcess) return null
 
   const request: WorkbenchTerminalStartRequest = {

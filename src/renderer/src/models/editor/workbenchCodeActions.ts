@@ -5,7 +5,15 @@
 import { forEachDiagnostic } from '@codemirror/lint'
 import type { EditorState } from '@codemirror/state'
 
-import { type WorkbenchLanguageServiceCodeAction, type WorkbenchLanguageServiceCodeActionCategory, type WorkbenchLanguageServiceDiagnostic, type WorkbenchLanguageServiceFileEdit, type WorkbenchLanguageServiceNewFile, type WorkbenchLanguageServiceRange, type WorkbenchLanguageServiceTextEdit } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCodeAction,
+  type WorkbenchLanguageServiceCodeActionCategory,
+  type WorkbenchLanguageServiceDiagnostic,
+  type WorkbenchLanguageServiceFileEdit,
+  type WorkbenchLanguageServiceNewFile,
+  type WorkbenchLanguageServiceRange,
+  type WorkbenchLanguageServiceTextEdit,
+} from '@shared/contracts/workbench'
 
 import type { WorkbenchCodeMirrorDiagnostic } from './workbenchCodeMirrorDiagnostics'
 import { resolveWorkbenchBuiltinLanguageServiceRuntime } from './workbenchCodeMirrorLanguageService'
@@ -17,13 +25,15 @@ export interface WorkbenchCodeActionSupport {
   organizeImports: boolean
 }
 
-export function resolveWorkbenchCodeActionSupport(path: Nullable<string>): WorkbenchCodeActionSupport {
+export function resolveWorkbenchCodeActionSupport(
+  path: Nullable<string>
+): WorkbenchCodeActionSupport {
   const runtime = resolveWorkbenchBuiltinLanguageServiceRuntime(path)
   return {
     quickFix:
-      runtime === 'typescript-language-service'
-      || runtime === 'lsp-server'
-      || runtime === 'python-language-server',
+      runtime === 'typescript-language-service' ||
+      runtime === 'lsp-server' ||
+      runtime === 'python-language-server',
     refactor: runtime === 'typescript-language-service',
     organizeImports: runtime === 'typescript-language-service',
   }
@@ -74,13 +84,19 @@ export function collectWorkbenchDiagnosticsInRange(
 ): WorkbenchLanguageServiceDiagnostic[] {
   const diagnostics: WorkbenchLanguageServiceDiagnostic[] = []
   const seen = new Set<unknown>()
-  forEachDiagnostic(state, (diagnostic: WorkbenchCodeMirrorDiagnostic, diagnosticFrom, diagnosticTo) => {
-    const source = diagnostic.workbenchDiagnostic
-    if (!source || seen.has(diagnostic)) return
-    if (diagnosticFrom > Math.max(from, to) || diagnosticTo < Math.min(from, to)) return
-    seen.add(diagnostic)
-    diagnostics.push({ ...source, range: workbenchRangeFromOffsets(state, diagnosticFrom, diagnosticTo) })
-  })
+  forEachDiagnostic(
+    state,
+    (diagnostic: WorkbenchCodeMirrorDiagnostic, diagnosticFrom, diagnosticTo) => {
+      const source = diagnostic.workbenchDiagnostic
+      if (!source || seen.has(diagnostic)) return
+      if (diagnosticFrom > Math.max(from, to) || diagnosticTo < Math.min(from, to)) return
+      seen.add(diagnostic)
+      diagnostics.push({
+        ...source,
+        range: workbenchRangeFromOffsets(state, diagnosticFrom, diagnosticTo),
+      })
+    }
+  )
   return diagnostics
 }
 
@@ -133,7 +149,10 @@ export interface WorkbenchCodeActionMenuLabels {
  */
 export function buildWorkbenchCodeActionMenuRows(
   actions: readonly WorkbenchLanguageServiceCodeAction[],
-  { mode = 'all', labels }: { mode?: WorkbenchCodeActionMenuMode; labels?: WorkbenchCodeActionMenuLabels } = {}
+  {
+    mode = 'all',
+    labels,
+  }: { mode?: WorkbenchCodeActionMenuMode; labels?: WorkbenchCodeActionMenuLabels } = {}
 ): WorkbenchCodeActionMenuRow[] {
   const seen = new Set<string>()
   const unique = actions.filter((action) => {
@@ -146,7 +165,8 @@ export function buildWorkbenchCodeActionMenuRows(
   const refactors = RefactorGroupOrder.map((group) => ({
     group,
     actions: unique.filter(
-      (action) => action.category === 'refactor' && resolveWorkbenchRefactorGroup(action.kind) === group
+      (action) =>
+        action.category === 'refactor' && resolveWorkbenchRefactorGroup(action.kind) === group
     ),
   })).filter((entry) => entry.actions.length > 0)
 

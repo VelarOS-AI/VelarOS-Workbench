@@ -8,7 +8,9 @@ import { promisify } from 'node:util'
 
 import { NodeDefaultPackages } from '@velaros-ai/velaros/script'
 
-import WorkbenchNodePackages from '../../src/main/conversation/workbenchNodePackages.json' with { type: 'json' }
+import WorkbenchNodePackages from '../../src/main/conversation/workbenchNodePackages.json' with {
+  type: 'json',
+}
 
 import { installedPackage } from './externalEsmArchive.mjs'
 

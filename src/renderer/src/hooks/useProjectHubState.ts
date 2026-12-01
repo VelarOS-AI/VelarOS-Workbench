@@ -28,7 +28,7 @@ export function useProjectHubState(): ProjectHubStateProjection & { retry(): voi
     if (!owner || owner.receivedLive || owner.read) return
     const read = {}
     owner.read = read
-    setProjection((current) => current.kind === 'ready' ? current : { kind: 'loading' })
+    setProjection((current) => (current.kind === 'ready' ? current : { kind: 'loading' }))
     void (async () => {
       try {
         const state = await window.velarosWorkbenchProjectHub.getState()

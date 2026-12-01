@@ -51,8 +51,11 @@ export function createWorkbenchEditorFrameStore<T>(
 export function createWorkbenchEditorCursorStore(): WorkbenchEditorCursorStore {
   return createWorkbenchEditorFrameStore<WorkbenchEditorCursorSnapshot>(
     { line: 1, column: 1 },
-    (left, right) => !left.selection && !right.selection &&
-      left.line === right.line && left.column === right.column
+    (left, right) =>
+      !left.selection &&
+      !right.selection &&
+      left.line === right.line &&
+      left.column === right.column
   )
 }
 

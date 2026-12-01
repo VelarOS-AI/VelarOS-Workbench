@@ -7,7 +7,9 @@ import { type WorkbenchLanguageServiceLocation } from '../src/shared/contracts/w
 import { createLanguageProject, positionOf, StrictTsconfig } from './helpers/languageProject'
 
 /** 按文件、行、列排好：语言服务给的先后不作数。 */
-function inOrder(locations: readonly WorkbenchLanguageServiceLocation[]): WorkbenchLanguageServiceLocation[] {
+function inOrder(
+  locations: readonly WorkbenchLanguageServiceLocation[]
+): WorkbenchLanguageServiceLocation[] {
   return [...locations].sort(
     (left, right) =>
       left.path.localeCompare(right.path) || left.line - right.line || left.column - right.column
@@ -58,7 +60,8 @@ void describe('find references', () => {
   void test('positions follow the unsaved text of the request file and of other open files', async () => {
     const math = 'export const add = (a: number, b: number) => a + b\n'
     const onDisk = "import { add } from './math'\n\nexport const three = add(1, 2)\n"
-    const unsavedMain = "// edited\n\nimport { add } from './math'\n\nexport const four = add(2, 2)\n"
+    const unsavedMain =
+      "// edited\n\nimport { add } from './math'\n\nexport const four = add(2, 2)\n"
     const unsavedMath = '// moved down\n\nexport const add = (a: number, b: number) => a + b\n'
     const project = await createLanguageProject({
       'tsconfig.json': StrictTsconfig,
@@ -75,7 +78,11 @@ void describe('find references', () => {
       })
 
       assert.deepEqual(
-        inOrder(result.locations).map((location) => [location.path, location.line, location.preview]),
+        inOrder(result.locations).map((location) => [
+          location.path,
+          location.line,
+          location.preview,
+        ]),
         [
           ['src/main.ts', 3, "import { add } from './math'"],
           ['src/main.ts', 5, 'export const four = add(2, 2)'],
@@ -112,7 +119,11 @@ void describe('find references', () => {
         position: positionOf(math, 'add'),
       })
       assert.deepEqual(
-        inOrder(result.locations).map((location) => [location.path, location.line, location.preview]),
+        inOrder(result.locations).map((location) => [
+          location.path,
+          location.line,
+          location.preview,
+        ]),
         [
           ['late.ts', 41, "import { add } from './math'"],
           ['late.ts', 43, 'export const late = add(20, 22)'],
@@ -127,7 +138,10 @@ void describe('find references', () => {
   void test('very long lines are cut in the preview', async () => {
     const values = Array.from({ length: 80 }, (_, index) => `value + ${index}`).join(', ')
     const content = `export const value = 1\nexport const list = [${values}]\n`
-    const project = await createLanguageProject({ 'tsconfig.json': StrictTsconfig, 'src/main.ts': content })
+    const project = await createLanguageProject({
+      'tsconfig.json': StrictTsconfig,
+      'src/main.ts': content,
+    })
     try {
       const result = await project.services.getReferences({
         projectRoot: project.projectRoot,
@@ -143,7 +157,10 @@ void describe('find references', () => {
   })
 
   void test('files without a language service that knows references give none', async () => {
-    const project = await createLanguageProject({ 'notes.txt': 'add add add\n', 'style.css': '.add { color: red }\n' })
+    const project = await createLanguageProject({
+      'notes.txt': 'add add add\n',
+      'style.css': '.add { color: red }\n',
+    })
     try {
       for (const path of ['notes.txt', 'style.css']) {
         const result = await project.services.getReferences({

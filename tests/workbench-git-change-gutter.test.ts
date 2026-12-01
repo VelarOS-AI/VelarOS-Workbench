@@ -131,7 +131,10 @@ void describe('Workbench git change gutter: editor markers', () => {
   })
 
   void test('a folded block shows the changes hidden inside it on its first line', () => {
-    const state = stateWithBase('import a\nimport B\nimport c\ncode\n', 'import a\nimport b\nimport c\ncode\n')
+    const state = stateWithBase(
+      'import a\nimport B\nimport c\ncode\n',
+      'import a\nimport b\nimport c\ncode\n'
+    )
     const doc = state.doc
     assert.equal(
       resolveWorkbenchFoldedGitChangeKind(state, doc.line(1).from, doc.line(3).to),

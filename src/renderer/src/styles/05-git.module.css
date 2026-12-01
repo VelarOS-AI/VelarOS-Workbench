@@ -33,7 +33,7 @@
 }
 
 .gitCompactButton:hover,
-.gitCompactButton[data-state='open'] {
+.gitCompactButton[data-state="open"] {
   border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
   background: color-mix(in srgb, var(--foreground) 7.5%, transparent);
 }
@@ -62,11 +62,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.gitCompactStats > [data-tone='added'] {
+.gitCompactStats > [data-tone="added"] {
   color: var(--status-green);
 }
 
-.gitCompactStats > [data-tone='removed'] {
+.gitCompactStats > [data-tone="removed"] {
   color: var(--status-red);
 }
 
@@ -322,7 +322,7 @@
   transition: transform 150ms ease;
 }
 
-.gitCompactBranchTreeCaret[data-collapsed='true'] {
+.gitCompactBranchTreeCaret[data-collapsed="true"] {
   transform: rotate(-90deg);
 }
 
@@ -357,7 +357,7 @@
   outline: none;
 }
 
-.gitCompactBranchRow[data-current='true'] {
+.gitCompactBranchRow[data-current="true"] {
   background: var(--control-checked-surface, var(--workbench-selection-bg));
 }
 
@@ -370,7 +370,7 @@
   color: var(--workbench-text-muted);
 }
 
-.gitCompactBranchRow[data-current='true'] > svg:first-child {
+.gitCompactBranchRow[data-current="true"] > svg:first-child {
   color: var(--status-yellow, #f59e0b);
 }
 
@@ -413,19 +413,20 @@
   @apply grid h-full min-h-0 min-w-0;
   --git-log-min-column-width: min(120px, 20%);
   grid-template-columns: var(
-    --git-log-custom-columns,
-    clamp(min(130px, 25%), 18%, 230px) 0 minmax(var(--git-log-min-column-width), 1fr) 0
-      clamp(min(255px, 38%), 32%, 390px)
-  );
+      --git-log-custom-columns,
+      clamp(min(130px, 25%), 18%, 230px) 0 minmax(var(--git-log-min-column-width), 1fr) 0
+        clamp(min(255px, 38%), 32%, 390px)
+    );
 }
 
 .gitLogView:has(> .gitCommitPatch) {
   grid-template-columns: var(
-    --git-log-custom-patch-columns,
-    clamp(var(--git-log-min-column-width), 14%, 230px) 0
-      minmax(var(--git-log-min-column-width), 1.15fr) 0 minmax(var(--git-log-min-column-width), 1fr)
-      0 minmax(var(--git-log-min-column-width), 1.65fr)
-  );
+      --git-log-custom-patch-columns,
+      clamp(var(--git-log-min-column-width), 14%, 230px) 0
+        minmax(var(--git-log-min-column-width), 1.15fr) 0
+        minmax(var(--git-log-min-column-width), 1fr) 0
+        minmax(var(--git-log-min-column-width), 1.65fr)
+    );
 }
 
 .gitLogView > .gitColumnResizeHandle {
@@ -529,11 +530,11 @@
   background: var(--workbench-hover);
 }
 
-.gitGraphRow[data-active='true'] {
+.gitGraphRow[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 
-.gitGraphScroll:not(:focus-within) .gitGraphRow[data-active='true'] {
+.gitGraphScroll:not(:focus-within) .gitGraphRow[data-active="true"] {
   background: var(--workbench-selection-inactive);
 }
 
@@ -549,7 +550,7 @@
 }
 
 /* HEAD 所在的提交：空心圆点。 */
-.gitGraphCell circle[data-head='true'] {
+.gitGraphCell circle[data-head="true"] {
   fill: var(--workbench-surface);
   stroke-width: 2;
 }
@@ -595,20 +596,20 @@
   @apply shrink-0;
 }
 
-.gitGraphRef[data-current='true'],
-.gitGraphRef[data-kind='head'] {
+.gitGraphRef[data-current="true"],
+.gitGraphRef[data-kind="head"] {
   color: var(--workbench-active-fg);
   background: var(--workbench-active-soft);
   font-weight: 600;
 }
 
-.gitGraphRef[data-kind='remote'],
-.gitGraphRef[data-kind='more'] {
+.gitGraphRef[data-kind="remote"],
+.gitGraphRef[data-kind="more"] {
   color: var(--workbench-text-muted);
   background: color-mix(in oklab, var(--workbench-text-muted) 12%, transparent);
 }
 
-.gitGraphRef[data-kind='tag'] {
+.gitGraphRef[data-kind="tag"] {
   color: var(--status-amber);
   background: color-mix(in oklab, var(--status-amber) 13%, transparent);
 }
@@ -763,7 +764,7 @@
 }
 
 .gitCommitFileList > button:hover,
-.gitCommitFileList > button[data-active='true'] {
+.gitCommitFileList > button[data-active="true"] {
   background: var(--workbench-selection-bg);
   color: var(--workbench-text);
 }
@@ -803,22 +804,22 @@
   padding-inline: 9px;
 }
 
-.gitCommitPatchLine[data-kind='addition'] {
+.gitCommitPatchLine[data-kind="addition"] {
   color: var(--status-green);
   background: var(--status-green-soft);
 }
 
-.gitCommitPatchLine[data-kind='deletion'] {
+.gitCommitPatchLine[data-kind="deletion"] {
   color: var(--status-red);
   background: var(--status-red-soft);
 }
 
-.gitCommitPatchLine[data-kind='hunk'] {
+.gitCommitPatchLine[data-kind="hunk"] {
   color: var(--status-blue-strong);
   background: color-mix(in oklab, var(--status-blue-strong) 8%, transparent);
 }
 
-.gitCommitPatchLine[data-kind='meta'] {
+.gitCommitPatchLine[data-kind="meta"] {
   color: var(--workbench-text-muted);
 }
 
@@ -888,11 +889,11 @@
 }
 
 .gitBranchRow:hover,
-.gitBranchRow[data-active='true'] {
+.gitBranchRow[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 
-.gitLogView:not(:focus-within) .gitBranchRow[data-active='true'] {
+.gitLogView:not(:focus-within) .gitBranchRow[data-active="true"] {
   background: var(--workbench-selection-inactive);
   color: var(--workbench-text);
 }
@@ -932,11 +933,11 @@
 }
 
 .gitStashRow:hover,
-.gitStashRow[data-active='true'] {
+.gitStashRow[data-active="true"] {
   background: var(--workbench-selection-bg);
 }
 
-.gitLogView:not(:focus-within) .gitStashRow[data-active='true'] {
+.gitLogView:not(:focus-within) .gitStashRow[data-active="true"] {
   background: var(--workbench-selection-inactive);
   color: var(--workbench-text);
 }
@@ -963,7 +964,7 @@
   gap: 6px;
 }
 
-.gitCommitMetaGrid[data-columns='2'] {
+.gitCommitMetaGrid[data-columns="2"] {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
@@ -982,9 +983,9 @@
   @apply grid min-w-0 items-center border;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
-    'icon title'
-    '. hint'
-    '. actions';
+    "icon title"
+    ". hint"
+    ". actions";
   gap: 3px 8px;
   padding: 8px 10px;
   border-color: var(--workbench-border);
@@ -994,7 +995,7 @@
 }
 
 /* 还有冲突等着人动手：一层很淡的琥珀色。字仍是正文的颜色，只有图标带色。 */
-.gitOperationBanner[data-conflicts='true'] .gitOperationBannerCard {
+.gitOperationBanner[data-conflicts="true"] .gitOperationBannerCard {
   border-color: color-mix(in oklab, var(--status-amber) 28%, var(--workbench-border));
   background: color-mix(in oklab, var(--status-amber) 6%, var(--workbench-surface));
 }
@@ -1004,7 +1005,7 @@
   color: var(--status-green);
 }
 
-.gitOperationBanner[data-conflicts='true'] .gitOperationBannerIcon {
+.gitOperationBanner[data-conflicts="true"] .gitOperationBannerIcon {
   color: var(--status-amber);
 }
 
@@ -1072,21 +1073,21 @@
   cursor: default;
 }
 
-.gitOperationBannerButton[data-variant='primary']:not(:disabled) {
+.gitOperationBannerButton[data-variant="primary"]:not(:disabled) {
   border-color: transparent;
   background: var(--primary);
   color: var(--primary-foreground);
 }
 
-.gitOperationBannerButton[data-variant='primary']:hover:not(:disabled) {
+.gitOperationBannerButton[data-variant="primary"]:hover:not(:disabled) {
   background: color-mix(in oklab, var(--primary) 88%, var(--workbench-surface));
 }
 
-.gitOperationBannerButton[data-variant='danger']:not(:disabled) {
+.gitOperationBannerButton[data-variant="danger"]:not(:disabled) {
   color: var(--status-red);
 }
 
-.gitOperationBannerButton[data-variant='danger']:hover:not(:disabled) {
+.gitOperationBannerButton[data-variant="danger"]:hover:not(:disabled) {
   border-color: color-mix(in oklab, var(--status-red) 32%, var(--workbench-border));
   background: color-mix(in oklab, var(--status-red) 7%, var(--workbench-surface));
 }
@@ -1094,7 +1095,7 @@
 @container workbench-git-operation (min-width: 640px) {
   .gitOperationBannerCard {
     grid-template-columns: auto fit-content(42%) minmax(0, 1fr) auto;
-    grid-template-areas: 'icon title hint actions';
+    grid-template-areas: "icon title hint actions";
     column-gap: 10px;
     padding-block: 6px;
     padding-right: 6px;
@@ -1275,7 +1276,7 @@
 }
 
 .gitChangeItem:hover,
-.gitChangeItem[data-active='true'] {
+.gitChangeItem[data-active="true"] {
   border-color: var(--border-strong);
   background: var(--workbench-selection-bg);
 }
@@ -1307,45 +1308,45 @@
   font-size: 11px;
 }
 
-.gitChangeItem[data-git-tone='added'] .gitChangeName,
-.gitChangeItem[data-git-tone='added'] .gitChangeName [data-slot='text'] {
+.gitChangeItem[data-git-tone="added"] .gitChangeName,
+.gitChangeItem[data-git-tone="added"] .gitChangeName [data-slot="text"] {
   color: var(--status-green);
 }
 
-.gitChangeItem[data-git-tone='added'] .gitChangeMain svg {
+.gitChangeItem[data-git-tone="added"] .gitChangeMain svg {
   color: var(--status-green);
 }
 
-.gitChangeItem[data-git-tone='added'] .gitChangeStatus,
-.gitChangeItem[data-git-tone='added'] .gitChangeStatus [data-slot='text'] {
+.gitChangeItem[data-git-tone="added"] .gitChangeStatus,
+.gitChangeItem[data-git-tone="added"] .gitChangeStatus [data-slot="text"] {
   color: var(--status-green);
 }
 
-.gitChangeItem[data-git-tone='modified'] .gitChangeName,
-.gitChangeItem[data-git-tone='modified'] .gitChangeName [data-slot='text'] {
+.gitChangeItem[data-git-tone="modified"] .gitChangeName,
+.gitChangeItem[data-git-tone="modified"] .gitChangeName [data-slot="text"] {
   color: var(--status-teal);
 }
 
-.gitChangeItem[data-git-tone='modified'] .gitChangeMain svg {
+.gitChangeItem[data-git-tone="modified"] .gitChangeMain svg {
   color: var(--status-teal);
 }
 
-.gitChangeItem[data-git-tone='modified'] .gitChangeStatus,
-.gitChangeItem[data-git-tone='modified'] .gitChangeStatus [data-slot='text'] {
+.gitChangeItem[data-git-tone="modified"] .gitChangeStatus,
+.gitChangeItem[data-git-tone="modified"] .gitChangeStatus [data-slot="text"] {
   color: var(--status-teal);
 }
 
-.gitChangeItem[data-git-tone='untracked'] .gitChangeName,
-.gitChangeItem[data-git-tone='untracked'] .gitChangeName [data-slot='text'] {
+.gitChangeItem[data-git-tone="untracked"] .gitChangeName,
+.gitChangeItem[data-git-tone="untracked"] .gitChangeName [data-slot="text"] {
   color: var(--workbench-git-untracked-fg);
 }
 
-.gitChangeItem[data-git-tone='untracked'] .gitChangeMain svg {
+.gitChangeItem[data-git-tone="untracked"] .gitChangeMain svg {
   color: var(--workbench-git-untracked-fg);
 }
 
-.gitChangeItem[data-git-tone='untracked'] .gitChangeStatus,
-.gitChangeItem[data-git-tone='untracked'] .gitChangeStatus [data-slot='text'] {
+.gitChangeItem[data-git-tone="untracked"] .gitChangeStatus,
+.gitChangeItem[data-git-tone="untracked"] .gitChangeStatus [data-slot="text"] {
   color: var(--workbench-git-untracked-fg);
 }
 
@@ -1541,7 +1542,7 @@
 }
 
 .gitToolCommitList > button:hover,
-.gitToolCommitList > button[data-active='true'] {
+.gitToolCommitList > button[data-active="true"] {
   background: var(--workbench-hover);
 }
 

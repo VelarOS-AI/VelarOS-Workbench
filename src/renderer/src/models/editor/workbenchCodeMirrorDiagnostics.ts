@@ -32,11 +32,15 @@ export const WORKBENCH_TS_UNRESOLVED_NAME_DIAGNOSTIC_CODES = new Set([
 const UNRESOLVED_NAME_MESSAGE_PATTERN = /^Cannot find name /
 const WORKBENCH_TS_DEPRECATED_DIAGNOSTIC_CODES = new Set([6385, 6387])
 
-export function isWorkbenchUnusedVariableDiagnosticCode(code: LooseOptional<number | string>): boolean {
+export function isWorkbenchUnusedVariableDiagnosticCode(
+  code: LooseOptional<number | string>
+): boolean {
   return typeof code === 'number' && WORKBENCH_TS_UNUSED_DIAGNOSTIC_CODES.has(code)
 }
 
-export function isWorkbenchUnresolvedNameDiagnosticCode(code: LooseOptional<number | string>): boolean {
+export function isWorkbenchUnresolvedNameDiagnosticCode(
+  code: LooseOptional<number | string>
+): boolean {
   return typeof code === 'number' && WORKBENCH_TS_UNRESOLVED_NAME_DIAGNOSTIC_CODES.has(code)
 }
 

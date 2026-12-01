@@ -87,11 +87,18 @@ void describe('Workbench keyboard shortcuts', () => {
     )
     // ⇧- 打出来是 _：按物理键认。
     assert.equal(
-      getWorkbenchKeyboardShortcut(keydown('_', { ctrlKey: true, shiftKey: true, code: 'Minus' }), mac, Mac),
+      getWorkbenchKeyboardShortcut(
+        keydown('_', { ctrlKey: true, shiftKey: true, code: 'Minus' }),
+        mac,
+        Mac
+      ),
       'navigate-forward'
     )
     // ⌘- 是编辑区缩小（原生菜单），不是后退。
-    assert.equal(getWorkbenchKeyboardShortcut(keydown('-', { metaKey: true, code: 'Minus' }), mac, Mac), null)
+    assert.equal(
+      getWorkbenchKeyboardShortcut(keydown('-', { metaKey: true, code: 'Minus' }), mac, Mac),
+      null
+    )
     assert.equal(formatWorkbenchShortcutHint('Ctrl+Shift+Minus', Mac), '⌃⇧-')
 
     const other = {
@@ -99,11 +106,16 @@ void describe('Workbench keyboard shortcuts', () => {
       'navigate-back': 'Alt+ArrowLeft',
       'navigate-forward': 'Alt+ArrowRight',
     }
-    assert.equal(getWorkbenchKeyboardShortcut(keydown('ArrowLeft', { altKey: true }), other, Windows), 'navigate-back')
-    assert.equal(getWorkbenchKeyboardShortcut(keydown('ArrowRight', { altKey: true }), other, Linux), 'navigate-forward')
+    assert.equal(
+      getWorkbenchKeyboardShortcut(keydown('ArrowLeft', { altKey: true }), other, Windows),
+      'navigate-back'
+    )
+    assert.equal(
+      getWorkbenchKeyboardShortcut(keydown('ArrowRight', { altKey: true }), other, Linux),
+      'navigate-forward'
+    )
     assert.equal(formatWorkbenchShortcutHint('Ctrl+Minus', Windows), 'Ctrl+-')
   })
-
 
   void test('Escape closes the right panel only when no focused control used it first', () => {
     const { calls, handle } = createHandler()
@@ -123,7 +135,10 @@ void describe('Workbench keyboard shortcuts', () => {
       resolve(process.cwd(), 'src/renderer/src/support/useDismissOnWindowInteract.ts'),
       'utf8'
     )
-    assert.match(dismiss, /if \(event\.key !== 'Escape'\) return[\s\S]*?event\.preventDefault\(\)\s*invokeDismiss\(\)/u)
+    assert.match(
+      dismiss,
+      /if \(event\.key !== 'Escape'\) return[\s\S]*?event\.preventDefault\(\)\s*invokeDismiss\(\)/u
+    )
     assert.match(
       dismiss,
       /useEventListener\('keydown', handleDismissEscapeKey, \{\s*capture: true,\s*enable: enabled && escapeKey,/u
@@ -200,7 +215,11 @@ void describe('Workbench keyboard shortcuts', () => {
       'src/renderer/src/components/terminal/WorkbenchTerminalFindBar.tsx',
     ]) {
       const source = readFileSync(resolve(process.cwd(), file), 'utf8')
-      assert.match(source, /primary && !event\.altKey && !event\.shiftKey && event\.code === 'KeyF'/u, file)
+      assert.match(
+        source,
+        /primary && !event\.altKey && !event\.shiftKey && event\.code === 'KeyF'/u,
+        file
+      )
     }
     const instances = readFileSync(
       resolve(process.cwd(), 'src/renderer/src/components/terminal/workbenchTerminalInstances.ts'),
@@ -217,10 +236,19 @@ void describe('Workbench keyboard shortcuts', () => {
     handleOnWindows(keydown('P', { ctrlKey: true, shiftKey: true }))
     // ⌃⇧P 在 macOS 上不是命令面板：Mod 是 ⌘。
     handle(keydown('P', { ctrlKey: true, shiftKey: true }))
-    assert.deepEqual([...calls, ...windowsCalls], ['command-palette', 'quick-open', 'command-palette'])
-    assert.equal(formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['command-palette'], Mac), '⇧⌘P')
+    assert.deepEqual(
+      [...calls, ...windowsCalls],
+      ['command-palette', 'quick-open', 'command-palette']
+    )
     assert.equal(
-      formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['command-palette'], Linux),
+      formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['command-palette'], Mac),
+      '⇧⌘P'
+    )
+    assert.equal(
+      formatWorkbenchShortcutHint(
+        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['command-palette'],
+        Linux
+      ),
       'Ctrl+Shift+P'
     )
   })
@@ -234,7 +262,10 @@ void describe('Workbench keyboard shortcuts', () => {
     const { calls: linuxCalls, handle: handleOnLinux } = createHandler(Linux)
     handleOnLinux(keydown('O', { ctrlKey: true, shiftKey: true }))
     assert.deepEqual([...calls, ...linuxCalls], ['go-to-symbol', 'go-to-symbol'])
-    assert.equal(formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['go-to-symbol'], Mac), '⇧⌘O')
+    assert.equal(
+      formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['go-to-symbol'], Mac),
+      '⇧⌘O'
+    )
     assert.equal(
       formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['go-to-symbol'], Linux),
       'Ctrl+Shift+O'
@@ -265,9 +296,15 @@ void describe('Workbench keyboard shortcuts', () => {
   void test('recognises text entry targets', () => {
     assert.equal(isWorkbenchTextEntryTarget(null), false)
     assert.equal(isWorkbenchTextEntryTarget({ tagName: 'input' } as unknown as EventTarget), true)
-    assert.equal(isWorkbenchTextEntryTarget({ tagName: 'TEXTAREA' } as unknown as EventTarget), true)
     assert.equal(
-      isWorkbenchTextEntryTarget({ tagName: 'DIV', isContentEditable: true } as unknown as EventTarget),
+      isWorkbenchTextEntryTarget({ tagName: 'TEXTAREA' } as unknown as EventTarget),
+      true
+    )
+    assert.equal(
+      isWorkbenchTextEntryTarget({
+        tagName: 'DIV',
+        isContentEditable: true,
+      } as unknown as EventTarget),
       true
     )
     assert.equal(isWorkbenchTextEntryTarget({ tagName: 'BUTTON' } as unknown as EventTarget), false)
@@ -296,8 +333,14 @@ void describe('Workbench keyboard shortcuts', () => {
       'Mod+Ctrl+Shift+K'
     )
     // 其它平台上 Ctrl 就是主修饰键；Win / Super 键单独记。
-    assert.equal(shortcutFromWorkbenchKeyboardEvent(keydown('p', { ctrlKey: true }), Windows), 'Mod+P')
-    assert.equal(shortcutFromWorkbenchKeyboardEvent(keydown('p', { metaKey: true }), Linux), 'Meta+P')
+    assert.equal(
+      shortcutFromWorkbenchKeyboardEvent(keydown('p', { ctrlKey: true }), Windows),
+      'Mod+P'
+    )
+    assert.equal(
+      shortcutFromWorkbenchKeyboardEvent(keydown('p', { metaKey: true }), Linux),
+      'Meta+P'
+    )
   })
 
   void test('records the Space key and dispatches its primary-modifier shortcut', () => {
@@ -319,14 +362,25 @@ void describe('Workbench keyboard shortcuts', () => {
   void test('a Control shortcut recorded on macOS fires on Control, not on Command', () => {
     const keymap = { ...DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP, 'quick-open': 'Ctrl+P' }
 
-    assert.equal(getWorkbenchKeyboardShortcut(keydown('p', { ctrlKey: true }), keymap, Mac), 'quick-open')
+    assert.equal(
+      getWorkbenchKeyboardShortcut(keydown('p', { ctrlKey: true }), keymap, Mac),
+      'quick-open'
+    )
     assert.equal(getWorkbenchKeyboardShortcut(keydown('p', { metaKey: true }), keymap, Mac), null)
     assert.equal(
-      getWorkbenchKeyboardShortcut(keydown('p', { metaKey: true }), DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP, Mac),
+      getWorkbenchKeyboardShortcut(
+        keydown('p', { metaKey: true }),
+        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+        Mac
+      ),
       'quick-open'
     )
     assert.equal(
-      getWorkbenchKeyboardShortcut(keydown('p', { ctrlKey: true }), DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP, Linux),
+      getWorkbenchKeyboardShortcut(
+        keydown('p', { ctrlKey: true }),
+        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+        Linux
+      ),
       'quick-open'
     )
   })

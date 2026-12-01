@@ -81,10 +81,11 @@ export interface WorkbenchFilePanelTreeProps {
   gitDecorations: WorkbenchGitDecorationMap
 }
 
-export interface WorkbenchFilePanelSearchProps extends Pick<
-  WorkbenchProjectSearchEngineOptions,
-  'openTabs' | 'replaceOpenTabContents' | 'onOpenMatch'
-> {
+export interface WorkbenchFilePanelSearchProps
+  extends Pick<
+    WorkbenchProjectSearchEngineOptions,
+    'openTabs' | 'replaceOpenTabContents' | 'onOpenMatch'
+  > {
   /** 输入框里的查找词：按文件名找（searchResult）与项目内容搜索共用。 */
   searchQuery: string
   searchResult: Nullable<WorkbenchSearchEntriesResult>
@@ -208,15 +209,16 @@ export function FilePanel({
   const filePanelRef = useRef<HTMLElement>(null)
   const treeScrollRef = useRef<HTMLDivElement>(null)
   const treeApiRef = useRef<FileTreeApi>(null)
-  const [contextMenu, setContextMenu] = useState<
-    LooseOptional<{
-      x: number
-      y: number
-      entry: WorkbenchDirectoryEntry
-      /** 「添加到聊天」要挂的文件：右键时就定下来，点在多选里是整组里的文件。 */
-      chatFilePaths: string[]
-    }>
-  >(null)
+  const [contextMenu, setContextMenu] =
+    useState<
+      LooseOptional<{
+        x: number
+        y: number
+        entry: WorkbenchDirectoryEntry
+        /** 「添加到聊天」要挂的文件：右键时就定下来，点在多选里是整组里的文件。 */
+        chatFilePaths: string[]
+      }>
+    >(null)
   const [treeClipboard, setTreeClipboard] = useState<Nullable<FileTreeClipboard>>(null)
   useEffect(() => preloadWhenIdle([LazyProjectSearchView]), [])
   const rootTreeEntry = useMemo(

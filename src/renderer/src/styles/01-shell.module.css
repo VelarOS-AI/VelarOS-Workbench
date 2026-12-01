@@ -275,12 +275,12 @@
 }
 
 /* Code and terminal syntax roles stay separate from app interaction/status colors. */
-:global([data-workbench-theme='light-modern']),
-:global([data-velar-theme-scope='light-modern']) {
+:global([data-workbench-theme="light-modern"]),
+:global([data-velar-theme-scope="light-modern"]) {
 }
 
-:global([data-workbench-theme='warm-paper']),
-:global([data-velar-theme-scope='warm-paper']) {
+:global([data-workbench-theme="warm-paper"]),
+:global([data-velar-theme-scope="warm-paper"]) {
   --workbench-editor-hover-keyword: #7c3aed;
   --workbench-editor-hover-builtin-type: #2563eb;
   --workbench-editor-hover-type: #0f766e;
@@ -302,10 +302,10 @@
   color-scheme: light;
 }
 
-:global([data-workbench-theme='dark-modern']),
-:global([data-workbench-theme='midnight-blue']),
-:global([data-velar-theme-scope='dark-modern']),
-:global([data-velar-theme-scope='midnight-blue']) {
+:global([data-workbench-theme="dark-modern"]),
+:global([data-workbench-theme="midnight-blue"]),
+:global([data-velar-theme-scope="dark-modern"]),
+:global([data-velar-theme-scope="midnight-blue"]) {
   --workbench-editor-hover-keyword: #cf8efa;
   --workbench-editor-hover-builtin-type: #4da6ff;
   --workbench-editor-hover-type: #56c3d6;
@@ -333,8 +333,8 @@
 }
 
 /* Midnight Blue: navy chrome, lifted panels, and a saturated editor palette. */
-:global([data-workbench-theme='midnight-blue']),
-:global([data-velar-theme-scope='midnight-blue']) {
+:global([data-workbench-theme="midnight-blue"]),
+:global([data-velar-theme-scope="midnight-blue"]) {
   --workbench-editor-hover-keyword: #c792ea;
   --workbench-editor-hover-builtin-type: #82aaff;
   --workbench-editor-hover-type: #89ddff;
@@ -355,7 +355,7 @@
   --workbench-terminal-ansi-bright-black: #94b1de;
 }
 
-:global([data-workbench-density='compact']) {
+:global([data-workbench-density="compact"]) {
   --workbench-radius-xs: 2px;
   --workbench-radius-sm: 4px;
   --workbench-radius: 6px;
@@ -378,7 +378,7 @@
   --workbench-settings-theme-card-padding: 7px;
 }
 
-:global([data-workbench-density='comfortable']) {
+:global([data-workbench-density="comfortable"]) {
   --workbench-radius-xs: 4px;
   --workbench-radius-sm: 7px;
   --workbench-radius: 8px;
@@ -401,78 +401,78 @@
   --workbench-settings-theme-card-padding: 12px;
 }
 
-.workbenchShell[data-standalone='true'] {
+.workbenchShell[data-standalone="true"] {
   /* Space was wasted with a drag-only stripe; draggable regions live on top chrome rows instead. */
   padding-top: 0;
   box-sizing: border-box;
 }
 
-.workbenchShell[data-standalone='true'][data-workbench-theme='dark-modern'],
-.workbenchShell[data-standalone='true'][data-workbench-theme='midnight-blue'] {
+.workbenchShell[data-standalone="true"][data-workbench-theme="dark-modern"],
+.workbenchShell[data-standalone="true"][data-workbench-theme="midnight-blue"] {
 }
 
 /* macOS hiddenInset：原生红绿灯的位置由左侧现有标题行让出，不再单独占一条顶栏。
  * 全屏时 data-mac-title-inset 为 false，这些空位随红绿灯一起收回。 */
-.workbenchShell[data-standalone='true'][data-mac-title-inset='true'] .workbenchSettingsHeader {
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .workbenchSettingsHeader {
   padding-left: 76px;
 }
 
-.workbenchShell[data-standalone='true'][data-mac-title-inset='true'] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .leftToolRailColumn {
   padding-top: 36px;
 }
 
-.workbenchShell[data-standalone='true'][data-mac-title-inset='true'] .filePanelProjectHeader,
-.workbenchShell[data-standalone='true'][data-mac-title-inset='true'] .embeddedFilePane .panelHeader,
-.workbenchShell[data-standalone='true'][data-mac-title-inset='true']
-  .embeddedKernelRoot[data-file-panel-open='false']
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .filePanelProjectHeader,
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .embeddedFilePane .panelHeader,
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+  .embeddedKernelRoot[data-file-panel-open="false"]
   .editorTabBar {
   padding-left: calc(76px - var(--workbench-left-rail-width));
 }
 
 /* Windows and Linux retain their native window frame. Workbench's own IDE toolbar stays an
  * application surface there instead of becoming a second draggable title bar. */
-.workbenchShell[data-standalone='true'][data-host-platform='windows'] .filePanelProjectHeader,
-.workbenchShell[data-standalone='true'][data-host-platform='windows'] .panelHeader,
-.workbenchShell[data-standalone='true'][data-host-platform='windows'] .leftToolRailColumn,
-.workbenchShell[data-standalone='true'][data-host-platform='linux'] .filePanelProjectHeader,
-.workbenchShell[data-standalone='true'][data-host-platform='linux'] .panelHeader,
-.workbenchShell[data-standalone='true'][data-host-platform='linux'] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"][data-host-platform="windows"] .filePanelProjectHeader,
+.workbenchShell[data-standalone="true"][data-host-platform="windows"] .panelHeader,
+.workbenchShell[data-standalone="true"][data-host-platform="windows"] .leftToolRailColumn,
+.workbenchShell[data-standalone="true"][data-host-platform="linux"] .filePanelProjectHeader,
+.workbenchShell[data-standalone="true"][data-host-platform="linux"] .panelHeader,
+.workbenchShell[data-standalone="true"][data-host-platform="linux"] .leftToolRailColumn {
   -webkit-app-region: no-drag;
 }
 
 /* Flush outer seams at pane corners (no divider strokes along sidebar/editor/status joints). */
-.workbenchShell[data-standalone='true'] .leftToolPane {
+.workbenchShell[data-standalone="true"] .leftToolPane {
   border-right: none;
 }
 
-.workbenchShell[data-standalone='true'] .ideRightPane,
-.workbenchShell[data-standalone='true'] .rightToolPanel,
-.workbenchShell[data-standalone='true'] .rightToolRail {
+.workbenchShell[data-standalone="true"] .ideRightPane,
+.workbenchShell[data-standalone="true"] .rightToolPanel,
+.workbenchShell[data-standalone="true"] .rightToolRail {
   border-left: none;
 }
 
-.workbenchShell[data-standalone='true'] .statusBar {
+.workbenchShell[data-standalone="true"] .statusBar {
   border-top: none;
 }
 
-.workbenchShell[data-standalone='true'] .filePanelHeaderActions,
-.workbenchShell[data-standalone='true'] .panelHeader {
+.workbenchShell[data-standalone="true"] .filePanelHeaderActions,
+.workbenchShell[data-standalone="true"] .panelHeader {
   border-bottom: none;
 }
 
-.workbenchShell[data-standalone='true'] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"] .leftToolRailColumn {
   border-right: none;
 }
 
-.workbenchShell[data-standalone='true'] .rightToolStrip {
+.workbenchShell[data-standalone="true"] .rightToolStrip {
   border-left: none;
 }
 
-.workbenchShell[data-standalone='true'] .toolWindowHeader {
+.workbenchShell[data-standalone="true"] .toolWindowHeader {
   border-bottom: none;
 }
 
-.workbenchShell[data-standalone='true'] .bottomToolHeader {
+.workbenchShell[data-standalone="true"] .bottomToolHeader {
   border-bottom: none;
   background: var(--workbench-toolbar);
 }

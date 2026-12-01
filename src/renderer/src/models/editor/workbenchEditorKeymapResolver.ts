@@ -161,7 +161,8 @@ function eventSignatures(
   }
   const { key } = event
   if (key === ' ') return [workbenchEditorChordSignature({ ...modifiers, key: 'Space' })]
-  if (NamedKeys.has(key) || /^F\d{1,2}$/u.test(key)) return [workbenchEditorChordSignature({ ...modifiers, key })]
+  if (NamedKeys.has(key) || /^F\d{1,2}$/u.test(key))
+    return [workbenchEditorChordSignature({ ...modifiers, key })]
 
   const base = baseKeyCharacter(event)
 

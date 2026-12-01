@@ -147,7 +147,10 @@ export function WorkbenchRunConfigurationsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={styles.dialog} data-workbench-run-configuration={selected?.id ?? undefined}>
+      <DialogContent
+        className={styles.dialog}
+        data-workbench-run-configuration={selected?.id ?? undefined}
+      >
         <DialogHeader>
           <DialogTitle>{t('workbench.runConfigurationsDialogTitle')}</DialogTitle>
           <DialogDescription>{t('workbench.runConfigurationsDialogDescription')}</DialogDescription>

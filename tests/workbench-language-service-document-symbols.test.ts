@@ -57,7 +57,8 @@ const Shapes = [
 /** 大纲的样子：每行「缩进 名字 [种类] 行:列」。 */
 function outline(symbols: readonly WorkbenchLanguageServiceDocumentSymbol[]): string[] {
   return symbols.map(
-    (symbol) => `${'  '.repeat(symbol.depth)}${symbol.name} [${symbol.kind}] ${symbol.line}:${symbol.column}`
+    (symbol) =>
+      `${'  '.repeat(symbol.depth)}${symbol.name} [${symbol.kind}] ${symbol.line}:${symbol.column}`
   )
 }
 
@@ -101,7 +102,13 @@ void describe('document symbols (outline)', () => {
       // 范围盖住整个声明：光标在类的方法体里时，类与方法都算「包着光标」。
       const circle = result.symbols.find((symbol) => symbol.name === 'Circle')
       assert.deepEqual([circle?.range.startLine, circle?.range.endLine], [18, 28])
-      const area = result.symbols.find((symbol) => symbol.name === 'area' && symbol.kind === 'method' && symbol.depth === 1 && symbol.line === 24)
+      const area = result.symbols.find(
+        (symbol) =>
+          symbol.name === 'area' &&
+          symbol.kind === 'method' &&
+          symbol.depth === 1 &&
+          symbol.line === 24
+      )
       assert.deepEqual([area?.range.startLine, area?.range.endLine], [24, 27])
     } finally {
       await project.dispose()
@@ -127,7 +134,8 @@ void describe('document symbols (outline)', () => {
 
   void test('JavaScript and JSX files have an outline too', async () => {
     const project = await createLanguageProject({
-      'app.jsx': 'export function App() {\n  const title = "hi"\n  return <h1>{title}</h1>\n}\n\nclass Store {\n  load() {}\n}\n',
+      'app.jsx':
+        'export function App() {\n  const title = "hi"\n  return <h1>{title}</h1>\n}\n\nclass Store {\n  load() {}\n}\n',
     })
     try {
       const result = await project.services.getDocumentSymbols({

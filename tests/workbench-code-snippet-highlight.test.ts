@@ -23,7 +23,10 @@ describe('search result code snippets', () => {
       theme: 'light-modern',
       query: 'calc',
     })
-    expect(tokens.filter((token) => token.match).map((token) => token.text)).toEqual(['calc', 'Calc'])
+    expect(tokens.filter((token) => token.match).map((token) => token.text)).toEqual([
+      'calc',
+      'Calc',
+    ])
     const rest = tokens.find((token) => token.text === 'ulator')
     const marked = tokens.find((token) => token.text === 'Calc')
     expect(rest?.style?.color).toBe(marked?.style?.color)
@@ -38,7 +41,11 @@ describe('search result code snippets', () => {
     expect(truncated[0]).toEqual({ text: '...' })
     expect(truncated.at(-1)).toEqual({ text: '...' })
     expect(
-      highlightWorkbenchCodeSnippet({ path: 'notes.unknown', text: 'plain words', theme: 'light-modern' })
+      highlightWorkbenchCodeSnippet({
+        path: 'notes.unknown',
+        text: 'plain words',
+        theme: 'light-modern',
+      })
     ).toEqual([{ text: 'plain words' }])
   })
 

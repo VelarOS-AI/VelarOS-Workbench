@@ -31,17 +31,18 @@ export function resolveWorkbenchGoalAutoContinue(input: {
   consecutiveAutoRounds: number
 }): WorkbenchGoalAutoContinueDecision {
   if (
-    !input.runCompleted
-    || input.msSinceRunFinished > WorkbenchGoalAutoContinueWindowMs
-    || input.hasQueuedUserInput
-    || !input.goal
-    || input.goal.metadata?.goalStatus !== 'active'
+    !input.runCompleted ||
+    input.msSinceRunFinished > WorkbenchGoalAutoContinueWindowMs ||
+    input.hasQueuedUserInput ||
+    !input.goal ||
+    input.goal.metadata?.goalStatus !== 'active'
   )
     return { kind: 'skip' }
 
   const objective = input.goal.content.trim()
   if (!objective) return { kind: 'skip' }
-  if (input.consecutiveAutoRounds >= WorkbenchGoalAutoContinueRoundLimit) return { kind: 'round-limit' }
+  if (input.consecutiveAutoRounds >= WorkbenchGoalAutoContinueRoundLimit)
+    return { kind: 'round-limit' }
 
   return { kind: 'continue', objective }
 }

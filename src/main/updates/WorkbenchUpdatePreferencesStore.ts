@@ -3,10 +3,7 @@ import { dirname, join } from 'node:path'
 
 import { isPlainObject } from '@velaros-ai/velaros/core'
 
-import {
-  isWorkbenchUpdateChannel,
-  type WorkbenchUpdateChannel,
-} from '../../shared/workbenchUpdate'
+import { isWorkbenchUpdateChannel, type WorkbenchUpdateChannel } from '../../shared/workbenchUpdate'
 
 interface WorkbenchUpdatePreferencesFileV2 {
   readonly version: 2

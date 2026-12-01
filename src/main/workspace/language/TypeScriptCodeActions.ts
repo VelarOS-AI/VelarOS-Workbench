@@ -1,6 +1,14 @@
 import * as ts from 'typescript'
 
-import { type WorkbenchLanguageServiceCodeAction, type WorkbenchLanguageServiceCodeActionResolveData, type WorkbenchLanguageServiceEditFormat, type WorkbenchLanguageServiceFileEdit, type WorkbenchLanguageServiceNewFile, type WorkbenchLanguageServicePosition, type WorkbenchLanguageServiceTextEdit } from '@shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCodeAction,
+  type WorkbenchLanguageServiceCodeActionResolveData,
+  type WorkbenchLanguageServiceEditFormat,
+  type WorkbenchLanguageServiceFileEdit,
+  type WorkbenchLanguageServiceNewFile,
+  type WorkbenchLanguageServicePosition,
+  type WorkbenchLanguageServiceTextEdit,
+} from '@shared/contracts/workbench'
 import { DefaultWorkbenchTabSize, detectWorkbenchIndentation } from '@shared/workbenchIndentation'
 
 import {
@@ -105,12 +113,14 @@ function omitsSemicolons(sourceFile: ts.SourceFile | undefined): boolean {
 }
 
 /** 文件里已经有 import 就照它的引号写（TypeScript 自己看）；一个都没有时用补全自动导入的那种。 */
-function quotePreferenceFor(sourceFile: ts.SourceFile | undefined): ts.UserPreferences['quotePreference'] {
+function quotePreferenceFor(
+  sourceFile: ts.SourceFile | undefined
+): ts.UserPreferences['quotePreference'] {
   const hasModuleSpecifier = sourceFile?.statements.some(
     (statement) =>
-      (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))
-      && !!statement.moduleSpecifier
-      && ts.isStringLiteral(statement.moduleSpecifier)
+      (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+      !!statement.moduleSpecifier &&
+      ts.isStringLiteral(statement.moduleSpecifier)
   )
   return hasModuleSpecifier ? 'auto' : WorkbenchTypeScriptUserPreferences.quotePreference
 }
@@ -119,7 +129,9 @@ function formatCodeSettingsFor(write: TypeScriptWriteFormat): ts.FormatCodeSetti
   return {
     ...buildWorkbenchTypeScriptFormatCodeSettings(write.format),
     // 看准了不写分号才明说去掉；否则交给 TypeScript 自己看（写分号的文件、看不出来的文件都是这样）。
-    semicolons: write.removeSemicolons ? ts.SemicolonPreference.Remove : ts.SemicolonPreference.Ignore,
+    semicolons: write.removeSemicolons
+      ? ts.SemicolonPreference.Remove
+      : ts.SemicolonPreference.Ignore,
   }
 }
 
@@ -127,13 +139,20 @@ function formatCodeSettingsFor(write: TypeScriptWriteFormat): ts.FormatCodeSetti
 function requestWriteFormat(context: TypeScriptEditContext): TypeScriptWriteFormat {
   return {
     format: context.format,
-    removeSemicolons: omitsSemicolons(context.service.getProgram()?.getSourceFile(context.fileName)),
+    removeSemicolons: omitsSemicolons(
+      context.service.getProgram()?.getSourceFile(context.fileName)
+    ),
   }
 }
 
 function writeFormatKey(write: TypeScriptWriteFormat): string {
   const settings = formatCodeSettingsFor(write)
-  return [settings.convertTabsToSpaces, settings.indentSize, settings.tabSize, write.removeSemicolons].join(':')
+  return [
+    settings.convertTabsToSpaces,
+    settings.indentSize,
+    settings.tabSize,
+    write.removeSemicolons,
+  ].join(':')
 }
 
 /** 语言服务写代码时的排版与偏好：缩进跟编辑器里这个文件的，分号、引号跟文件现有的写法。 */
@@ -218,10 +237,13 @@ export function mapTypeScriptFileChanges(
     if (!recompute || key === writeFormatKey(requestWrite)) return fileChange
     if (!recomputed.has(key)) recomputed.set(key, recompute(formatCodeSettingsFor(write)) ?? null)
     return (
-      recomputed.get(key)?.find(
-        (candidate) =>
-          candidate.fileName === fileChange.fileName && !candidate.isNewFile === !fileChange.isNewFile
-      ) ?? fileChange
+      recomputed
+        .get(key)
+        ?.find(
+          (candidate) =>
+            candidate.fileName === fileChange.fileName &&
+            !candidate.isNewFile === !fileChange.isNewFile
+        ) ?? fileChange
     )
   }
 
@@ -322,8 +344,9 @@ export function buildTypeScriptQuickFixes(
   const { service, fileName } = context
   const diagnostics = collectFixableDiagnostics(context)
   const targets = diagnostics
-    .filter((diagnostic) =>
-      diagnostic.start <= range.end && diagnostic.start + diagnostic.length >= range.start
+    .filter(
+      (diagnostic) =>
+        diagnostic.start <= range.end && diagnostic.start + diagnostic.length >= range.start
     )
     .sort((left, right) => left.category - right.category || left.start - right.start)
     .slice(0, MaxQuickFixDiagnostics)
@@ -382,8 +405,8 @@ export function buildTypeScriptQuickFixes(
       // 文件里只有这一处，「全部修复」和上面那一项是一回事。
       const hasSibling = diagnostics.some(
         (diagnostic) =>
-          diagnostic.code === target.code
-          && (diagnostic.start !== target.start || diagnostic.length !== target.length)
+          diagnostic.code === target.code &&
+          (diagnostic.start !== target.start || diagnostic.length !== target.length)
       )
       if (!hasSibling) continue
       seenFixIds.add(fixId)
@@ -471,7 +494,9 @@ function applyTextChanges(content: string, textChanges: readonly ts.TextChange[]
   let next = content
   for (const change of mergeTextChangesAtSameOffset(textChanges).reverse())
     next =
-      next.slice(0, change.span.start) + change.newText + next.slice(change.span.start + change.span.length)
+      next.slice(0, change.span.start) +
+      change.newText +
+      next.slice(change.span.start + change.span.length)
   return next
 }
 

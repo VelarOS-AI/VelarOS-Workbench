@@ -8,7 +8,10 @@ import {
   buildWorkbenchQuickOpenSymbolItems,
   findWorkbenchSymbolIndexAtPosition,
 } from '../src/renderer/src/models/layout/workbenchQuickOpenSymbols'
-import { type WorkbenchLanguageServiceDocumentSymbol, type WorkbenchLanguageServiceDocumentSymbolKind } from '../src/shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceDocumentSymbol,
+  type WorkbenchLanguageServiceDocumentSymbolKind,
+} from '../src/shared/contracts/workbench'
 
 function symbol(
   name: string,
@@ -24,7 +27,12 @@ function symbol(
     line: startLine,
     column: 3 + depth * 2,
     // 一行的声明到行尾，多行的到收尾那个括号。
-    range: { startLine, startColumn: 1 + depth * 2, endLine, endColumn: startLine === endLine ? 80 : 2 },
+    range: {
+      startLine,
+      startColumn: 1 + depth * 2,
+      endLine,
+      endColumn: startLine === endLine ? 80 : 2,
+    },
   }
 }
 
@@ -53,7 +61,12 @@ const names = (query: string): string[] =>
 
 void describe('go to symbol in file', () => {
   void test('@ switches Quick Open to the symbols of the current file', () => {
-    assert.deepEqual(parseWorkbenchQuickOpenQuery('@'), { mode: 'symbols', text: '', line: null, column: null })
+    assert.deepEqual(parseWorkbenchQuickOpenQuery('@'), {
+      mode: 'symbols',
+      text: '',
+      line: null,
+      column: null,
+    })
     assert.deepEqual(parseWorkbenchQuickOpenQuery(' @ area '), {
       mode: 'symbols',
       text: 'area',
@@ -70,7 +83,10 @@ void describe('go to symbol in file', () => {
     const { items, truncated } = buildWorkbenchQuickOpenSymbolItems({ symbols: Symbols, query: '' })
     assert.equal(truncated, false)
     assert.deepEqual(
-      items.map((item) => `${'  '.repeat(item.depth)}${item.name} <${item.container}> ${item.kind} ${item.line}`),
+      items.map(
+        (item) =>
+          `${'  '.repeat(item.depth)}${item.name} <${item.container}> ${item.kind} ${item.line}`
+      ),
       [
         'Shape <> interface 3',
         '  area <Shape> method 4',
@@ -85,7 +101,10 @@ void describe('go to symbol in file', () => {
         'LIMIT <> constant 30',
       ]
     )
-    assert.deepEqual(items.map((item) => item.index), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    assert.deepEqual(
+      items.map((item) => item.index),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    )
   })
 
   void test('a query filters by name, fuzzily, and lists matches flat with their container', () => {
@@ -102,7 +121,10 @@ void describe('go to symbol in file', () => {
   void test('a second word may name the container; a container match alone does not list its members', () => {
     // 「Circle 里的 area」：第一段落在外层名字上，第二段落在名字上。
     assert.deepEqual(names('circle area'), ['Circle › area'])
-    const [item] = buildWorkbenchQuickOpenSymbolItems({ symbols: Symbols, query: 'circle area' }).items
+    const [item] = buildWorkbenchQuickOpenSymbolItems({
+      symbols: Symbols,
+      query: 'circle area',
+    }).items
     assert.deepEqual(item?.nameMatches, [0, 1, 2, 3])
     assert.deepEqual(item?.containerMatches, [0, 1, 2, 3, 4, 5])
 
@@ -112,14 +134,19 @@ void describe('go to symbol in file', () => {
   })
 
   void test('long outlines are cut and say so', () => {
-    const many = Array.from({ length: 30 }, (_, index) => symbol(`fn${index}`, 'function', 0, index + 1, index + 1))
+    const many = Array.from({ length: 30 }, (_, index) =>
+      symbol(`fn${index}`, 'function', 0, index + 1, index + 1)
+    )
     const all = buildWorkbenchQuickOpenSymbolItems({ symbols: many, query: '', limit: 10 })
     assert.equal(all.items.length, 10)
     assert.equal(all.truncated, true)
     const filtered = buildWorkbenchQuickOpenSymbolItems({ symbols: many, query: 'fn1', limit: 10 })
     assert.equal(filtered.items.length, 10)
     assert.equal(filtered.truncated, true)
-    assert.equal(buildWorkbenchQuickOpenSymbolItems({ symbols: many, query: 'fn29', limit: 10 }).truncated, false)
+    assert.equal(
+      buildWorkbenchQuickOpenSymbolItems({ symbols: many, query: 'fn29', limit: 10 }).truncated,
+      false
+    )
   })
 
   void test('the list opens on the symbol the cursor is in', () => {
@@ -142,13 +169,30 @@ void describe('go to symbol in file', () => {
 
   void test('every symbol kind has an icon', () => {
     const kinds: WorkbenchLanguageServiceDocumentSymbolKind[] = [
-      'class', 'constant', 'constructor', 'enum', 'enum-member', 'function', 'interface',
-      'method', 'module', 'property', 'symbol', 'type', 'variable',
+      'class',
+      'constant',
+      'constructor',
+      'enum',
+      'enum-member',
+      'function',
+      'interface',
+      'method',
+      'module',
+      'property',
+      'symbol',
+      'type',
+      'variable',
     ]
     for (const kind of kinds)
       assert.match(workbenchDocumentSymbolGlyphMask(kind), /^url\("data:image\/svg\+xml,/u, kind)
     // 类与接口、函数与方法各有各的图形。
-    assert.notEqual(workbenchDocumentSymbolGlyphMask('class'), workbenchDocumentSymbolGlyphMask('interface'))
-    assert.notEqual(workbenchDocumentSymbolGlyphMask('function'), workbenchDocumentSymbolGlyphMask('method'))
+    assert.notEqual(
+      workbenchDocumentSymbolGlyphMask('class'),
+      workbenchDocumentSymbolGlyphMask('interface')
+    )
+    assert.notEqual(
+      workbenchDocumentSymbolGlyphMask('function'),
+      workbenchDocumentSymbolGlyphMask('method')
+    )
   })
 })

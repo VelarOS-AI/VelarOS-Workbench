@@ -18,7 +18,7 @@ export function useWorkbenchUpdate(): Result<WorkbenchUpdateState> | null {
     const unsubscribe = window.velarosWorkbenchUpdate.onChanged(apply)
     void window.velarosWorkbenchUpdate.getState().then(apply, (error: unknown) => {
       if (!active) return
-      setState((current) => current?.ok ? current : Result.fail<WorkbenchUpdateState>(error))
+      setState((current) => (current?.ok ? current : Result.fail<WorkbenchUpdateState>(error)))
     })
     return () => {
       active = false

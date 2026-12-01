@@ -16,13 +16,19 @@ import type { WorkbenchThemeId } from '../src/renderer/src/models/workbenchPrefe
 function autocompleteThemeRules(theme: WorkbenchThemeId): string {
   const state = EditorState.create({ extensions: [getWorkbenchCodeMirrorAutocompleteTheme(theme)] })
   const css = readFileSync(
-    new URL('../src/renderer/src/styles/11-editor-tooltips.module.css', import.meta.url), 'utf8'
+    new URL('../src/renderer/src/styles/11-editor-tooltips.module.css', import.meta.url),
+    'utf8'
   )
   const dark = state.facet(EditorView.darkTheme)
-  return css.split('}').filter((rule) =>
-    rule.includes('.codeMirrorEditor :global(') ||
-    (dark && rule.includes(".codeMirrorEditor[data-code-theme-dark='true'] :global("))
-  ).map((rule) => `${rule.trim()}}`).join('\n')
+  return css
+    .split('}')
+    .filter(
+      (rule) =>
+        rule.includes('.codeMirrorEditor :global(') ||
+        (dark && rule.includes(".codeMirrorEditor[data-code-theme-dark='true'] :global("))
+    )
+    .map((rule) => `${rule.trim()}}`)
+    .join('\n')
 }
 
 void test('completion geometry follows editor metrics instead of a fixed popup scale', () => {
@@ -43,7 +49,8 @@ void test('completion selection uses the live theme background without a left st
   for (const rules of [light, dark]) {
     assert.match(rules, /var\(--workbench-theme-color\)/u)
     assert.match(rules, /var\(--workbench-editor-tooltip-bg, var\(--workbench-bg\)\)/u)
-    const selection = rules.match(/\[role="option"\]\[aria-selected="true"\]\) \{([^}]+)\}/u)?.[1] ?? ''
+    const selection =
+      rules.match(/\[role="option"\]\[aria-selected="true"\]\) \{([^}]+)\}/u)?.[1] ?? ''
     assert.match(selection, /background-color: color-mix\(/u)
     assert.doesNotMatch(selection, /box-shadow:|border-left:/u)
   }
@@ -55,11 +62,22 @@ void test('completion kinds use semantic icons instead of letter badges', () => 
   const rules = autocompleteThemeRules('light-modern')
 
   assert.match(rules, /cm-completionIcon::after[^}]*content: none/u)
-  for (const kind of ['function', 'keyword', 'class', 'variable', 'snippet', 'folder', 'parameter']) {
+  for (const kind of [
+    'function',
+    'keyword',
+    'class',
+    'variable',
+    'snippet',
+    'folder',
+    'parameter',
+  ]) {
     assert.match(rules, new RegExp(`cm-completionIcon-${kind}[^}]*background-image: url`, 'u'))
   }
   assert.match(rules, /cm-completionIcon-method[^}]*node-method\.svg/u)
-  assert.match(autocompleteThemeRules('dark-modern'), /cm-completionIcon-method[^}]*node-method_dark\.svg/u)
+  assert.match(
+    autocompleteThemeRules('dark-modern'),
+    /cm-completionIcon-method[^}]*node-method_dark\.svg/u
+  )
 })
 
 void test('file tree uses JetBrains icons for explicit mappings and Workbench icons elsewhere', () => {
@@ -68,15 +86,32 @@ void test('file tree uses JetBrains icons for explicit mappings and Workbench ic
   assert.equal(getWorkbenchJetBrainsFileIcon('project.toml', 'config'), 'file-toml')
   assert.equal(getWorkbenchJetBrainsFileIcon('Dockerfile', 'generic'), 'file-docker')
   for (const [file, variant] of [
-    ['README.md', 'markdown'], ['sample.txt', 'text'], ['sample.png', 'image'],
-    ['sample.zip', 'archive'], ['sample.yaml', 'yaml'], ['sample.ini', 'config'],
-    ['.gitignore', 'gitignore'], ['package-lock.json', 'lock'], ['sample.patch', 'patch'],
-    ['sample.csv', 'csv'], ['sample.xlsx', 'spreadsheet'],
-    ['main.go', 'go'], ['main.rs', 'rust'], ['Main.kt', 'kotlin'], ['main.dart', 'dart'],
-    ['script.vel', 'velarscript'], ['shader.glsl', 'glsl'], ['script.rb', 'code'],
-    ['report.pdf', 'pdf'], ['document.docx', 'document'], ['slides.pptx', 'presentation'],
-    ['sound.mp3', 'audio'], ['video.mp4', 'video'], ['sample.unknown', 'generic'],
-    ['constructor', 'constructor'], ['unknown', null],
+    ['README.md', 'markdown'],
+    ['sample.txt', 'text'],
+    ['sample.png', 'image'],
+    ['sample.zip', 'archive'],
+    ['sample.yaml', 'yaml'],
+    ['sample.ini', 'config'],
+    ['.gitignore', 'gitignore'],
+    ['package-lock.json', 'lock'],
+    ['sample.patch', 'patch'],
+    ['sample.csv', 'csv'],
+    ['sample.xlsx', 'spreadsheet'],
+    ['main.go', 'go'],
+    ['main.rs', 'rust'],
+    ['Main.kt', 'kotlin'],
+    ['main.dart', 'dart'],
+    ['script.vel', 'velarscript'],
+    ['shader.glsl', 'glsl'],
+    ['script.rb', 'code'],
+    ['report.pdf', 'pdf'],
+    ['document.docx', 'document'],
+    ['slides.pptx', 'presentation'],
+    ['sound.mp3', 'audio'],
+    ['video.mp4', 'video'],
+    ['sample.unknown', 'generic'],
+    ['constructor', 'constructor'],
+    ['unknown', null],
   ] as const) {
     assert.equal(getWorkbenchJetBrainsFileIcon(file, variant), null, file)
   }
@@ -84,9 +119,15 @@ void test('file tree uses JetBrains icons for explicit mappings and Workbench ic
 
 void test('JavaScript, TypeScript, JSX, TSX and JSON keep their Workbench file icons', () => {
   for (const [file, variant] of [
-    ['main.js', 'javascript'], ['build.mjs', 'javascript'], ['config.cjs', 'javascript'],
-    ['main.jsx', 'jsx'], ['main.tsx', 'tsx'], ['main.ts', 'typescript'],
-    ['types.mts', 'typescript'], ['types.cts', 'typescript'], ['package.json', 'json'],
+    ['main.js', 'javascript'],
+    ['build.mjs', 'javascript'],
+    ['config.cjs', 'javascript'],
+    ['main.jsx', 'jsx'],
+    ['main.tsx', 'tsx'],
+    ['main.ts', 'typescript'],
+    ['types.mts', 'typescript'],
+    ['types.cts', 'typescript'],
+    ['package.json', 'json'],
     ['tsconfig.jsonc', 'json'],
   ] as const) {
     assert.equal(getWorkbenchJetBrainsFileIcon(file, variant), null, file)

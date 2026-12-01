@@ -20,9 +20,7 @@ import {
 const RevisionA = 'a'.repeat(64)
 const RevisionB = 'b'.repeat(64)
 
-function graphResponse(
-  overrides: Partial<VelarLogicGraphResponse> = {}
-): VelarLogicGraphResponse {
+function graphResponse(overrides: Partial<VelarLogicGraphResponse> = {}): VelarLogicGraphResponse {
   return {
     protocolVersion: 1,
     mode: 'snapshot',
@@ -77,25 +75,26 @@ void describe('Workbench Velar compiler graph consumer', () => {
     const snapshot = applyVelarLogicGraphResponse(null, parsed)
     assert.ok(snapshot)
 
-    const patch = parseVelarLogicGraphResponse(graphResponse({
-      mode: 'patch',
-      revision: RevisionB,
-      baseRevision: RevisionA,
-      nodes: [{ id: 'state:ready', kind: 'state', name: 'ready', path: 'main.vel' }],
-      edges: [{ id: 'reads:ready', kind: 'reads', from: 'function:run', to: 'state:ready' }],
-      removedNodeIds: [],
-      removedEdgeIds: [],
-      activity: { strategy: 'affected-modules', modulesVisited: 1 },
-    }))
+    const patch = parseVelarLogicGraphResponse(
+      graphResponse({
+        mode: 'patch',
+        revision: RevisionB,
+        baseRevision: RevisionA,
+        nodes: [{ id: 'state:ready', kind: 'state', name: 'ready', path: 'main.vel' }],
+        edges: [{ id: 'reads:ready', kind: 'reads', from: 'function:run', to: 'state:ready' }],
+        removedNodeIds: [],
+        removedEdgeIds: [],
+        activity: { strategy: 'affected-modules', modulesVisited: 1 },
+      })
+    )
     assert.ok(patch)
     const updated = applyVelarLogicGraphResponse(snapshot, patch)
     assert.ok(updated)
     assert.equal(updated.revision, RevisionB)
-    assert.deepEqual(updated.nodes.map((node) => node.id), [
-      'module:main',
-      'function:run',
-      'state:ready',
-    ])
+    assert.deepEqual(
+      updated.nodes.map((node) => node.id),
+      ['module:main', 'function:run', 'state:ready']
+    )
 
     const view = velarLogicGraphForWorkbench('/project', updated)
     const run = view.nodes.find((node) => node.id === 'function:run')
@@ -105,26 +104,40 @@ void describe('Workbench Velar compiler graph consumer', () => {
     )
     assert.equal(run?.context, 'Order checkout')
     assert.equal(view.edges.length, 2)
-
   })
 
   void test('rejects unsafe, duplicate, or unbounded protocol data', () => {
-    assert.equal(parseVelarLogicGraphResponse(graphResponse({
-      nodes: [{ id: 'outside', kind: 'module', name: 'outside', path: '../secret.vel' }],
-    })), null)
-    assert.equal(parseVelarLogicGraphResponse(graphResponse({
-      nodes: [
-        { id: 'same', kind: 'module', name: 'a' },
-        { id: 'same', kind: 'function', name: 'b' },
-      ],
-    })), null)
-    assert.equal(parseVelarLogicGraphResponse(graphResponse({
-      nodes: Array.from({ length: 20_001 }, (_, index) => ({
-        id: `node:${index}`,
-        kind: 'function',
-        name: `node${index}`,
-      })),
-    })), null)
+    assert.equal(
+      parseVelarLogicGraphResponse(
+        graphResponse({
+          nodes: [{ id: 'outside', kind: 'module', name: 'outside', path: '../secret.vel' }],
+        })
+      ),
+      null
+    )
+    assert.equal(
+      parseVelarLogicGraphResponse(
+        graphResponse({
+          nodes: [
+            { id: 'same', kind: 'module', name: 'a' },
+            { id: 'same', kind: 'function', name: 'b' },
+          ],
+        })
+      ),
+      null
+    )
+    assert.equal(
+      parseVelarLogicGraphResponse(
+        graphResponse({
+          nodes: Array.from({ length: 20_001 }, (_, index) => ({
+            id: `node:${index}`,
+            kind: 'function',
+            name: `node${index}`,
+          })),
+        })
+      ),
+      null
+    )
   })
 
   void test('composes nested Velar projects in workspace-relative coordinates', () => {
@@ -147,24 +160,30 @@ void describe('Workbench Velar compiler graph consumer', () => {
     assert.deepEqual(getWorkbenchVelarDefaultScopePaths(['apps/server'], 'apps/server'), [
       'apps/server',
     ])
-    assert.deepEqual(
-      selectWorkbenchVelarProjectRoots(projectRoots, ['apps'], null),
-      ['apps/server', 'apps/web']
-    )
+    assert.deepEqual(selectWorkbenchVelarProjectRoots(projectRoots, ['apps'], null), [
+      'apps/server',
+      'apps/web',
+    ])
     assert.deepEqual(
       selectWorkbenchVelarProjectRoots(projectRoots, ['packages/blocks/tools'], null),
       ['packages/blocks']
     )
 
-    const server = applyVelarLogicGraphResponse(null, graphResponse({
-      rootUri: 'file:///workspace/apps/server',
-      nodes: graphResponse().nodes.map((node) => ({ ...node, path: 'src/main.vel' })),
-    }))
-    const web = applyVelarLogicGraphResponse(null, graphResponse({
-      rootUri: 'file:///workspace/apps/web',
-      revision: RevisionB,
-      nodes: graphResponse().nodes.map((node) => ({ ...node, path: 'src/main.vel' })),
-    }))
+    const server = applyVelarLogicGraphResponse(
+      null,
+      graphResponse({
+        rootUri: 'file:///workspace/apps/server',
+        nodes: graphResponse().nodes.map((node) => ({ ...node, path: 'src/main.vel' })),
+      })
+    )
+    const web = applyVelarLogicGraphResponse(
+      null,
+      graphResponse({
+        rootUri: 'file:///workspace/apps/web',
+        revision: RevisionB,
+        nodes: graphResponse().nodes.map((node) => ({ ...node, path: 'src/main.vel' })),
+      })
+    )
     assert.ok(server)
     assert.ok(web)
     const merged = mergeWorkbenchVelarProjectSnapshots([
@@ -194,8 +213,8 @@ void describe('Workbench Velar compiler graph consumer', () => {
     assert.equal(refreshedIndex.get('apps/server')?.revision, RevisionB)
     assert.equal(refreshedIndex.get('apps/web')?.revision, RevisionB)
     assert.deepEqual(
-      mergeWorkbenchVelarProjectSnapshotIndex(refreshedIndex)?.nodes
-        .filter((node) => node.kind === 'module')
+      mergeWorkbenchVelarProjectSnapshotIndex(refreshedIndex)
+        ?.nodes.filter((node) => node.kind === 'module')
         .map((node) => node.path),
       ['apps/server/src/main.vel', 'apps/web/src/main.vel']
     )

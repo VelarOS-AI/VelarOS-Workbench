@@ -150,14 +150,10 @@ void describe('Workbench AI changes model', () => {
     const changed = { ...change('a.ts'), patches: [multiHunk, second] }
     const review = buildWorkbenchAiChangeDiffView(changed)
     assert.ok(review.kind === 'rows')
-    assert.deepEqual(review.rows.map((row) => row.text), [
-      'before',
-      'middle',
-      'other',
-      '@@value',
-      'middle',
-      'after',
-    ])
+    assert.deepEqual(
+      review.rows.map((row) => row.text),
+      ['before', 'middle', 'other', '@@value', 'middle', 'after']
+    )
     assert.deepEqual(buildWorkbenchDiffPaneLayout(review.rows, 'unified').anchors, [1, 3, 5])
     assert.deepEqual(buildWorkbenchDiffPaneLayout(review.rows, 'split').anchors, [1, 2, 3])
     assert.deepEqual(

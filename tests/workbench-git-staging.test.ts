@@ -127,7 +127,11 @@ void describe('Workbench Git staging area', () => {
       assert.equal(committed.commit.message, 'staged only')
       assert.deepEqual(await filesInCommit(root, 'HEAD'), ['gone.txt', 'partly.txt'])
       assert.equal(await git(root, ['show', 'HEAD:partly.txt']), 'staged\n')
-      assert.deepEqual(entryCodes(committed.summary), [' M other.txt', ' M partly.txt', '?? untracked.txt'])
+      assert.deepEqual(entryCodes(committed.summary), [
+        ' M other.txt',
+        ' M partly.txt',
+        '?? untracked.txt',
+      ])
 
       await assert.rejects(
         service.commitStaged(root, 'en-US'),
@@ -172,7 +176,9 @@ void describe('Workbench Git staging area', () => {
       ])
       // 用的是一份临时索引，用完就删。
       assert.equal(
-        (await readdir(join(repository, '.git'))).some((name) => name.startsWith('velaros-commit-')),
+        (await readdir(join(repository, '.git'))).some((name) =>
+          name.startsWith('velaros-commit-')
+        ),
         false
       )
     })
@@ -289,10 +295,13 @@ void describe('Workbench commit panel staging groups', () => {
       resolveCommitPanelCommitMode(items.filter((item) => item.group !== 'staged')),
       'selection'
     )
-    assert.deepEqual(summarizeCommitPanelCommitAll(items.filter((item) => item.group !== 'conflicted')), {
-      count: 5,
-      untracked: 1,
-    })
+    assert.deepEqual(
+      summarizeCommitPanelCommitAll(items.filter((item) => item.group !== 'conflicted')),
+      {
+        count: 5,
+        untracked: 1,
+      }
+    )
   })
 })
 
@@ -346,7 +355,10 @@ void describe('Workbench Git patch rows', () => {
     const { rows, fullFile } = buildWorkbenchGitPatchRows(patch, { side: 'new', text: current })
     assert.equal(fullFile, true)
     assert.deepEqual(
-      rows.map((row) => `${row.kind[0]}${row.hunk ?? '.'} ${row.oldLine ?? '-'}/${row.newLine ?? '-'} ${row.text}`),
+      rows.map(
+        (row) =>
+          `${row.kind[0]}${row.hunk ?? '.'} ${row.oldLine ?? '-'}/${row.newLine ?? '-'} ${row.text}`
+      ),
       [
         'c0 1/1 one',
         'd0 2/- two',
@@ -368,7 +380,17 @@ void describe('Workbench Git patch rows', () => {
     assert.equal(stale.fullFile, false)
     assert.deepEqual(
       stale.rows.map((row) => row.kind),
-      ['context', 'deletion', 'addition', 'context', 'hunk', 'context', 'context', 'context', 'addition']
+      [
+        'context',
+        'deletion',
+        'addition',
+        'context',
+        'hunk',
+        'context',
+        'context',
+        'context',
+        'addition',
+      ]
     )
   })
 

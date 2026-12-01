@@ -1,5 +1,11 @@
 import { type Extension, type Range, StateEffect, Text } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from '@codemirror/view'
 
 import { type WorkbenchLanguageServiceSemanticToken } from '@shared/contracts/workbench'
 
@@ -16,13 +22,7 @@ const semanticTokensRefreshEffect = StateEffect.define<void>()
 const SemanticTokenDelayMs = 650
 const SemanticTokenRetryDelaysMs = [250, 500, 1_000, 2_000, 4_000] as const
 const markCache = new Map<string, Decoration>()
-const SemanticBuiltinTypeNames = new Set([
-  'Error',
-  'List',
-  'Map',
-  'Promise',
-  'Set',
-])
+const SemanticBuiltinTypeNames = new Set(['Error', 'List', 'Map', 'Promise', 'Set'])
 const SemanticKeywordTypeNames = new Set([
   'any',
   'bigint',
@@ -76,7 +76,9 @@ function safeClassSegment(value: string): string {
 function markFor(token: WorkbenchLanguageServiceSemanticToken): Decoration {
   const classes = [
     `cm-workbenchSemantic-${safeClassSegment(token.type)}`,
-    ...token.modifiers.map((modifier) => `cm-workbenchSemanticModifier-${safeClassSegment(modifier)}`),
+    ...token.modifiers.map(
+      (modifier) => `cm-workbenchSemanticModifier-${safeClassSegment(modifier)}`
+    ),
   ].join(' ')
   const current = markCache.get(classes)
   if (current) return current
@@ -85,11 +87,7 @@ function markFor(token: WorkbenchLanguageServiceSemanticToken): Decoration {
   return mark
 }
 
-function adjacentNonWhitespace(
-  content: string,
-  offset: number,
-  direction: -1 | 1
-): string {
+function adjacentNonWhitespace(content: string, offset: number, direction: -1 | 1): string {
   let index = direction < 0 ? offset - 1 : offset
   while (index >= 0 && index < content.length) {
     const character = content[index] ?? ''
@@ -119,42 +117,46 @@ export function buildWorkbenchSemanticTokenDecorations(
       return range ? [content.slice(range.from, range.to)] : []
     })
   )
-  const ranges = tokens.slice(0, 10_000).flatMap((token) => {
-    const range = languageServiceRangeToOffsets(doc, token.range)
-    if (!range || range.from >= range.to) return []
+  const ranges = tokens
+    .slice(0, 10_000)
+    .flatMap((token) => {
+      const range = languageServiceRangeToOffsets(doc, token.range)
+      if (!range || range.from >= range.to) return []
 
-    const tokenText = content.slice(range.from, range.to)
-    let effectiveToken = token
-    if (token.modifiers.includes('frameworkDefinition')) {
-      effectiveToken = { ...token, type: 'frameworkDefinition' }
-    } else if (
-      SemanticTypeTokenKinds.has(token.type)
-      && SemanticKeywordTypeNames.has(tokenText)
-    ) {
-      effectiveToken = { ...token, type: 'keyword' }
-    } else if (
-      (
-        SemanticBuiltinOwnerTokenKinds.has(token.type)
-        && token.modifiers.includes('defaultLibrary')
-      ) || (
-        SemanticTypeTokenKinds.has(token.type)
-        && SemanticBuiltinTypeNames.has(tokenText)
-      )
-    ) {
-      effectiveToken = { ...token, type: 'builtinType' }
-    } else if (
-      token.type === 'property'
-      && callableNames.has(tokenText)
-      && isObjectShorthandRange(content, range.from, range.to)
-    ) {
-      effectiveToken = { ...token, type: 'function' }
-    }
-    return [{ ...range, mark: markFor(effectiveToken) }]
-  }).sort((left, right) => left.from - right.from || left.to - right.to)
-  return Decoration.set(ranges.map((range) => range.mark.range(range.from, range.to)), true)
+      const tokenText = content.slice(range.from, range.to)
+      let effectiveToken = token
+      if (token.modifiers.includes('frameworkDefinition')) {
+        effectiveToken = { ...token, type: 'frameworkDefinition' }
+      } else if (
+        SemanticTypeTokenKinds.has(token.type) &&
+        SemanticKeywordTypeNames.has(tokenText)
+      ) {
+        effectiveToken = { ...token, type: 'keyword' }
+      } else if (
+        (SemanticBuiltinOwnerTokenKinds.has(token.type) &&
+          token.modifiers.includes('defaultLibrary')) ||
+        (SemanticTypeTokenKinds.has(token.type) && SemanticBuiltinTypeNames.has(tokenText))
+      ) {
+        effectiveToken = { ...token, type: 'builtinType' }
+      } else if (
+        token.type === 'property' &&
+        callableNames.has(tokenText) &&
+        isObjectShorthandRange(content, range.from, range.to)
+      ) {
+        effectiveToken = { ...token, type: 'function' }
+      }
+      return [{ ...range, mark: markFor(effectiveToken) }]
+    })
+    .sort((left, right) => left.from - right.from || left.to - right.to)
+  return Decoration.set(
+    ranges.map((range) => range.mark.range(range.from, range.to)),
+    true
+  )
 }
 
-export function createWorkbenchSemanticTokensExtension(runtime: WorkbenchSemanticTokensRuntime): Extension {
+export function createWorkbenchSemanticTokensExtension(
+  runtime: WorkbenchSemanticTokensRuntime
+): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet = Decoration.none
@@ -174,12 +176,14 @@ export function createWorkbenchSemanticTokensExtension(runtime: WorkbenchSemanti
         if (update.docChanged) {
           const previous = this.tokens
           this.tokens = previous.map(update.changes)
-          this.decorations = this.decorations === previous ? this.tokens : this.decorations.map(update.changes)
+          this.decorations =
+            this.decorations === previous ? this.tokens : this.decorations.map(update.changes)
           this.retryAttempt = 0
           this.schedule()
           return
         }
-        if (workbenchHighlightViewportChanged(update) && this.tokens.size > 0) this.showVisibleTokens()
+        if (workbenchHighlightViewportChanged(update) && this.tokens.size > 0)
+          this.showVisibleTokens()
         if ((update.focusChanged && update.view.hasFocus) || update.viewportChanged) {
           if (this.decorations === Decoration.none && this.timer === null) this.schedule()
         }

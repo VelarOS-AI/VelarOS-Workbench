@@ -59,10 +59,7 @@ export function mergeWorkbenchContentSearchMatches(
   limit = DEFAULT_CONTENT_SEARCH_LIMIT
 ): WorkbenchContentSearchMatch[] {
   const openPaths = new Set(openTabMatches.map((match) => match.path))
-  const merged = [
-    ...openTabMatches,
-    ...diskMatches.filter((match) => !openPaths.has(match.path)),
-  ]
+  const merged = [...openTabMatches, ...diskMatches.filter((match) => !openPaths.has(match.path))]
   const seen = new Set<string>()
   const normalizedLimit = Math.max(1, Math.min(200, Math.round(limit)))
   const unique: WorkbenchContentSearchMatch[] = []

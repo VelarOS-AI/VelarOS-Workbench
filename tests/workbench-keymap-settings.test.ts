@@ -20,12 +20,15 @@ import { shareHostReactWithLinkedUi } from './helpers/linkedUiReact'
 shareHostReactWithLinkedUi()
 
 // 会加载共享包的模块都放在上面那一步之后再加载（静态 import 在任何代码执行之前就解析完了）。
-const { WorkbenchLocalizationProvider } =
-  await import('../src/renderer/src/i18n/WorkbenchLocalizationProvider')
-const { translateWorkbenchAppMessage } =
-  await import('../src/renderer/src/i18n/useStandaloneWorkbenchLocalization')
-const { WORKBENCH_EDITOR_KEYMAP_COMMANDS } =
-  await import('../src/renderer/src/models/editor/workbenchEditorKeymap')
+const { WorkbenchLocalizationProvider } = await import(
+  '../src/renderer/src/i18n/WorkbenchLocalizationProvider'
+)
+const { translateWorkbenchAppMessage } = await import(
+  '../src/renderer/src/i18n/useStandaloneWorkbenchLocalization'
+)
+const { WORKBENCH_EDITOR_KEYMAP_COMMANDS } = await import(
+  '../src/renderer/src/models/editor/workbenchEditorKeymap'
+)
 const {
   buildWorkbenchKeymapConflicts,
   getWorkbenchKeymapPresetShortcuts,

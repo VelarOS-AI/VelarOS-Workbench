@@ -26,9 +26,11 @@ const requireFromElectronBuilder = createRequire(electronBuilderCli)
 const { buildBlockMap } = requireFromElectronBuilder(
   'app-builder-lib/out/targets/blockmap/blockmap.js'
 )
-const version = (JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
-) as { version: string }).version
+const version = (
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    version: string
+  }
+).version
 const releaseTag = `v${version}`
 const sourceSha = 'a'.repeat(40)
 
@@ -36,7 +38,8 @@ function distribution(platform: 'macos' | 'windows' | 'linux') {
   return {
     platform: platform === 'macos' ? 'darwin' : platform === 'windows' ? 'win32' : 'linux',
     arch: platform === 'macos' ? 'arm64' : 'x64',
-    signatureStatus: platform === 'macos' ? 'notarized' : platform === 'windows' ? 'unsigned' : 'verified',
+    signatureStatus:
+      platform === 'macos' ? 'notarized' : platform === 'windows' ? 'unsigned' : 'verified',
     evidence: ['fixture-proof'],
   }
 }
@@ -117,10 +120,7 @@ async function writeLinuxRelease(releaseDir: string) {
       path.join(releaseDir, `VelarOS-Workbench-${version}-linux-x86_64.AppImage`),
       'appimage'
     ),
-    writeFile(
-      path.join(releaseDir, `VelarOS-Workbench-${version}-linux-amd64.deb`),
-      'deb'
-    ),
+    writeFile(path.join(releaseDir, `VelarOS-Workbench-${version}-linux-amd64.deb`), 'deb'),
     writeFile(path.join(releaseDir, 'latest-linux.yml'), `version: ${version}\n`),
   ])
 }
@@ -160,10 +160,7 @@ void describe('Workbench release artifacts', () => {
     const stageDir = path.join(root, 'stage')
     try {
       await writeLinuxRelease(releaseDir)
-      await writeFile(
-        path.join(releaseDir, `VelarOS-Workbench-${version}-linux-amd64.deb`),
-        '',
-      )
+      await writeFile(path.join(releaseDir, `VelarOS-Workbench-${version}-linux-amd64.deb`), '')
       await assert.rejects(
         stageReleaseArtifacts({
           releaseDir,
@@ -174,12 +171,9 @@ void describe('Workbench release artifacts', () => {
           sourceSha,
           releaseTag,
         }),
-        /non-empty Workbench release artifact/u,
+        /non-empty Workbench release artifact/u
       )
-      await assert.rejects(
-        readFile(path.join(stageDir, 'workbench-linux-release.json')),
-        /ENOENT/u,
-      )
+      await assert.rejects(readFile(path.join(stageDir, 'workbench-linux-release.json')), /ENOENT/u)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -335,10 +329,7 @@ void describe('Workbench release artifacts', () => {
         'version',
       ].sort()
     )
-    const checksums = await readFile(
-      path.join(stageDir, 'SHA256SUMS-macos.txt'),
-      'utf8'
-    )
+    const checksums = await readFile(path.join(stageDir, 'SHA256SUMS-macos.txt'), 'utf8')
     assert.ok(checksums.includes(`VelarOS-Workbench-${version}-mac-arm64.dmg`))
     assert.doesNotMatch(checksums, /builder-debug/)
   })
@@ -445,18 +436,27 @@ void describe('Workbench release artifacts', () => {
     })
     const manifestPath = path.join(existingDir, 'workbench-macos-release.json')
     const current = JSON.parse(await readFile(manifestPath, 'utf8'))
-    await writeFile(manifestPath, JSON.stringify({
-      schemaVersion: 1,
-      sourceSha,
-      version,
-      releaseTag,
-      platform: 'macos',
-      artifacts: current.artifacts.map(({ fileName, sizeBytes, sha256 }: {
-        fileName: string
-        sizeBytes: number
-        sha256: string
-      }) => ({ sourceSha, version, platform: 'macos', fileName, sizeBytes, sha256 })),
-    }))
+    await writeFile(
+      manifestPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        sourceSha,
+        version,
+        releaseTag,
+        platform: 'macos',
+        artifacts: current.artifacts.map(
+          ({
+            fileName,
+            sizeBytes,
+            sha256,
+          }: {
+            fileName: string
+            sizeBytes: number
+            sha256: string
+          }) => ({ sourceSha, version, platform: 'macos', fileName, sizeBytes, sha256 })
+        ),
+      })
+    )
 
     const result = await reuseReleaseArtifacts({
       existingDir,
@@ -510,10 +510,7 @@ void describe('Workbench release artifacts', () => {
       /identity conflict/
     )
     assert.equal(
-      await readFile(
-        path.join(stageDir, `VelarOS-Workbench-${version}-mac-arm64.dmg`),
-        'utf8'
-      ),
+      await readFile(path.join(stageDir, `VelarOS-Workbench-${version}-mac-arm64.dmg`), 'utf8'),
       'dmg'
     )
   })

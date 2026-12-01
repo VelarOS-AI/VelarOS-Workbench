@@ -64,7 +64,12 @@ function createWorkbenchAppParts(
 
   const files = new FileOperations(paths, entries, gitNewFileTracker, localHistoryStore, deleteUndo)
   const openSearchSession = createWorkbenchContentSearchSessionOpener(dependencies.searchWorker)
-  const terminal = new TerminalSessions(paths, commandHelper, undefined, dependencies.loginEnvironment)
+  const terminal = new TerminalSessions(
+    paths,
+    commandHelper,
+    undefined,
+    dependencies.loginEnvironment
+  )
 
   return {
     files,

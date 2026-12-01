@@ -23,7 +23,12 @@ function visible(element: HTMLElement): boolean {
 
 function title(element: HTMLElement): string {
   if (element.matches('.cm-scroller'))
-    return element.closest('[data-workbench-code-path]')?.getAttribute('data-workbench-code-path')?.slice(0, 160) ?? ''
+    return (
+      element
+        .closest('[data-workbench-code-path]')
+        ?.getAttribute('data-workbench-code-path')
+        ?.slice(0, 160) ?? ''
+    )
   return (
     element.getAttribute('data-workbench-agent-label') ||
     element.getAttribute('aria-label') ||
@@ -159,8 +164,7 @@ export class WorkbenchAgentControls {
       const handled = !element.dispatchEvent(
         new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
       )
-      if (!handled && !isTextInput(element) && (key === 'Enter' || key === ' '))
-        element.click()
+      if (!handled && !isTextInput(element) && (key === 'Enter' || key === ' ')) element.click()
       element.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }))
     }
   }

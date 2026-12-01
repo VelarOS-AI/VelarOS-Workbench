@@ -99,17 +99,19 @@ export function WorkbenchEmbeddedKernel({
       onClose: () => debug.onClose(tab.id),
     })),
     ...(debug.agentBrowser
-      ? [{
-          id: debug.agentBrowser.id,
-          title: debug.agentBrowser.title,
-          label: debug.agentBrowser.title,
-          icon: <RobotIcon size={13} />,
-          active: debug.agentBrowser.active,
-          kind: 'agent-browser',
-          content: null,
-          onSelect: debug.agentBrowser.onSelect,
-          onClose: debug.agentBrowser.onClose,
-        }]
+      ? [
+          {
+            id: debug.agentBrowser.id,
+            title: debug.agentBrowser.title,
+            label: debug.agentBrowser.title,
+            icon: <RobotIcon size={13} />,
+            active: debug.agentBrowser.active,
+            kind: 'agent-browser',
+            content: null,
+            onSelect: debug.agentBrowser.onSelect,
+            onClose: debug.agentBrowser.onClose,
+          },
+        ]
       : []),
   ]
   const hasDebugTabsLayer = debug.tabs.length > 0 || !!debug.agentBrowser

@@ -11,10 +11,12 @@ void describe('VelarScript brand identity', () => {
   void test('uses the VelarScript theme color for .vel file icons', () => {
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'src/main.vel' }), 'velarscript')
 
-    const markup = renderToStaticMarkup(createElement(WorkbenchFileTypeIcon, {
-      fileName: 'src/main.vel',
-      size: 16,
-    }))
+    const markup = renderToStaticMarkup(
+      createElement(WorkbenchFileTypeIcon, {
+        fileName: 'src/main.vel',
+        size: 16,
+      })
+    )
 
     assert.match(markup, /data-velarscript-mark="vs"/u)
     assert.match(markup, /<svg\b/u)

@@ -54,9 +54,10 @@ export function buildWorkbenchChatFileReferenceOptions(
     const others = segmentsByPath.filter((entry) => entry.path !== path)
     let depth = 1
     while (
-      depth < segments.length
-      && others.some((other) => pathSuffix(other.segments, depth) === pathSuffix(segments, depth))
-    ) depth += 1
+      depth < segments.length &&
+      others.some((other) => pathSuffix(other.segments, depth) === pathSuffix(segments, depth))
+    )
+      depth += 1
 
     return {
       id: workbenchChatFileReferenceId(path),

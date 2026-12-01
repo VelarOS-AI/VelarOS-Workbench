@@ -28,7 +28,12 @@ async function createTypeScriptProject(): Promise<{ projectRoot: string; mainPat
   await writeFile(
     join(projectRoot, 'tsconfig.json'),
     JSON.stringify({
-      compilerOptions: { module: 'ESNext', moduleResolution: 'bundler', target: 'ESNext', strict: true },
+      compilerOptions: {
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        target: 'ESNext',
+        strict: true,
+      },
       include: ['src/**/*.ts'],
     }),
     'utf8'
@@ -41,14 +46,16 @@ async function createTypeScriptProject(): Promise<{ projectRoot: string; mainPat
 void describe('language service hot paths', () => {
   void test('maps spans through one cached line table instead of re-parsing the file per symbol', () => {
     const lines: string[] = []
-    for (let index = 0; index < 2_000; index += 1) lines.push(`export function fn${index}(): number { return ${index} }`)
+    for (let index = 0; index < 2_000; index += 1)
+      lines.push(`export function fn${index}(): number { return ${index} }`)
     const content = `${lines.join('\n')}\n`
     const fileName = '/virtual/many-symbols.ts'
     const host: ts.LanguageServiceHost = {
       getCompilationSettings: () => ({ target: ts.ScriptTarget.ES2022, strict: true }),
       getScriptFileNames: () => [fileName],
       getScriptVersion: () => '1',
-      getScriptSnapshot: (name) => name === fileName ? ts.ScriptSnapshot.fromString(content) : undefined,
+      getScriptSnapshot: (name) =>
+        name === fileName ? ts.ScriptSnapshot.fromString(content) : undefined,
       getCurrentDirectory: () => '/virtual',
       getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
       fileExists: (name) => name === fileName,
@@ -63,13 +70,20 @@ void describe('language service hot paths', () => {
       assert.equal(symbols.length, 2_000)
       const lineByName = new Map(symbols.map((symbol) => [symbol.name, symbol.line]))
       assert.equal([...lineByName.keys()].filter((name) => name.startsWith('fn')).length, 2_000)
-      assert.deepEqual([0, 1, 2, 3, 4].map((index) => lineByName.get(`fn${index}`)), [1, 2, 3, 4, 5])
+      assert.deepEqual(
+        [0, 1, 2, 3, 4].map((index) => lineByName.get(`fn${index}`)),
+        [1, 2, 3, 4, 5]
+      )
       assert.equal(lineByName.get('fn1999'), 2_000)
       // 以前每个符号都重新解析整个文件，2000 个符号要十几秒；现在只查一次行首表。
       assert.ok(elapsed < 2_000, `document symbols took ${elapsed.toFixed(0)} ms`)
 
       const sourceFile = ts.createSourceFile(fileName, content, ts.ScriptTarget.Latest, true)
-      for (const span of [{ start: 0, length: 6 }, { start: 120, length: 3 }, { start: content.length - 2, length: 1 }]) {
+      for (const span of [
+        { start: 0, length: 6 },
+        { start: 120, length: 3 },
+        { start: content.length - 2, length: 1 },
+      ]) {
         const expectedStart = sourceFile.getLineAndCharacterOfPosition(span.start)
         const expectedEnd = sourceFile.getLineAndCharacterOfPosition(span.start + span.length)
         assert.deepEqual(rangeFromTextSpanInContent(content, fileName, span), {
@@ -79,7 +93,10 @@ void describe('language service hot paths', () => {
           endColumn: expectedEnd.character + 1,
         })
       }
-      assert.equal(rangeFromTextSpanInContent(content, fileName, { start: content.length, length: 1 }), null)
+      assert.equal(
+        rangeFromTextSpanInContent(content, fileName, { start: content.length, length: 1 }),
+        null
+      )
     } finally {
       service.dispose()
     }
@@ -103,9 +120,17 @@ void describe('language service hot paths', () => {
         position: { line: 1, column: 15 },
       })
       assert.deepEqual(
-        result.highlights.map((highlight) => [highlight.range.startLine, highlight.range.startColumn, highlight.kind]),
+        result.highlights.map((highlight) => [
+          highlight.range.startLine,
+          highlight.range.startColumn,
+          highlight.kind,
+        ]),
         // 声明处带初始化，TypeScript 记作写；两处使用是读。
-        [[1, 14, 'write'], [2, 22, 'read'], [2, 30, 'read']]
+        [
+          [1, 14, 'write'],
+          [2, 22, 'read'],
+          [2, 30, 'read'],
+        ]
       )
     } finally {
       await services.dispose()
@@ -118,7 +143,13 @@ void describe('language service hot paths', () => {
     const { projectRoot, mainPath } = await createTypeScriptProject()
     const extraPath = join(projectRoot, 'src', 'extra.ts')
     const content = 'export const count = 1\nexport const total = count + count\n'
-    const acquire = () => acquireTypeScriptLanguageService(projectRoot, mainPath, [mainPath], new Map([[mainPath, content]]))
+    const acquire = () =>
+      acquireTypeScriptLanguageService(
+        projectRoot,
+        mainPath,
+        [mainPath],
+        new Map([[mainPath, content]])
+      )
     try {
       const first = acquire()
       assert.equal(first.files.has(normalizeTypeScriptFileName(extraPath)), false)
@@ -130,8 +161,15 @@ void describe('language service hot paths', () => {
       refreshTypeScriptProjectFilesFromDisk(projectRoot, [extraPath])
       const withExtra = acquire()
       assert.equal(withExtra.files.has(normalizeTypeScriptFileName(extraPath)), true)
-      assert.equal(withExtra.service, first.service, 'the language service must be kept, not rebuilt')
-      assert.equal(withExtra.service.getProgram()?.getSourceFile(extraPath)?.text, 'export const extra = 2\n')
+      assert.equal(
+        withExtra.service,
+        first.service,
+        'the language service must be kept, not rebuilt'
+      )
+      assert.equal(
+        withExtra.service.getProgram()?.getSourceFile(extraPath)?.text,
+        'export const extra = 2\n'
+      )
 
       await rm(extraPath)
       refreshTypeScriptProjectFilesFromDisk(projectRoot, [extraPath])
@@ -143,7 +181,12 @@ void describe('language service hot paths', () => {
       await writeFile(
         join(projectRoot, 'tsconfig.json'),
         JSON.stringify({
-          compilerOptions: { module: 'ESNext', moduleResolution: 'bundler', target: 'ESNext', strict: false },
+          compilerOptions: {
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            target: 'ESNext',
+            strict: false,
+          },
           include: ['src/**/*.ts'],
         }),
         'utf8'
@@ -175,29 +218,62 @@ void describe('language service hot paths', () => {
       )
     )
     const request = { projectRoot, path: 'main.ts', language: 'typescript', content }
-    const lint = async () => (await services.getDiagnostics(request)).diagnostics.filter((diagnostic) => diagnostic.source === 'eslint')
-    const formatted = async () => (await services.getFormat(request)).changes[0]?.edits[0]?.newText ?? ''
-    const configurationIdentity = async () => Promise.all([eslintConfig, prettierConfig].map(async (file) => ({
-      content: await readFile(file, 'utf8'),
-      mtime: (await stat(file)).mtimeMs,
-    })))
+    const lint = async () =>
+      (await services.getDiagnostics(request)).diagnostics.filter(
+        (diagnostic) => diagnostic.source === 'eslint'
+      )
+    const formatted = async () =>
+      (await services.getFormat(request)).changes[0]?.edits[0]?.newText ?? ''
+    const configurationIdentity = async () =>
+      Promise.all(
+        [eslintConfig, prettierConfig].map(async (file) => ({
+          content: await readFile(file, 'utf8'),
+          mtime: (await stat(file)).mtimeMs,
+        }))
+      )
     try {
       await Promise.all([
         mkdir(join(projectRoot, 'node_modules'), { recursive: true }),
         mkdir(policyRoot, { recursive: true }),
       ])
       await Promise.all([
-        symlink(resolve(process.cwd(), 'node_modules', 'eslint'), join(projectRoot, 'node_modules', 'eslint'), 'dir'),
-        symlink(resolve(process.cwd(), 'node_modules', 'prettier'), join(projectRoot, 'node_modules', 'prettier'), 'dir'),
+        symlink(
+          resolve(process.cwd(), 'node_modules', 'eslint'),
+          join(projectRoot, 'node_modules', 'eslint'),
+          'dir'
+        ),
+        symlink(
+          resolve(process.cwd(), 'node_modules', 'prettier'),
+          join(projectRoot, 'node_modules', 'prettier'),
+          'dir'
+        ),
         writeFile(join(projectRoot, 'package.json'), JSON.stringify({ type: 'module' })),
-        writeFile(join(projectRoot, 'tsconfig.json'), JSON.stringify({ compilerOptions: { noLib: true, types: [] }, include: ['main.ts'] })),
+        writeFile(
+          join(projectRoot, 'tsconfig.json'),
+          JSON.stringify({ compilerOptions: { noLib: true, types: [] }, include: ['main.ts'] })
+        ),
         writeFile(absolutePath, content),
         writeFile(policyPath, 'module.exports = { unused: "error", semi: true }\n'),
-        writeFile(join(policyRoot, 'policy.mjs'), "import policy from './policy.cjs'\nexport default policy\n"),
-        writeFile(eslintConfig, "import policy from '../policy/policy.mjs'\nexport default [{ files: ['**/*.ts'], rules: { 'no-unused-vars': policy.unused } }]\n"),
-        writeFile(prettierConfig, "const policy = require('../policy/policy.cjs')\nmodule.exports = { semi: policy.semi }\n"),
+        writeFile(
+          join(policyRoot, 'policy.mjs'),
+          "import policy from './policy.cjs'\nexport default policy\n"
+        ),
+        writeFile(
+          eslintConfig,
+          "import policy from '../policy/policy.mjs'\nexport default [{ files: ['**/*.ts'], rules: { 'no-unused-vars': policy.unused } }]\n"
+        ),
+        writeFile(
+          prettierConfig,
+          "const policy = require('../policy/policy.cjs')\nmodule.exports = { semi: policy.semi }\n"
+        ),
       ])
-      const acquire = () => acquireTypeScriptLanguageService(projectRoot, absolutePath, [absolutePath], new Map([[absolutePath, content]]))
+      const acquire = () =>
+        acquireTypeScriptLanguageService(
+          projectRoot,
+          absolutePath,
+          [absolutePath],
+          new Map([[absolutePath, content]])
+        )
       const hotService = acquire().service
       const before = await lint()
       assert.equal(before.length, 1, before.map((diagnostic) => diagnostic.message).join('; '))
@@ -211,7 +287,11 @@ void describe('language service hot paths', () => {
       assert.equal(after.length, 0, after.map((diagnostic) => diagnostic.message).join('; '))
       assert.ok((await formatted()).endsWith('}\n'))
       assert.deepEqual(await configurationIdentity(), configurationBefore)
-      assert.equal(acquire().service, hotService, 'the hot TypeScript service must survive tool isolation')
+      assert.equal(
+        acquire().service,
+        hotService,
+        'the hot TypeScript service must survive tool isolation'
+      )
     } finally {
       await services.dispose()
       clearTypeScriptProjectCache(projectRoot)

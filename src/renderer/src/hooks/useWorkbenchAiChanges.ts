@@ -247,17 +247,19 @@ export function useWorkbenchAiChanges({
         buildWorkbenchAiChangeTree(record.changes)
       ).slice(0, MaxAutoOpenedTabs)
       if (files.length === 0) return
-      const opened = files.map((change): WorkbenchAiChangeTab => ({
-        id: tabId(target.sessionId, target.recordId, change.path),
-        roundKey,
-        sessionId: target.sessionId,
-        recordId: target.recordId,
-        capturedAt: record.capturedAt,
-        path: change.path,
-        status: change.status,
-        runNumber: round?.runNumber ?? 0,
-        auto,
-      }))
+      const opened = files.map(
+        (change): WorkbenchAiChangeTab => ({
+          id: tabId(target.sessionId, target.recordId, change.path),
+          roundKey,
+          sessionId: target.sessionId,
+          recordId: target.recordId,
+          capturedAt: record.capturedAt,
+          path: change.path,
+          status: change.status,
+          runNumber: round?.runNumber ?? 0,
+          auto,
+        })
+      )
       setTabGroup((current) => {
         const openedIds = new Set(opened.map((tab) => tab.id))
         // 自动打开的一批替换上一批自动打开的；用户点开过的标签不动。

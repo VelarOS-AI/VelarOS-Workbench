@@ -20,7 +20,8 @@ const languagePathResolver = {
     return realpath(resolve(input))
   },
   assertAllowedProjectPath(projectRoot: string, absolutePath: string, inputPath: string): void {
-    if (!isInside(projectRoot, absolutePath)) throw new Error(`Language path escapes the project: ${inputPath}`)
+    if (!isInside(projectRoot, absolutePath))
+      throw new Error(`Language path escapes the project: ${inputPath}`)
   },
   isAllowedProjectPath(projectRoot: string, absolutePath: string): boolean {
     return isInside(projectRoot, absolutePath)
@@ -51,12 +52,24 @@ async function completions(path: string, text: string) {
 
 beforeAll(async () => {
   projectRoot = await realpath(await mkdtemp(join(tmpdir(), 'workbench-completion-items-')))
-  await writeFile(join(projectRoot, 'tsconfig.json'), JSON.stringify({
-    compilerOptions: { strict: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler', lib: ['es2022', 'dom'] },
-    include: ['src'],
-  }))
+  await writeFile(
+    join(projectRoot, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'es2022',
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        lib: ['es2022', 'dom'],
+      },
+      include: ['src'],
+    })
+  )
   await mkdir(join(projectRoot, 'src'))
-  await writeFile(join(projectRoot, 'src/theme.ts'), 'export function useTheme(): string { return "x" }\n')
+  await writeFile(
+    join(projectRoot, 'src/theme.ts'),
+    'export function useTheme(): string { return "x" }\n'
+  )
   services = new WorkbenchLanguageServices(
     languagePathResolver,
     new ExternalLspProcessHost(),
@@ -83,7 +96,10 @@ void describe('TypeScript completion items', () => {
   })
 
   void test('keeps the replacement span of optional-chain and import-statement completions', async () => {
-    const optional = await completions('src/main.ts', 'declare const o: { foo: number } | undefined\no.§')
+    const optional = await completions(
+      'src/main.ts',
+      'declare const o: { foo: number } | undefined\no.§'
+    )
     const foo = optional.items.find((item) => item.label === 'foo')
     assert.equal(foo?.kind, 'property')
     assert.equal(foo?.insertText, '?.foo')
@@ -99,9 +115,17 @@ void describe('TypeScript completion items', () => {
 
   void test('resolves the auto-import edit when the completion is accepted', async () => {
     const { content, position } = positionOf('const value = 1\nuseThe§')
-    const result = await services.getCompletions({ projectRoot, path: 'src/main.ts', content, position })
+    const result = await services.getCompletions({
+      projectRoot,
+      path: 'src/main.ts',
+      content,
+      position,
+    })
     const useTheme = result.items.find((item) => item.label === 'useTheme')
-    assert.ok(useTheme?.resolve, 'auto-import candidates carry the data to resolve their import later')
+    assert.ok(
+      useTheme?.resolve,
+      'auto-import candidates carry the data to resolve their import later'
+    )
     assert.equal(useTheme.additionalTextEdits, undefined)
 
     const resolved = await services.resolveCompletion({
@@ -112,11 +136,13 @@ void describe('TypeScript completion items', () => {
       item: useTheme.resolve,
     })
     // 导入语句跟着文件的写法走（这个文件不写分号）。
-    assert.deepEqual(resolved.additionalTextEdits, [{
-      path: 'src/main.ts',
-      range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 },
-      newText: "import { useTheme } from './theme'\n\n",
-    }])
+    assert.deepEqual(resolved.additionalTextEdits, [
+      {
+        path: 'src/main.ts',
+        range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 },
+        newText: "import { useTheme } from './theme'\n\n",
+      },
+    ])
   })
 })
 
@@ -125,9 +151,12 @@ void describe('CSS and HTML completion items', () => {
     const css = await completions('styles/app.css', 'a { col§ }')
     assert.ok(css.items.length > 120)
     assert.deepEqual(
-      (({ insertText, isSnippet, range, retrigger }) => ({ insertText, isSnippet, range, retrigger }))(
-        css.items.find((item) => item.label === 'color')!
-      ),
+      (({ insertText, isSnippet, range, retrigger }) => ({
+        insertText,
+        isSnippet,
+        range,
+        retrigger,
+      }))(css.items.find((item) => item.label === 'color')!),
       {
         insertText: 'color: $0;',
         isSnippet: true,

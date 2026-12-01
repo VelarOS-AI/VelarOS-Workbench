@@ -111,7 +111,12 @@ import { WorkbenchSettingsUpdateAction } from './WorkbenchSettingsUpdateAction'
 import { WorkbenchWebSearchSettings } from './WorkbenchWebSearchSettings'
 
 type WorkbenchSettingsSectionId =
-  'appearance' | 'editor' | 'ai' | 'ide-control' | 'system' | 'account'
+  | 'appearance'
+  | 'editor'
+  | 'ai'
+  | 'ide-control'
+  | 'system'
+  | 'account'
 
 interface WorkbenchSettingsDialogProps {
   conflicts: WorkbenchKeymapConflict[]

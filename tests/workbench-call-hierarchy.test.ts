@@ -16,13 +16,21 @@ import {
 import { isWorkbenchEditorNavigationCommand } from '../src/renderer/src/models/editor/workbenchEditorCommands'
 // 这个键现在在编辑器命令的键位表里；下面查的是 Workbench 方案（不给方案时的默认）。
 import { resolveWorkbenchEditorKeymapCommand as resolveWorkbenchEditorCommandFromKey } from '../src/renderer/src/models/editor/workbenchEditorKeymapResolver'
-import { type WorkbenchLanguageServiceCallHierarchyCall, type WorkbenchLanguageServiceCallHierarchyItem } from '../src/shared/contracts/workbench'
+import {
+  type WorkbenchLanguageServiceCallHierarchyCall,
+  type WorkbenchLanguageServiceCallHierarchyItem,
+} from '../src/shared/contracts/workbench'
 
 function item(name: string, path: string, line: number): WorkbenchLanguageServiceCallHierarchyItem {
   return { name, kind: 'function', path, line, column: 17 }
 }
 
-function call(name: string, path: string, line: number, siteLines: number[]): WorkbenchLanguageServiceCallHierarchyCall {
+function call(
+  name: string,
+  path: string,
+  line: number,
+  siteLines: number[]
+): WorkbenchLanguageServiceCallHierarchyCall {
   return {
     item: item(name, path, line),
     sites: siteLines.map((siteLine) => ({ path, line: siteLine, column: 5, preview: `${name}()` })),
@@ -103,16 +111,29 @@ void describe('call hierarchy tree', () => {
       call('area', 'src/shapes.ts', 5, [7]),
       call('total', 'src/shapes.ts', 8, [9]),
     ])
-    assert.deepEqual(draw(loaded), ['- add', '  + sum', '  - area', '    · add ↻', '    · area ↻', '    + total'])
+    assert.deepEqual(draw(loaded), [
+      '- add',
+      '  + sum',
+      '  - area',
+      '    · add ↻',
+      '    · area ↻',
+      '    + total',
+    ])
     const recursiveId = listWorkbenchCallHierarchyRows(loaded)[3]!.id
-    assert.deepEqual(toggleWorkbenchCallHierarchyNode(loaded, recursiveId), { state: loaded, load: false })
+    assert.deepEqual(toggleWorkbenchCallHierarchyNode(loaded, recursiveId), {
+      state: loaded,
+      load: false,
+    })
   })
 
   void test('an answer for a tree that was replaced is ignored', () => {
     const state = opened()
     const areaId = listWorkbenchCallHierarchyRows(state)[2]!.id
     // 没在等答复的节点（已经问到了、或者根本没发起）不接。
-    assert.equal(setWorkbenchCallHierarchyChildren(state, areaId, [call('x', 'src/x.ts', 1, [2])]), state)
+    assert.equal(
+      setWorkbenchCallHierarchyChildren(state, areaId, [call('x', 'src/x.ts', 1, [2])]),
+      state
+    )
     assert.equal(setWorkbenchCallHierarchyChildren(state, 'root/9', []), state)
     assert.equal(failWorkbenchCallHierarchyNode(state, areaId, 'late'), state)
   })
@@ -135,7 +156,10 @@ void describe('call hierarchy tree', () => {
     const outgoingRoot = createWorkbenchCallHierarchy(item('total', 'src/shapes.ts', 8), 'outgoing')
     const outgoing = setWorkbenchCallHierarchyChildren(outgoingRoot, outgoingRoot.rootId, [
       // 调用处在 total 自己的文件里；被调用的 sum 在另一个文件。
-      { item: item('sum', 'src/math.ts', 5), sites: [{ path: 'src/shapes.ts', line: 9, column: 12 }] },
+      {
+        item: item('sum', 'src/math.ts', 5),
+        sites: [{ path: 'src/shapes.ts', line: 9, column: 12 }],
+      },
     ])
     const callee = listWorkbenchCallHierarchyRows(outgoing)[1]!
     assert.deepEqual(resolveWorkbenchCallHierarchyTarget(outgoing, callee), {
@@ -164,13 +188,20 @@ void describe('call hierarchy tree', () => {
     // 叶子（问过了没有下一层）：右键不动。
     const expanding = toggleWorkbenchCallHierarchyNode(state, area!.id).state
     const leaf = setWorkbenchCallHierarchyChildren(expanding, area!.id, [])
-    assert.deepEqual(moveInWorkbenchCallHierarchy(listWorkbenchCallHierarchyRows(leaf), 2, 'ArrowRight'), null)
+    assert.deepEqual(
+      moveInWorkbenchCallHierarchy(listWorkbenchCallHierarchyRows(leaf), 2, 'ArrowRight'),
+      null
+    )
     assert.deepEqual(moveInWorkbenchCallHierarchy([], 0, 'ArrowDown'), null)
   })
 })
 
 void describe('call hierarchy key', () => {
-  const key = (code: string, value: string, modifiers: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }) => ({
+  const key = (
+    code: string,
+    value: string,
+    modifiers: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }
+  ) => ({
     code,
     key: value,
     altKey: !!modifiers.alt,
@@ -186,10 +217,16 @@ void describe('call hierarchy key', () => {
       'call-hierarchy'
     )
     assert.equal(
-      resolveWorkbenchEditorCommandFromKey(key('KeyH', 'h', { ctrl: true, alt: true }), 'Linux x86_64'),
+      resolveWorkbenchEditorCommandFromKey(
+        key('KeyH', 'h', { ctrl: true, alt: true }),
+        'Linux x86_64'
+      ),
       'call-hierarchy'
     )
-    assert.equal(resolveWorkbenchEditorCommandFromKey(key('KeyH', 'h', { ctrl: true }), 'MacIntel'), null)
+    assert.equal(
+      resolveWorkbenchEditorCommandFromKey(key('KeyH', 'h', { ctrl: true }), 'MacIntel'),
+      null
+    )
     assert.equal(
       resolveWorkbenchEditorCommandFromKey(key('KeyH', 'h', { meta: true, alt: true }), 'MacIntel'),
       null

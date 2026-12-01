@@ -925,8 +925,8 @@ main、renderer 总体积与最大功能块。
 
 `bun run typecheck` 顺序运行 `tsconfig/node.json` 与 `tsconfig/web.json`，共用
 `tsconfig/base.json`。每个编译进程限制 2GB 内存、45 秒和低 CPU 优先级；超预算时继续拆分。
-`bun run lint` 也按分区和小组顺序运行，单组保持同样的内存与超时限制，避免整树类型程序。
-`bun run format` 只格式化 Git 中本次修改和新增的受支持文件。回归仍用 `bun run test`
+`bun run lint` 使用 Biome 检查源码和测试。
+`bun run format` 用 Biome 格式化 Git 中本次修改和新增的受支持文件。`bun run format:all` 写入全仓格式，`bun run check:format` 只检查。回归仍用 `bun run test`
 逐文件隔离执行，完整门禁使用 `bun run check`。
 
 运行时消费 `resources/runtime-snapshot.json` 固定的 Platform 正式归档：Core、Model、Kernel、Script 等均通过

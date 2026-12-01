@@ -540,7 +540,11 @@ function fileOperationCounters(toolName: string): CounterName[] {
   if (/create.*(file|directory)|(file|directory).*create/u.test(toolName)) {
     counters.push('files.created')
   }
-  if (/(write|edit|patch|replace).*(file|project)|(file|project).*(write|edit|patch|replace)/u.test(toolName)) {
+  if (
+    /(write|edit|patch|replace).*(file|project)|(file|project).*(write|edit|patch|replace)/u.test(
+      toolName
+    )
+  ) {
     counters.push('files.updated')
   }
   if (/(delete|remove).*(file|directory)|(file|directory).*(delete|remove)/u.test(toolName)) {
