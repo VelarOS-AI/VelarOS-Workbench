@@ -31,7 +31,7 @@ try {
 
 ## 外部客户端
 
-先在 Workbench 中打开项目，再注册随应用提供的 stdio MCP 适配器。开发版端点文件位于项目仓库的 `.velaros/data/workbench-app/workbench-agent.json`，安装版端点位于 Workbench 用户数据目录。安装版适配器位于 `resources/workbench-agent-mcp.mjs`。
+先在 Workbench 中打开项目，再注册随应用提供的 stdio MCP 适配器。开发版端点文件位于项目仓库的 `.velaros/data/workbench-app/workbench-agent.json`。Windows 安装版使用安装目录下的 `data/workbench-agent.json`，其他平台安装版使用 Electron 用户目录中的同名文件。安装版适配器位于 `resources/workbench-agent-mcp.mjs`。
 
 ```powershell
 codex mcp add velaros-workbench -- node "D:/Projects/VelarOS-Workbench/scripts/workbench-agent-mcp.mjs" --endpoint "D:/Projects/VelarOS-Workbench/.velaros/data/workbench-app/workbench-agent.json" --project "D:/Projects/VelarOS-Workbench"

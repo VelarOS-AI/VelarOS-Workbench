@@ -77,9 +77,15 @@ let child
 let output = ''
 try {
   await cp(unpackedPath, installed, { recursive: true })
-  await Promise.all([mkdir(profile), mkdir(harness), mkdir(temporaryDirectory)])
+  await Promise.all([
+    mkdir(profile),
+    mkdir(harness),
+    mkdir(temporaryDirectory),
+    mkdir(join(installed, 'data')),
+  ])
   await symlink(temporaryDirectory, temporaryAlias, 'junction')
   await writeFile(join(profile, 'conversations.json'), 'keep my conversation')
+  await writeFile(join(installed, 'data', 'history.json'), 'keep installed data')
   await writeFile(join(installed, 'Uninstall fixture.exe'), 'keep uninstaller')
   await writeFile(join(installed, 'user-note.txt'), 'keep extra file')
   // 旧版夹具使用同版本 Electron 引擎，允许装载测试入口；更新目标始终是原始发行 ZIP。
@@ -201,6 +207,10 @@ try {
     await hash(join(unpackedPath, 'resources/app.asar'))
   )
   assert.equal(await readFile(join(profile, 'conversations.json'), 'utf8'), 'keep my conversation')
+  assert.equal(
+    await readFile(join(installed, 'data', 'history.json'), 'utf8'),
+    'keep installed data'
+  )
   assert.equal(await readFile(join(installed, 'Uninstall fixture.exe'), 'utf8'), 'keep uninstaller')
   assert.equal(await readFile(join(installed, 'user-note.txt'), 'utf8'), 'keep extra file')
   assert.ok(requests.includes('/latest.yml'))
@@ -214,6 +224,7 @@ try {
       executableReplaced: true,
       resourcesReplaced: true,
       profilePreserved: true,
+      installationDataPreserved: true,
       setupRequests: 0,
       installOnQuit,
     })

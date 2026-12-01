@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { statSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { mkdirSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import {
   app,
@@ -95,6 +95,7 @@ import { registerWorkbenchWindowStateIpc } from './projects/WorkbenchWindowState
 import { installWorkbenchUpdateRuntime } from './updates/WorkbenchUpdateRuntime'
 import { registerWorkbenchDebugIpc } from './workspace/debug/WorkbenchDebugIpc'
 import { registerWorkbenchGitIpc } from './workspace/git/WorkbenchGitIpc'
+import { prepareInstalledDataRoot } from './workspace/InstalledDataLocation'
 import { callWithEnvelope } from './workspace/ipcBoundary'
 import { WorkbenchInlineCompletionGenerator } from './workspace/language/WorkbenchInlineCompletion'
 import { registerWorkbenchLanguageServiceIpc } from './workspace/language/WorkbenchLanguageServiceIpc'
@@ -121,8 +122,7 @@ import { createDefaultWorkbenchMainCapabilityProviders } from './WorkbenchMainCa
  * IDE 本地能力由应用私有 IPC 语义端口承载；主聊天接 VelarOS Platform 的会话运行时（与 Desktop 同一套：
  * 模型写脚本、隔离子进程执行、项目与命令能力由 Platform 模块提供），不反向依赖 Desktop。
  *
- * 数据根对齐 Desktop 惯例（prod=userData，dev=cwd/.velaros/data 隔离目录），但完全独立于 Desktop 的
- * chat 存储：应用名固定 `VelarOS Workbench`，prod userData 因此拥有自己的平台目录。
+ * Windows 正式版将 Workbench 数据放在安装目录，开发版和其他平台使用各自的 Electron 用户目录。
  */
 const WorkbenchProductName = 'VelarOS Workbench'
 const WorkbenchWindowWidth = 1280
@@ -240,8 +240,25 @@ if (!hasSingleInstanceLock) {
   })
 }
 
-function resolveWorkbenchDataRootDir(): string {
-  return app.getPath('userData')
+const dataRootDir = hasSingleInstanceLock ? configureWorkbenchDataRoot() : null
+
+function configureWorkbenchDataRoot(): Nullable<string> {
+  if (WorkbenchIsDevelopmentRuntime || process.platform !== 'win32') return app.getPath('userData')
+  try {
+    const override = process.env['VELAROS_DATA_ROOT']?.trim()
+    const root = override
+      ? resolve(override)
+      : prepareInstalledDataRoot(dirname(app.getPath('exe')))
+    const sessionData = join(root, 'electron')
+    mkdirSync(sessionData, { recursive: true })
+    // Workbench 的聊天和编辑器设置包含 renderer localStorage，随产品数据一起保存。
+    app.setPath('sessionData', sessionData)
+    return root
+  } catch (error) {
+    Log.tag('WorkbenchStartup').caught('Workbench data directory is unavailable', error)
+    app.exit(1)
+    return null
+  }
 }
 
 function getWorkbenchWindowTitle(projectName: Nullable<string>): string {
@@ -329,10 +346,9 @@ function createWorkbenchWindow(hub: WorkbenchProjectHub): BrowserWindow {
   return window
 }
 
-if (hasSingleInstanceLock)
+if (dataRootDir)
   void app.whenReady().then(async () => {
     if (WorkbenchIsDevelopmentRuntime) app.dock?.setIcon(WorkbenchApplicationIconPath)
-    const dataRootDir = resolveWorkbenchDataRootDir()
     nativeAppearance = new WorkbenchNativeAppearance({
       file: join(dataRootDir, 'native-appearance.json'),
       nativeTheme,
@@ -831,7 +847,7 @@ if (hasSingleInstanceLock)
         })
     })
 
-    updateRestartPending = installWorkbenchUpdateRuntime()
+    updateRestartPending = installWorkbenchUpdateRuntime(dataRootDir)
     setWorkbenchSystemLanguageSource(() => app.getPreferredSystemLanguages()[0] ?? app.getLocale())
     installProjectHubMenu(windowManager)
     installWorkbenchWindowsJumpList(windowManager)

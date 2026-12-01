@@ -129,7 +129,12 @@ bun run release:local:stage -- linux artifacts/desktop "$release_stage"
 bun run release:local:verify -- linux "$release_stage"
 ```
 
-### Windows application updates
+### Windows installation and updates
+
+Windows Setup installs for the current user. Select one writable installation folder, and
+Workbench creates a `data/` subdirectory for chats, local history, and settings. Reinstallation
+in the same folder and default uninstall preserve `data/`. To remove the data, select the
+uninstall option or pass `/DELETE_DATA` to a silent uninstall.
 
 Packaging uses the installed Electron distribution when its version, platform, and architecture
 match the build target. Targets without a matching local distribution use Electron Builder's
@@ -143,7 +148,9 @@ also binds its SHA-256.
 The updater verifies and extracts the ZIP before exit. A standalone Node process outside the
 installation directory then replaces the executable and application resources, preserves user data
 and the uninstaller, and rolls back failed replacements. Verify both restart-to-update and
-install-on-quit on native Windows. Older updaters need one manual installation of the fixed version.
+install-on-quit on native Windows. The first upgrade to manifest schema 2 requires running the
+new Setup to replace the old uninstaller before using in-app updates again. Existing external
+data stays at its original location, and the new version uses `data/`.
 
 Windows builds use the checked-in `resources/icons/icon.ico`, generated from `icon.png` with
 Electron Builder's icon tool. Regenerate the ICO when changing the product icon.

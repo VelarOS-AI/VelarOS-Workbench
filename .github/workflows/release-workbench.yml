@@ -359,7 +359,7 @@ jobs:
       - name: Verify Windows archive update and rollback
         if: runner.os == 'Windows' && steps.reuse.outputs.available != 'true'
         run: |
-          node --test tests/windows-update.test.mjs
+          node --test tests/windows-update.test.mjs tests/windows-installer.test.mjs
           node scripts/release/verifyWindowsArchiveUpdate.mjs artifacts/desktop/win-unpacked "artifacts/desktop/VelarOS-Workbench-$RELEASE_VERSION-win-x64.zip" src/main/updates/WindowsArchiveUpdater.ts
           node scripts/release/verifyWindowsArchiveUpdate.mjs artifacts/desktop/win-unpacked "artifacts/desktop/VelarOS-Workbench-$RELEASE_VERSION-win-x64.zip" src/main/updates/WindowsArchiveUpdater.ts on-quit
       - name: Cold-start packaged Workbench
@@ -458,6 +458,7 @@ jobs:
           // END WORKBENCH SMOKE
           const executables = { linux: 'linux-unpacked/velaros-workbench', windows: 'win-unpacked/VelarOS Workbench.exe', macos: 'mac-arm64/VelarOS Workbench.app/Contents/MacOS/VelarOS Workbench' };
           const port = 9338;
+          process.env.VELAROS_DATA_ROOT = join(process.env.RUNNER_TEMP, 'workbench-release-data');
           await runWorkbenchSmoke({ executable: resolve('artifacts/desktop', executables[process.env.RELEASE_PLATFORM]), args: [`--remote-debugging-port=${port}`, `--user-data-dir=${join(process.env.RUNNER_TEMP, 'workbench-release-smoke')}`], port });
           NODE
           if [ "$RUNNER_OS" = Linux ]; then

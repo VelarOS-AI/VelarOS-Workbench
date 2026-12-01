@@ -85,8 +85,11 @@ win:
     - nsis
 
 nsis:
+  include: resources/installation/installer.nsh
   oneClick: false
-  allowElevation: true
+  # 运行时需要写入安装目录，由 NSIS 扩展固定为当前用户安装。
+  perMachine: false
+  allowElevation: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true

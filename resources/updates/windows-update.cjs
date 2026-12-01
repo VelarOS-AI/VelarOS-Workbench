@@ -33,6 +33,7 @@ function validateEntry(name, attributes = 0) {
   if (
     !name ||
     name.includes('\\') ||
+    parts[0].toLowerCase() === 'data' ||
     parts.some(
       (part) =>
         !part ||
@@ -98,8 +99,9 @@ async function validateJob(job) {
 
 async function readManifest(directory, job) {
   const manifest = JSON.parse(await fs.readFile(path.join(directory, manifestName), 'utf8'))
+  // 旧版卸载器会递归删除程序目录，必须先通过 Setup 更换卸载器。
+  if (manifest.schema !== 2) throw new Error('Install Windows Setup to update this installation.')
   if (
-    manifest.schema !== 1 ||
     manifest.appId !== job.appId ||
     manifest.executable !== job.executable ||
     !Array.isArray(manifest.entries) ||

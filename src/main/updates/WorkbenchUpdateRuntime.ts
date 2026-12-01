@@ -23,10 +23,8 @@ import { WorkbenchUpdateDownloadCache } from './WorkbenchUpdateDownloadCache'
 import { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesStore'
 import { WorkbenchUpdateService } from './WorkbenchUpdateService'
 
-export function installWorkbenchUpdateRuntime(): () => boolean {
-  const preferences = Result.wrapSync(
-    () => new WorkbenchUpdatePreferencesStore(app.getPath('userData'))
-  )
+export function installWorkbenchUpdateRuntime(dataRootDir: string): () => boolean {
+  const preferences = Result.wrapSync(() => new WorkbenchUpdatePreferencesStore(dataRootDir))
   const removeHandlers = (): void => {
     for (const channel of Object.values(WorkbenchUpdateChannels))
       if (channel !== WorkbenchUpdateChannels.changed) ipcMain.removeHandler(channel)

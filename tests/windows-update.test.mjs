@@ -36,12 +36,13 @@ async function fixture(t, overrides = {}) {
   const workRoot = join(root, `.velaros-update-${jobId}`)
   await Promise.all([
     mkdir(join(appDir, 'resources'), { recursive: true }),
+    mkdir(join(appDir, 'data'), { recursive: true }),
     mkdir(userDataDir),
     mkdir(helper),
     mkdir(workRoot),
   ])
   const manifest = {
-    schema: 1,
+    schema: 2,
     appId: 'com.velaros.fixture',
     version: '1.0.0',
     executable: 'Example App.exe',
@@ -53,6 +54,7 @@ async function fixture(t, overrides = {}) {
     writeFile(join(appDir, 'obsolete.dll'), 'old dll'),
     writeFile(join(appDir, 'Uninstall Example App.exe'), 'uninstaller'),
     writeFile(join(appDir, 'user-note.txt'), 'keep this'),
+    writeFile(join(appDir, 'data', 'history.json'), 'installed data'),
     writeFile(join(appDir, 'windows-update-manifest.json'), JSON.stringify(manifest)),
     writeFile(join(userDataDir, 'conversations.json'), 'my conversations'),
   ])
@@ -126,11 +128,28 @@ test('archive update replaces Electron files while preserving user data, uninsta
   assert.equal(await readFile(join(job.appDir, 'resources/app.asar'), 'utf8'), 'new asar')
   assert.equal(await readFile(join(job.appDir, 'Uninstall Example App.exe'), 'utf8'), 'uninstaller')
   assert.equal(await readFile(join(job.appDir, 'user-note.txt'), 'utf8'), 'keep this')
+  assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
   assert.equal(
     await readFile(join(job.userDataDir, 'conversations.json'), 'utf8'),
     'my conversations'
   )
   await assert.rejects(readFile(join(job.appDir, 'obsolete.dll')), { code: 'ENOENT' })
+})
+
+test('update archives and manifests cannot claim the installation data directory', async (t) => {
+  const { job, helper } = await fixture(t, { entries: ['Data'] })
+  assert.throws(() => validateEntry('DATA/history.json'), /Unsafe Windows update entry/u)
+  await assert.rejects(prepare(job, helper), /Unsafe Windows update entry/u)
+  assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
+})
+
+test('an installation with the old uninstaller requires Setup before archive updates', async (t) => {
+  const { job, helper } = await fixture(t)
+  const file = join(job.appDir, 'windows-update-manifest.json')
+  const manifest = JSON.parse(await readFile(file, 'utf8'))
+  await writeFile(file, JSON.stringify({ ...manifest, schema: 1 }))
+  await assert.rejects(prepare(job, helper), /Install Windows Setup/u)
+  assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
 })
 
 test('failed directory switch rolls the old application back', async (t) => {

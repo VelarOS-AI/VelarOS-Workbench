@@ -2,7 +2,7 @@
  * 独立 Workbench 应用的数据区路径服务。
  *
  * 文件备份、会话、改动记录、记忆与浏览器资源由各产品服务分别持有，数据根由 main 入口注入
- * （prod=userData，dev=cwd/.velaros/data/workbench-app）。
+ * （Windows 正式版使用安装目录下的 data，其他运行环境使用当前 Electron 用户目录）。
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'

@@ -33,6 +33,10 @@ Workbench 是单体仓库：根 `package.json` 是唯一清单，全部产品源
 - 账号会话与 Desktop 共用 VelarOS 组织级共享目录，目录布局归 `@velaros-ai/velaros/core/platform/shared-resources`，
   Workbench 不留自己的一份。访问凭据临近过期时自动续期，同一凭据的并发请求共用一次续期；回写前比较共享凭据，避免覆盖 Desktop 的新会话或恢复已退出的账号。
 
+## 应用数据
+
+Windows 正式版在安装目录的 `data/` 保存 Workbench 数据，聊天和编辑器设置的 Chromium 本地存储位于 `data/electron/`。更新下载与更新进程回执使用 Electron 用户目录，组织共享账号使用 VelarOS 共享目录。Windows 正式版可通过 `VELAROS_DATA_ROOT` 为验证指定独立根目录。开发版使用仓库的 `.velaros/data/workbench-app`，其他平台正式版使用 Electron 用户目录。
+
 ## 会话运行时
 
 聊天由 `src/main/conversation/` 装配 Platform 的 ScriptAct 运行时：
@@ -64,7 +68,7 @@ Workbench 是单体仓库：根 `package.json` 是唯一清单，全部产品源
 - **执行展示**：脚本区分编写、排队、运行与结束；跨模型回合的异步执行持续回读原卡片，直至收到真实结果。原文 blobs 单独建卡，只在响应获接纳后标记完成。
 - **子任务展示**：通过根会话授权的 trace 入口增量读取子会话的执行记录和已接纳正文；名称按 Agent 身份复用，名称/模型与任务标题分别省略。长输出只裁剪卡片预览并标记截断，原始记录保留全文，不能因预览长度拒收完成状态。
 - **开发热更新**：聊天数据、活跃运行及订阅者通过 Vite hot data 保留，替换展示组件不丢弃主进程仍在执行的任务；旧事件订阅在 dispose 时释放，新模块重新订阅。
-- **状态**：新执行数据在 `userData/conversation-runtime/foundation-v1/<sha256(项目根 \0 会话 id)>`，任何项目之外；
+- **状态**：执行数据在应用数据根的 `conversation-runtime/foundation-v1/<sha256(项目根 \0 会话 id)>`，任何项目之外；
   产品先原子保存执行凭据，再显式注入 context.sqlite 存储。旧目录不读不删。空闲读笔记/目标和目标控制用
   storage-only lease，不创建 Node、模型或领域执行实现；活跃时借原 session。
 - **宿主说明**（`WorkbenchConversationRules.buildHostInstructions`）：身份、回复语言、执行首行注释（Node 用 `//`、Shell 用 `#`）
@@ -97,7 +101,7 @@ Workbench 是单体仓库：根 `package.json` 是唯一清单，全部产品源
   `request_user_input` 画成提问卡。引擎的正文、思考、工具调用经 `EngineRunSurface` 变成与 Platform 运行同一套
   通知，工具调用是新通知 `conversation-tool-call`（renderer 画成 `tool-call` 块，工具名用界面认得的
   `project:run` / `project:edit` …，计划更新成计划卡）；写文件和命令结束后刷新 Git 与编辑器。Workbench
-  会话 → 引擎会话的对照在 `userData/agent-engines/sessions.json`，接不上时另开一段。引擎在本机的情况（装没装、
+  会话 → 引擎会话的对照在应用数据根的 `agent-engines/sessions.json`，接不上时另开一段。引擎在本机的情况（装没装、
   登没登录、模型目录）经 `engines` 通道探，主进程缓存一分钟；登录与模型都归引擎自己。
 
 renderer 侧 `standaloneWorkbenchChatAdapter.tsx` 把主进程推来的通知（正文、思考、脚本卡、工具卡、子任务、小部件、
