@@ -77,9 +77,9 @@ export function WorkbenchAiChangesPanel({
 
   return (
     <section className={styles.panel} aria-label={t('workbench.aiChangesTitle')}>
-      <header className={pageStyles.panelHeader}>
+      <header className={pageStyles.filePanelProjectHeader}>
         <div className={styles.headerTitle}>
-          <span className={pageStyles.panelTitle}>{t('workbench.aiChangesTitle')}</span>
+          <span className={pageStyles.filePanelViewTitle}>{t('workbench.aiChangesTitle')}</span>
           {rounds.length > 0 && (
             <span className={pageStyles.panelSubtitle}>
               {t('workbench.aiChangesSummary', { rounds: rounds.length, files: fileCount })}

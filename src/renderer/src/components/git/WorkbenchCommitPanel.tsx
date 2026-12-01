@@ -601,13 +601,9 @@ export function WorkbenchCommitPanel({
   return (
     <>
       <section className={styles.commitToolPanel} onKeyDown={handleKeyDown}>
-        <div className={styles.panelHeader}>
-          <div className={styles.panelTitleGroup}>
-            <div className={styles.commitPanelTitleRow}>
-              <span className={styles.panelTitle}>{t('workbench.commitToolWindow')}</span>
-            </div>
-          </div>
-        </div>
+        <header className={styles.filePanelProjectHeader}>
+          <span className={styles.filePanelViewTitle}>{t('workbench.commitToolWindow')}</span>
+        </header>
         {!summary?.repository ? (
           <p className={styles.panelEmpty}>
             {isLoading ? t('workbench.gitLoading') : error || t('workbench.gitNoRepository')}

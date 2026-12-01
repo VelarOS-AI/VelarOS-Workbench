@@ -1376,21 +1376,6 @@
   background: var(--workbench-bg);
 }
 
-.commitToolPanel > .panelHeader {
-  min-height: 34px;
-  padding-block: 0;
-  padding-inline: 10px;
-}
-
-.commitToolPanel .panelTitle {
-  font-size: var(--ui-font-body-sm);
-  font-weight: 600;
-}
-
-.commitPanelTitleRow {
-  @apply flex min-w-0 items-center gap-2;
-}
-
 .gitToolRoot {
   @apply flex min-h-0 flex-1 flex-col;
   color: var(--workbench-text);

@@ -74,6 +74,9 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
   workbench: {
     settingsWorkspaceSandbox: '工作区沙箱',
     settingsWorkspaceSandboxDescription: '将 Agent 的文件写入限制在当前项目；修改后从下一轮生效。',
+    agentConsole: '控制台',
+    showAgentConsole: '显示控制台',
+    hideAgentConsole: '隐藏控制台',
     agentProcessesTitle: 'Agent 进程',
     agentProcessList: '会话进程',
     agentProcessesEmpty: '本会话还没有后台进程。',

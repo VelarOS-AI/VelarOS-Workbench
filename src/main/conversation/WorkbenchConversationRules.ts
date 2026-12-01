@@ -1,4 +1,5 @@
 import type { ActiveContextArtifact, AppLocale } from '@velaros-ai/ui/conversation/contracts'
+import type { WorkflowCustomization, WorkflowSelection } from '@velaros-ai/velaros'
 import type { GoalState } from '@velaros-ai/velaros/contracts'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
@@ -9,6 +10,7 @@ import type {
 } from '../../shared/workbenchConversation'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
+import { WorkbenchConsoleCapability } from './WorkbenchConsoleCapability'
 import type {
   ConversationHostInstructionOptions,
   ConversationInput,
@@ -85,12 +87,104 @@ export function buildHostInstructions(options: ConversationHostInstructionOption
     // 界面把这行注释当作这一步脚本卡的标题；模型不一定在脚本前写说明文字。
     `每段执行代码的第一行写一句注释（Shell 用 #，Node 用 //），用${language}说明这一步要做什么，不超过 30 个字。`,
     ...(options.executionModes.includes('goal')
-      ? [
-          '当前启用目标模式。结果和完成依据按当前协议提交。',
-        ]
+      ? ['当前启用目标模式。结果和完成依据按当前协议提交。']
       : []),
     ...projectRulesSection(options.projectRules ?? []),
   ].join('\n')
+}
+
+/** 在平台默认深度上补项目核验与专项交付。项目操作只保留一条选路。 */
+export function workbenchProjectWorkflow(
+  { kind, depth, language }: WorkflowSelection,
+  sandbox: boolean
+): WorkflowCustomization {
+  const zh = language === 'zh'
+  if (kind === 'search')
+    return {
+      stages: {
+        verify: zh
+          ? '把取证结论定位到项目相对路径及符号或行范围，分别标明已读到的证据和待查项。'
+          : 'Locate evidence by project-relative path and symbol or line range. Mark unresolved evidence separately.',
+      },
+    }
+  if (kind === 'maintenance')
+    return {
+      stages: {
+        finish: zh
+          ? '保留已改路径、未完成的编辑、测试命令与真实结果。'
+          : 'Preserve changed paths, unfinished edits, and the test commands with their observed results.',
+      },
+    }
+
+  const verify =
+    depth === 'medium'
+      ? zh
+        ? '修改后用最贴近改动入口的一项检查。定位任务给出文件与符号位置。'
+        : 'After an edit, run the closest check to the changed entry point. For a lookup, give the file and symbol location.'
+      : depth === 'high'
+        ? zh
+          ? '按项目已有命令核验受影响入口及直接调用方。定位任务给出文件与证据。'
+          : "Use the project's existing checks for the affected entry point and its direct callers. For a lookup, give the file and evidence."
+        : zh
+          ? '先复查原失败路径，再核验调用方和跨包边界。覆盖本次改动涉及的失败或恢复条件。'
+          : 'Verify the original failure path, then the callers and package boundaries affected by the change. Cover relevant failure or recovery conditions.'
+
+  return {
+    stages: depth === 'low' ? undefined : { verify },
+    omitBranches: ['platform/project'],
+    branches: [
+      {
+        id: 'workbench.project/semantic-lookup',
+        stage: 'investigate',
+        when: zh
+          ? '查找符号的定义、引用或调用关系'
+          : 'Find a definition, reference, or call relationship',
+        use: { module: 'velaros:code', operation: 'query' },
+        guidance: zh
+          ? '用绝对项目路径查询符号。已知原文或文件名时用文本定位。'
+          : 'Query symbols against the absolute project root. Use text search for known literals or file names.',
+      },
+      {
+        id: 'workbench.project/file-changes',
+        stage: 'execute',
+        when: zh ? '修改源码、配置或文档' : 'Change source, configuration, or documentation',
+        use: { module: 'velaros:project', operation: 'commit' },
+        guidance: zh
+          ? sandbox
+            ? '按提交模板写唯一片段或全文，读取现有原文后提交。范围为当前项目。'
+            : '按提交模板写唯一片段或全文，读取现有原文后提交。跨仓使用绝对 projectRoot。'
+          : sandbox
+            ? 'Use the commit template with a unique fragment or a full file, based on the actual source. Stay inside the current project.'
+            : 'Use the commit template with a unique fragment or a full file, based on the actual source. For approved cross-project edits, use the absolute projectRoot.',
+      },
+      {
+        id: 'workbench.project/persistent-command',
+        stage: 'execute',
+        when: sandbox
+          ? zh
+            ? '在项目沙箱内运行命令。'
+            : 'Run commands in the project sandbox.'
+          : zh
+            ? '启动交付后仍需运行的开发服务器。'
+            : 'Start a development server that must stay running after handoff.',
+        use: { module: WorkbenchConsoleCapability.specifier, operation: 'start' },
+        guidance: zh
+          ? '用 list 核对是否已启动，再用 read 确认就绪。'
+          : 'List tasks before starting a server. Confirm readiness with read.',
+      },
+      {
+        id: 'workbench.project/transaction-receipt',
+        stage: 'verify',
+        when: zh
+          ? '核对项目事务实际写入的内容'
+          : 'Verify the files actually changed by a project transaction',
+        use: { module: 'velaros:project', operation: 'inspect' },
+        guidance: zh
+          ? '先看回执的 diff 和 changedFiles。截断时按 changeRef 查看，回执缺失时先查事务状态。'
+          : 'Check diff and changedFiles on the receipt. Inspect by changeRef if truncated, or check transaction state when the receipt is missing.',
+      },
+    ],
+  }
 }
 
 /** 项目规则段：按文件原文附上，子目录里的规则只管那个目录；放不下的整份略去并点名。 */

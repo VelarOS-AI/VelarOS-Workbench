@@ -8,7 +8,13 @@ import {
   useRef,
   useState,
 } from 'react'
-import { ArchiveIcon, ChatCircleTextIcon, PlusIcon, SpinnerGapIcon } from '@phosphor-icons/react'
+import {
+  ArchiveIcon,
+  ChatCircleTextIcon,
+  PlusIcon,
+  SpinnerGapIcon,
+  TerminalWindowIcon,
+} from '@phosphor-icons/react'
 
 import {
   ChatScrollNavigatorVisibilityToggle,
@@ -64,6 +70,7 @@ const WorkbenchChatScrollNavigatorVisibility = createChatScrollNavigatorVisibili
 
 export interface WorkbenchChatPanelProps {
   projectRoot: string
+  agentConsole?: { open: boolean; onToggle: () => void }
   currentFilePath: Nullable<string>
   openFilePaths: readonly string[]
   pendingBrowserElementSelections?: readonly WorkbenchBrowserElementSelectionDelivery[]
@@ -255,6 +262,7 @@ function WorkbenchChatSessionMenu({
 
 export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
   projectRoot,
+  agentConsole,
   currentFilePath,
   openFilePaths,
   pendingBrowserElementSelections = EmptyWorkbenchBrowserElementSelections,
@@ -361,12 +369,7 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
     pendingStartFolderIdRef.current = createdFolderId
     setPendingStartFolderId(createdFolderId)
     return createdFolderId
-  }, [
-    addProjectSession,
-    normalizedProjectRoot,
-    startProjectChat,
-    workbenchProjectFolderGroup,
-  ])
+  }, [addProjectSession, normalizedProjectRoot, startProjectChat, workbenchProjectFolderGroup])
 
   useEffect(() => {
     if (pendingStartFolderIdRef.current === activeGroupId) {
@@ -466,6 +469,23 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
             label={t('chat.toggleScrollNavigator')}
             onHiddenChange={WorkbenchChatScrollNavigatorVisibility.setHidden}
           />
+        )}
+        {agentConsole && (
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            hoverBackground={false}
+            className={styles.workbenchChatIconButton}
+            label={t('workbench.agentConsole')}
+            title={t(
+              agentConsole.open ? 'workbench.hideAgentConsole' : 'workbench.showAgentConsole'
+            )}
+            aria-pressed={agentConsole.open}
+            data-active={agentConsole.open}
+            onClick={agentConsole.onToggle}
+          >
+            <TerminalWindowIcon size={15} />
+          </IconButton>
         )}
         <IconButton
           variant="ghost"

@@ -69,8 +69,7 @@ function branch(frame, stage, id) {
         const route = routes?.find(
           (entry) => entry.id === id && (entry.stage ?? capabilityStage) === stage
         )
-        if (route)
-          return { ...route, use: { module, ...(member ? { member } : {}), operation } }
+        if (route) return { ...route, use: { module, ...(member ? { member } : {}), operation } }
       }
     }
   }
@@ -276,6 +275,11 @@ test(
       module: 'velaros:project',
       operation: 'commit',
     })
+    assert.equal(branch(f.frames[0], 'execute', 'platform/project'), undefined)
+    assert.equal(
+      branch(f.frames[0], 'verify', 'workbench.project/transaction-receipt').use.operation,
+      'inspect'
+    )
     const currentPlan = await f.runtime.getPlan({
       projectRoot: f.workspace,
       sessionId: 'session-1',
@@ -1517,3 +1521,41 @@ test(
     assert.equal((await f.shells.listBackgroundTasks({ onlyRunning: true }, f.workspace)).length, 0)
   }
 )
+
+test('project workflow adapts verification to the chosen depth and keeps one write route', async (t) => {
+  for (const [reasoningLevel, expected] of Object.entries({
+    low: undefined,
+    medium: /run the closest check to the changed entry point|最贴近改动入口的一项检查/u,
+    high: /existing checks for the affected entry point and its direct callers|受影响入口及直接调用方/u,
+    xhigh:
+      /Verify the original failure path, then the callers and package boundaries|先复查原失败路径/u,
+    max: /Verify the original failure path, then the callers and package boundaries|先复查原失败路径/u,
+  })) {
+    await t.test(reasoningLevel, async (t) => {
+      const f = await fixture(t, async function* (frame) {
+        yield done(frame)
+        yield { type: 'finish', reason: 'stop' }
+      })
+      const run = f.runtime.submit(f.sink, f.request('Locate a project symbol', { reasoningLevel }))
+      await run.accepted
+      await run.completed
+      assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-5)))
+      const frame = f.frames[0]
+      if (expected) assert.match(frame.instructions, expected)
+      else
+        assert.doesNotMatch(
+          frame.instructions,
+          /changed entry point|direct callers|original failure path|最贴近改动入口|受影响入口及直接调用方|先复查原失败路径/u
+        )
+      assert.equal(branch(frame, 'execute', 'platform/project'), undefined)
+      assert.equal(
+        branch(frame, 'execute', 'workbench.project/file-changes').use.operation,
+        'commit'
+      )
+      assert.equal(
+        Boolean(branch(frame, 'execute', 'platform/delegate-subtask')),
+        reasoningLevel === 'max'
+      )
+    })
+  }
+})

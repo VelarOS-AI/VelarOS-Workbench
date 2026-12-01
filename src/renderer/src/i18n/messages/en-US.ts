@@ -87,6 +87,9 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsWorkspaceSandbox: 'Workspace sandbox',
     settingsWorkspaceSandboxDescription:
       'Limit Agent file writes to the current project. Changes apply on the next run.',
+    agentConsole: 'Console',
+    showAgentConsole: 'Show Console',
+    hideAgentConsole: 'Hide Console',
     agentProcessesTitle: 'Agent Processes',
     agentProcessList: 'Conversation processes',
     agentProcessesEmpty: 'This chat has no background processes yet.',

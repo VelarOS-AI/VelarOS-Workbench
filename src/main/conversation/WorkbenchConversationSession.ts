@@ -54,7 +54,6 @@ import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import { isRelativePathInsideRoot } from '../workspace/PathContainmentHelper'
 
 import { LoginConfirmation, WorkbenchCapabilityConfirmation } from './ConversationInteractions'
-import { WorkbenchConsoleCapability } from './WorkbenchConsoleCapability'
 import { createWorkbenchConsoleModule } from './WorkbenchConsoleModule'
 import {
   bindWorkbenchConversationExecution,
@@ -63,6 +62,7 @@ import {
   WorkbenchConversationContextFileName,
 } from './WorkbenchConversationBinding'
 import { createWorkbenchConversationProject } from './WorkbenchConversationProject'
+import { workbenchProjectWorkflow } from './WorkbenchConversationRules'
 import type {
   ConversationControlHandle,
   ConversationControlOptions,
@@ -372,6 +372,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         storage,
         promptLanguage: process.env.NODE_ENV === 'development' ? 'zh' : 'en',
         executionDepth: options.executionDepth,
+        workflow: (selection) => workbenchProjectWorkflow(selection, sandbox),
         resources: [project.resource],
         node,
         residentModules: callWorkbench ? [{ module: WorkbenchAgentModuleId, template: true }] : [],
@@ -442,67 +443,6 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         onMetric: (metric) => windows.record(metric),
       })
-      runtime.registerWorkflow('workbench.project', ({ language }) => [
-        {
-          id: 'semantic-lookup',
-          stage: 'investigate',
-          when:
-            language === 'zh'
-              ? '查找符号的定义、引用或调用关系'
-              : 'Find a definition, reference, or call relationship',
-          use: { module: 'velaros:code', operation: 'query' },
-          guidance:
-            language === 'zh'
-              ? '已知原文或文件名时用文本定位。按目标项目的绝对路径查询。'
-              : 'Use text search for known literals or file names. Query against the absolute project root.',
-        },
-        {
-          id: 'file-changes',
-          stage: 'execute',
-          when:
-            language === 'zh'
-              ? '修改源码、配置或文档'
-              : 'Change source, configuration, or documentation',
-          use: { module: 'velaros:project', operation: 'commit' },
-          guidance:
-            language === 'zh'
-              ? sandbox
-                ? '沙箱限制在当前项目。'
-                : '跨仓用绝对 projectRoot，遵循聊天审批。'
-              : sandbox
-                ? 'Sandbox limits access to the current project.'
-                : 'Use the absolute projectRoot and follow cross-project approvals.',
-        },
-        {
-          id: 'persistent-command',
-          stage: 'execute',
-          when: sandbox
-            ? language === 'zh'
-              ? '在项目沙箱内运行命令。'
-              : 'Run commands in the project sandbox.'
-            : language === 'zh'
-              ? '启动交付后仍需运行的开发服务器。'
-              : 'Start a development server that must stay running after handoff.',
-          use: { module: WorkbenchConsoleCapability.specifier, operation: 'start' },
-          guidance:
-            language === 'zh'
-              ? '先 list 避免重复启动，再用 read 确认就绪。'
-              : 'List tasks to avoid duplicate servers. Confirm readiness with read.',
-        },
-        {
-          id: 'transaction-receipt',
-          stage: 'verify',
-          when:
-            language === 'zh'
-              ? '核对项目事务实际写入的内容'
-              : 'Verify the files actually changed by a project transaction',
-          use: { module: 'velaros:project', operation: 'inspect' },
-          guidance:
-            language === 'zh'
-              ? '优先核对回执中的 diff、changedFiles，截断时按 changeRef 定向查看。缺失回执时先核实事务状态。'
-              : 'Check diff and changedFiles from the receipt. Inspect by changeRef if truncated, and check transaction state before retrying missing receipts.',
-        },
-      ])
       if (callWorkbench)
         runtime.registerWorkflow('workbench.editor', ({ language }) => [
           {

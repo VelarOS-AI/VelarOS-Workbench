@@ -1,4 +1,4 @@
-import { lazy, type ReactElement, Suspense, useState } from 'react'
+import { lazy, type ReactElement, Suspense } from 'react'
 import { CaretDownIcon, CaretUpIcon } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type { WorkbenchBottomTool } from '@renderer/models/layout/workbenchSurfaceModel'
@@ -16,6 +16,7 @@ import type {
 
 import {
   WorkbenchRunToolHeader,
+  type WorkbenchRunToolHeaderProps,
   WorkbenchRunToolPane,
   type WorkbenchTerminalSurfaceHandlers,
   WorkbenchTerminalToolHeader,
@@ -31,7 +32,9 @@ const LazyWorkbenchAgentProcesses = lazy(async () => {
 
 interface CommandPanelProps {
   activeTool: BottomTool
-  agentConsole: Nullable<WorkbenchConversationSessionRequest>
+  agentConsole: Nullable<
+    WorkbenchConversationSessionRequest & NonNullable<WorkbenchRunToolHeaderProps['agentConsole']>
+  >
   workbenchRun: WorkbenchRunToolBundle
   workbenchTerminal: WorkbenchTerminalToolBundle
   workbenchTheme: WorkbenchThemeId
@@ -80,12 +83,6 @@ export function CommandPanel({
   onOpenTerminalFileLink,
 }: CommandPanelProps): ReactElement {
   const { t } = useWorkbenchI18n()
-  const [runIdWhenAgentSelected, setRunIdWhenAgentSelected] = useState<
-    Nullable<string> | undefined
-  >(undefined)
-  const agentConsoleSelected =
-    !!agentConsole && (runSessions.length === 0 || runIdWhenAgentSelected === activeRunSessionId)
-
   const activeToolTitle =
     activeTool === 'problems'
       ? t('workbench.editorProblems')
@@ -115,18 +112,8 @@ export function CommandPanel({
             runSessions={runSessions}
             activeRunSessionId={activeRunSessionId}
             isCollapsed={isCollapsed}
-            agentConsole={
-              agentConsole
-                ? {
-                    selected: agentConsoleSelected,
-                    onSelect: () => setRunIdWhenAgentSelected(activeRunSessionId),
-                  }
-                : undefined
-            }
-            onActiveRunSessionChange={(sessionId) => {
-              setRunIdWhenAgentSelected(undefined)
-              onActiveRunSessionChange(sessionId)
-            }}
+            agentConsole={agentConsole ?? undefined}
+            onActiveRunSessionChange={onActiveRunSessionChange}
             onCloseRunSession={onCloseRunSession}
             onRestartRunSession={onRestartRunSession}
             onStopRunSession={onStopRunSession}
@@ -159,11 +146,12 @@ export function CommandPanel({
         {!isCollapsed && (
           <div className={styles.bottomToolBody}>
             {activeTool === 'run' &&
-              (agentConsoleSelected && agentConsole ? (
+              (agentConsole?.selected ? (
                 <Suspense fallback={null}>
                   <LazyWorkbenchAgentProcesses
                     key={`${agentConsole.projectRoot}\0${agentConsole.sessionId}`}
-                    {...agentConsole}
+                    projectRoot={agentConsole.projectRoot}
+                    sessionId={agentConsole.sessionId}
                     onOpenLink={onOpenConsoleLink}
                   />
                 </Suspense>

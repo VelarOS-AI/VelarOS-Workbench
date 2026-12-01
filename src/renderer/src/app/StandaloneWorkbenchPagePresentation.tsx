@@ -56,6 +56,7 @@ import {
 import { WorkbenchFileTypeIcon } from '../components/files/WorkbenchFileTypeIcon'
 import { WorkbenchTreeDeleteDialog } from '../components/files/WorkbenchTreeDeleteDialog'
 import { type BottomTool, CommandPanel } from '../components/terminal/CommandPanel'
+import { useWorkbenchAgentProcessAvailability } from '../hooks/useWorkbenchAgentProcessAvailability'
 import { useWorkbenchTerminalFileLinks } from '../hooks/useWorkbenchTerminalFileLinks'
 import { useWorkbenchWindowFullScreen } from '../hooks/useWorkbenchWindowFullScreen'
 import { buildWorkbenchStatusBarTextFormat } from '../models/editor/workbenchEditorTextFormat'
@@ -142,6 +143,28 @@ export function StandaloneWorkbenchPagePresentation({
   const pendingFileOpenPath = projectHubState.pendingFileOpen?.path
   const activeProjectId = workbench.activeProject?.id
   const activeProjectRoot = workbench.activeProject?.rootPath
+  const { agentConsoleSessionId } = model
+  const agentConsoleScope = useWorkbenchAgentProcessAvailability(
+    activeProjectRoot,
+    agentConsoleSessionId
+  )
+  const [hiddenAgentConsoles, setHiddenAgentConsoles] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
+  const [selectedAgentConsole, setSelectedAgentConsole] =
+    useState<Nullable<{ scope: string; runSessionId: Nullable<string> }>>(null)
+  const hasRunSessions = workbench.runSessions.length > 0
+  const agentConsoleVisible = !!agentConsoleScope && !hiddenAgentConsoles.has(agentConsoleScope)
+  const agentConsoleSelected =
+    agentConsoleVisible &&
+    (!hasRunSessions ||
+      (selectedAgentConsole?.scope === agentConsoleScope &&
+        selectedAgentConsole.runSessionId === workbench.activeRunSessionId))
+  const hasRunTool = hasRunSessions || agentConsoleVisible
+  const isCommandPanelOpen =
+    !surface.isCommandPanelCollapsed && (surface.activeBottomTool !== 'run' || hasRunTool)
+  const isAgentConsoleOpen =
+    isCommandPanelOpen && surface.activeBottomTool === 'run' && agentConsoleSelected
   const resolveTerminalFileLinks = useWorkbenchTerminalFileLinks(activeProjectRoot)
   // Git 对比、只读预览这两种标签只盖在编辑区左边那组上：当前组是左边那组时状态栏才说它们，当前组是右边
   // 那组时说的是右边正在显示的文件。
@@ -370,13 +393,44 @@ export function StandaloneWorkbenchPagePresentation({
   const projectRoot = workbench.activeProject.rootPath
   const hasRunningRunSession = workbench.runSessions.some((session) => session.isRunning)
 
+  function selectAgentConsole(): void {
+    if (agentConsoleScope)
+      setSelectedAgentConsole({
+        scope: agentConsoleScope,
+        runSessionId: workbench.activeRunSessionId,
+      })
+  }
+
+  function closeAgentConsole(): void {
+    if (!agentConsoleScope) return
+    setHiddenAgentConsoles((previous) => new Set(previous).add(agentConsoleScope))
+    setSelectedAgentConsole(null)
+    if (surface.activeBottomTool === 'run' && !hasRunSessions) surface.collapseCommandPanel()
+  }
+
+  function toggleAgentConsole(): void {
+    if (!agentConsoleScope) return
+    if (isAgentConsoleOpen) {
+      closeAgentConsole()
+      return
+    }
+    if (!agentConsoleVisible)
+      setHiddenAgentConsoles((previous) => {
+        const next = new Set(previous)
+        next.delete(agentConsoleScope)
+        return next
+      })
+    selectAgentConsole()
+    surface.openBottomTool('run')
+  }
+
   const bottomToolItems: Array<{
     id: BottomTool
     label: string
     icon: ReactElement
     isRunning?: boolean
   }> = [
-    ...(workbench.runSessions.length > 0 || model.agentConsoleSessionId
+    ...(hasRunTool
       ? [
           {
             id: 'run' as const,
@@ -678,7 +732,7 @@ export function StandaloneWorkbenchPagePresentation({
         data-mac-title-inset={macTitleInset && !windowFullScreen}
         data-host-platform={hostPlatform}
         data-right-tool-open={surface.isRightToolOpen}
-        data-command-panel-open={!surface.isCommandPanelCollapsed}
+        data-command-panel-open={isCommandPanelOpen}
         data-workbench-theme={workbenchPreferences.preferences.theme}
         data-velar-theme-scope={workbenchPreferences.preferences.theme}
         data-workbench-density={workbenchPreferences.preferences.density}
@@ -763,9 +817,7 @@ export function StandaloneWorkbenchPagePresentation({
                         ? `${item.label} · ${t('workbench.commandRunning')}`
                         : item.label
                     }
-                    data-active={
-                      !surface.isCommandPanelCollapsed && surface.activeBottomTool === item.id
-                    }
+                    data-active={isCommandPanelOpen && surface.activeBottomTool === item.id}
                     data-running={item.isRunning}
                     onClick={() => model.actions.toggleBottomTool(item.id)}
                   >
@@ -829,6 +881,11 @@ export function StandaloneWorkbenchPagePresentation({
                 <Suspense fallback={null}>
                   <LazyWorkbenchChatPanel
                     projectRoot={workbench.activeProject.rootPath}
+                    agentConsole={
+                      agentConsoleScope
+                        ? { open: isAgentConsoleOpen, onToggle: toggleAgentConsole }
+                        : undefined
+                    }
                     currentFilePath={workbench.selectedFilePath}
                     openFilePaths={openChatFilePaths}
                     pendingBrowserElementSelections={model.pendingBrowserElementSelections}
@@ -861,7 +918,7 @@ export function StandaloneWorkbenchPagePresentation({
             </div>
           </aside>
         </section>
-        {!surface.isCommandPanelCollapsed && (
+        {isCommandPanelOpen && (
           <section className={styles.bottomToolWindowSlot} data-workbench-editor-overlay>
             <div
               className={styles.horizontalResizeHandle}
@@ -874,10 +931,13 @@ export function StandaloneWorkbenchPagePresentation({
             <CommandPanel
               activeTool={surface.activeBottomTool}
               agentConsole={
-                model.agentConsoleSessionId
+                agentConsoleVisible && agentConsoleSessionId
                   ? {
                       projectRoot,
-                      sessionId: model.agentConsoleSessionId,
+                      sessionId: agentConsoleSessionId,
+                      selected: agentConsoleSelected,
+                      onSelect: selectAgentConsole,
+                      onClose: closeAgentConsole,
                     }
                   : null
               }
@@ -945,7 +1005,10 @@ export function StandaloneWorkbenchPagePresentation({
               onCloseTerminalSessions={workbench.closeTerminalSessions}
               onTerminalData={workbench.writeTerminalData}
               onTerminalResize={workbench.resizeTerminalSession}
-              onActiveRunSessionChange={workbench.setActiveRunSessionId}
+              onActiveRunSessionChange={(sessionId) => {
+                setSelectedAgentConsole(null)
+                workbench.setActiveRunSessionId(sessionId)
+              }}
               onCloseRunSession={workbench.closeRunSession}
               onRestartRunSession={(sessionId) => void workbench.restartRunSession(sessionId)}
               onStopRunSession={(sessionId) => void workbench.stopRunSession(sessionId)}

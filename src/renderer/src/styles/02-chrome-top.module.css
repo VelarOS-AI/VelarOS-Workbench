@@ -548,9 +548,9 @@
 
 .projectControlBadge {
   display: grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
+  width: var(--file-panel-header-project-badge-size, 22px);
+  height: var(--file-panel-header-project-badge-size, 22px);
+  flex: 0 0 var(--file-panel-header-project-badge-size, 22px);
   place-items: center;
   border-radius: 4px;
   color: white;
@@ -562,10 +562,6 @@
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: -0.04em;
-}
-
-.projectControlName {
-  font-weight: 600;
 }
 
 .projectControlMenu {

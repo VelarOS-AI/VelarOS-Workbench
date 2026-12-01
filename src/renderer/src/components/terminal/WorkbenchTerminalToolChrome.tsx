@@ -189,10 +189,10 @@ export function WorkbenchTerminalToolPane({
   return <WorkbenchTerminalSurface session={session} {...handlers} />
 }
 
-interface WorkbenchRunToolHeaderProps {
+export interface WorkbenchRunToolHeaderProps {
   runSessions: WorkbenchTerminalSessionView[]
   activeRunSessionId: Nullable<string>
-  agentConsole?: { selected: boolean; onSelect: () => void }
+  agentConsole?: { selected: boolean; onSelect: () => void; onClose: () => void }
   isCollapsed: boolean
   onActiveRunSessionChange: (sessionId: string) => void
   onCloseRunSession: (sessionId: string) => void
@@ -225,19 +225,29 @@ export function WorkbenchRunToolHeader({
         <span className={styles.terminalToolHeaderLabel}>{t('workbench.commandTabRuns')}</span>
         <div className={styles.terminalSessionTabStrip} role="tablist">
           {agentConsole && (
-            <button
-              type="button"
-              className={styles.terminalSessionTab}
-              data-active={agentConsole.selected}
-              role="tab"
-              aria-selected={agentConsole.selected}
-              onClick={agentConsole.onSelect}
-            >
-              <RobotIcon size={14} aria-hidden="true" />
-              <span className={styles.terminalSessionTabLabel}>
-                {t('workbench.agentProcessesTitle')}
-              </span>
-            </button>
+            <div className={styles.terminalSessionTabGroup} data-active={agentConsole.selected}>
+              <button
+                type="button"
+                className={styles.terminalSessionTab}
+                role="tab"
+                aria-selected={agentConsole.selected}
+                onClick={agentConsole.onSelect}
+              >
+                <RobotIcon size={14} aria-hidden="true" />
+                <span className={styles.terminalSessionTabLabel}>
+                  {t('workbench.agentProcessesTitle')}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={styles.terminalSessionTabClose}
+                aria-label={t('workbench.hideAgentConsole')}
+                title={t('workbench.hideAgentConsole')}
+                onClick={agentConsole.onClose}
+              >
+                <XIcon size={11} />
+              </button>
+            </div>
           )}
           {runSessions.map((session) => {
             const isActive = !agentConsole?.selected && session.id === activeRunSession?.id
