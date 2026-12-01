@@ -11,6 +11,13 @@ import type { ModuleBinding } from '@velaros-ai/velaros/kernel'
 export const WorkbenchConversationBindingFileName = 'execution-binding.json'
 export const WorkbenchConversationContextFileName = 'context.sqlite'
 
+// Workbench lets Platform mount these capabilities automatically, outside the durable binding.
+const AutomaticRuntimeModules = new Set([
+  'velaros:system-environment',
+  'velaros:search',
+  'velaros:evidence',
+])
+
 /**
  * The Platform fixes the mounted module set in durable session identity. Upgrade only the exact
  * predecessor of the current set, after the product execution receipt has verified ownership.
@@ -34,12 +41,14 @@ export async function migrateWorkbenchAgentModuleBinding(
   const modules: Array<Pick<ModuleBinding, 'moduleId' | 'instanceId' | 'generation'>> = []
   for (let offset: number | null = 0; offset !== null;) {
     const page = runtime.modules({ offset })
-    modules.push(...page.items.map(({ binding: { moduleId, instanceId, generation } }) =>
-      ({ moduleId, instanceId, generation })))
+    for (const { binding: { moduleId, instanceId, generation } } of page.items)
+      if (!AutomaticRuntimeModules.has(moduleId)) modules.push({ moduleId, instanceId, generation })
     offset = page.nextOffset
   }
-  modules.sort((left, right) =>
-    left.moduleId.localeCompare(right.moduleId) || left.instanceId.localeCompare(right.instanceId))
+  modules.sort(
+    (left, right) =>
+      left.moduleId.localeCompare(right.moduleId) || left.instanceId.localeCompare(right.instanceId)
+  )
   const predecessor = modules.filter((module) => module.moduleId !== moduleId)
   if (predecessor.length !== modules.length - 1) return
   const document = (set: typeof modules): string => JSON.stringify({

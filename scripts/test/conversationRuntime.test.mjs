@@ -62,7 +62,19 @@ function workflow(frame) {
 }
 
 function branch(frame, stage, id) {
-  return workflow(frame)[stage].branches.find((entry) => entry.id === id)
+  const stages = workflow(frame)
+  for (const [capabilityStage, { capabilities }] of Object.entries(stages)) {
+    for (const { module, member, operations } of capabilities) {
+      for (const [operation, { routes }] of Object.entries(operations)) {
+        const route = routes?.find(
+          (entry) => entry.id === id && (entry.stage ?? capabilityStage) === stage
+        )
+        if (route)
+          return { ...route, use: { module, ...(member ? { member } : {}), operation } }
+      }
+    }
+  }
+  return stages[stage].branches?.find((entry) => entry.id === id)
 }
 
 function modelFrom(frames, generate, id = 'integration-model') {
@@ -553,7 +565,9 @@ test(
     const text = '构建用 bun run build，先跑 bun install。'
     const f = await fixture(t, async function* (frame, _signal, call) {
       if (call === 1) {
-        const { use } = branch(frame, 'execute', 'platform/remember')
+        const remember = branch(frame, 'execute', 'platform/remember')
+        assert.ok(remember, 'The work tree offers scoped memory.save')
+        const { use } = remember
         assert.deepEqual(use, { module: 'velaros:system', member: 'memory', operation: 'save' })
         yield execute(
           frame,
@@ -577,6 +591,7 @@ test(
     const scope = f.memory.forRun(await realpath(f.workspace))
     assert.deepEqual(await scope.list(), [])
     await f.runtime.submit(f.sink, f.request('记住项目的构建命令')).completed
+    assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-3)))
     assert.match(JSON.stringify(f.frames[1]), /memory-saved:/u)
     assert.deepEqual(
       (await scope.list()).map(({ content }) => content),
@@ -609,7 +624,7 @@ test(
       if (call === 1)
         yield execute(
           frame,
-          "// 查看代码能力\nimport {open} from 'velaros:browser';import {list} from 'velaros:modules';console.log('browser-module:'+typeof open);console.log('mounted:'+JSON.stringify(await list({limit:100}))); "
+          "// 查看代码能力\nimport {open} from 'velaros:browser';import {modules} from 'velaros:system';console.log('browser-module:'+typeof open);console.log('mounted:'+JSON.stringify(await modules.list({limit:64}))); "
         )
       else yield done(frame, '好了')
       yield { type: 'finish', reason: 'stop' }

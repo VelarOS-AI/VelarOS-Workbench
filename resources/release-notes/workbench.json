@@ -3,7 +3,7 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
-      "version": "0.4.68",
+      "version": "0.4.69",
       "releasedAt": "2026-12-01",
       "title": { "zh": "思考深度与任务流程", "en": "Thinking depth and task workflow" },
       "added": {
@@ -18,12 +18,14 @@
         "zh": [
           "项目会话会将所选思考深度传给工作树。",
           "统一项目记忆，更新对话中的 Widget 时保留交互状态。",
-          "模型的协议重试提示与运行语言一致。"
+          "模型的协议重试提示与运行语言一致。",
+          "修复旧会话在首次启用 IDE 操作后无法继续的问题。"
         ],
         "en": [
           "Project conversations now pass the selected thinking depth to the workflow.",
           "Project memory is unified, and conversation widgets preserve interaction state through updates.",
-          "Protocol retries use the runtime language."
+          "Protocol retries use the runtime language.",
+          "Older conversations can resume after IDE control is enabled for the first time."
         ]
       }
     },
