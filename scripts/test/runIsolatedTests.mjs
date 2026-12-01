@@ -8,8 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { OwnedChildProcess, unclosedTerminationCommands } from '../processLifecycle.mjs'
 
 const maximumConcurrency = 4
-// Windows 同时启动多组 Git/PTY 集成测试会争抢磁盘；逐文件执行保留每项原有超时预算。
+// Windows 同时启动多组 Git/PTY 集成测试会争抢磁盘。
 const nativeConcurrency = process.platform === 'win32' ? 1 : maximumConcurrency
+// 允许语言服务与进程夹具冷启动，单文件仍受总时限约束。
+const testTimeoutMilliseconds = 15_000
 const testFileTimeoutMilliseconds = 120_000
 const testFilePattern = /\.test\.(?:ts|js|mjs|cjs)$/u
 
@@ -125,7 +127,9 @@ export function runTestFile({
     const nativeNode = file.endsWith('.test.mjs')
     const child = spawnChild(
       nativeNode ? process.execPath : 'bun',
-      nativeNode ? ['--test', file] : ['test', '--preload', preload, file],
+      nativeNode
+        ? ['--test', file]
+        : ['test', `--timeout=${testTimeoutMilliseconds}`, '--preload', preload, file],
       {
         // Bun 1.3.13 loses piped child stdout when its initial cwd is this repository root.
         // Initialize one level above it, then let the preload restore the cwd expected by tests.

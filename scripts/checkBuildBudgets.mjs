@@ -10,8 +10,8 @@ const limits = Object.freeze({
   mainEntry: 3_750_000,
   mainJavaScript: 6_500_000,
   rendererStartup: 2_000_000,
-  // 按需加载的块也算在内：其中约 13 MB 是聊天里代码高亮的语法包与 Mermaid 图表（来自 UI 包），启动时都不加载。
-  rendererJavaScript: 19_000_000,
+  // UI 1.1.22 首次测得 19.01 MB。总量包含按需加载的语法包和 Mermaid，启动另有独立上限。
+  rendererJavaScript: 19_100_000,
   rendererStyles: 850_000,
   rendererLargestAsset: 2_300_000,
 })

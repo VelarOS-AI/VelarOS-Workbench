@@ -128,5 +128,5 @@ void describe('files created by a language service edit', () => {
       await project.dispose()
       await rm(dataRoot, { recursive: true, force: true })
     }
-  }, 15_000)
+  })
 })
