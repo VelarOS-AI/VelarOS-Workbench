@@ -8,6 +8,10 @@ import { mock, test } from 'bun:test'
 import type { BrowserWindow, WebContents } from 'electron'
 
 import { WorkbenchSettingsWindows } from '../src/main/projects/WorkbenchSettingsWindows'
+import {
+  type WorkbenchSettingsTarget,
+  WorkbenchSettingsWindowChannels,
+} from '../src/shared/workbenchSettingsWindow'
 
 mock.module('electron', () => ({
   BrowserWindow: { getFocusedWindow: () => null },
@@ -59,6 +63,7 @@ class SettingsTestWindow extends EventEmitter {
 test('settings reuse one native window, restore it and route project exit to the editor owner', () => {
   const owner = new SettingsTestWindow()
   const created: SettingsTestWindow[] = []
+  const loadedTargets: Array<WorkbenchSettingsTarget | undefined> = []
   const menu: unknown[] = []
   const controller = new WorkbenchSettingsWindows({
     windows: {
@@ -77,7 +82,8 @@ test('settings reuse one native window, restore it and route project exit to the
       created.push(window)
       return window.asWindow()
     },
-    loadWindow: (window) => {
+    loadWindow: (window, target) => {
+      loadedTargets.push(target)
       ;(window as unknown as SettingsTestWindow).emit('ready-to-show')
     },
   })
@@ -85,18 +91,24 @@ test('settings reuse one native window, restore it and route project exit to the
   assert.equal(created.length, 1)
   const first = created[0]!
   assert.equal(first.visible, false)
-  controller.open(owner.sender())
+  controller.open(owner.sender(), 'model')
   assert.equal(created.length, 1)
   assert.equal(first.visible, false)
+  assert.deepEqual(first.messages, [])
   assert.throws(() => controller.ready(owner.sender()), /Not a settings window/u)
   controller.ready(first.sender())
   assert.equal(first.visible, true)
+  assert.deepEqual(first.messages, [[WorkbenchSettingsWindowChannels.navigate, 'model']])
   first.minimized = true
   first.focused = false
-  controller.open(owner.sender())
+  controller.open(owner.sender(), 'model')
   assert.equal(created.length, 1)
   assert.equal(first.minimized, false)
   assert.equal(first.focused, true)
+  assert.deepEqual(first.messages, [
+    [WorkbenchSettingsWindowChannels.navigate, 'model'],
+    [WorkbenchSettingsWindowChannels.navigate, 'model'],
+  ])
   controller.exitProject(first.sender())
   assert.deepEqual(menu, [[owner.asWindow(), 'close-project']])
   controller.close(owner.sender())
@@ -104,8 +116,9 @@ test('settings reuse one native window, restore it and route project exit to the
   assert.equal(first.destroyed, false)
   controller.close(first.sender())
   assert.equal(first.destroyed, true)
-  controller.open(owner.sender())
+  controller.open(owner.sender(), 'model')
   assert.equal(created.length, 2)
+  assert.deepEqual(loadedTargets, [undefined, 'model'])
   assert.throws(() => controller.open(new SettingsTestWindow().sender()), /Settings require/u)
   controller.dispose()
   assert.equal(created[1]!.destroyed, true)

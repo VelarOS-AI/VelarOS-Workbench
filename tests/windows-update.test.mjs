@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import {
@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 
 import { build } from 'esbuild'
 
@@ -26,7 +27,7 @@ const JSZip = require('jszip')
 const workerPath = resolve('resources/updates/windows-update.cjs')
 const { digest, prepare, replaceApplication, validateEntry } = require(workerPath)
 
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, buildExecutable) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'velaros-update-中文 spaces-')))
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }))
   const appDir = join(root, 'Installed App')
@@ -59,7 +60,8 @@ async function fixture(t, overrides = {}) {
     writeFile(join(userDataDir, 'conversations.json'), 'my conversations'),
   ])
   const zip = new JSZip()
-  zip.file('Example App.exe', 'new exe')
+  const executable = buildExecutable ? await buildExecutable(root) : Buffer.from('new exe')
+  zip.file('Example App.exe', executable)
   zip.file('resources/app.asar', 'new asar')
   zip.file(
     'windows-update-manifest.json',
@@ -87,7 +89,38 @@ async function fixture(t, overrides = {}) {
     pid: process.pid,
     restart: false,
   }
-  return { root, job, helper }
+  return { root, job, helper, executable }
+}
+
+async function buildRelaunchProbe(root) {
+  const source = join(root, 'LaunchProbe.cs')
+  const executable = join(root, 'LaunchProbe.exe')
+  await writeFile(
+    source,
+    `using System;
+using System.IO;
+class LaunchProbe {
+  static void Main(string[] arguments) {
+    var ledger = Environment.GetEnvironmentVariable("UPDATE_RELAUNCH_LEDGER");
+    File.WriteAllLines(ledger + ".tmp", arguments);
+    File.Move(ledger + ".tmp", ledger);
+  }
+}`
+  )
+  await promisify(execFile)(
+    join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      'Add-Type -Path $env:UPDATE_PROBE_SOURCE -OutputAssembly $env:UPDATE_PROBE_EXE -OutputType WindowsApplication',
+    ],
+    {
+      windowsHide: true,
+      env: { ...process.env, UPDATE_PROBE_SOURCE: source, UPDATE_PROBE_EXE: executable },
+    }
+  )
+  return readFile(executable)
 }
 
 async function readReceipt(job) {
@@ -288,14 +321,23 @@ test(
   }
 )
 
-for (const action of ['close', 'install', 'replace', 'cancel']) {
+for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
   test(
     action === 'cancel'
       ? 'prepared Windows updater cancels only after its worker exits'
-      : `prepared Windows updater applies on ${action} without another download`,
+      : action === 'relaunch'
+        ? 'launch during shutdown opens the updated executable with the requested path'
+        : `prepared Windows updater applies on ${action} without another download`,
     { timeout: 30_000, skip: process.platform !== 'win32' },
     async (t) => {
-      const { root, job } = await fixture(t)
+      const { root, job, executable } = await fixture(
+        t,
+        {},
+        action === 'relaunch' ? buildRelaunchProbe : undefined
+      )
+      const relaunchLedger = join(root, 'relaunch-arguments.txt')
+      const requestedPath = join(root, 'project with spaces')
+      if (action === 'relaunch') await mkdir(requestedPath)
       const temporaryAlias = join(root, 'temporary-alias')
       await symlink(root, temporaryAlias, 'junction')
       const bundledWorker = join(root, 'worker.cjs')
@@ -356,6 +398,9 @@ for (const action of ['close', 'install', 'replace', 'cancel']) {
           if (process.env.UPDATE_ACTION === 'cancel') await updater.cancelPreparedUpdate()
           process.send({ downloaded: true, task, previousTask })
           process.once('message', (action) => {
+            if (action === 'relaunch' && !updater.deferRelaunch(options.executable, [process.env.UPDATE_REQUESTED_PATH])) {
+              throw new Error('The prepared update did not accept the launch during shutdown')
+            }
             if (action === 'install') updater.quitAndInstall(true, false)
             else process.exit(0)
           })
@@ -409,6 +454,8 @@ for (const action of ['close', 'install', 'replace', 'cancel']) {
             UPDATE_ACTION: nextAction,
             UPDATE_VERSION: version,
             UPDATE_EXIT_LEDGER: exitLedger,
+            UPDATE_RELAUNCH_LEDGER: relaunchLedger,
+            UPDATE_REQUESTED_PATH: requestedPath,
             UPDATE_ARCHIVE: job.archive,
             UPDATE_SHA512: job.sha512,
             UPDATE_OPTIONS: JSON.stringify({
@@ -475,7 +522,21 @@ for (const action of ['close', 'install', 'replace', 'cancel']) {
       assert.equal(result.jobId, task.jobId)
       assert.equal(result.helperDirectory, task.helperDirectory)
       assert.equal(result.workRoot, task.workRoot)
-      assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'new exe')
+      assert.deepEqual(await readFile(join(job.appDir, job.executable)), executable)
+      if (action === 'relaunch') {
+        const deadline = Date.now() + 5_000
+        let args
+        while (Date.now() < deadline) {
+          try {
+            args = (await readFile(relaunchLedger, 'utf8')).trimEnd().split(/\r?\n/u)
+            break
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error
+          }
+          await delay(50)
+        }
+        assert.deepEqual(args, [`--user-data-dir=${job.userDataDir}`, requestedPath])
+      }
       assert.equal(
         await readFile(join(job.userDataDir, 'conversations.json'), 'utf8'),
         'my conversations'

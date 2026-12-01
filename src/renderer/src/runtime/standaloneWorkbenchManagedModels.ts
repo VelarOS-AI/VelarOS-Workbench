@@ -8,14 +8,22 @@ import type {
   WorkbenchManagedModelProviderId,
 } from '@shared/workbenchModel'
 
+type ConfirmedManagedModelState = {
+  readonly status: 'ready'
+  readonly managedModels: readonly WorkbenchManagedModelProvider[]
+  readonly updatedAt: string
+}
+
 export type StandaloneWorkbenchManagedModelState =
   | { readonly status: 'loading'; readonly managedModels: readonly [] }
+  | ConfirmedManagedModelState
   | {
-      readonly status: 'ready'
-      readonly managedModels: readonly WorkbenchManagedModelProvider[]
-      readonly updatedAt: string
+      readonly status: 'error'
+      readonly managedModels: readonly []
+      readonly error: string
+      /** Retained for display while the current account's catalog is unavailable. */
+      readonly lastConfirmed?: ConfirmedManagedModelState
     }
-  | { readonly status: 'error'; readonly managedModels: readonly []; readonly error: string }
 
 const InitialState: StandaloneWorkbenchManagedModelState = {
   status: 'loading',
@@ -49,11 +57,13 @@ function refreshManagedModels(): void {
 function ensureWatching(): boolean {
   if (stopWatching) return false
   const target = window
-  const stopAccount = target.velarosWorkbenchAccount.onChanged(state => {
+  const stopAccount = target.velarosWorkbenchAccount.onChanged((state) => {
     activeRequest = null
-    publish(state.status === 'signed-out'
-      ? { status: 'ready', managedModels: [], updatedAt: new Date().toISOString() }
-      : InitialState)
+    publish(
+      state.status === 'signed-out'
+        ? { status: 'ready', managedModels: [], updatedAt: new Date().toISOString() }
+        : InitialState
+    )
     if (state.status === 'signed-in' && listeners.size > 0) refreshManagedModels()
     releaseWatchingIfIdle()
   })
@@ -67,9 +77,7 @@ function ensureWatching(): boolean {
   return true
 }
 
-export function refreshStandaloneWorkbenchManagedModels(): Promise<
-  WorkbenchManagedModelAccessSnapshot
-> {
+export function refreshStandaloneWorkbenchManagedModels(): Promise<WorkbenchManagedModelAccessSnapshot> {
   if (activeRequest) return activeRequest.promise
   if (typeof window === 'undefined' || !window.velarosWorkbenchModel)
     return Promise.resolve({ managedModels: [], updatedAt: new Date(0).toISOString() })
@@ -77,7 +85,7 @@ export function refreshStandaloneWorkbenchManagedModels(): Promise<
   const result = Promise.withResolvers<WorkbenchManagedModelAccessSnapshot>()
   const request: ManagedModelRequest = {
     promise: result.promise
-      .then(snapshot => {
+      .then((snapshot) => {
         if (activeRequest !== request)
           throw new AppError('CANCELLED', 'Managed model authorization changed.')
         publish({
@@ -89,10 +97,17 @@ export function refreshStandaloneWorkbenchManagedModels(): Promise<
       })
       .catch((error: unknown) => {
         if (activeRequest === request) {
+          const lastConfirmed =
+            currentState.status === 'ready'
+              ? currentState
+              : currentState.status === 'error'
+                ? currentState.lastConfirmed
+                : undefined
           publish({
             status: 'error',
             managedModels: [],
             error: error instanceof Error ? error.message : String(error),
+            lastConfirmed,
           })
         }
         throw error
@@ -106,8 +121,7 @@ export function refreshStandaloneWorkbenchManagedModels(): Promise<
   try {
     const newScope = ensureWatching()
     // 同一账号的普通刷新保留成功快照；重新接入账号监听时不信任空档中的旧授权。
-    if ((newScope || currentState.status !== 'ready') && currentState !== InitialState)
-      publish(InitialState)
+    if (newScope && currentState !== InitialState) publish(InitialState)
     if (activeRequest !== request)
       throw new AppError('CANCELLED', 'Managed model authorization changed.')
     void window.velarosWorkbenchModel.listManagedProviders().then(result.resolve, result.reject)
@@ -135,8 +149,10 @@ export function isStandaloneWorkbenchManagedProviderId(
 }
 
 export function isStandaloneWorkbenchModelProviderSelectable(providerId: string): boolean {
-  return !isStandaloneWorkbenchManagedProviderId(providerId)
-    || getStandaloneWorkbenchManagedProvider(providerId)?.enabled === true
+  return (
+    !isStandaloneWorkbenchManagedProviderId(providerId) ||
+    getStandaloneWorkbenchManagedProvider(providerId)?.enabled === true
+  )
 }
 
 export function subscribeStandaloneWorkbenchManagedModels(listener: () => void): () => void {
@@ -152,7 +168,7 @@ export function subscribeStandaloneWorkbenchManagedModels(listener: () => void):
 export function useStandaloneWorkbenchManagedModels(): StandaloneWorkbenchManagedModelState {
   return useSyncExternalStore(
     subscribeStandaloneWorkbenchManagedModels,
-    () => stopWatching ? currentState : InitialState,
+    () => (stopWatching ? currentState : InitialState),
     () => InitialState
   )
 }

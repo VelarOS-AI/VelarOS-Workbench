@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -109,7 +110,8 @@ import {
 import { WorkbenchSettingsUpdateAction } from './WorkbenchSettingsUpdateAction'
 import { WorkbenchWebSearchSettings } from './WorkbenchWebSearchSettings'
 
-type WorkbenchSettingsSectionId = 'appearance' | 'editor' | 'ai' | 'ide-control' | 'system' | 'account'
+type WorkbenchSettingsSectionId =
+  'appearance' | 'editor' | 'ai' | 'ide-control' | 'system' | 'account'
 
 interface WorkbenchSettingsDialogProps {
   conflicts: WorkbenchKeymapConflict[]
@@ -120,6 +122,7 @@ interface WorkbenchSettingsDialogProps {
   locale: AppLocale
   open: boolean
   agentTarget?: { key: string; token: string }
+  modelNavigationRequest?: string
   preferences: WorkbenchPreferences
   project?: LooseOptional<{
     name: string
@@ -144,6 +147,7 @@ function SettingsSubsection({
   action,
   children,
   defaultOpen = true,
+  revealRequest,
   inline = false,
   badge,
   headerAction,
@@ -153,6 +157,7 @@ function SettingsSubsection({
   action?: ReactNode
   children: ReactNode
   defaultOpen?: boolean
+  revealRequest?: string
   inline?: boolean
   badge?: ReactNode
   headerAction?: ReactNode
@@ -170,6 +175,7 @@ function SettingsSubsection({
       title={title}
       description={description}
       defaultOpen={defaultOpen}
+      revealRequest={revealRequest}
       badge={badge}
       headerAction={headerAction}
     >
@@ -185,6 +191,7 @@ export function WorkbenchSettingsDialog({
   keymapPreset,
   presetShortcuts,
   locale,
+  modelNavigationRequest,
   open,
   preferences,
   project = null,
@@ -221,13 +228,21 @@ export function WorkbenchSettingsDialog({
     modelConfig.provider
   )
   const timers = useTimerScope('WorkbenchSettingsDialog')
-  const [activeSection, setActiveSection] = useState<WorkbenchSettingsSectionId>('appearance')
+  const [activeSection, setActiveSection] = useState<WorkbenchSettingsSectionId>(
+    modelNavigationRequest ? 'ai' : 'appearance'
+  )
+  const settingsContentRef = useRef<HTMLDivElement>(null)
   const previousSection = useRef<WorkbenchSettingsSectionId | null>(null)
   useEffect(() => {
     if (agentTarget) {
       previousSection.current ??= activeSection
-      setActiveSection(agentTarget.key.startsWith('agent') ? 'ide-control'
-        : agentTarget.key.startsWith('editor') ? 'editor' : 'appearance')
+      setActiveSection(
+        agentTarget.key.startsWith('agent')
+          ? 'ide-control'
+          : agentTarget.key.startsWith('editor')
+            ? 'editor'
+            : 'appearance'
+      )
     } else if (previousSection.current) {
       setActiveSection(previousSection.current)
       previousSection.current = null
@@ -253,7 +268,7 @@ export function WorkbenchSettingsDialog({
   const [expandedProjectAiRulePath, setExpandedProjectAiRulePath] = useState<Nullable<string>>(null)
   const [isLoadingProjectAiRules, setIsLoadingProjectAiRules] = useState(false)
   const {
-    catalog: activeProviderModelCatalog,
+    catalog: providerModelCatalog,
     loading: isLoadingProviderModels,
     error: providerModelCatalogError,
   } = useWorkbenchProviderModelCatalog(
@@ -262,6 +277,7 @@ export function WorkbenchSettingsDialog({
     open && activeSection === 'ai',
     managedModelState
   )
+  const activeProviderModelCatalog = providerModelCatalogError ? null : providerModelCatalog
   const [modelBaseURLDraft, setModelBaseURLDraft] = useState(modelConfig.baseURL)
   const [modelApiKeyDraft, setModelApiKeyDraft] = useState(modelConfig.apiKey)
   const [isVerifyingModelKey, setIsVerifyingModelKey] = useState(false)
@@ -349,6 +365,12 @@ export function WorkbenchSettingsDialog({
     },
   ]
   const selectedSection = sections.find((section) => section.id === activeSection) ?? sections[0]!
+
+  useLayoutEffect(() => {
+    if (!open || !modelNavigationRequest) return
+    navigateToSection('ai')
+    if (settingsContentRef.current) settingsContentRef.current.scrollTop = 0
+  }, [modelNavigationRequest, open])
 
   useEffect(() => {
     const compactViewport = window.matchMedia('(max-width: 900px)')
@@ -782,7 +804,9 @@ export function WorkbenchSettingsDialog({
           >
             <Switch
               checked={preferences.editorShowTypeHints}
-              onCheckedChange={(editorShowTypeHints) => onPreferencesChange({ editorShowTypeHints })}
+              onCheckedChange={(editorShowTypeHints) =>
+                onPreferencesChange({ editorShowTypeHints })
+              }
             />
           </SettingRow>
           <SettingRow
@@ -1315,6 +1339,7 @@ export function WorkbenchSettingsDialog({
         <SettingsSubsection
           title={t('workbench.settingsModel')}
           description={t('workbench.settingsModelDescription')}
+          revealRequest={modelNavigationRequest}
         >
           {renderModelSection()}
         </SettingsSubsection>
@@ -1437,7 +1462,9 @@ export function WorkbenchSettingsDialog({
             >
               <Switch
                 checked={preferences.agentReviewChanges}
-                onCheckedChange={(agentReviewChanges) => onPreferencesChange({ agentReviewChanges })}
+                onCheckedChange={(agentReviewChanges) =>
+                  onPreferencesChange({ agentReviewChanges })
+                }
               />
             </SettingRow>
           </div>
@@ -1496,7 +1523,11 @@ export function WorkbenchSettingsDialog({
               }}
             />
           )}
-          <div className={styles.workbenchSettingsContent} key={activeSection}>
+          <div
+            ref={settingsContentRef}
+            className={styles.workbenchSettingsContent}
+            key={activeSection}
+          >
             <section className={styles.workbenchSettingsPage} data-settings-page={activeSection}>
               <div className={styles.workbenchSettingsPageHeading}>
                 <Title

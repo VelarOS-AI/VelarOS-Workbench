@@ -147,6 +147,13 @@
   position: relative;
 }
 
+/* Let the model button and its menu anchor shrink before they reach the usage controls. */
+.workbenchChatBody :global(span:has(> [data-tour-id='chat-model-run-controls'])),
+.workbenchChatBody :global([data-tour-id='chat-model-run-controls']) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
 /* The shared composer adds a fallback icon to model-menu toggles. */
 :global(
   [data-tour-id='chat-model-run-menu']

@@ -405,7 +405,8 @@ function restoreStoredState(
     messageRunMarkers: restoreStandaloneRunMarkers(stored.messageRunMarkers, messages),
     revision: typeof stored.revision === 'number' ? stored.revision : 0,
     lastRunStartedAt: typeof stored.lastRunStartedAt === 'number' ? stored.lastRunStartedAt : null,
-    lastCompactionAt: typeof stored.lastCompactionAt === 'number' ? stored.lastCompactionAt : undefined,
+    lastCompactionAt:
+      typeof stored.lastCompactionAt === 'number' ? stored.lastCompactionAt : undefined,
     lastRunFinishedAt:
       typeof stored.lastRunFinishedAt === 'number' ? stored.lastRunFinishedAt : null,
     // 上一轮的用量随会话留存：重新打开对话时仪表直接显示，不必等下一轮。
@@ -1229,9 +1230,11 @@ function StandaloneWorkbenchChatSessionSurface({
     [sessionModel, settingsModelConfig]
   )
   const managedModelState = useStandaloneWorkbenchManagedModels()
+  const confirmedManagedModels =
+    managedModelState.status === 'error' ? managedModelState.lastConfirmed : managedModelState
   const selectedManagedProvider = getStandaloneWorkbenchManagedProvider(
     modelConfig.provider,
-    managedModelState
+    confirmedManagedModels ?? managedModelState
   )
   // 交给外部引擎的会话：模型、登录与上下文都是引擎自己的，这一侧只管它选了哪个引擎、哪个模型。
   const engines = useWorkbenchAgentEngines()
@@ -1423,21 +1426,18 @@ function StandaloneWorkbenchChatSessionSurface({
     onFileReferencesConsumed?.(pendingFileReferences.map((delivery) => delivery.deliveryId))
   }, [projectRoot, onFileReferencesConsumed, pendingFileReferences])
 
-  const fileReferenceOptions = useMemo(
-    () => {
-      const suggestions = appendWorkbenchChatFileReferences(
-        currentFilePath ? [currentFilePath] : [],
-        openFilePaths
-      )
-      return buildWorkbenchChatFileReferenceOptions(
-        appendWorkbenchChatFileReferences(suggestions, [
-          ...fileReferencePaths,
-          ...selectedFileReferencePaths,
-        ])
-      )
-    },
-    [currentFilePath, openFilePaths, fileReferencePaths, selectedFileReferencePaths]
-  )
+  const fileReferenceOptions = useMemo(() => {
+    const suggestions = appendWorkbenchChatFileReferences(
+      currentFilePath ? [currentFilePath] : [],
+      openFilePaths
+    )
+    return buildWorkbenchChatFileReferenceOptions(
+      appendWorkbenchChatFileReferences(suggestions, [
+        ...fileReferencePaths,
+        ...selectedFileReferencePaths,
+      ])
+    )
+  }, [currentFilePath, openFilePaths, fileReferencePaths, selectedFileReferencePaths])
 
   async function stop(): Promise<void> {
     const run = findActiveRun(projectRoot, chat.sessionId)
@@ -1761,12 +1761,10 @@ function StandaloneWorkbenchChatSessionSurface({
         !options?.queued &&
         (text || draftFiles.length > 0 || selections.length > 0 || referencedFilePaths.length > 0)
       )
-        return await sendRunGuidance(
-          draftValue,
-          selections,
-          referencedFilePaths,
-          { files: draftFiles, virtualPasteReferences: references }
-        )
+        return await sendRunGuidance(draftValue, selections, referencedFilePaths, {
+          files: draftFiles,
+          virtualPasteReferences: references,
+        })
       if (
         (!text &&
           draftFiles.length === 0 &&
@@ -2074,7 +2072,9 @@ function StandaloneWorkbenchChatSessionSurface({
         message: activeAssistantMessage,
         waitMessage:
           chat.connectionRetryMessage ??
-          optionalWhenLazy(teamPhase === 'collecting-context', () => t('workbench.chatCompressingContext')),
+          optionalWhenLazy(teamPhase === 'collecting-context', () =>
+            t('workbench.chatCompressingContext')
+          ),
         locale,
       },
       conversationTranslator
@@ -2151,10 +2151,9 @@ function StandaloneWorkbenchChatSessionSurface({
   const needsModelSetup =
     !engine &&
     !isRunActive &&
-    !providerCatalog.loading &&
     (preset.managedByCloud
-      ? managedModelState.status === 'ready' && !selectedManagedProvider?.enabled
-      : !preset.apiKeyOptional && !modelConfig.apiKey.trim())
+      ? confirmedManagedModels?.status === 'ready' && !selectedManagedProvider?.enabled
+      : modelConfig.apiKeyReady && !preset.apiKeyOptional && !modelConfig.apiKey.trim())
   const planScope = `${projectRoot}\0${chat.sessionId}`
   const [planSnapshot, setPlanSnapshot] =
     useState<Nullable<{ scope: string; plan: Nullable<TaskPlan> }>>(null)
@@ -2178,7 +2177,10 @@ function StandaloneWorkbenchChatSessionSurface({
     const unsubscribe = window.velarosWorkbenchConversation.onEvent((envelope) => {
       if (envelope.sessionId !== chat.sessionId || envelope.projectRoot !== projectRoot) return
       const { event } = envelope
-      if (event.type === 'state' && ['turn-start', 'done', 'aborted', 'error'].includes(event.payload.kind))
+      if (
+        event.type === 'state' &&
+        ['turn-start', 'done', 'aborted', 'error'].includes(event.payload.kind)
+      )
         void refresh()
     })
     void refresh()
@@ -2232,7 +2234,7 @@ function StandaloneWorkbenchChatSessionSurface({
         ? createStandaloneWorkbenchModelSelectorProviders(
             modelConfig.provider,
             modelConfig.model,
-            providerCatalog.error ? [] : (providerCatalog.catalog?.models ?? []),
+            providerCatalog.catalog?.models ?? [],
             selectedManagedProvider
           )
         : []
@@ -2251,12 +2253,13 @@ function StandaloneWorkbenchChatSessionSurface({
       provider: modelConfig.provider,
       model: modelConfig.model,
       providers,
-      disabled: isRunActive,
+      disabled: isRunActive || !!providerCatalog.error,
       onChange: (provider, model) => {
         if (
           providers.some(
             (entry) =>
-              entry.value === provider && entry.models.some((option) => option.value === model && !option.disabled)
+              entry.value === provider &&
+              entry.models.some((option) => option.value === model && !option.disabled)
           )
         ) {
           updateSession(projectRoot, chat.sessionId, (state) => ({
@@ -2284,7 +2287,15 @@ function StandaloneWorkbenchChatSessionSurface({
     t,
   ])
   useEffect(() => {
-    if (engine || needsModelSetup || sessionModel || modelConfig.model.trim() || isRunActive || providerCatalog.loading || providerCatalog.error)
+    if (
+      engine ||
+      needsModelSetup ||
+      sessionModel ||
+      modelConfig.model.trim() ||
+      isRunActive ||
+      providerCatalog.loading ||
+      providerCatalog.error
+    )
       return
     const provider = modelSelector?.providers.find((entry) => entry.value === modelConfig.provider)
     if (
@@ -2343,7 +2354,8 @@ function StandaloneWorkbenchChatSessionSurface({
             ? async (id: string) => {
                 const draft = queuedDrafts.drafts.find((entry) => entry.id === id)
                 if (
-                  draft && !draft.sendWithoutGuidance &&
+                  draft &&
+                  !draft.sendWithoutGuidance &&
                   (await sendRunGuidance(
                     draft.value,
                     draft.context?.browserSelections,
@@ -2413,7 +2425,7 @@ function StandaloneWorkbenchChatSessionSurface({
       modelSetup: needsModelSetup
         ? {
             onOpen: () => {
-              void window.velarosWorkbenchSettingsWindow.open().catch((error: unknown) => {
+              void window.velarosWorkbenchSettingsWindow.open('model').catch((error: unknown) => {
                 workbenchMessage.error({
                   title: t('workbench.settingsTitle'),
                   description: AppError.getMessage(error),
@@ -2423,27 +2435,35 @@ function StandaloneWorkbenchChatSessionSurface({
           }
         : undefined,
       capabilityControls: [
-        ...(!engine ? [{
-          id: 'workbench-control',
-          kind: 'toggle' as const,
-          placement: 'add-menu' as const,
-          label: t('workbench.chatOperateWorkbench'),
-          icon: 'control',
-          description: t('workbench.chatOperateWorkbenchDescription'),
-          value: composerContext.workbenchAgent === true,
-          onChange: (value: boolean | string) =>
-            setComposerContext((current) => ({ ...current, workbenchAgent: value === true })),
-        }, {
-          id: 'cross-project-edits',
-          kind: 'toggle' as const,
-          placement: 'add-menu' as const,
-          label: t('workbench.chatCrossProjectEdits'),
-          icon: 'git',
-          description: t('workbench.chatCrossProjectEditsDescription'),
-          value: composerContext.crossProjectEdits === true,
-          onChange: (value: boolean | string) =>
-            setComposerContext((current) => ({ ...current, crossProjectEdits: value === true })),
-        }] : []),
+        ...(!engine
+          ? [
+              {
+                id: 'workbench-control',
+                kind: 'toggle' as const,
+                placement: 'add-menu' as const,
+                label: t('workbench.chatOperateWorkbench'),
+                icon: 'control',
+                description: t('workbench.chatOperateWorkbenchDescription'),
+                value: composerContext.workbenchAgent === true,
+                onChange: (value: boolean | string) =>
+                  setComposerContext((current) => ({ ...current, workbenchAgent: value === true })),
+              },
+              {
+                id: 'cross-project-edits',
+                kind: 'toggle' as const,
+                placement: 'add-menu' as const,
+                label: t('workbench.chatCrossProjectEdits'),
+                icon: 'git',
+                description: t('workbench.chatCrossProjectEditsDescription'),
+                value: composerContext.crossProjectEdits === true,
+                onChange: (value: boolean | string) =>
+                  setComposerContext((current) => ({
+                    ...current,
+                    crossProjectEdits: value === true,
+                  })),
+              },
+            ]
+          : []),
       ],
       slots: {
         contextUsageIndicator: (

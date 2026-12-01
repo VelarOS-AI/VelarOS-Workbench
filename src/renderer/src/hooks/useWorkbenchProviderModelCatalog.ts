@@ -75,21 +75,25 @@ export function useWorkbenchProviderModelCatalog(
       void loadWorkbenchProviderModelCatalog(request, refresh).then(
         (catalog) => {
           if (active)
-            setResult({
+            setResult((previous) => ({
               request,
-              catalog: catalog.error ? null : catalog,
+              catalog: catalog.error
+                ? previous?.request === request
+                  ? previous.catalog
+                  : null
+                : catalog,
               loading: false,
               error: catalog.error ?? null,
-            })
+            }))
         },
         (error: unknown) => {
           if (active)
-            setResult({
+            setResult((previous) => ({
               request,
-              catalog: null,
+              catalog: previous?.request === request ? previous.catalog : null,
               loading: false,
               error: error instanceof Error ? error.message : String(error),
-            })
+            }))
         }
       )
     }
@@ -120,7 +124,7 @@ export function useWorkbenchProviderModelCatalog(
   )
   if (managed)
     return {
-      catalog: managedState?.status === 'error' ? null : managedCatalog,
+      catalog: managedCatalog,
       loading: enabled && managedState?.status === 'loading',
       error: enabled && managedState?.status === 'error' ? managedState.error : null,
     }

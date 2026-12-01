@@ -17,6 +17,11 @@ export interface StandaloneWorkbenchModelConfig {
   apiKey: string
 }
 
+interface ModelConfigSnapshot extends StandaloneWorkbenchModelConfig {
+  /** An empty key only means unconfigured after the credential store responds. */
+  readonly apiKeyReady: boolean
+}
+
 const ModelConfigStorageKey = 'velaros-workbench-app:model-config'
 type ModelProviderProfile = Pick<
   StandaloneWorkbenchModelConfig,
@@ -27,16 +32,17 @@ const ModelCredentialRevisionKey = 'velaros-workbench-app:model-credential-revis
 const LegacyPreferencesStorageKey = 'velaros.workbench.preferences.v1'
 export const StandaloneWorkbenchCompletionDisabledOptionValue = 'workbench:none'
 const DefaultProvider = getStandaloneWorkbenchModelProviderPreset('openrouter')
-const DefaultModelConfig: StandaloneWorkbenchModelConfig = {
+const DefaultModelConfig: ModelConfigSnapshot = {
   provider: DefaultProvider.id,
   model: DefaultProvider.defaultModel,
   completionModel: DefaultProvider.completionModel,
   baseURL: DefaultProvider.defaultBaseURL,
   apiKey: '',
+  apiKeyReady: false,
 }
 
 const listeners = new Set<() => void>()
-let currentConfig = readInitialModelConfig()
+let currentConfig: ModelConfigSnapshot = { ...readInitialModelConfig(), apiKeyReady: false }
 let apiKeyMutationVersion = 0
 let apiKeyHydrationRequest = 0
 let initialApiKeyHydrationStarted = false
@@ -167,10 +173,16 @@ export function updateStandaloneWorkbenchModelConfig(
 }
 
 function applyStandaloneWorkbenchModelConfig(
-  patch: Partial<StandaloneWorkbenchModelConfig>,
+  patch: Partial<ModelConfigSnapshot>,
   persistApiKey = Object.prototype.hasOwnProperty.call(patch, 'apiKey')
 ): void {
-  currentConfig = { ...currentConfig, ...patch }
+  const sameProvider = patch.provider === undefined || patch.provider === currentConfig.provider
+  currentConfig = {
+    ...currentConfig,
+    ...patch,
+    apiKeyReady:
+      patch.apiKeyReady ?? (persistApiKey || (sameProvider && currentConfig.apiKeyReady)),
+  }
   persistNonSecretModelConfig(currentConfig)
   if (persistApiKey) {
     apiKeyMutationVersion += 1
@@ -202,14 +214,15 @@ async function hydrateApiKeyForProvider(provider: string): Promise<void> {
   }
   const request = ++apiKeyHydrationRequest
   const mutationVersion = apiKeyMutationVersion
-  const apiKey = await window.velarosWorkbenchModel.getApiKey({ provider }).catch(() => '')
+  const apiKey = await window.velarosWorkbenchModel.getApiKey({ provider }).catch(() => undefined)
   if (
+    apiKey === undefined ||
     request !== apiKeyHydrationRequest ||
     mutationVersion !== apiKeyMutationVersion ||
     currentConfig.provider !== provider
   )
     return
-  applyStandaloneWorkbenchModelConfig({ apiKey }, false)
+  applyStandaloneWorkbenchModelConfig({ apiKey, apiKeyReady: true }, false)
 }
 
 export function hydrateStandaloneWorkbenchModelApiKey(): void {
@@ -218,9 +231,11 @@ export function hydrateStandaloneWorkbenchModelApiKey(): void {
   window.addEventListener('storage', (event) => {
     if (event.key !== ModelConfigStorageKey && event.key !== ModelCredentialRevisionKey) return
     const next = readInitialModelConfig()
+    const sameProvider = next.provider === currentConfig.provider
     currentConfig = {
       ...next,
-      apiKey: next.provider === currentConfig.provider ? currentConfig.apiKey : '',
+      apiKey: sameProvider ? currentConfig.apiKey : '',
+      apiKeyReady: sameProvider && currentConfig.apiKeyReady,
     }
     for (const listener of listeners) listener()
     void hydrateApiKeyForProvider(next.provider)
@@ -296,7 +311,7 @@ export function selectStandaloneWorkbenchAgentModel(providerId: string, model: s
   if (providerChanged && !provider.managedByCloud) void hydrateApiKeyForProvider(provider.id)
 }
 
-export function getStandaloneWorkbenchModelConfig(): StandaloneWorkbenchModelConfig {
+export function getStandaloneWorkbenchModelConfig(): ModelConfigSnapshot {
   return currentConfig
 }
 
@@ -305,7 +320,7 @@ export function subscribeStandaloneWorkbenchModelConfig(listener: () => void): (
   return () => listeners.delete(listener)
 }
 
-export function useStandaloneWorkbenchModelConfig(): StandaloneWorkbenchModelConfig {
+export function useStandaloneWorkbenchModelConfig(): ModelConfigSnapshot {
   useEffect(hydrateStandaloneWorkbenchModelApiKey, [])
   return useSyncExternalStore(
     subscribeStandaloneWorkbenchModelConfig,

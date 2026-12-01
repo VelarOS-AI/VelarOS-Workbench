@@ -337,8 +337,9 @@ const historyWindowBridge: WorkbenchHistoryWindowBridge = {
 }
 
 const settingsWindowBridge: WorkbenchSettingsWindowBridge = {
-  open: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.open),
+  open: (target) => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.open, target),
   ready: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.ready),
+  onNavigate: (listener) => subscribe(WorkbenchSettingsWindowChannels.navigate, listener),
   close: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.close),
   exitProject: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.exitProject),
   getWebSearch: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.getWebSearch),

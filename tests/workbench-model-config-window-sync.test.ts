@@ -13,8 +13,11 @@ test('an already-open workspace observes model and credential changes from anoth
   const storage = new Map<string, string>()
   const events = new Map<string, (event: { key: string }) => void>()
   let credential = 'first-test-credential'
+  let credentialReadFails = false
   let notifications = 0
-  const dispose = subscribeStandaloneWorkbenchModelConfig(() => { notifications += 1 })
+  const dispose = subscribeStandaloneWorkbenchModelConfig(() => {
+    notifications += 1
+  })
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
@@ -22,24 +25,43 @@ test('an already-open workspace observes model and credential changes from anoth
         getItem: (key: string) => storage.get(key) ?? null,
         setItem: (key: string, value: string) => storage.set(key, value),
       },
-      addEventListener: (name: string, listener: (event: { key: string }) => void) => events.set(name, listener),
-      velarosWorkbenchModel: { getApiKey: async () => credential },
+      addEventListener: (name: string, listener: (event: { key: string }) => void) =>
+        events.set(name, listener),
+      velarosWorkbenchModel: {
+        getApiKey: async () => {
+          if (credentialReadFails) throw new Error('Credential storage is temporarily unavailable')
+          return credential
+        },
+      },
     },
   })
   const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
   try {
     hydrateStandaloneWorkbenchModelApiKey()
+    expect(getStandaloneWorkbenchModelConfig().apiKeyReady).toBe(false)
     await flush()
-    expect(getStandaloneWorkbenchModelConfig().apiKey).toBe('first-test-credential')
+    expect(getStandaloneWorkbenchModelConfig()).toMatchObject({
+      apiKey: 'first-test-credential',
+      apiKeyReady: true,
+    })
 
     const key = 'velaros-workbench-app:model-config'
-    storage.set(key, JSON.stringify({
-      provider: 'openai', model: 'changed-model', completionModel: '', baseURL: '',
-    }))
+    storage.set(
+      key,
+      JSON.stringify({
+        provider: 'openai',
+        model: 'changed-model',
+        completionModel: '',
+        baseURL: '',
+      })
+    )
     const before = notifications
     events.get('storage')!({ key })
     expect(getStandaloneWorkbenchModelConfig()).toMatchObject({
-      provider: 'openai', model: 'changed-model', completionModel: '',
+      provider: 'openai',
+      model: 'changed-model',
+      completionModel: '',
+      apiKeyReady: false,
     })
     expect(notifications).toBeGreaterThan(before)
     await flush()
@@ -48,6 +70,18 @@ test('an already-open workspace observes model and credential changes from anoth
     events.get('storage')!({ key: 'velaros-workbench-app:model-credential-revision' })
     await flush()
     expect(getStandaloneWorkbenchModelConfig().apiKey).toBe('second-test-credential')
+    credentialReadFails = true
+    events.get('storage')!({ key: 'velaros-workbench-app:model-credential-revision' })
+    await flush()
+    expect(getStandaloneWorkbenchModelConfig()).toMatchObject({
+      apiKey: 'second-test-credential',
+      apiKeyReady: true,
+    })
+    credentialReadFails = false
+    credential = ''
+    events.get('storage')!({ key: 'velaros-workbench-app:model-credential-revision' })
+    await flush()
+    expect(getStandaloneWorkbenchModelConfig()).toMatchObject({ apiKey: '', apiKeyReady: true })
     expect([...storage.values()].some((value) => value.includes('test-credential'))).toBe(false)
   } finally {
     dispose()

@@ -23,7 +23,9 @@ import { WorkbenchUpdateDownloadCache } from './WorkbenchUpdateDownloadCache'
 import { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesStore'
 import { WorkbenchUpdateService } from './WorkbenchUpdateService'
 
-export function installWorkbenchUpdateRuntime(dataRootDir: string): () => boolean {
+export function installWorkbenchUpdateRuntime(
+  dataRootDir: string
+): (execPath: string, paths: readonly string[]) => boolean {
   const preferences = Result.wrapSync(() => new WorkbenchUpdatePreferencesStore(dataRootDir))
   const removeHandlers = (): void => {
     for (const channel of Object.values(WorkbenchUpdateChannels))
@@ -114,5 +116,5 @@ export function installWorkbenchUpdateRuntime(dataRootDir: string): () => boolea
     Log.tag('WorkbenchUpdate').caught('Windows update startup recovery failed', error)
   })
   service.start()
-  return () => windowsUpdater?.installing === true
+  return (execPath, paths) => windowsUpdater?.deferRelaunch(execPath, paths) === true
 }

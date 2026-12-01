@@ -11,6 +11,7 @@ import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor.
 
 import { isBoolean, isPlainObject, isString, Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import { writeTextFileAtomicallySync } from '@velaros-ai/velaros/core/utils/FilePersistence'
 import { TimerScope } from '@velaros-ai/velaros/core/utils/TimerScope'
 
 import type { WorkbenchUpdatePreparationProgress } from '../../shared/workbenchUpdate'
@@ -72,8 +73,23 @@ export class WindowsArchiveUpdater extends AppUpdater {
     this.recovery = this.#readPreviousResult()
   }
 
-  public get installing(): boolean {
-    return this.#installing
+  public deferRelaunch(execPath: string, paths: readonly string[]): boolean {
+    const worker = this.#worker
+    if (!worker?.ready || worker.cancelling || !worker.process.connected) return false
+    if (!this.#installing && (!this.autoInstallOnAppQuit || execPath !== this.options.executable))
+      return false
+
+    try {
+      // will-quit 不等待异步操作。更新助手在父进程退出后读取启动请求。
+      writeTextFileAtomicallySync(
+        join(worker.task.helperDirectory, 'relaunch.json'),
+        JSON.stringify({ jobId: worker.task.jobId, paths })
+      )
+      return true
+    } catch (error) {
+      Log.tag('WindowsArchiveUpdater').caught('Could not pass relaunch to the update helper', error)
+      return this.#installing
+    }
   }
 
   public subscribePreparationProgress(

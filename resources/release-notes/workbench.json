@@ -3,6 +3,24 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.71",
+      "releasedAt": "2026-12-01",
+      "title": { "zh": "模型设置与更新启动", "en": "Model settings and update relaunch" },
+      "added": { "zh": [], "en": [] },
+      "fixed": {
+        "zh": [
+          "点击「配置模型」直达模型配置区，模型目录刷新时保留已确认的选择。",
+          "窄侧栏截断长模型名，避免遮住用量按钮。",
+          "Windows 更新期间的启动请求和项目路径会在更新完成后交给新版。"
+        ],
+        "en": [
+          "Configure model opens model settings directly, and catalog refreshes preserve the confirmed selection.",
+          "Long model names truncate in narrow sidebars to keep the usage button visible.",
+          "On Windows, launch requests and project paths received during an update are passed to the new version."
+        ]
+      }
+    },
+    {
       "version": "0.4.70",
       "releasedAt": "2026-12-01",
       "title": { "zh": "思考深度与任务流程", "en": "Thinking depth and task workflow" },

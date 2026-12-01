@@ -4,6 +4,11 @@ import type { BrowserWindow, WebContents } from 'electron'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 
+import {
+  type WorkbenchSettingsTarget,
+  WorkbenchSettingsWindowChannels,
+} from '../../shared/workbenchSettingsWindow'
+
 import type { WorkbenchWindowManager } from './WorkbenchWindowManager'
 
 interface SettingsWindowsOptions {
@@ -12,24 +17,29 @@ interface SettingsWindowsOptions {
     'getWindowForWebContents' | 'registerAuxiliaryWindow' | 'sendMenuCommandToWindow'
   >
   createWindow: (owner: BrowserWindow) => BrowserWindow
-  loadWindow: (window: BrowserWindow) => void
+  loadWindow: (window: BrowserWindow, target?: WorkbenchSettingsTarget) => void
 }
 
 /** One modeless settings window per project owner; never create a second workspace. */
 export class WorkbenchSettingsWindows {
   private readonly windows = new Map<number, BrowserWindow>()
   private readonly initialized = new WeakSet<BrowserWindow>()
+  private readonly pendingTargets = new WeakMap<BrowserWindow, WorkbenchSettingsTarget>()
 
   public constructor(private readonly options: SettingsWindowsOptions) {}
 
-  public open(sender: WebContents): BrowserWindow {
+  public open(sender: WebContents, target?: WorkbenchSettingsTarget): BrowserWindow {
     const owner = this.options.windows.getWindowForWebContents(sender)
     if (!owner || owner.isDestroyed())
       throw new AppError('PERMISSION', 'Settings require an application window')
     const ownerId = owner.webContents.id
     const existing = this.windows.get(ownerId)
     if (existing && !existing.isDestroyed()) {
-      if (!this.initialized.has(existing)) return existing
+      if (!this.initialized.has(existing)) {
+        if (target) this.pendingTargets.set(existing, target)
+        return existing
+      }
+      if (target) existing.webContents.send(WorkbenchSettingsWindowChannels.navigate, target)
       if (existing.isMinimized()) existing.restore()
       if (!existing.isVisible()) existing.show()
       existing.focus()
@@ -41,7 +51,7 @@ export class WorkbenchSettingsWindows {
     window.once('closed', () => {
       if (this.windows.get(ownerId) === window) this.windows.delete(ownerId)
     })
-    this.options.loadWindow(window)
+    this.options.loadWindow(window, target)
     return window
   }
 
@@ -64,7 +74,10 @@ export class WorkbenchSettingsWindows {
     }
   }
 
-  private async waitForAgentWindow(window: BrowserWindow, signal: AbortSignal): Promise<WebContents> {
+  private async waitForAgentWindow(
+    window: BrowserWindow,
+    signal: AbortSignal
+  ): Promise<WebContents> {
     if (!this.initialized.has(window)) {
       const settled = new AbortController()
       const wait = { signal: AbortSignal.any([signal, settled.signal]) }
@@ -90,6 +103,11 @@ export class WorkbenchSettingsWindows {
     if (this.initialized.has(window)) return
 
     this.initialized.add(window)
+    const target = this.pendingTargets.get(window)
+    if (target) {
+      this.pendingTargets.delete(window)
+      sender.send(WorkbenchSettingsWindowChannels.navigate, target)
+    }
     window.show()
     window.focus()
   }
@@ -109,8 +127,7 @@ export class WorkbenchSettingsWindows {
   }
 
   public assertSettingsWindow(sender: WebContents): void {
-    if (!this.findSettingsWindow(sender))
-      throw new AppError('PERMISSION', 'Not a settings window')
+    if (!this.findSettingsWindow(sender)) throw new AppError('PERMISSION', 'Not a settings window')
   }
 
   private findSettingsWindow(sender: WebContents): BrowserWindow | undefined {

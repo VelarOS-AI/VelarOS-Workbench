@@ -355,6 +355,13 @@ if ($terminal.jobId -cne $env:VELAROS_UPDATE_JOB -or $job.jobId -cne $env:VELARO
     $terminal.restartAllowed -isnot [bool]) {
   throw 'Windows update completion no longer owns its task.'
 }
+# Read the request before publishing the receipt, which allows the app to retire the helper.
+$relaunchPath = Join-Path $helper 'relaunch.json'
+$relaunch = $null
+$relaunchError = $null
+if ($terminal.restartAllowed -and [IO.File]::Exists($relaunchPath)) {
+  try { $relaunch = [IO.File]::ReadAllText($relaunchPath) } catch { $relaunchError = $_ }
+}
 $receipt = [ordered]@{
   schema = 1
   jobId = $job.jobId
@@ -370,10 +377,29 @@ $resultPath = Join-Path $job.userDataDir ('windows-update-result-' + $job.jobId 
 $temporaryPath = $resultPath + '.tmp'
 [IO.File]::WriteAllText($temporaryPath, ($receipt | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
 [IO.File]::Move($temporaryPath, $resultPath)
-if ($job.restart -and $terminal.restartAllowed) {
+if (($job.restart -or $relaunch) -and $terminal.restartAllowed) {
   $phase = 'restart'
-  $arguments = '--user-data-dir="' + $job.userDataDir + '"'
+  function Quote-WindowsArgument([string]$value) {
+    '"' + ($value -creplace '(\\*)"', '$1$1\"' -creplace '(\\+)$', '$1$1') + '"'
+  }
+  $arguments = @(Quote-WindowsArgument ('--user-data-dir=' + $job.userDataDir))
+  if ($relaunch) {
+    $request = $relaunch | ConvertFrom-Json
+    if ($request.jobId -cne $job.jobId -or $request.paths -isnot [array]) {
+      throw 'Windows update relaunch request does not own its task.'
+    }
+    foreach ($externalPath in $request.paths) {
+      if ($externalPath -isnot [string] -or -not [IO.Path]::IsPathRooted($externalPath)) {
+        throw 'Invalid Windows update relaunch path.'
+      }
+      $arguments += Quote-WindowsArgument $externalPath
+    }
+  }
   Start-Process -FilePath (Join-Path $job.appDir $job.executable) -WorkingDirectory $job.appDir -ArgumentList $arguments -WindowStyle Normal
+}
+if ($relaunchError) {
+  $phase = 'relaunch-request'
+  throw $relaunchError
 }
 } catch {
   $failure = [ordered]@{

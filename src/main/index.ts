@@ -36,6 +36,7 @@ import {
   WorkbenchHistoryWindowQuery,
 } from '../shared/workbenchHistoryWindow'
 import {
+  WorkbenchSettingsTargetQuery,
   WorkbenchSettingsWindowChannels,
   WorkbenchSettingsWindowQuery,
 } from '../shared/workbenchSettingsWindow'
@@ -171,7 +172,7 @@ let windowManager: Nullable<WorkbenchWindowManager> = null
 let agentIpc: ReturnType<typeof registerWorkbenchAgentIpc> | undefined
 let nativeAppearance: WorkbenchNativeAppearance | undefined
 let shutdownStarted = false
-let updateRestartPending: (() => boolean) | undefined
+let deferUpdateRelaunch: ((execPath: string, paths: readonly string[]) => boolean) | undefined
 let pendingRelaunch: { execPath: string; paths: Set<string> } | undefined
 
 function workbenchWindowBackground(): string {
@@ -213,7 +214,6 @@ if (!hasSingleInstanceLock) {
     const paths = requested?.externalPaths ?? collectExternalPathArguments(argv, workingDirectory)
     if (shutdownStarted || requestedExecutable) {
       // 清理开始后 IPC 已陆续停用，打开的窗口也会一起退出。把这次启动交给下一个实例。
-      if (updateRestartPending?.()) return
       pendingRelaunch ??= { execPath: process.execPath, paths: new Set() }
       for (const path of paths) pendingRelaunch.paths.add(path)
       if (requestedExecutable) {
@@ -232,8 +232,9 @@ if (!hasSingleInstanceLock) {
     windowManager?.activateOrCreateWindow()
   })
   app.once('will-quit', () => {
-    if (!pendingRelaunch || updateRestartPending?.()) return
+    if (!pendingRelaunch) return
     const { execPath, paths } = pendingRelaunch
+    if (deferUpdateRelaunch?.(execPath, [...paths])) return
     const args = app.isPackaged ? [] : [app.getAppPath()]
     const userDataDir = app.commandLine.getSwitchValue('user-data-dir')
     if (userDataDir) args.push(`--user-data-dir=${userDataDir}`)
@@ -621,15 +622,15 @@ if (dataRootDir)
       agentIpc?.track(settings.webContents, owner.webContents.id)
       return settings
     }
-    const loadAuxiliaryWindow = (settings: BrowserWindow, view: string): void => {
+    const loadAuxiliaryWindow = (settings: BrowserWindow, query: Record<string, string>): void => {
       const rendererUrl = process.env['ELECTRON_RENDERER_URL']
       if (rendererUrl) {
         const target = new URL(rendererUrl)
-        target.searchParams.set('view', view)
+        for (const [key, value] of Object.entries(query)) target.searchParams.set(key, value)
         void settings.loadURL(target.href)
       } else
         void settings.loadFile(join(__dirname, '../renderer/index.html'), {
-          query: { view },
+          query,
         })
     }
     const settingsWindows = new WorkbenchSettingsWindows({
@@ -642,7 +643,11 @@ if (dataRootDir)
         if (process.platform === 'win32') window.setMinimizable(false)
         return window
       },
-      loadWindow: (window) => loadAuxiliaryWindow(window, WorkbenchSettingsWindowQuery),
+      loadWindow: (window, target) => {
+        const query: Record<string, string> = { view: WorkbenchSettingsWindowQuery }
+        if (target) query[WorkbenchSettingsTargetQuery] = target
+        loadAuxiliaryWindow(window, query)
+      },
     })
     agentIpc = registerWorkbenchAgentIpc(windowManager, settingsWindows, (notice) =>
       platformConversationRuntime.recordAgentEditUndo(notice)
@@ -673,8 +678,10 @@ if (dataRootDir)
       })
       return undefined
     })
-    ipcMain.handle(WorkbenchSettingsWindowChannels.open, (event) => {
-      settingsWindows.open(event.sender)
+    ipcMain.handle(WorkbenchSettingsWindowChannels.open, (event, target: unknown) => {
+      if (target !== undefined && target !== 'model')
+        throw new AppError('VALIDATION', 'Unknown settings destination.')
+      settingsWindows.open(event.sender, target)
     })
     ipcMain.handle(WorkbenchSettingsWindowChannels.ready, (event) => {
       if (event.senderFrame !== event.sender.mainFrame)
@@ -714,7 +721,7 @@ if (dataRootDir)
         installWorkbenchEditorZoom(window)
         return window
       },
-      loadWindow: (window) => loadAuxiliaryWindow(window, WorkbenchHistoryWindowQuery),
+      loadWindow: (window) => loadAuxiliaryWindow(window, { view: WorkbenchHistoryWindowQuery }),
     })
     ipcMain.handle(WorkbenchHistoryWindowChannels.open, (event, file) =>
       historyWindows.open(event.sender, file)
@@ -854,7 +861,7 @@ if (dataRootDir)
         })
     })
 
-    updateRestartPending = installWorkbenchUpdateRuntime(dataRootDir)
+    deferUpdateRelaunch = installWorkbenchUpdateRuntime(dataRootDir)
     setWorkbenchSystemLanguageSource(() => app.getPreferredSystemLanguages()[0] ?? app.getLocale())
     installProjectHubMenu(windowManager)
     installWorkbenchWindowsJumpList(windowManager)

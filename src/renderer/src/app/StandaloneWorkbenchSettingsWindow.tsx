@@ -6,6 +6,7 @@ import {
 } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
 import { agentError, WorkbenchAgentFailure } from '@shared/workbenchAgent'
+import { WorkbenchSettingsTargetQuery } from '@shared/workbenchSettingsWindow'
 
 import { WorkbenchSettingsDialog } from '../components/settings/WorkbenchSettingsDialog'
 import { useProjectHubState } from '../hooks/useProjectHubState'
@@ -20,21 +21,44 @@ function SettingsSurface(): ReactElement {
   const projectHub = useProjectHubState()
   const localization = useWorkbenchI18n()
   const project = projectHub.kind === 'ready' ? projectHub.state.currentProject : null
+  const [modelNavigationCount, setModelNavigationCount] = useState(() =>
+    new URLSearchParams(window.location.search).get(WorkbenchSettingsTargetQuery) === 'model'
+      ? 1
+      : 0
+  )
   const [agentTarget, setAgentTarget] = useState<{ key: string; token: string }>()
-  useWorkbenchAgentBridge(project?.path, async (request, signal) => {
-    if (request.kind !== 'settings')
-      throw new WorkbenchAgentFailure(agentError('INVALID_ARGUMENT', 'Expected a settings action.'))
-    const { key } = request
-    setAgentTarget({ key, token: request.token })
-    await workbenchAgentPaint(signal)
-    const row = document.querySelector<HTMLElement>(`[data-workbench-agent-setting="${key}"]`)
-    if (!row) throw new WorkbenchAgentFailure(agentError('UNAVAILABLE', 'The settings control did not open.'))
-    row.scrollIntoView({ block: 'center' })
-    row.focus({ preventScroll: true })
-    await workbenchAgentPaint(signal)
-    signal.throwIfAborted()
-    return { value: { key }, effects: [{ kind: 'window', target: key }] }
-  }, true, () => setAgentTarget(undefined))
+  useWorkbenchAgentBridge(
+    project?.path,
+    async (request, signal) => {
+      if (request.kind !== 'settings')
+        throw new WorkbenchAgentFailure(
+          agentError('INVALID_ARGUMENT', 'Expected a settings action.')
+        )
+      const { key } = request
+      setAgentTarget({ key, token: request.token })
+      await workbenchAgentPaint(signal)
+      const row = document.querySelector<HTMLElement>(`[data-workbench-agent-setting="${key}"]`)
+      if (!row)
+        throw new WorkbenchAgentFailure(
+          agentError('UNAVAILABLE', 'The settings control did not open.')
+        )
+      row.scrollIntoView({ block: 'center' })
+      row.focus({ preventScroll: true })
+      await workbenchAgentPaint(signal)
+      signal.throwIfAborted()
+      return { value: { key }, effects: [{ kind: 'window', target: key }] }
+    },
+    true,
+    () => setAgentTarget(undefined)
+  )
+
+  useEffect(
+    () =>
+      window.velarosWorkbenchSettingsWindow.onNavigate((target) => {
+        if (target === 'model') setModelNavigationCount((count) => count + 1)
+      }),
+    []
+  )
 
   useEffect(() => {
     let firstPaint = requestAnimationFrame(() => {
@@ -55,6 +79,7 @@ function SettingsSurface(): ReactElement {
       <WorkbenchSettingsDialog
         open
         agentTarget={agentTarget}
+        modelNavigationRequest={modelNavigationCount ? String(modelNavigationCount) : undefined}
         preferences={preferences.preferences}
         locale={localization.locale}
         keymap={keymap.keymap}
