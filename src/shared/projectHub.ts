@@ -74,8 +74,7 @@ export type WorkbenchProjectOpenResult =
   | { ok: false; reason: WorkbenchProjectOpenFailureReason }
 
 export type WorkbenchProjectSwitchResult =
-  | WorkbenchProjectOpenResult
-  | { ok: false; reason: 'release-failed' }
+  WorkbenchProjectOpenResult | { ok: false; reason: 'conversation-running' }
 
 export interface WorkbenchProjectDropResult {
   opened: WorkbenchOpenedProject[]

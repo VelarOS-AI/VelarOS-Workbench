@@ -97,7 +97,8 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     fileWatchUnavailableDescription:
       '磁盘上的改动暂时不会自动出现在文件树和打开的文件里，正在后台重试；需要时可以手动刷新文件树。{reason}',
     openProjectFailed: '打开工程失败',
-    projectSwitchReleaseFailed: '当前项目的后台任务未能关闭，已保留当前项目。请重试切换。',
+    projectSwitchConversationRunning: '当前项目还有聊天在运行',
+    projectSwitchOpenInNewWindow: '可以在新窗口打开目标项目，当前聊天会继续运行。',
     openProjectWindowFailed: '打开工程窗口失败',
     openFullIde: '打开完整 IDE',
     addProjectFailed: '添加工程失败',
@@ -1257,8 +1258,10 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     chatCompressingContext: '正在压缩上下文',
     chatOperateWorkbench: 'IDE 控制',
     chatCrossProjectEdits: '跨仓修改',
-    chatCrossProjectEditsDescription: '允许项目工具访问和修改其他本地 Git 仓库。工作区沙箱开启时不可用。',
-    chatOperateWorkbenchDescription: '允许 Agent 在当前项目的 IDE 中打开文件、搜索、编辑、改设置和运行命令。',
+    chatCrossProjectEditsDescription:
+      '允许项目工具访问和修改其他本地 Git 仓库。工作区沙箱开启时不可用。',
+    chatOperateWorkbenchDescription:
+      '允许 Agent 在当前项目的 IDE 中打开文件、搜索、编辑、改设置和运行命令。',
     chatStopFailed: '无法确认当前执行已经停止，请重试。',
     chatStarterSuggestions: '起手建议',
     chatStarterOverviewTitle: '了解项目',

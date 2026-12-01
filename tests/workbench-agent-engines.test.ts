@@ -1120,6 +1120,11 @@ describe('conversation dispatcher', () => {
     void answer.catch(() => undefined)
     await preparing.promise
     assert.equal(dispatcher.isRunning(target), true)
+    assert.equal(dispatcher.hasRunningConversation(target.projectRoot), true)
+    assert.equal(
+      dispatcher.hasRunningConversation(join(target.projectRoot, 'another-project')),
+      false
+    )
     const deletion = dispatcher.deleteSession(target)
     assert.equal(dispatcher.deleteSession(target), deletion)
     const cancellation = dispatcher.cancel(target)
@@ -1145,6 +1150,7 @@ describe('conversation dispatcher', () => {
     await Promise.all([deletion, cancellation])
     await assert.rejects(answer)
     assert.equal(starts, 0)
+    assert.equal(dispatcher.hasRunningConversation(target.projectRoot), false)
     assert.equal(platformDeletes, 1)
     assert.equal(await rig.sessions.get('codex', target), null)
     assert.equal(await recovery.read(target, {}, false), null)
@@ -1164,8 +1170,10 @@ describe('conversation dispatcher', () => {
     caller.abort()
     assert.equal(cancelledRuns, 0)
     assert.equal(dispatcher.isRunning(target), true)
+    assert.equal(dispatcher.hasRunningConversation(target.projectRoot), true)
     completeRun.release()
     await next.completed
+    assert.equal(dispatcher.hasRunningConversation(target.projectRoot), false)
     assert.equal(starts, 1)
     peers.close()
     await dispatcher.close()

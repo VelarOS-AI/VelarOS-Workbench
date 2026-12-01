@@ -46,15 +46,24 @@ class ProjectWindow extends EventEmitter {
     send: () => {},
   }
 
-  public isDestroyed(): boolean { return false }
-  public isMinimized(): boolean { return false }
-  public isVisible(): boolean { return true }
+  public isDestroyed(): boolean {
+    return false
+  }
+  public isMinimized(): boolean {
+    return false
+  }
+  public isVisible(): boolean {
+    return true
+  }
   public focus(): void {}
 }
 
 async function projectTransitionFixture(
   release: (owner: number, root: string) => Promise<void>,
-  onLastProjectClosed?: () => void
+  options: {
+    onLastProjectClosed?: () => void
+    hasRunningConversation?: (root: string) => boolean
+  } = {}
 ) {
   const dataRoot = await mkdtemp(join(tmpdir(), 'workbench-project-transitions-'))
   const roots = ['first', 'second', 'third'].map((name) => join(dataRoot, name))
@@ -63,7 +72,7 @@ async function projectTransitionFixture(
   const manager = new WorkbenchWindowManager(dataRoot, {
     createBrowserWindow: () => new ProjectWindow() as unknown as BrowserWindow,
     releaseProjectResources: release,
-    onLastProjectClosed,
+    ...options,
   })
   const window = manager.createWindow(roots[0]) as unknown as ProjectWindow
   const sender = window.webContents as unknown as WebContents
@@ -80,7 +89,9 @@ void describe('Workbench project window ownership', () => {
       assert.deepEqual(fixture.manager.getRecentProjects(), expected)
       const { WorkbenchWindowManager } = await import('../src/main/projects/WorkbenchWindowManager')
       const restarted = new WorkbenchWindowManager(fixture.dataRoot, {
-        createBrowserWindow: () => { throw new Error('History must not need a window') },
+        createBrowserWindow: () => {
+          throw new Error('History must not need a window')
+        },
       })
       assert.deepEqual(restarted.getRecentProjects(), expected)
     } finally {
@@ -94,7 +105,11 @@ void describe('Workbench project window ownership', () => {
     const foreignRoot = join(dataRoot, 'foreign-project')
     const partialRoot = join(dataRoot, 'partial-project')
     const gitStarted = Promise.withResolvers<void>()
-    const gitFailure = Promise.withResolvers<{ failed: boolean; exitCode: number; timedOut: boolean }>()
+    const gitFailure = Promise.withResolvers<{
+      failed: boolean
+      exitCode: number
+      timedOut: boolean
+    }>()
     const failure = { failed: true, exitCode: 128, timedOut: false }
     let pendingClone: Promise<unknown> | undefined
     try {
@@ -112,7 +127,12 @@ void describe('Workbench project window ownership', () => {
       cloneParent = dataRoot
       cloneGit = async (file, args, options) => {
         assert.equal(file, 'git')
-        assert.deepEqual(args, ['clone', '--', 'https://example.test/foreign-project.git', foreignRoot])
+        assert.deepEqual(args, [
+          'clone',
+          '--',
+          'https://example.test/foreign-project.git',
+          foreignRoot,
+        ])
         assert.equal(options.timeout, 120_000)
         assert.equal(options.reject, false)
         assert.equal(options.env.GIT_TERMINAL_PROMPT, '0')
@@ -120,37 +140,57 @@ void describe('Workbench project window ownership', () => {
         return gitFailure.promise
       }
 
-      const cloning = manager.cloneProjectInNewWindow(sender, 'https://example.test/foreign-project.git')
+      const cloning = manager.cloneProjectInNewWindow(
+        sender,
+        'https://example.test/foreign-project.git'
+      )
       pendingClone = cloning
       await Promise.race([
         gitStarted.promise,
-        cloning.then(() => { throw new Error('Clone finished before entering the Git boundary') }),
+        cloning.then(() => {
+          throw new Error('Clone finished before entering the Git boundary')
+        }),
       ])
       // The real preflight has completed. Another actor now owns this real directory.
       await mkdir(foreignRoot)
       await writeFile(join(foreignRoot, 'foreign.txt'), 'created by another actor')
       gitFailure.resolve(failure)
       assert.deepEqual(await cloning, { ok: false, reason: 'clone-failed' })
-      assert.equal(await readFile(join(foreignRoot, 'foreign.txt'), 'utf8'), 'created by another actor')
+      assert.equal(
+        await readFile(join(foreignRoot, 'foreign.txt'), 'utf8'),
+        'created by another actor'
+      )
       assert.equal(createdWindows, 1)
 
       cloneGit = async (file, args) => {
         assert.equal(file, 'git')
-        assert.deepEqual(args, ['clone', '--', 'https://example.test/partial-project.git', partialRoot])
+        assert.deepEqual(args, [
+          'clone',
+          '--',
+          'https://example.test/partial-project.git',
+          partialRoot,
+        ])
         await mkdir(join(partialRoot, '.git'), { recursive: true })
         await writeFile(join(partialRoot, '.git', 'partial'), 'partial clone evidence')
         return failure
       }
-      const partialClone = manager.cloneProjectInNewWindow(sender, 'https://example.test/partial-project.git')
+      const partialClone = manager.cloneProjectInNewWindow(
+        sender,
+        'https://example.test/partial-project.git'
+      )
       pendingClone = partialClone
       assert.deepEqual(await partialClone, { ok: false, reason: 'clone-failed' })
-      assert.equal(await readFile(join(partialRoot, '.git', 'partial'), 'utf8'), 'partial clone evidence')
+      assert.equal(
+        await readFile(join(partialRoot, '.git', 'partial'), 'utf8'),
+        'partial clone evidence'
+      )
       assert.equal(createdWindows, 1)
       assert.deepEqual(manager.getOpenProjectPaths(), [activeRoot])
     } finally {
       gitFailure.resolve(failure)
-      try { await pendingClone }
-      finally {
+      try {
+        await pendingClone
+      } finally {
         cloneGit = undefined
         cloneParent = undefined
         await rm(dataRoot, { recursive: true, force: true })
@@ -158,148 +198,143 @@ void describe('Workbench project window ownership', () => {
     }
   })
 
-  void test('project transitions release each actual project before publishing the next root', async () => {
-    const firstRelease = Promise.withResolvers<void>()
-    const secondRelease = Promise.withResolvers<void>()
-    const firstStarted = Promise.withResolvers<void>()
-    const secondStarted = Promise.withResolvers<void>()
+  void test('successive switches publish each root while the previous releases are pending', async () => {
+    const cleanup = Promise.withResolvers<void>()
     const released: string[] = []
     const f = await projectTransitionFixture(async (_owner, root) => {
       released.push(root)
-      if (released.length === 1) {
-        firstStarted.resolve()
-        await firstRelease.promise
-      } else {
-        secondStarted.resolve()
-        await secondRelease.promise
-      }
+      await cleanup.promise
     })
     try {
-      const first = f.manager.switchProjectPath(f.sender, f.roots[1])
-      const second = f.manager.switchProjectPath(f.sender, f.roots[2])
-      await firstStarted.promise
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[1]).ok, true)
       assert.deepEqual(released, [f.roots[0]])
-      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[0])
-      assert.throws(
-        () => f.manager.assertProjectForWebContents(f.sender, f.roots[0]),
-        (error) => AppError.from(error).code === 'CANCELLED'
-      )
-      firstRelease.resolve()
-      assert.equal((await first).ok, true)
-      await secondStarted.promise
+      f.manager.assertProjectForWebContents(f.sender, f.roots[1])
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[2]).ok, true)
       assert.deepEqual(released, [f.roots[0], f.roots[1]])
-      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[1])
-      secondRelease.resolve()
-      assert.equal((await second).ok, true)
-      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[2])
       f.manager.assertProjectForWebContents(f.sender, f.roots[2])
       assert.throws(
         () => f.manager.assertProjectForWebContents(f.sender, f.roots[0]),
         (error) => AppError.from(error).code === 'PERMISSION'
       )
     } finally {
-      firstRelease.resolve()
-      secondRelease.resolve()
+      cleanup.resolve()
       await rm(f.dataRoot, { recursive: true, force: true })
     }
   })
 
-  void test('failed project release preserves the active project and a later exit waits for cleanup', async () => {
+  void test('failed project release still returns to the entry page and allows reopening', async () => {
     const failure = new Error('resource owner did not close')
-    const retry = Promise.withResolvers<void>()
-    const retryStarted = Promise.withResolvers<void>()
-    let calls = 0
-    const f = await projectTransitionFixture(async () => {
-      if (++calls === 1) throw failure
-      retryStarted.resolve()
-      await retry.promise
-    })
+    const release = Promise.withResolvers<void>()
+    const f = await projectTransitionFixture(() => release.promise)
     try {
       const hub = f.manager.getHubForWebContents(f.sender)!
       hub.requestFileOpen('keep.ts')
-      const state = hub.getState()
-      await assert.rejects(f.manager.returnToEntry(f.sender), (error) => error === failure)
-      assert.deepEqual(hub.getState(), state)
-      f.manager.assertProjectForWebContents(f.sender, f.roots[0])
-      const exiting = f.manager.returnToEntry(f.sender)
-      await retryStarted.promise
-      assert.deepEqual(hub.getState(), state)
-      assert.throws(
-        () => f.manager.assertProjectForWebContents(f.sender, f.roots[0]),
-        (error) => AppError.from(error).code === 'CANCELLED'
-      )
-      retry.resolve()
-      assert.equal((await exiting).currentProject, null)
+      assert.equal(f.manager.returnToEntry(f.sender).currentProject, null)
       assert.equal(hub.getState().pendingFileOpen, null)
       assert.throws(
         () => f.manager.assertProjectForWebContents(f.sender, f.roots[0]),
         (error) => AppError.from(error).code === 'PERMISSION'
       )
-    } finally {
-      retry.resolve()
-      await rm(f.dataRoot, { recursive: true, force: true })
-    }
-  })
-
-  void test('switch rechecks target ownership after releasing the old project', async () => {
-    const release = Promise.withResolvers<void>()
-    const started = Promise.withResolvers<void>()
-    const f = await projectTransitionFixture(async () => {
-      started.resolve()
-      await release.promise
-    })
-    try {
-      const switching = f.manager.switchProjectPath(f.sender, f.roots[1])
-      await started.promise
-      assert.equal(f.manager.openProjectPathInNewWindow(f.roots[1]).ok, true)
-      release.resolve()
-      assert.equal((await switching).ok, true)
-      assert.deepEqual(f.manager.getOpenProjectPaths(), [f.roots[0], f.roots[1]])
-    } finally {
-      release.resolve()
-      await rm(f.dataRoot, { recursive: true, force: true })
-    }
-  })
-
-  void test('switch reports a release failure without replacing the current project and can retry', async () => {
-    let attempted = false
-    const f = await projectTransitionFixture(async () => {
-      if (attempted) return
-      attempted = true
-      throw new Error('resource owner did not close')
-    })
-    try {
-      assert.deepEqual(await f.manager.switchProjectPath(f.sender, f.roots[1]), {
-        ok: false,
-        reason: 'release-failed',
-      })
-      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[0])
+      assert.equal(f.manager.openProjectPath(f.sender, f.roots[0]).ok, true)
+      release.reject(failure)
       f.manager.assertProjectForWebContents(f.sender, f.roots[0])
-      assert.equal((await f.manager.switchProjectPath(f.sender, f.roots[1])).ok, true)
-      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path, f.roots[1])
     } finally {
+      release.resolve()
       await rm(f.dataRoot, { recursive: true, force: true })
     }
   })
 
-  void test('a closed project window cannot accept a late switch completion', async () => {
-    const release = Promise.withResolvers<void>()
-    const started = Promise.withResolvers<void>()
-    let calls = 0
+  void test('a running chat protects its project and allows opening a separate window', async () => {
+    let chatRunning = true
+    const released: string[] = []
     const f = await projectTransitionFixture(
-      async () => {
-        if (++calls !== 1) return
-        started.resolve()
-        await release.promise
+      async (_owner, root) => {
+        released.push(root)
       },
-      () => { assert.equal(calls, 2, 'window release is admitted before the application quit request') }
+      {
+        hasRunningConversation: () => chatRunning,
+      }
     )
     try {
-      const switching = f.manager.switchProjectPath(f.sender, f.roots[1])
-      await started.promise
+      assert.deepEqual(f.manager.switchProjectPath(f.sender, f.roots[1]), {
+        ok: false,
+        reason: 'conversation-running',
+      })
+      f.manager.assertProjectForWebContents(f.sender, f.roots[0])
+      assert.equal(f.manager.openProjectPathInNewWindow(f.roots[1]).ok, true)
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[1]).ok, true)
+      assert.deepEqual(f.manager.getOpenProjectPaths(), [f.roots[0], f.roots[1]])
+      assert.deepEqual(released, [])
+
+      chatRunning = false
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[2]).ok, true)
+      assert.deepEqual(f.manager.getOpenProjectPaths(), [f.roots[2], f.roots[1]])
+      assert.deepEqual(released, [f.roots[0]])
+    } finally {
+      await rm(f.dataRoot, { recursive: true, force: true })
+    }
+  })
+
+  void test('switch opens the target and can reopen the old project after release fails', async () => {
+    const rootsReleased: string[] = []
+    const f = await projectTransitionFixture(async (_owner, root) => {
+      rootsReleased.push(root)
+      if (rootsReleased.length === 1) throw new Error('resource owner did not close')
+    })
+    try {
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[1]).ok, true)
+      assert.equal(
+        f.manager.getHubForWebContents(f.sender)?.getState().currentProject?.path,
+        f.roots[1]
+      )
+      f.manager.assertProjectForWebContents(f.sender, f.roots[1])
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[0]).ok, true)
+      f.manager.assertProjectForWebContents(f.sender, f.roots[0])
+      assert.deepEqual(rootsReleased, f.roots.slice(0, 2))
+    } finally {
+      await rm(f.dataRoot, { recursive: true, force: true })
+    }
+  })
+
+  void test('an unresolved release cannot block opening another project or reopening the old one', async () => {
+    const cleanup = Promise.withResolvers<void>()
+    let calls = 0
+    const f = await projectTransitionFixture(async () => {
+      if (++calls === 1) await cleanup.promise
+    })
+    try {
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[1]).ok, true)
+      f.manager.assertProjectForWebContents(f.sender, f.roots[1])
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[0]).ok, true)
+      cleanup.resolve()
+      f.manager.assertProjectForWebContents(f.sender, f.roots[0])
+    } finally {
+      cleanup.resolve()
+      await rm(f.dataRoot, { recursive: true, force: true })
+    }
+  })
+
+  void test('closing after a switch releases the new project without waiting for the old one', async () => {
+    const release = Promise.withResolvers<void>()
+    const released: string[] = []
+    const f = await projectTransitionFixture(
+      async (_owner, root) => {
+        released.push(root)
+        if (released.length === 1) await release.promise
+      },
+      {
+        onLastProjectClosed: () => {
+          assert.equal(released.length, 2, 'window release is admitted before application quit')
+        },
+      }
+    )
+    try {
+      assert.equal(f.manager.switchProjectPath(f.sender, f.roots[1]).ok, true)
       f.window.emit('closed')
+      assert.deepEqual(released, f.roots.slice(0, 2))
+      assert.deepEqual(f.manager.getOpenProjectPaths(), [])
       release.resolve()
-      assert.deepEqual(await switching, { ok: false, reason: 'canceled' })
+      await release.promise
       assert.deepEqual(f.manager.getOpenProjectPaths(), [])
     } finally {
       release.resolve()
@@ -366,7 +401,10 @@ void describe('Workbench project window ownership', () => {
     assert.match(presentation, /cloneProjectInNewWindow\(remoteUrl\)/u)
     assert.match(settings, /settingsExitProjectAction/u)
     assert.doesNotMatch(presentation, /LazyWorkbenchSettingsDialog/u)
-    assert.match(await readFile('src/renderer/src/app/StandaloneWorkbenchSettingsWindow.tsx', 'utf8'), /velarosWorkbenchSettingsWindow\.exitProject\(\)/u)
+    assert.match(
+      await readFile('src/renderer/src/app/StandaloneWorkbenchSettingsWindow.tsx', 'utf8'),
+      /velarosWorkbenchSettingsWindow\.exitProject\(\)/u
+    )
     assert.match(
       await readFile('src/renderer/src/hooks/useStandaloneWorkbenchPageModel.tsx', 'utf8'),
       /exitCurrentProject[\s\S]*velarosWorkbenchProjectHub\.returnToEntry\(\)/u

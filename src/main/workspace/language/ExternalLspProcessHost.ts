@@ -37,9 +37,8 @@ class NativeLspTransport extends ExternalLspTransport {
 
   public constructor(launch: ExternalLspLaunchSpec) {
     super()
-    const command = process.platform === 'win32' && launch.shell
-      ? `"${launch.command}"`
-      : launch.command
+    const command =
+      process.platform === 'win32' && launch.shell ? `"${launch.command}"` : launch.command
     this.child = spawn(command, launch.args, {
       cwd: launch.cwd,
       env: launch.env,
@@ -175,13 +174,8 @@ interface ProcessEntry {
 
 /** main 唯一的进程/项目代际 owner；本地消费者也必须显式使用它。 */
 export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
-  private readonly projects = new Map<
-    string,
-    {
-      lease: ExternalLspProjectLease
-      closing?: Promise<void>
-    }
-  >()
+  private readonly projects = new Map<string, ExternalLspProjectLease>()
+  private readonly projectReleases = new Set<Promise<void>>()
   private readonly entries = new Set<ProcessEntry>()
   private readonly scopes = new Set<ExternalLspWorkerProcessScope>()
   private closing?: Promise<void>
@@ -193,23 +187,16 @@ export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
   public captureProject(projectRoot: string): ExternalLspProjectLease {
     if (this.closing) throw new AppError('CLOSED', 'Language process host is closing')
     const root = resolve(projectRoot)
-    let project = this.projects.get(root)
-    if (!project) {
-      project = { lease: Object.freeze({ projectRoot: root, generation: 1 }) }
-      this.projects.set(root, project)
+    let lease = this.projects.get(root)
+    if (!lease) {
+      lease = Object.freeze({ projectRoot: root, generation: 1 })
+      this.projects.set(root, lease)
     }
-    if (project.closing) throw new AppError('CLOSED', 'Language project is closing')
-    return project.lease
+    return lease
   }
 
   public assertProject(lease: ExternalLspProjectLease): void {
-    const project = this.projects.get(lease.projectRoot)
-    if (
-      this.closing ||
-      !project ||
-      project.closing ||
-      project.lease.generation !== lease.generation
-    )
+    if (this.closing || this.projects.get(lease.projectRoot)?.generation !== lease.generation)
       throw new AppError('CLOSED', 'Language project lease is no longer active')
   }
 
@@ -240,18 +227,20 @@ export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
     this.entries.add(entry)
     const opened = (async () => {
       try {
-        // 旧 worker 的资源未收束时，replacement 不并排拉起同一项目服务器。
+        // 上一项目代际或旧 worker 仍占用进程时，不并排拉起同一项目服务器。
         const retiring = [...this.entries].filter(
           (other) =>
             other !== entry &&
             other.lease.projectRoot === lease.projectRoot &&
-            other.scope !== scope &&
-            other.scope?.closing
+            (other.lease.generation !== lease.generation ||
+              (other.scope !== scope && other.scope?.closing))
         )
         if (retiring.length)
           await withinLspDeadline(
             Promise.all(retiring.map((other) => other.closed)),
-            Math.min(...retiring.map((other) => other.scope!.deadlineAt!))
+            Math.min(
+              ...retiring.map((other) => other.deadlineAt ?? other.scope?.deadlineAt ?? Date.now())
+            )
           )
         this.assertProject(lease)
         scope?.assertActive(lease)
@@ -284,33 +273,26 @@ export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
     finish: () => Promise<void>
   ): Promise<void> {
     const root = resolve(projectRoot)
-    const project = this.projects.get(root)
-    if (!project) return finish()
-    if (project.closing) return project.closing
-    project.lease = Object.freeze({ projectRoot: root, generation: project.lease.generation + 1 })
-    const closing = Promise.resolve().then(async () => {
-      const results = await withinLspDeadline(
-        Promise.allSettled([
-          this.closeEntries(
-            [...this.entries].filter((entry) => entry.lease.projectRoot === root),
-            deadlineAt
-          ),
-          Promise.resolve().then(finish),
-        ]),
-        deadlineAt
-      )
+    const lease = this.projects.get(root)
+    if (!lease) return finish()
+
+    // 先撤销旧代际、快照实际进程，再发送 worker 失效请求。重开使用下一代际。
+    this.projects.set(root, Object.freeze({ projectRoot: root, generation: lease.generation + 1 }))
+    const entries = [...this.entries].filter((entry) => entry.lease.projectRoot === root)
+    const closing = withinLspDeadline(
+      Promise.allSettled([this.closeEntries(entries, deadlineAt), (async () => finish())()]),
+      deadlineAt
+    ).then((results) => {
       const failures = results.flatMap((result) =>
         result.status === 'rejected' ? [result.reason] : []
       )
       if (failures.length) throw new AggregateError(failures, 'Language project did not close')
     })
-    project.closing = closing
-    void closing.then(
-      () => {
-        if (project.closing === closing) project.closing = undefined
-      },
-      () => {}
-    )
+    this.projectReleases.add(closing)
+    const forgetRelease = (): void => {
+      this.projectReleases.delete(closing)
+    }
+    void closing.then(forgetRelease, forgetRelease)
     return closing
   }
 
@@ -349,9 +331,7 @@ export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
     this.closing = Promise.resolve().then(async () => {
       const results = await Promise.allSettled([
         ...[...this.scopes].map((scope) => scope.close(deadlineAt)),
-        ...[...this.projects.values()].flatMap((project) =>
-          project.closing ? [project.closing] : []
-        ),
+        ...this.projectReleases,
         this.closeEntries([...this.entries], deadlineAt),
       ])
       const failures = results.flatMap((result) =>

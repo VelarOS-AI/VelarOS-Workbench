@@ -264,6 +264,41 @@ void describe('language worker client', () => {
     }
   })
 
+  void test('reopening uses a new lease while a late worker invalidation stays queued', async () => {
+    let worker!: FakeLanguageServiceWorker
+    const client = new WorkbenchLanguageServiceWorkerClient(
+      (options) => (worker = new FakeLanguageServiceWorker('alive-but-slow', options)),
+      (operation) => (operation === 'invalidateProject' ? 30 : 1_000)
+    )
+    try {
+      const initial = client.getDefinition(request)
+      const initialRequest = worker.requests[0]!
+      worker.reply(initialRequest)
+      await initial
+
+      const release = client.invalidateProject({ projectRoot: request.projectRoot })
+      const reopened = client.getDefinition(request)
+      const invalidation = worker.requests[1]!
+      const reopenedRequest = worker.requests[2]!
+      assert.equal(invalidation.operation, 'invalidateProject')
+      assert.equal(reopenedRequest.operation, 'getDefinition')
+      assert.equal(
+        reopenedRequest.projectLease?.generation,
+        initialRequest.projectLease!.generation + 1
+      )
+
+      await assert.rejects(release, /did not close/u)
+      assert.ok(
+        !worker.controls.some(({ control, id }) => control === 'cancel' && id === invalidation.id)
+      )
+      worker.reply(invalidation)
+      worker.reply(reopenedRequest)
+      await reopened
+    } finally {
+      await client.dispose()
+    }
+  })
+
   void test('a queued interactive timeout preserves a worker still within its diagnostic budget', async () => {
     let worker!: FakeLanguageServiceWorker
     let created = 0

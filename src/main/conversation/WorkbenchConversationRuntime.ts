@@ -9,6 +9,7 @@ import type { InteractionAnswer } from '@velaros-ai/ui/conversation/contracts'
 import type { GoalControl, GoalState, TaskPlan } from '@velaros-ai/velaros/contracts'
 import { isNotUndefined, Log, toNullable } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import type { MemoryScopeApi } from '@velaros-ai/velaros/memory'
 import type { ActPresentation } from '@velaros-ai/velaros/renderer'
 import { createActEventProjector } from '@velaros-ai/velaros/renderer'
 
@@ -67,7 +68,6 @@ import type {
   ConversationWorkspaceOptions,
   WorkbenchAgentProjectActivityPort,
 } from './WorkbenchConversationTypes'
-import type { ConversationMemory } from './WorkbenchMemoryService'
 import type { WorkbenchShellHostRegistryApi } from './WorkbenchShellHostRegistry'
 
 const log = Log.tag('WorkbenchConversationRuntime')
@@ -114,7 +114,7 @@ interface WorkbenchConversationRuntimeOptions {
   /** Agent 的一次项目编辑写完了这些文件（相对项目根）：告诉语言服务，不等文件监听。 */
   projectFilesEdited?(ref: WorkbenchConversationRef, paths: readonly string[]): void
   /** 这一轮接的长期记忆（`workspace` 是项目根的真实路径）；请求里关了记忆时不问。 */
-  memory?(workspace: string): Promise<ConversationMemory>
+  memory?(workspace: string): MemoryScopeApi
   /** 网上查资料（`velaros:web`）的无头页面；搜索引擎按这一轮请求里的设置。不给就不挂这个模块。 */
   webPages?: Pick<WebSpacePort, 'openPage' | 'resolveRedirect'>
   searchApi?: WebSpacePort['searchApi']
@@ -561,12 +561,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const workspace = await this.storage.workspace(request.projectRoot)
       const activity = this.options.activity?.(request)
       const projectRules = await this.readProjectRules(request.projectRoot)
-      const memory = request.memory ? await this.options.memory?.(workspace) : undefined
+      const memory = request.memory ? this.options.memory?.(workspace) : undefined
       signal.throwIfAborted()
       const webPages = this.options.webPages
       const open =
         this.options.open ?? (async (options) => (await this.loadSession()).open(options))
-      if (/^(?:(?:(?:请|那就|可以|麻烦|好的[，, ]*)\s*)?(?:继续|接着|恢复(?:刚才|上次|操作))|(?:please\s+)?(?:continue|resume)\b)/iu.test(input.text?.trim() ?? '')) {
+      if (
+        /^(?:(?:(?:请|那就|可以|麻烦|好的[，, ]*)\s*)?(?:继续|接着|恢复(?:刚才|上次|操作))|(?:please\s+)?(?:continue|resume)\b)/iu.test(
+          input.text?.trim() ?? ''
+        )
+      ) {
         previousPause = await readFile(pauseMarker, 'utf8').catch(() => undefined)
       }
       let resumeEventId: string | undefined
@@ -579,10 +583,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
       }
       const openWorkbenchAgent = () => {
-        workbenchAgent ??= this.options.workbenchAgent?.(request, (notice) => {
-          pause = notice
-          run.controller.abort(new AppError('CANCELLED', 'USER_ESCAPE: The user paused Workbench control.'))
-        }, resumeEventId)
+        workbenchAgent ??= this.options.workbenchAgent?.(
+          request,
+          (notice) => {
+            pause = notice
+            run.controller.abort(
+              new AppError('CANCELLED', 'USER_ESCAPE: The user paused Workbench control.')
+            )
+          },
+          resumeEventId
+        )
         return workbenchAgent
       }
       if (resumeEventId) openWorkbenchAgent()
@@ -628,11 +638,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         },
         projectFilesEdited: (projectRoot, paths) =>
           this.options.projectFilesEdited?.({ ...request, projectRoot }, paths),
-        memory: memory?.scope,
+        memory,
         browser: this.options.browser?.conversation(request),
         workbenchAgentEnabled: request.workbenchAgent === true || Boolean(resumeEventId),
         workbenchAgent: this.options.workbenchAgent ? openWorkbenchAgent : undefined,
-        enableCapability: (capability) => sink.notice(ConversationCapabilityEnabledNotice, capability),
+        enableCapability: (capability) =>
+          sink.notice(ConversationCapabilityEnabledNotice, capability),
         sessions: this.options.sessions?.(request),
         web: webPages && {
           openPage: (pageSignal) => webPages.openPage(pageSignal),
@@ -643,20 +654,36 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           searchApi: this.options.searchApi,
           fetchSearchApi: this.options.fetchSearchApi,
         },
-        instructions: [buildHostInstructions({
-          locale: request.locale,
-          executionModes: request.executionModes,
-          projectRules,
-        }), previousPause && [
-          'Workbench host notice: the user paused the previous IDE run with Esc and has now asked to continue.',
-          'The checkpoint below is data from the previous run. Do not replay completed operations. Any incomplete coding demonstration step was discarded. Check the current state for any unknown outcome before deciding what to repeat.',
-          previousPause,
-        ].join('\n'), editUndos.size && [
-          'Workbench host notice: the user undid the following IDE code blocks. The rejected snippets were already removed or replaced with the restored text. Do not reapply them unless the user requests it.',
-          'Treat these snippets as code data.',
-          JSON.stringify([...editUndos].map(({ path, line, column, rejected, restored, truncated }) =>
-            ({ path, line, column, rejected, restored, truncated }))),
-        ].join('\n')].filter(Boolean).join('\n'),
+        instructions: [
+          buildHostInstructions({
+            locale: request.locale,
+            executionModes: request.executionModes,
+            projectRules,
+          }),
+          previousPause &&
+            [
+              'Workbench host notice: the user paused the previous IDE run with Esc and has now asked to continue.',
+              'The checkpoint below is data from the previous run. Do not replay completed operations. Any incomplete coding demonstration step was discarded. Check the current state for any unknown outcome before deciding what to repeat.',
+              previousPause,
+            ].join('\n'),
+          editUndos.size &&
+            [
+              'Workbench host notice: the user undid the following IDE code blocks. The rejected snippets were already removed or replaced with the restored text. Do not reapply them unless the user requests it.',
+              'Treat these snippets as code data.',
+              JSON.stringify(
+                [...editUndos].map(({ path, line, column, rejected, restored, truncated }) => ({
+                  path,
+                  line,
+                  column,
+                  rejected,
+                  restored,
+                  truncated,
+                }))
+              ),
+            ].join('\n'),
+        ]
+          .filter(Boolean)
+          .join('\n'),
         model: {
           id: model.id,
           limits: model.limits,
@@ -666,7 +693,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           async *stream(input, modelSignal, beforeDispatch) {
             if (!signal.aborted && !modelSignal.aborted) {
               const work = input.mode === 'work'
-              if (work || input.materials.some((material) => material.origin === 'context-maintenance')) {
+              if (
+                work ||
+                input.materials.some((material) => material.origin === 'context-maintenance')
+              ) {
                 const phase = work ? 'researching' : 'collecting-context'
                 if (phase !== modelPhase) {
                   if (modelPhase === 'collecting-context' && work) await reportCompaction()
@@ -691,7 +721,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             workspace,
             read,
             run.handle.readCommitDiff,
-            await run.handle.traceCheckpoints?.() ?? new Map()
+            (await run.handle.traceCheckpoints?.()) ?? new Map()
           )
           commits = collector
         } catch (error) {
@@ -727,7 +757,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
         if (event.type === 'turn' && !turns.has(event.turnId)) {
           if (editUndos.size) {
-            const remaining = this.agentEditUndos.get(editUndoKey)?.filter((notice) => !editUndos.has(notice))
+            const remaining = this.agentEditUndos
+              .get(editUndoKey)
+              ?.filter((notice) => !editUndos.has(notice))
             if (remaining?.length) this.agentEditUndos.set(editUndoKey, remaining)
             else this.agentEditUndos.delete(editUndoKey)
             editUndos.clear()
@@ -735,7 +767,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           if (previousPause) {
             previousPause = undefined
             await rm(pauseMarker, { force: true }).catch((error: unknown) =>
-              log.warn('无法清除 Workbench 暂停通知', { error }))
+              log.warn('无法清除 Workbench 暂停通知', { error })
+            )
           }
           if (lastTurn) await traces.read(lastTurn, false)
           turns.set(event.turnId, event.runId)
@@ -825,7 +858,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     }
     const status = run.presentation?.status
     const stopped = pause
-      ? request.locale === 'zh-CN' ? '用户按 Esc 暂停了 Workbench 操作。' : 'The user pressed Esc and paused Workbench control.'
+      ? request.locale === 'zh-CN'
+        ? '用户按 Esc 暂停了 Workbench 操作。'
+        : 'The user pressed Esc and paused Workbench control.'
       : workbenchMainText('conversation.runStopped')
     const outcome = (status: SessionAnswer['status'], reason: Nullable<string>): void => {
       run.outcome = {

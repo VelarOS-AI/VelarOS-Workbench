@@ -116,7 +116,10 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
     const requestApproval = async (
       message: string,
       signal: AbortSignal,
-      detail?: ToolConfirmationDecisionOptions | typeof LoginConfirmation | typeof WorkbenchCapabilityConfirmation
+      detail?:
+        | ToolConfirmationDecisionOptions
+        | typeof LoginConfirmation
+        | typeof WorkbenchCapabilityConfirmation
     ): Promise<ApprovalDecision> => {
       if (!session) throw new AppError('UNAVAILABLE', workbenchMainText('conversation.notReady'))
       const answer = await session.request('confirmation', message, signal, detail)
@@ -142,22 +145,26 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       if (enabled[capability]) return null
       let pending = capabilityRequests.get(capability)
       if (!pending) {
-        pending = requestApproval(message, options.signal, WorkbenchCapabilityConfirmation).then((decision) => {
-          if (decision.approved) {
-            options.signal.throwIfAborted()
-            enabled[capability] = true
-            options.enableCapability?.(capability)
+        pending = requestApproval(message, options.signal, WorkbenchCapabilityConfirmation).then(
+          (decision) => {
+            if (decision.approved) {
+              options.signal.throwIfAborted()
+              enabled[capability] = true
+              options.enableCapability?.(capability)
+            }
+            return decision
           }
-          return decision
-        })
+        )
         capabilityRequests.set(capability, pending)
       }
       const decision = await pending
       signal.throwIfAborted()
       if (decision.approved) return null
-      const refusal = workbenchMainText(capability === 'workbenchAgent'
-        ? 'conversation.ideControlDenied'
-        : 'conversation.crossProjectDenied')
+      const refusal = workbenchMainText(
+        capability === 'workbenchAgent'
+          ? 'conversation.ideControlDenied'
+          : 'conversation.crossProjectDenied'
+      )
       return decision.message ? `${refusal}\n${decision.message}` : refusal
     }
     const confirm = async (message: string, signal: AbortSignal): Promise<void> => {
@@ -213,22 +220,28 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         output: options.showCommandOutput,
       })
-      project = await createWorkbenchConversationProject(root, options.dataDir, async (target, signal) => {
-        if (sandbox) throw new AppError('PERMISSION', workbenchMainText('conversation.crossProjectSandbox'))
-        const refusal = await requestCapability(
-          'crossProjectEdits',
-          workbenchMainText('conversation.crossProjectRequest', { path: target }),
-          signal
-        )
-        if (refusal) throw new AppError('PERMISSION', refusal)
-      }, {
-        resizeImage: options.resizeImage,
-        readAttachment: (id, original, call) => {
-          if (!session || session.id !== call.invocation.sessionId)
-            throw new AppError('PERMISSION', '上传图片仅限本会话任务读取')
-          return session.readImageAttachment(id, original, call.signal)
+      project = await createWorkbenchConversationProject(
+        root,
+        options.dataDir,
+        async (target, signal) => {
+          if (sandbox)
+            throw new AppError('PERMISSION', workbenchMainText('conversation.crossProjectSandbox'))
+          const refusal = await requestCapability(
+            'crossProjectEdits',
+            workbenchMainText('conversation.crossProjectRequest', { path: target }),
+            signal
+          )
+          if (refusal) throw new AppError('PERMISSION', refusal)
         },
-      })
+        {
+          resizeImage: options.resizeImage,
+          readAttachment: (id, original, call) => {
+            if (!session || session.id !== call.invocation.sessionId)
+              throw new AppError('PERMISSION', '上传图片仅限本会话任务读取')
+            return session.readImageAttachment(id, original, call.signal)
+          },
+        }
+      )
       const modules: Array<NonNullable<Parameters<typeof createRuntime>[0]['modules']>[number]> = [
         ...project.modules,
         createWorkbenchConsoleModule(
@@ -246,7 +259,13 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       const callWorkbench: WorkbenchAgentPort['call'] | undefined = options.workbenchAgent
         ? async (method, input, signal, authorize) => {
             if (!enabled.workbenchAgent && (method === 'watch' || method === 'release'))
-              return { ok: false, error: agentError('FORBIDDEN', workbenchMainText('conversation.ideControlInactive')) }
+              return {
+                ok: false,
+                error: agentError(
+                  'FORBIDDEN',
+                  workbenchMainText('conversation.ideControlInactive')
+                ),
+              }
             if (method !== 'discover') {
               const refusal = await requestCapability(
                 'workbenchAgent',
@@ -256,28 +275,43 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
               if (refusal) return { ok: false, error: agentError('DENIED', refusal) }
             }
             const port = options.workbenchAgent?.()
-            if (!port) return { ok: false, error: agentError('UNAVAILABLE', workbenchMainText('conversation.notReady')) }
+            if (!port)
+              return {
+                ok: false,
+                error: agentError('UNAVAILABLE', workbenchMainText('conversation.notReady')),
+              }
             return port.call(method, input, signal, authorize)
           }
         : undefined
       const workbenchModule = createWorkbenchAgentModule(
         callWorkbench,
         options.sessionId,
-        options.confirmationMode === 'ask-every-time' || sandbox ? async (actions, signal) => {
-          if (sandbox && actions.some(({ action }) => action === 'console.run'))
-            throw new WorkbenchAgentFailure(
-              agentError('FORBIDDEN', 'Workspace sandbox is active. Run commands through velaros:console.')
-            )
-          if (options.confirmationMode !== 'ask-every-time') return
-          const summary = actions.map(({ action, args, target }) =>
-            `${action} ${JSON.stringify(args ?? {})}${target ? ` · ${target.id}` : ''}`
-          ).join('\n')
-          const decision = await decide(summary, signal)
-          if (!decision.approved)
-            throw new WorkbenchAgentFailure(
-              agentError('DENIED', decision.message ?? 'The user declined the Workbench action.')
-            )
-        } : undefined
+        options.confirmationMode === 'ask-every-time' || sandbox
+          ? async (actions, signal) => {
+              if (sandbox && actions.some(({ action }) => action === 'console.run'))
+                throw new WorkbenchAgentFailure(
+                  agentError(
+                    'FORBIDDEN',
+                    'Workspace sandbox is active. Run commands through velaros:console.'
+                  )
+                )
+              if (options.confirmationMode !== 'ask-every-time') return
+              const summary = actions
+                .map(
+                  ({ action, args, target }) =>
+                    `${action} ${JSON.stringify(args ?? {})}${target ? ` · ${target.id}` : ''}`
+                )
+                .join('\n')
+              const decision = await decide(summary, signal)
+              if (!decision.approved)
+                throw new WorkbenchAgentFailure(
+                  agentError(
+                    'DENIED',
+                    decision.message ?? 'The user declined the Workbench action.'
+                  )
+                )
+            }
+          : undefined
       )
       modules.push(workbenchModule)
       if (sessions)
@@ -340,9 +374,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         executionDepth: options.executionDepth,
         resources: [project.resource],
         node,
-        residentModules: callWorkbench
-          ? [{ module: WorkbenchAgentModuleId, template: true }]
-          : [],
+        residentModules: callWorkbench ? [{ module: WorkbenchAgentModuleId, template: true }] : [],
         instructions: options.instructions,
         environment: () => {
           const environment: Record<string, string> = {
@@ -381,7 +413,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
               instructions: options.instructions,
               model: options.model,
               node: true,
-              modules: modules.filter((module) => module !== workbenchModule).map((module) => module.binding.moduleId),
+              modules: modules
+                .filter((module) => module !== workbenchModule)
+                .map((module) => module.binding.moduleId),
               budget: ModelUsageBudget,
               limits: { turns: Number.MAX_SAFE_INTEGER, timeoutMs: WorkerRunTimeoutMs },
             },
@@ -390,7 +424,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           maxChildren: Number.MAX_SAFE_INTEGER,
         },
         widgets: { show: options.showWidget },
-        memory: memory ? () => memory : undefined,
+        prepareSession: memory
+          ? async () => ({ memory: { primary: 'project', scopes: { project: memory } } })
+          : undefined,
         authorize: async (invocation, descriptor, signal) => {
           options.signal.throwIfAborted()
           if (descriptor.effects !== 'write') return
@@ -407,23 +443,6 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         onMetric: (metric) => windows.record(metric),
       })
       runtime.registerWorkflow('workbench.project', ({ language }) => [
-        ...(options.executionDepth === 'low'
-          ? []
-          : [
-              {
-                id: 'project-memory',
-                stage: 'orient' as const,
-                when:
-                  language === 'zh'
-                    ? '本轮依赖此前的项目背景或约定'
-                    : 'The request depends on prior project context or conventions',
-                use: { module: 'velaros:system', member: 'memory', operation: 'recall' },
-                guidance:
-                  language === 'zh'
-                    ? '用本轮涉及的名称或主题召回项目记忆，按当前用户说明核实。'
-                    : 'Recall project memory using a name or topic from the request and verify it against current user instructions.',
-              },
-            ]),
         {
           id: 'semantic-lookup',
           stage: 'investigate',
@@ -447,17 +466,28 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           use: { module: 'velaros:project', operation: 'commit' },
           guidance:
             language === 'zh'
-              ? sandbox ? '沙箱限制在当前项目。' : '跨仓用绝对 projectRoot，遵循聊天审批。'
-              : sandbox ? 'Sandbox limits access to the current project.' : 'Use the absolute projectRoot and follow cross-project approvals.',
+              ? sandbox
+                ? '沙箱限制在当前项目。'
+                : '跨仓用绝对 projectRoot，遵循聊天审批。'
+              : sandbox
+                ? 'Sandbox limits access to the current project.'
+                : 'Use the absolute projectRoot and follow cross-project approvals.',
         },
         {
           id: 'persistent-command',
           stage: 'execute',
           when: sandbox
-            ? (language === 'zh' ? '在项目沙箱内运行命令。' : 'Run commands in the project sandbox.')
-            : (language === 'zh' ? '启动交付后仍需运行的开发服务器。' : 'Start a development server that must stay running after handoff.'),
+            ? language === 'zh'
+              ? '在项目沙箱内运行命令。'
+              : 'Run commands in the project sandbox.'
+            : language === 'zh'
+              ? '启动交付后仍需运行的开发服务器。'
+              : 'Start a development server that must stay running after handoff.',
           use: { module: WorkbenchConsoleCapability.specifier, operation: 'start' },
-          guidance: language === 'zh' ? '先 list 避免重复启动，再用 read 确认就绪。' : 'List tasks to avoid duplicate servers. Confirm readiness with read.',
+          guidance:
+            language === 'zh'
+              ? '先 list 避免重复启动，再用 read 确认就绪。'
+              : 'List tasks to avoid duplicate servers. Confirm readiness with read.',
         },
         {
           id: 'transaction-receipt',
@@ -495,7 +525,14 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           },
         ])
       options.signal.throwIfAborted()
-      await migrateWorkbenchAgentModuleBinding(storage, runtime, options.sessionId, binding, WorkbenchAgentModuleId, options.signal)
+      await migrateWorkbenchAgentModuleBinding(
+        storage,
+        runtime,
+        options.sessionId,
+        binding,
+        WorkbenchAgentModuleId,
+        options.signal
+      )
       session = await runtime.openSession(options.sessionId)
       const owner = runtime
       return {
@@ -504,16 +541,22 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         traceCheckpoints: async () => {
           const branches = await owner.traceBranches(options.sessionId)
           const ids = [options.sessionId, ...branches.map((branch) => branch.sessionId)]
-          return new Map(await Promise.all(ids.map(async (id) => {
-            const snapshot = await storage!.selectSnapshot(id, [{ latest: true }])
-            return [id, snapshot?.records[0]?.sequence ?? 0] as const
-          })))
+          return new Map(
+            await Promise.all(
+              ids.map(async (id) => {
+                const snapshot = await storage!.selectSnapshot(id, [{ latest: true }])
+                return [id, snapshot?.records[0]?.sequence ?? 0] as const
+              })
+            )
+          )
         },
         lastContextCompaction: async () => {
-          const snapshot = await storage!.selectSnapshot(options.sessionId, [{
-            title: 'context-maintenance:applied',
-            latest: true,
-          }])
+          const snapshot = await storage!.selectSnapshot(options.sessionId, [
+            {
+              title: 'context-maintenance:applied',
+              latest: true,
+            },
+          ])
           const record = snapshot?.records[0]
           return record ? Date.parse(record.createdAt) : undefined
         },
@@ -680,18 +723,21 @@ function dequeue<T>(queues: Map<string, T[]>, key: string): T | undefined {
 function readProjectEdit(input: unknown, workspace: string): ProjectEdit {
   if (!isPlainObject(input) || !isArray(input.changes)) return { root: workspace, paths: [] }
   const requested = input.projectRoot
-  const root = typeof requested === 'string' && isAbsolute(requested) && relative(workspace, requested)
-    ? resolve(requested)
-    : workspace
+  const root =
+    typeof requested === 'string' && isAbsolute(requested) && relative(workspace, requested)
+      ? resolve(requested)
+      : workspace
   const paths = input.changes.flatMap((change) =>
     isPlainObject(change) ? [change.path, change.from, change.to].filter(isNonBlankString) : []
   )
   return {
     root,
-    paths: [...new Set(
-      paths
-        .map((path) => relative(root, resolve(root, path)))
-        .filter((path) => path !== '' && isRelativePathInsideRoot(path))
-    )],
+    paths: [
+      ...new Set(
+        paths
+          .map((path) => relative(root, resolve(root, path)))
+          .filter((path) => path !== '' && isRelativePathInsideRoot(path))
+      ),
+    ],
   }
 }

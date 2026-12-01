@@ -596,10 +596,12 @@ export class WorkbenchLanguageServiceWorkerClient {
     if (pending.timeout) clearTimeout(pending.timeout)
     if (pending.supersedeKey && this.supersedable.get(pending.supersedeKey) === pending.id)
       this.supersedable.delete(pending.supersedeKey)
-    void pending.tools?.close(pending.deadlineAt ?? Date.now(), error).catch((closeError: unknown) => {
-      if (AppError.from(closeError).code !== 'TIMEOUT')
-        log.warn('language_project_tool_close_failed', { error: closeError })
-    })
+    void pending.tools
+      ?.close(pending.deadlineAt ?? Date.now(), error)
+      .catch((closeError: unknown) => {
+        if (AppError.from(closeError).code !== 'TIMEOUT')
+          log.warn('language_project_tool_close_failed', { error: closeError })
+      })
     pending.reject(error)
   }
 
@@ -623,13 +625,13 @@ export class WorkbenchLanguageServiceWorkerClient {
 
   private handleRequestTimeout(pending: PendingLanguageServiceRequest): void {
     const worker = pending.worker
-    this.cancel(
-      pending.id,
-      new AppError(
-        'TIMEOUT',
-        workbenchMainText('language.serviceRequestTimedOut', { operation: pending.operation })
-      )
+    const error = new AppError(
+      'TIMEOUT',
+      workbenchMainText('language.serviceRequestTimedOut', { operation: pending.operation })
     )
+    // 项目释放不能因为等待超时就从 worker 队列删掉。它仍需清理旧缓存，再处理重开的请求。
+    if (pending.operation === 'invalidateProject') this.settle(pending, error)
+    else this.cancel(pending.id, error)
     // 请求慢不等于 worker 死了：先探活，答不上来才重启。
     if (worker && worker === this.worker) this.probe(worker)
   }

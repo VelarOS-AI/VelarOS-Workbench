@@ -19,6 +19,7 @@ import { createElectronBrowserRuntime } from '@velaros-ai/capabilities/browser/e
 import { createImageRasterResizer } from '@velaros-ai/capabilities/images/local'
 import { Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import { velarosSharedResources } from '@velaros-ai/velaros/core/platform/shared-resources'
 import { createShellEnvironment } from '@velaros-ai/velaros/execution/local'
 import type { ModelRuntimeCompositionApi } from '@velaros-ai/velaros/model'
 
@@ -439,7 +440,9 @@ if (dataRootDir)
     const shellHosts = new WorkbenchShellHostRegistry(shellEnvironment, loadWorkbenchShellTerminal)
     const syncAgentEdits = languageSyncOnAgentEdits(providers.language)
     // 长期记忆按项目划分，网页搜索连接在应用内共用。
-    const memory = new WorkbenchMemoryService(providers.parts.storagePaths.getMemoryDir())
+    const memory = new WorkbenchMemoryService(
+      join(velarosSharedResources.dataRoot(), 'memory', 'projects')
+    )
     const webPages = new WorkbenchWebSearchPages()
     const webSearchSettings = new WorkbenchWebSearchSettingsService(
       new WorkbenchModelCredentialStore(join(dataRootDir, 'web-search')),
@@ -475,11 +478,17 @@ if (dataRootDir)
         const editorSaves: AgentEditorSave[] = []
         const calls = new Set<Promise<unknown>>()
         const client = {
-          id: randomUUID(), name: 'VelarOS', projectRoot: request.projectRoot,
+          id: randomUUID(),
+          name: 'VelarOS',
+          projectRoot: request.projectRoot,
           conversationId: request.sessionId,
           onPause,
-          onProgress: (entry: AgentProgress) => { progress.push(entry) },
-          onEditorSave: (save: AgentEditorSave) => { editorSaves.push(save) },
+          onProgress: (entry: AgentProgress) => {
+            progress.push(entry)
+          },
+          onEditorSave: (save: AgentEditorSave) => {
+            editorSaves.push(save)
+          },
         }
         return {
           call: async (method, input, signal, authorize) => {
@@ -544,6 +553,7 @@ if (dataRootDir)
     )
     windowManager = new WorkbenchWindowManager(dataRootDir, {
       createBrowserWindow: createWorkbenchWindow,
+      hasRunningConversation: conversationRuntime.hasRunningConversation,
       onLastProjectClosed: () => app.quit(),
       releaseProjectResources: async (ownerId, projectRoot) => {
         const releases = {
@@ -562,24 +572,19 @@ if (dataRootDir)
           browser: () => browserService.releaseProject(projectRoot),
           searches: () => fsIpc.cancelContentSearchesForSender(ownerId),
         }
-        const tasks = Object.entries(releases)
-        const results = await Promise.allSettled(
-          tasks.map(([, release]) => Promise.resolve().then(release))
-        )
-        const failures = results.flatMap((result, index) =>
-          result.status === 'rejected' ? [{ resource: tasks[index]![0], error: result.reason }] : []
-        )
-        if (failures.length) {
-          console.error('[workbench-app] failed to release project resources', {
-            failures,
-            ownerId,
-            projectRoot,
+        await Promise.all(
+          Object.entries(releases).map(async ([resource, release]) => {
+            try {
+              await release()
+            } catch (error) {
+              console.error(
+                '[workbench-app] failed to release project resource',
+                { resource, ownerId, projectRoot },
+                error
+              )
+            }
           })
-          throw new AggregateError(
-            failures.map(({ error }) => error),
-            'Failed to release project resources'
-          )
-        }
+        )
       },
     })
     const createAuxiliaryWindow = (
@@ -663,7 +668,9 @@ if (dataRootDir)
         return windowManager?.getWebContentsForProject(projectRoot) === sender
       },
     }).catch((error: unknown) => {
-      Log.tag('WorkbenchAgent').warn('Could not start the local Workbench Agent endpoint', { error })
+      Log.tag('WorkbenchAgent').warn('Could not start the local Workbench Agent endpoint', {
+        error,
+      })
       return undefined
     })
     ipcMain.handle(WorkbenchSettingsWindowChannels.open, (event) => {

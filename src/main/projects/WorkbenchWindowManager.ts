@@ -28,12 +28,11 @@ interface WorkbenchWindowRecord {
   hub: WorkbenchProjectHub
   window: BrowserWindow
   unsubscribeHub: () => void
-  projectTransition: Promise<void>
-  releasingProject: boolean
 }
 
 interface WorkbenchWindowManagerOptions {
   createBrowserWindow: (hub: WorkbenchProjectHub) => BrowserWindow
+  hasRunningConversation?: (projectRoot: string) => boolean
   releaseProjectResources?: (ownerId: number, projectRoot: string) => Promise<void>
   onLastProjectClosed?: () => void
 }
@@ -79,8 +78,6 @@ export class WorkbenchWindowManager {
       hub,
       window,
       unsubscribeHub,
-      projectTransition: Promise.resolve(),
-      releasingProject: false,
     })
 
     window.once('closed', () => {
@@ -91,15 +88,7 @@ export class WorkbenchWindowManager {
       record.unsubscribeHub()
       const projectRoot = record.hub.getState().currentProject?.path
       if (projectRoot) {
-        void (async () => {
-          await this.options.releaseProjectResources?.(ownerId, projectRoot)
-        })().catch((error: unknown) => {
-          console.error('[workbench-app] failed to release closed project window resources', {
-            error,
-            ownerId,
-            projectRoot,
-          })
-        })
+        void this.releaseProjectResources(ownerId, projectRoot)
         this.quitAfterLastProjectClosed()
       }
       this.emitChanged()
@@ -144,8 +133,6 @@ export class WorkbenchWindowManager {
     const project = record?.hub.getCurrentProject()
     if (!record || !project || record.window.isDestroyed() || sender.isDestroyed())
       throw new AppError('PERMISSION', 'The window has no active project')
-    if (record.releasingProject)
-      throw new AppError('CANCELLED', 'The window is closing or switching its project')
     if (resolve(requestedRoot) !== project.path)
       throw new AppError('PERMISSION', 'The requested project is not owned by this window')
   }
@@ -254,62 +241,38 @@ export class WorkbenchWindowManager {
     return opened
   }
 
-  /** 在原窗口重绑项目；释放旧项目资源后才广播新根。 */
-  public async switchProjectPath(
-    sender: WebContents,
-    path: string
-  ): Promise<WorkbenchProjectSwitchResult> {
+  /** 在原窗口重绑项目，旧项目资源在后台清理。 */
+  public switchProjectPath(sender: WebContents, path: string): WorkbenchProjectSwitchResult {
     const target = this.getRecord(sender)
     if (!target) return { ok: false, reason: 'missing' }
+    if (this.records.get(sender.id) !== target || sender.isDestroyed())
+      return { ok: false, reason: 'canceled' }
 
-    return this.queueProjectTransition(target, async (): Promise<WorkbenchProjectSwitchResult> => {
-      if (this.records.get(sender.id) !== target) return { ok: false, reason: 'canceled' }
-      const projectPath = resolve(path)
-      const failure = validateProjectDirectory(projectPath)
-      if (failure) {
-        target.hub.refreshState()
-        return { ok: false, reason: failure }
-      }
+    const projectPath = resolve(path)
+    const failure = validateProjectDirectory(projectPath)
+    if (failure) {
+      target.hub.refreshState()
+      return { ok: false, reason: failure }
+    }
 
-      const currentProjectPath = target.hub.getState().currentProject?.path
-      if (currentProjectPath === projectPath) {
-        this.focusWindow(target.window)
-        return target.hub.openProjectPath(projectPath)
-      }
+    const existing = this.findProjectRecord(projectPath)
+    if (existing) {
+      this.focusWindow(existing.window)
+      return existing.hub.openProjectPath(projectPath)
+    }
 
-      const existing = this.findProjectRecord(projectPath)
-      if (existing) {
-        this.focusWindow(existing.window)
-        return existing.hub.openProjectPath(projectPath)
-      }
+    const currentProject = target.hub.getCurrentProject()
+    if (currentProject && this.options.hasRunningConversation?.(currentProject.path))
+      return { ok: false, reason: 'conversation-running' }
 
-      target.releasingProject = true
-      try {
-        if (currentProjectPath) {
-          try {
-            await this.options.releaseProjectResources?.(sender.id, currentProjectPath)
-          } catch {
-            return { ok: false, reason: 'release-failed' }
-          }
-        }
-        if (this.records.get(sender.id) !== target) return { ok: false, reason: 'canceled' }
-
-        // 释放期间另一个窗口可能已经打开目标；发布新根前重新核对唯一所有权。
-        const openedElsewhere = this.findProjectRecord(projectPath)
-        if (openedElsewhere) {
-          this.focusWindow(openedElsewhere.window)
-          return openedElsewhere.hub.openProjectPath(projectPath)
-        }
-        const opened = target.hub.openProjectPath(projectPath)
-        if (opened.ok) {
-          this.focusWindow(target.window)
-          this.refreshRecentProjectsExcept(target.hub)
-        }
-        return opened
-      } finally {
-        target.releasingProject = false
-      }
-    })
+    const opened = target.hub.openProjectPath(projectPath)
+    if (opened.ok) {
+      // 在处理新项目的 IPC 前，登记旧项目资源的终止，不等待退出回执。
+      if (currentProject) void this.releaseProjectResources(sender.id, currentProject.path)
+      this.focusWindow(target.window)
+      this.refreshRecentProjectsExcept(target.hub)
+    }
+    return opened
   }
 
   public openProjectPathInNewWindow(path: string): WorkbenchProjectOpenResult {
@@ -378,22 +341,13 @@ export class WorkbenchWindowManager {
   }
 
   /** 退出项目或账户都只释放当前项目并返回起手页；只有用户关闭最后一个窗口才退出应用。 */
-  public async returnToEntry(sender: WebContents): Promise<WorkbenchProjectHubState> {
-    const record = this.getRecord(sender)
-    if (!record) return emptyProjectHubState()
-
-    return this.queueProjectTransition(record, async () => {
-      if (this.records.get(sender.id) !== record) return emptyProjectHubState()
-      const projectRoot = record.hub.getCurrentProject()?.path
-      record.releasingProject = true
-      try {
-        if (projectRoot) await this.options.releaseProjectResources?.(sender.id, projectRoot)
-        if (this.records.get(sender.id) !== record) return emptyProjectHubState()
-        return record.hub.closeProject()
-      } finally {
-        record.releasingProject = false
-      }
-    })
+  public returnToEntry(sender: WebContents): WorkbenchProjectHubState {
+    const record = this.records.get(sender.id)
+    if (!record || sender.isDestroyed()) return emptyProjectHubState()
+    const projectRoot = record.hub.getCurrentProject()?.path
+    const state = record.hub.closeProject()
+    if (projectRoot) void this.releaseProjectResources(sender.id, projectRoot)
+    return state
   }
 
   public openDroppedPaths(
@@ -548,17 +502,16 @@ export class WorkbenchWindowManager {
     }
   }
 
-  private queueProjectTransition<T>(
-    record: WorkbenchWindowRecord,
-    run: () => Promise<T>
-  ): Promise<T> {
-    const pending = record.projectTransition.then(run)
-    // 失败不阻断后继操作；调用者仍接收原 pending 的失败。
-    record.projectTransition = pending.then(
-      () => {},
-      () => {}
-    )
-    return pending
+  private async releaseProjectResources(ownerId: number, projectRoot: string): Promise<void> {
+    try {
+      await this.options.releaseProjectResources?.(ownerId, projectRoot)
+    } catch (error) {
+      console.error('[workbench-app] failed to release project resources', {
+        error,
+        ownerId,
+        projectRoot,
+      })
+    }
   }
 
   private quitAfterLastProjectClosed(): void {

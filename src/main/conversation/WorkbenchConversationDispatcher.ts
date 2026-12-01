@@ -34,6 +34,7 @@ export interface WorkbenchConversationDispatcherApi extends WorkbenchConversatio
     request: Parameters<WorkbenchConversationRuntimeApi['submit']>[1],
     preparationSignal?: AbortSignal
   ): ReturnType<WorkbenchConversationRuntimeApi['submit']>
+  hasRunningConversation(projectRoot: string): boolean
   engines(refresh: boolean): Promise<WorkbenchAgentEngineStatus[]>
 }
 
@@ -85,6 +86,14 @@ export function createWorkbenchConversationDispatcher(
 
   const dispatcher: WorkbenchConversationDispatcherApi = {
     isRunning: (ref) => submissions.has(key(ref)) || engines.has(ref) || platform.isRunning(ref),
+    hasRunningConversation: (projectRoot) => {
+      const root = resolve(projectRoot)
+      for (const submission of submissions.values()) {
+        if (!submission.controller.signal.aborted && resolve(submission.ref.projectRoot) === root)
+          return true
+      }
+      return false
+    },
     recordAgentEditUndo: (notice) => platform.recordAgentEditUndo(notice),
     subscribeRunSettled: (listener) => {
       settledListeners.add(listener)

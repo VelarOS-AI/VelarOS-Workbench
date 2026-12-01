@@ -170,7 +170,12 @@ const SupersededLanguageServiceOperations = new Set<WorkbenchLanguageServiceWork
 export function getWorkbenchLanguageServiceWorkerPriority(
   operation: WorkbenchLanguageServiceWorkerOperation
 ): WorkbenchLanguageServiceWorkerPriority {
-  if (operation === 'shutdown' || operation === 'projectFilesChanged') return 'lifecycle'
+  if (
+    operation === 'shutdown' ||
+    operation === 'projectFilesChanged' ||
+    operation === 'invalidateProject'
+  )
+    return 'lifecycle'
   return BackgroundLanguageServiceOperations.has(operation) ? 'background' : 'interactive'
 }
 

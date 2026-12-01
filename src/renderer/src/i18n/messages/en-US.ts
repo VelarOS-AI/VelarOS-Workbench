@@ -111,7 +111,9 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     fileWatchUnavailableDescription:
       'Changes on disk will not show up in the file tree or open files until watching recovers; retrying in the background. Refresh the file tree to catch up. {reason}',
     openProjectFailed: 'Failed to open project',
-    projectSwitchReleaseFailed: 'Background tasks in the current project could not close. The current project is still open. Try switching again.',
+    projectSwitchConversationRunning: 'A chat is still running in this project',
+    projectSwitchOpenInNewWindow:
+      'Open the other project in a new window to keep the chat running.',
     openProjectWindowFailed: 'Failed to open project window',
     openFullIde: 'Open full IDE',
     addProjectFailed: 'Failed to add project',
@@ -191,7 +193,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     aiChangesStatusModified: 'Modified',
     aiChangesOpenFile: 'Open file',
     aiChangesBinary: 'Binary file, no line-by-line diff.',
-    aiChangesOmitted: 'The line-by-line diff for this run was not archived (+{additions} -{deletions}).',
+    aiChangesOmitted:
+      'The line-by-line diff for this run was not archived (+{additions} -{deletions}).',
     aiChangesNoLineChanges: 'This file has no line changes.',
     aiChangesDiffLabel: 'AI changes in {path}',
     commitGroupConflicted: 'Merge Conflicts',
@@ -1320,8 +1323,10 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     chatCompressingContext: 'Compressing context',
     chatOperateWorkbench: 'IDE Control',
     chatCrossProjectEdits: 'Cross-repository edits',
-    chatCrossProjectEditsDescription: 'Allow project tools to access and edit other local Git repositories. Unavailable in the workspace sandbox.',
-    chatOperateWorkbenchDescription: 'Let the agent open files, search, edit, change settings, and run commands in this IDE.',
+    chatCrossProjectEditsDescription:
+      'Allow project tools to access and edit other local Git repositories. Unavailable in the workspace sandbox.',
+    chatOperateWorkbenchDescription:
+      'Let the agent open files, search, edit, change settings, and run commands in this IDE.',
     chatStopFailed: 'Workbench could not confirm that the current execution stopped. Try again.',
     chatStarterSuggestions: 'Starter suggestions',
     chatStarterOverviewTitle: 'Understand the project',
@@ -1367,7 +1372,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsIdeControl: 'IDE Control',
     settingsIdeControlDescription: 'Choose how agent edits appear in the editor.',
     settingsAgentReviewChanges: 'Review edits in the editor',
-    settingsAgentReviewChangesDescription: 'Show changes as diff blocks with an Undo button. Changes are kept by default.',
+    settingsAgentReviewChangesDescription:
+      'Show changes as diff blocks with an Undo button. Changes are kept by default.',
     agentEditUndo: 'Undo',
     workerThreadRunning: 'Running',
     contextUsage: 'Context usage',
@@ -1519,7 +1525,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     indentationDetect: 'Detect indentation from content',
     settingsEditorWordWrap: 'Word wrap',
     settingsEditorShowTypeHints: 'Inline type hints',
-    settingsEditorShowTypeHintsHint: 'Show inferred types next to code, such as variable and function return types.',
+    settingsEditorShowTypeHintsHint:
+      'Show inferred types next to code, such as variable and function return types.',
     settingsEditorFormatOnSave: 'Format on save',
     settingsEditorFormatOnSaveHint:
       "Format the file when you save it with ⌘S / Ctrl+S in the editor, using the project's Prettier if it has one and the built-in rules otherwise. Autosave doesn't format.",

@@ -5,7 +5,16 @@
  * 文件、Git、终端、运行与语言洞察由独立应用自持；chat/model 走 Kernel 语义路由，
  * 项目索引与事务变更走发布版 Workspace 模块，Browser 走发布版 composition 端口。
  */
-import { lazy, type ReactElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  type ReactElement,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   BugIcon,
   FolderIcon,
@@ -543,10 +552,10 @@ export function StandaloneWorkbenchPagePresentation({
     if (!workbench.ensureNoUnsavedChanges()) return false
     try {
       const result = await window.velarosWorkbenchProjectHub.switchProjectPath(path)
-      if (!result.ok && result.reason === 'release-failed') {
-        translate.messageLatest.current.error({
-          title: translate.tLatest.current('workbench.openProjectFailed'),
-          description: translate.tLatest.current('workbench.projectSwitchReleaseFailed'),
+      if (!result.ok && result.reason === 'conversation-running') {
+        translate.messageLatest.current.warning({
+          title: translate.tLatest.current('workbench.projectSwitchConversationRunning'),
+          description: translate.tLatest.current('workbench.projectSwitchOpenInNewWindow'),
         })
       }
       return result.ok
@@ -678,7 +687,11 @@ export function StandaloneWorkbenchPagePresentation({
         style={shellStyle}
         ref={layout.shellRef}
       >
-        <WorkbenchAgentOverlay {...model.agentControl} locale={chrome.locale} editorPaneRef={editorPaneRef} />
+        <WorkbenchAgentOverlay
+          {...model.agentControl}
+          locale={chrome.locale}
+          editorPaneRef={editorPaneRef}
+        />
         <section className={styles.ideBody} data-right-tool-open={surface.isRightToolOpen}>
           <aside className={styles.leftToolPane}>
             <div
