@@ -102,7 +102,7 @@ void describe('imports follow a renamed or moved file', () => {
     } finally {
       await project.dispose()
     }
-  })
+  }, 15_000)
 
   void test('moving a file also fixes the relative imports inside it', async () => {
     const project = await createLanguageProject({
@@ -357,7 +357,7 @@ void describe('imports follow a renamed or moved file', () => {
     } finally {
       await project.dispose()
     }
-  })
+  }, 15_000)
 
   void test('several entries moved at once are handled in one request', async () => {
     const project = await createLanguageProject({

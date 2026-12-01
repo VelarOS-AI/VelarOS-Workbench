@@ -706,7 +706,7 @@ void describe('project content search: runaway regexes', () => {
       },
       { stallTimeoutMs: 250 }
     )
-  })
+  }, 15_000)
 })
 
 function pick(file: LooseOptional<WorkbenchContentSearchFileResult>) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +11,7 @@ import type { WorkbenchReleaseArtifact } from '../src/main/updates/WorkbenchRele
 import { WorkbenchUpdateDownloadCache } from '../src/main/updates/WorkbenchUpdateDownloadCache'
 
 const body = Buffer.alloc(128 * 1024, 42)
+const firstWriteBytes = 32 * 1024
 const artifact: WorkbenchReleaseArtifact = {
   id: 'package',
   softwareProduct: 'workbench',
@@ -41,7 +42,7 @@ for (const mode of ['pause', 'disconnect', 'ignore-range', 'bad-range', 'bad-has
       if (first) {
         first = false
         response.writeHead(200, { 'Content-Length': body.length })
-        response.write(body.subarray(0, 32768))
+        response.write(body.subarray(0, firstWriteBytes))
         if (mode === 'disconnect') setTimeout(() => response.destroy(), 40)
         return
       }
@@ -72,6 +73,11 @@ for (const mode of ['pause', 'disconnect', 'ignore-range', 'bad-range', 'bad-has
           }
         )
       )
+      const [partial] = await readdir(directory)
+      assert.ok(partial?.endsWith('.partial'))
+      const prefix = await readFile(join(directory, partial))
+      assert.ok(prefix.length > 0 && prefix.length <= firstWriteBytes)
+      assert.deepEqual(prefix, body.subarray(0, prefix.length))
       const restarted = new WorkbenchUpdateDownloadCache(directory)
       const operation = restarted.download(
         artifact,
@@ -82,7 +88,7 @@ for (const mode of ['pause', 'disconnect', 'ignore-range', 'bad-range', 'bad-has
       if (mode === 'bad-range' || mode === 'bad-hash')
         await assert.rejects(operation, /Content-Range|SHA-256/u)
       else assert.deepEqual(await readFile(await operation), body)
-      assert.equal(ranges[1], 'bytes=32768-')
+      assert.equal(ranges[1], `bytes=${prefix.length}-`)
     } finally {
       controller.abort()
       server.closeAllConnections()

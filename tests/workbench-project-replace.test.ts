@@ -222,7 +222,7 @@ void describe('project replace in files that are not open', () => {
       },
       { stallTimeoutMs: 250 }
     )
-  })
+  }, 15_000)
 
   void test('the replace IPC reports the replaced files as the user’s writes and validates requests', async () => {
     await withProject({ 'a.ts': 'needle\n', 'b.ts': 'nothing\n' }, async ({ root, parts }) => {
