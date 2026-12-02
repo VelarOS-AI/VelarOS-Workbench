@@ -72,6 +72,7 @@ import {
   workbenchMainText,
   workbenchMainTextIn,
 } from '../../i18n/workbenchMainMessages'
+import type { WorkbenchProxyEnvironment } from '../../model/WorkbenchSystemHttpTransport'
 import { getRelativePathInsideRoot, toPortableRelativePath } from '../PathContainmentHelper'
 import {
   listWorkbenchProcessTree,
@@ -192,12 +193,14 @@ export interface WorkbenchGitServiceOptions {
    * 不给时用应用自己的环境。
    */
   environment?: () => Promise<NodeJS.ProcessEnv>
+  proxyEnvironment?: WorkbenchProxyEnvironment
   /** 连远端的命令多久没动静算卡住，默认 RemoteInactivityTimeoutMs。 */
   remoteInactivityTimeoutMs?: number
 }
 
 export class WorkbenchGitService {
   private readonly readEnvironment: () => Promise<NodeJS.ProcessEnv>
+  private readonly proxyEnvironment?: WorkbenchProxyEnvironment
   private readonly remoteInactivityTimeoutMs: number
   /** 正在跑的远端操作（发起方给了编号的）：凭编号取消。 */
   private readonly remoteOperations = new Map<string, AbortController>()
@@ -225,6 +228,7 @@ export class WorkbenchGitService {
 
   constructor(options: WorkbenchGitServiceOptions = {}) {
     this.readEnvironment = options.environment ?? (() => Promise.resolve(process.env))
+    this.proxyEnvironment = options.proxyEnvironment
     this.remoteInactivityTimeoutMs = options.remoteInactivityTimeoutMs ?? RemoteInactivityTimeoutMs
   }
 
@@ -904,6 +908,7 @@ export class WorkbenchGitService {
         rootPath,
         action,
         ['fetch', '--prune', '--progress'],
+        this.proxyEnvironment ? await this.resolveFetchRemote(rootPath, actionBranch) : 'origin',
         remote
       )
       return { rootPath, action: result, summary: await this.getSummary(rootPath) }
@@ -934,7 +939,7 @@ export class WorkbenchGitService {
             branch: actionBranch,
           })
         )
-      const pulled = await this.pullBranch(rootPath, actionBranch, remote)
+      const pulled = await this.pullBranch(rootPath, actionBranch, upstream.remote, remote)
       Object.assign(result, pulled)
       if (action === 'sync' && pulled.conflicts.length === 0) {
         const pushed = await this.runRemoteCommand(
@@ -946,6 +951,7 @@ export class WorkbenchGitService {
             upstream.remote,
             `refs/heads/${actionBranch}:${upstream.remoteRef}`,
           ],
+          upstream.remote,
           remote
         )
         result.output = [pulled.output, pushed].filter(Boolean).join('\n')
@@ -955,6 +961,7 @@ export class WorkbenchGitService {
         rootPath,
         action,
         ['push', '--progress', upstream.remote, `refs/heads/${actionBranch}:${upstream.remoteRef}`],
+        upstream.remote,
         remote
       )
     } else {
@@ -969,6 +976,7 @@ export class WorkbenchGitService {
           pushRemote,
           `refs/heads/${actionBranch}:refs/heads/${actionBranch}`,
         ],
+        pushRemote,
         remote
       )
       result.upstream = `${pushRemote}/${actionBranch}`
@@ -984,6 +992,7 @@ export class WorkbenchGitService {
   private async pullBranch(
     rootPath: string,
     branch: string,
+    remoteName: string,
     options: RemoteCommandOptions
   ): Promise<Pick<WorkspaceGitRemoteActionResult, 'output' | 'conflicts' | 'rebasing'>> {
     const configured = await Promise.all(
@@ -998,7 +1007,12 @@ export class WorkbenchGitService {
       ...options,
       allowFailure: true,
       inactivityTimeoutMs: this.remoteInactivityTimeoutMs,
-      env: { GIT_MERGE_AUTOEDIT: 'no', GIT_EDITOR: ':', GIT_SEQUENCE_EDITOR: ':' },
+      env: {
+        ...(await this.readRemoteProxyEnvironment(rootPath, remoteName, false)),
+        GIT_MERGE_AUTOEDIT: 'no',
+        GIT_EDITOR: ':',
+        GIT_SEQUENCE_EDITOR: ':',
+      },
     })
     const output = this.withoutProgressLines(`${run.stdout}\n${run.stderr}`)
     if (!run.failed) return { output, conflicts: [], rebasing: false }
@@ -1024,15 +1038,37 @@ export class WorkbenchGitService {
     rootPath: string,
     action: WorkspaceGitRemoteAction,
     args: string[],
+    remoteName: string,
     options: RemoteCommandOptions
   ): Promise<string> {
     const run = await this.runGit(rootPath, args, {
       ...options,
+      env: await this.readRemoteProxyEnvironment(rootPath, remoteName, args[0] === 'push'),
       allowFailure: true,
       inactivityTimeoutMs: this.remoteInactivityTimeoutMs,
     })
     if (run.failed) throw this.describeRemoteFailure(action, run, options.githubToken)
     return this.withoutProgressLines(this.readableGitOutput(run))
+  }
+
+  private async readRemoteProxyEnvironment(
+    rootPath: string,
+    remoteName: string,
+    push: boolean
+  ): Promise<NodeJS.ProcessEnv | undefined> {
+    if (!this.proxyEnvironment || remoteName === '.') return
+    // get-url 展开 Git 的 insteadOf/pushInsteadOf，push 使用单独的 pushurl。
+    const args = ['remote', 'get-url', ...(push ? ['--push'] : []), '--', remoteName]
+    const result = await this.runGit(rootPath, args, { allowFailure: true })
+    if (!result.failed)
+      return this.proxyEnvironment(result.stdout, await this.readBaseEnvironment())
+  }
+
+  private async resolveFetchRemote(rootPath: string, branch: Nullable<string>): Promise<string> {
+    const configured = branch ? await this.readConfig(rootPath, `branch.${branch}.remote`) : null
+    if (configured) return configured
+    const remotes = await this.readRemoteNames(rootPath)
+    return remotes.length === 1 ? remotes[0] : 'origin'
   }
 
   /**
@@ -1116,10 +1152,7 @@ export class WorkbenchGitService {
       const configured = await this.readConfig(rootPath, key)
       if (configured && configured !== '.') return configured
     }
-    const remotes = (await this.runGit(rootPath, ['remote'])).stdout
-      .split(/\r?\n/)
-      .map((remote) => remote.trim())
-      .filter(Boolean)
+    const remotes = await this.readRemoteNames(rootPath)
     if (remotes.length === 1) return remotes[0]
     if (remotes.length === 0) throw new AppError('VALIDATION', workbenchMainText('git.noRemote'))
     throw new AppError(
@@ -1130,6 +1163,13 @@ export class WorkbenchGitService {
         branch,
       })
     )
+  }
+
+  private async readRemoteNames(rootPath: string): Promise<string[]> {
+    return (await this.runGit(rootPath, ['remote'])).stdout
+      .split(/\r?\n/)
+      .map((remote) => remote.trim())
+      .filter(Boolean)
   }
 
   private async readConfig(rootPath: string, key: string): Promise<Nullable<string>> {

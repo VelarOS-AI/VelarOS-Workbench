@@ -33,11 +33,14 @@ export const WorkbenchConversationChannels = {
   event: 'workbench-app:conversation:event',
 } as const
 
-/** 与 Desktop 项目会话相同的权限确认档；原生程序确认与项目沙箱分别控制。 */
+/** 与 Desktop 项目会话相同的权限确认档。 */
 export type WorkbenchPermissionConfirmationMode = 'standard-open' | 'never-ask' | 'ask-every-time'
 
 export const WorkbenchPermissionConfirmationModes: readonly WorkbenchPermissionConfirmationMode[] =
   ['standard-open', 'never-ask', 'ask-every-time']
+
+export type WorkbenchAccessScope = 'project' | 'local'
+export const DefaultWorkbenchAccessScope: WorkbenchAccessScope = 'local'
 
 export type WorkbenchExecutionMode = 'goal'
 
@@ -114,11 +117,9 @@ export interface WorkbenchConversationSendRequest {
   executionModes: WorkbenchExecutionMode[]
   /** 只有用户在提交时打开「IDE 控制」开关才为本轮授予编辑器能力。 */
   workbenchAgent?: boolean
-  /** 允许本轮的项目工具操作其他本地 Git 仓库。 */
-  crossProjectEdits?: boolean
   permissionMode: WorkbenchPermissionConfirmationMode
-  /** 本轮使用工作区写入沙箱。 */
-  sandbox?: boolean
+  /** 内置 Agent 首次执行时使用的本地访问范围。 */
+  accessScope?: WorkbenchAccessScope
   /** 长期记忆（设置里的总开关）：关着时这一轮不接记忆，已存的留在盘上。 */
   memory: boolean
   webSearchEngine: WorkbenchWebSearchEngine
@@ -292,7 +293,7 @@ export const ConversationInteractionLimits = Object.freeze({
 
 export const ConversationProjectActivityNotice = 'conversation-project-activity'
 export const ConversationCapabilityEnabledNotice = 'conversation-capability-enabled'
-export type WorkbenchConversationCapability = 'workbenchAgent' | 'crossProjectEdits'
+export type WorkbenchConversationCapability = 'workbenchAgent'
 /** Agent 改项目的一段时间窗刚结束（一次项目编辑或一条命令跑完）：界面据此刷新 Git 状态。 */
 export interface ConversationProjectActivityProjection {
   runId: Nullable<string>

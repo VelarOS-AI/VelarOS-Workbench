@@ -153,7 +153,9 @@ describe('Workbench update preferences startup', () => {
         return handler!({}, value)
       })
     const inspectUnavailable = async (): Promise<void> => {
-      installWorkbenchUpdateRuntime()
+      installWorkbenchUpdateRuntime(root, async () => {
+        throw new Error('No update request may be sent')
+      })
       try {
         await expect(invoke(WorkbenchUpdateChannels.getState)).rejects.toThrow()
         await expect(invoke(WorkbenchUpdateChannels.setAutomaticDownloads, false)).rejects.toThrow()

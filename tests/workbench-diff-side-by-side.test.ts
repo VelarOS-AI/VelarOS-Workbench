@@ -353,7 +353,7 @@ void describe('Workbench diff viewer loading', () => {
     const styles = readSource('src/renderer/src/styles/10-history.module.css')
     assert.match(
       styles,
-      /\.workbenchDiffPanes\[data-layout='unified'\] > \[data-pane='secondary'\] \{\s*display: none;/u
+      /\.workbenchDiffPanes\[data-layout=["']unified["']\] > \[data-pane=["']secondary["']\] \{\s*display: none;/u
     )
     assert.match(styles, /:global\((?:\.cm-editor )?\.cm-diffWordAdd\)/u)
     assert.match(styles, /:global\(\.cm-diffWordDel\)/u)

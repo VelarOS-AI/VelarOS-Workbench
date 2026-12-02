@@ -87,7 +87,7 @@ void describe('Workbench pane resize', () => {
     ]) {
       assert.match(
         layout,
-        new RegExp(`@property ${name} \\{\\s*syntax: '<length>';\\s*inherits: false;`, 'u')
+        new RegExp(`@property ${name} \\{\\s*syntax: ["']<length>["'];\\s*inherits: false;`, 'u')
       )
     }
     assert.match(

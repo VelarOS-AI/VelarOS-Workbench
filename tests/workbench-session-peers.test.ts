@@ -126,7 +126,7 @@ async function fixture(
     reasoningLevel: 'high',
     memory: false,
     webSearchEngine: 'google',
-    sandbox: true,
+    accessScope: 'project',
   })
   const ports = {
     a: peers.forSession(request('a')),
@@ -204,7 +204,7 @@ test('peers use the project catalog, inherit execution settings and return only 
     const answer = f.ports.a.ask({ to: 'b', task: 'review src' }, new AbortController().signal)
     await until(() => f.sent.length === 1)
     const request = f.sent[0]!
-    assert.equal(request.sandbox, true)
+    assert.equal(request.accessScope, 'project')
     assert.equal(request.permissionMode, 'ask-every-time')
     assert.deepEqual(request.executionModes, [])
     assert.equal(f.prepared[0]?.sessionId, 'b')

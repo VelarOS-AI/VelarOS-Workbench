@@ -486,14 +486,13 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     reasoningLevel: input.reasoningLevel as WorkbenchConversationSendRequest['reasoningLevel'],
     executionModes: [...new Set(input.executionModes as WorkbenchExecutionMode[])],
     workbenchAgent: input.workbenchAgent === true,
-    crossProjectEdits: input.crossProjectEdits === true,
     permissionMode: input.permissionMode as WorkbenchConversationSendRequest['permissionMode'],
     memory: input.memory,
     webSearchEngine: input.webSearchEngine as WorkbenchConversationSendRequest['webSearchEngine'],
   }
-  if (input.sandbox !== undefined) {
-    if (typeof input.sandbox !== 'boolean') return invalid()
-    request.sandbox = input.sandbox
+  if (input.accessScope !== undefined) {
+    if (input.accessScope !== 'project' && input.accessScope !== 'local') return invalid()
+    request.accessScope = input.accessScope
   }
   if (input.images !== undefined) request.images = parseImages(input.images)
   if (input.engine !== undefined) request.engine = parseEngine(input.engine)

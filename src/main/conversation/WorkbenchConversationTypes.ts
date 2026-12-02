@@ -10,6 +10,7 @@ import type { NodeExecutionOutput } from '@velaros-ai/velaros/node'
 import type { ActEventProjectorApi, ActPresentation } from '@velaros-ai/velaros/renderer'
 
 import type {
+  WorkbenchAccessScope,
   WorkbenchConversationCapability,
   WorkbenchConversationSendRequest,
   WorkbenchPermissionConfirmationMode,
@@ -68,8 +69,7 @@ export interface ConversationWorkspaceOptions {
   dataDir: string
   /** 项目根：项目模块、代码查询与 shell 都在它里面跑。 */
   workspace: string
-  sandbox?: boolean
-  crossProjectEdits?: boolean
+  accessScope?: WorkbenchAccessScope
   executionDepth?: WorkbenchConversationSendRequest['reasoningLevel']
   instructions?: string
   /** 每帧随当地时间交给模型的宿主环境条目。 */

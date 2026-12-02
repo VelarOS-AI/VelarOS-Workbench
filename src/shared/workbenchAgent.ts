@@ -26,7 +26,7 @@ const agentView = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      'Show the operation in the IDE. Searches and commands run in the background by default.'
+      'Override whether to show the operation in the IDE. Searches and commands run in the background by default.'
     ),
   holdMs: z
     .number()
@@ -132,6 +132,7 @@ export const WorkbenchAgentSettingKeys = [
   'editorShowTypeHints',
   'editorPreviewTabs',
   'agentReviewChanges',
+  'agentFollowEditor',
 ] as const
 export type AgentSettingKey = (typeof WorkbenchAgentSettingKeys)[number]
 const settingKey = z.enum(WorkbenchAgentSettingKeys)

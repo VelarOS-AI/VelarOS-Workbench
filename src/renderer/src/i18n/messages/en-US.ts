@@ -84,9 +84,15 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     newProjectIoError: 'Could not create the folder. Check disk permissions and try again.',
   },
   workbench: {
-    settingsWorkspaceSandbox: 'Workspace sandbox',
-    settingsWorkspaceSandboxDescription:
-      'Limit Agent file writes to the current project. Changes apply on the next run.',
+    settingsAccessScope: 'Cross-repository edits',
+    settingsAccessScopeProject: 'Current project',
+    settingsAccessScopeProjectDescription:
+      'Project tools stay in the current project. Command writes are sandboxed.',
+    settingsAccessScopeLocal: 'This computer',
+    settingsAccessScopeLocalDescription:
+      'Commands can write local files. Project tools ask before accessing another Git repository.',
+    settingsAccessScopeDescription:
+      'Choose where Velar Agent can operate. Start a new conversation after changing the scope.',
     agentConsole: 'Console',
     showAgentConsole: 'Show Console',
     hideAgentConsole: 'Hide Console',
@@ -123,7 +129,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     openingProject: 'Opening project…',
     openingProjectDescription: 'The workbench window is binding to the selected project.',
     dropProjectFolder: 'Drop to open files or projects',
-    dropProjectFolderHint: 'Files open in the editor; folders open as projects',
+    dropProjectFolderHint: 'Files open in Light windows. Folders open as projects.',
     projectUnavailableTitle: 'Project unavailable',
     projectUnavailableDescription:
       'The project bound to this workbench window does not exist or was removed. Open it again from the main window.',
@@ -184,8 +190,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     issuesStatusDismissed: 'Dismissed',
     aiChangesTitle: 'Session Changes',
     aiChangesSummary: '{rounds} rounds · {files} files',
-    aiChangesEmpty:
-      'AI has not changed any files in this chat yet. As soon as it starts editing, the files it changes show up here live.',
+    aiChangesEmpty: 'No changes yet',
     aiChangesRunLabel: 'Run {number}',
     aiChangesLive: 'In progress',
     aiChangesNoPrompt: '(Run without text)',
@@ -1325,9 +1330,6 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     chatExecutionFailed: 'Agent execution failed. Try again or open diagnostics.',
     chatCompressingContext: 'Compressing context',
     chatOperateWorkbench: 'IDE Control',
-    chatCrossProjectEdits: 'Cross-repository edits',
-    chatCrossProjectEditsDescription:
-      'Allow project tools to access and edit other local Git repositories. Unavailable in the workspace sandbox.',
     chatOperateWorkbenchDescription:
       'Let the agent open files, search, edit, change settings, and run commands in this IDE.',
     chatStopFailed: 'Workbench could not confirm that the current execution stopped. Try again.',
@@ -1373,10 +1375,13 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAi: 'AI',
     settingsAiDescription: 'Models, code completion, and project rules.',
     settingsIdeControl: 'IDE Control',
-    settingsIdeControlDescription: 'Choose how agent edits appear in the editor.',
+    settingsIdeControlDescription: 'Choose how the editor follows the agent and shows edits.',
     settingsAgentReviewChanges: 'Review edits in the editor',
     settingsAgentReviewChangesDescription:
       'Show changes as diff blocks with an Undo button. Changes are kept by default.',
+    settingsAgentFollowEditor: 'Follow agent edits',
+    settingsAgentFollowEditorDescription:
+      'Switch to the relevant file and location when the agent opens a file or applies edits. The agent can still open and edit files in the background when this is off.',
     agentEditUndo: 'Undo',
     workerThreadRunning: 'Running',
     contextUsage: 'Context usage',
@@ -1390,7 +1395,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsPermissionConfirmationMode: 'Permission confirmation strategy',
     settingsPermissionModeStandardOpen: 'Standard open',
     settingsPermissionModeAskEveryTime: 'Ask every time',
-    settingsPermissionModeNeverAsk: 'Full access',
+    settingsPermissionModeNeverAsk: 'Auto-approve',
     settingsAiRules: 'AI Rules',
     settingsWebSearch: 'Web search',
     settingsWebSearchDescription:
@@ -1444,9 +1449,9 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAppearanceDescription: 'Choose how your workbench looks.',
     settingsEditorDescription: 'Tune code editor text size and reading rhythm.',
     settingsPermissionsDescription:
-      'Control whether Workbench Agent asks for your approval before acting.',
+      'Choose where the agent can operate and when it asks for approval.',
     settingsPermissionConfirmationModeDescription:
-      'Velar Agent runs Node programs directly by default. Ask every time confirms each program and project write; full access automatically approves capability requests. The project sandbox controls execution scope separately. Claude Code and Codex use this setting through their own approval protocols.',
+      'Velar Agent runs Node programs directly by default. Ask every time confirms each program and project write. Auto-approve approves routine operation requests. Claude Code and Codex use this setting through their own approval protocols.',
     settingsPermissionHardGateHint:
       'When the agent asks you something on an interaction card, such as choosing between options, it always waits for your answer, in every mode.',
     settingsAiChangesAutoOpen: 'Open AI changes after each run',
@@ -1469,7 +1474,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsCheckForUpdates: 'Check for updates',
     settingsCheckingForUpdates: 'Checking…',
     settingsCurrentVersion: 'Current version',
-    settingsUpdateIdle: 'Workbench is up to date.',
+    settingsUpdateIdle: 'Already up to date',
     settingsUpdateAvailable: 'Workbench {version} is ready to download.',
     settingsUpdateDownloaded: 'Workbench {version} is ready. Restart to install.',
     settingsUpdateError: 'Update check failed: {error}',

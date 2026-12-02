@@ -12,7 +12,6 @@ export interface WorkbenchComposerContext {
   selectedFileReferencePaths: string[]
   goalMode: boolean
   workbenchAgent?: boolean
-  crossProjectEdits?: boolean
   reasoningLevel: ReasoningLevel
 }
 
@@ -31,7 +30,6 @@ export const EmptyWorkbenchComposerContext: WorkbenchComposerContext = {
   browserSelections: [],
   selectedFileReferencePaths: [],
   goalMode: false,
-  crossProjectEdits: false,
   reasoningLevel: 'high',
 }
 

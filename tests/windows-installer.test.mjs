@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -28,6 +28,8 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
   const legacy = join(profile, 'VelarOS Workbench')
   const nodeDir = join(appOutDir, 'resources/app.asar.unpacked/node_modules/node-win-x64/bin')
   const executable = `${productName}.exe`
+  const applicationKey = `Software\\Classes\\Applications\\${executable}`
+  const openWithKey = `HKCU\\${applicationKey}`
   const uninstallName = `Uninstall ${executable}`
   const uninstaller = join(root, uninstallName)
   const setup = join(output, 'Workbench-Setup.exe')
@@ -97,18 +99,44 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
     })
 
     install()
+    const registered = execFileSync('reg.exe', ['query', openWithKey, '/s'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+    const openCommand = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($env:WORKBENCH_TEST_OPEN_WITH_KEY).GetValue('')",
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          WORKBENCH_TEST_OPEN_WITH_KEY: `${applicationKey}\\shell\\open\\command`,
+        },
+        windowsHide: true,
+      }
+    ).trim()
+    assert.equal(openCommand, `"${join(program, executable)}" "%1"`)
+    assert.match(registered, /FriendlyAppName\s+REG_SZ/u)
+    assert.match(registered, /\.md\s+REG_SZ/u)
+    assert.match(registered, /\.txt\s+REG_SZ/u)
     const history = join(data, 'history.json')
     await writeFile(history, 'keep installed data')
     await symlink(legacy, join(data, 'external-link'), 'junction')
     install()
     assert.equal(await readFile(history, 'utf8'), 'keep installed data')
     await uninstall()
+    assert.equal(spawnSync('reg.exe', ['query', openWithKey], { windowsHide: true }).status, 1)
     assert.equal(await readFile(history, 'utf8'), 'keep installed data')
     install()
     await uninstall('/DELETE_DATA')
     await assert.rejects(stat(data), { code: 'ENOENT' })
     assert.equal(await readFile(join(legacy, 'history.json'), 'utf8'), 'legacy data')
   } finally {
+    spawnSync('reg.exe', ['delete', openWithKey, '/f'], { windowsHide: true })
     await rm(root, { recursive: true, force: true, maxRetries: 4 })
   }
 })

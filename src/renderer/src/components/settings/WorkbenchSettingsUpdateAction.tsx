@@ -5,11 +5,11 @@ import {
   PlayIcon,
 } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
-import type { ReactElement } from 'react'
+import { type ReactElement, useState } from 'react'
 
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
 
-import type { WorkbenchUpdateState } from '@shared/workbenchUpdate'
+import type { WorkbenchUpdateChannel, WorkbenchUpdateState } from '@shared/workbenchUpdate'
 
 import styles from '../../styles/WorkbenchSettingsUpdateAction.module.css'
 
@@ -21,10 +21,33 @@ export function WorkbenchSettingsUpdateAction({
   onError: (error: unknown) => void
 }): ReactElement {
   const { t } = useWorkbenchI18n()
+  const [manualCheck, setManualCheck] = useState<
+    { phase: 'checking' } | { phase: 'current'; channel: WorkbenchUpdateChannel } | null
+  >(null)
   const run = (operation: Promise<unknown>): void => {
     void operation.catch(onError)
   }
+  const checkForUpdates = (): void => {
+    setManualCheck({ phase: 'checking' })
+    void window.velarosWorkbenchUpdate
+      .check()
+      .then((result) => {
+        // An unpackaged app returns its existing idle state without checking.
+        setManualCheck(
+          result.phase === 'idle' && result.revision > state.revision
+            ? { phase: 'current', channel: result.channel }
+            : null
+        )
+      })
+      .catch((error: unknown) => {
+        setManualCheck(null)
+        onError(error)
+      })
+  }
   const phase = state.phase
+  const checking = phase === 'checking' || manualCheck?.phase === 'checking'
+  const upToDate =
+    phase === 'idle' && manualCheck?.phase === 'current' && manualCheck.channel === state.channel
   const percent = Math.round(Math.max(0, Math.min(100, state.percent ?? 0)))
   const preparing = phase === 'verifying' || phase === 'preparing'
   const active = preparing || phase === 'downloading' || phase === 'retrying' || phase === 'paused'
@@ -68,20 +91,20 @@ export function WorkbenchSettingsUpdateAction({
             {label}
           </span>
         </button>
+      ) : upToDate ? (
+        <span className={styles.current} role="status">
+          {t('workbench.settingsUpdateIdle')}
+        </span>
       ) : (
         <Button
           size="sm"
           variant={phase === 'downloaded' ? 'default' : 'outline'}
-          disabled={phase === 'checking'}
-          onClick={() =>
-            run(
-              phase === 'downloaded'
-                ? window.velarosWorkbenchUpdate.restart()
-                : phase === 'available'
-                  ? window.velarosWorkbenchUpdate.download()
-                  : window.velarosWorkbenchUpdate.check()
-            )
-          }
+          disabled={checking}
+          onClick={() => {
+            if (phase === 'downloaded') run(window.velarosWorkbenchUpdate.restart())
+            else if (phase === 'available') run(window.velarosWorkbenchUpdate.download())
+            else checkForUpdates()
+          }}
         >
           {phase === 'available' ? (
             <DownloadSimpleIcon size={14} />
@@ -93,7 +116,7 @@ export function WorkbenchSettingsUpdateAction({
               ? 'workbench.settingsRestartToUpdate'
               : phase === 'available'
                 ? 'workbench.settingsDownloadUpdate'
-                : phase === 'checking'
+                : checking
                   ? 'workbench.settingsCheckingForUpdates'
                   : 'workbench.settingsCheckForUpdates'
           )}

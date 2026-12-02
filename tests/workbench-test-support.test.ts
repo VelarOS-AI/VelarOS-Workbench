@@ -50,7 +50,10 @@ void describe('Workbench test affordances', () => {
       assert.notEqual(colors['--workbench-test-fg'], colors['--status-amber'])
       assert.notEqual(colors['--workbench-run-fg'], colors['--workbench-test-fg'])
     }
-    assert.match(fileStyles, /data-test-directory='true'[\s\S]*color:\s*var\(--workbench-test-fg\)/)
+    assert.match(
+      fileStyles,
+      /data-test-directory=["']true["'][\s\S]*color:\s*var\(--workbench-test-fg\)/
+    )
     assert.match(fileStyles, /\.treeTestFileBadge[\s\S]*color:\s*var\(--workbench-run-fg\)/)
   })
 

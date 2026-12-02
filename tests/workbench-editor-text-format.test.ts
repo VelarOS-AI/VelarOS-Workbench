@@ -185,7 +185,7 @@ void describe('Workbench editor text format', () => {
     const controller = readSource('src/renderer/src/hooks/useWorkbenchEditorController.ts')
     const autosave = readSource('src/renderer/src/hooks/useWorkbenchEditorAutosave.ts')
     const lightEditor = readSource('src/renderer/src/models/lightEditorModel.ts')
-    const pageModel = readSource('src/renderer/src/hooks/useStandaloneWorkbenchPageModel.tsx')
+    const lightWindow = readSource('src/renderer/src/app/StandaloneWorkbenchLightWindow.tsx')
     const historyOwner = readSource('src/renderer/src/hooks/useWorkbenchHistoryWindowOwner.ts')
 
     // 保存 / 全部保存 / 自动保存（saveTab）、恢复被删的文件、窗口关闭前的同步保存。
@@ -208,9 +208,10 @@ void describe('Workbench editor text format', () => {
     )
     // 从磁盘读来的预览标签带着格式保存；本地历史取回的正文先统一成 LF。
     assert.match(
-      pageModel,
-      /encoding: file\.encoding,\n\s*eol: file\.eol,\n\s*textIssue: file\.textIssue,/u
+      lightWindow,
+      /bridge\.save\(\{\s*content,\s*encoding: file\.encoding,\s*eol: file\.eol,/u
     )
+    assert.match(lightWindow, /buildLightTabFromReadFile\(\{\s*\.\.\.file,\s*content\s*\}\)/u)
     assert.match(
       lightEditor,
       /encoding: toOptional\(tab\.encoding\),\n\s*eol: toOptional\(tab\.eol\),/u

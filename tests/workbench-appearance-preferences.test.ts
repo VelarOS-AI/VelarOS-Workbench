@@ -54,8 +54,8 @@ describe('Workbench appearance preferences', () => {
     expect(isWorkbenchDarkTheme('midnight-blue')).toBe(true)
 
     const shellStyles = source('src/renderer/src/styles/01-shell.module.css')
-    expect(shellStyles).toContain("data-workbench-theme='warm-paper'")
-    expect(shellStyles).toContain("data-workbench-theme='midnight-blue'")
+    expect(shellStyles).toMatch(/data-workbench-theme=["']warm-paper["']/u)
+    expect(shellStyles).toMatch(/data-workbench-theme=["']midnight-blue["']/u)
   })
 
   test('uses the default theme for a retired theme ID', () => {
@@ -69,6 +69,27 @@ describe('Workbench appearance preferences', () => {
     expect(normalizeWorkbenchPreferences({ editorShowTypeHints: true }).editorShowTypeHints).toBe(
       true
     )
+  })
+
+  test('follows agent edits by default and persists the opt-out', () => {
+    let raw = JSON.stringify({ agentReviewChanges: false })
+    const storage: StorageLike = {
+      getItem: () => raw,
+      setItem: (_key, value) => {
+        raw = value
+      },
+      removeItem: () => undefined,
+    }
+
+    expect(readWorkbenchPreferences(storage).agentFollowEditor).toBe(true)
+    expect(
+      updateWorkbenchPreferences({ agentFollowEditor: false }, storage, new EventTarget() as Window)
+        .ok
+    ).toBe(true)
+    expect(readWorkbenchPreferences(storage)).toMatchObject({
+      agentReviewChanges: false,
+      agentFollowEditor: false,
+    })
   })
 
   test('density changes virtual rows and visible chrome geometry', () => {

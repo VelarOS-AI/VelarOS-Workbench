@@ -43,6 +43,7 @@ void describe('Cmd/Ctrl+W closes the editor tab, Shift closes the window', () =>
     try {
       const created: FakeProjectWindow[] = []
       const windows = new WorkbenchWindowManager(dataRoot, {
+        createLightWindow: () => new FakeProjectWindow() as unknown as BrowserWindow,
         createBrowserWindow: () => {
           const window = new FakeProjectWindow()
           created.push(window)

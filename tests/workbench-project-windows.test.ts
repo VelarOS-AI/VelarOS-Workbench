@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -63,6 +63,7 @@ async function projectTransitionFixture(
   options: {
     onLastProjectClosed?: () => void
     hasRunningConversation?: (root: string) => boolean
+    createLightWindow?: (path: string) => BrowserWindow
   } = {}
 ) {
   const dataRoot = await mkdtemp(join(tmpdir(), 'workbench-project-transitions-'))
@@ -71,6 +72,7 @@ async function projectTransitionFixture(
   const { WorkbenchWindowManager } = await import('../src/main/projects/WorkbenchWindowManager')
   const manager = new WorkbenchWindowManager(dataRoot, {
     createBrowserWindow: () => new ProjectWindow() as unknown as BrowserWindow,
+    createLightWindow: () => new ProjectWindow() as unknown as BrowserWindow,
     releaseProjectResources: release,
     ...options,
   })
@@ -91,6 +93,9 @@ void describe('Workbench project window ownership', () => {
       const restarted = new WorkbenchWindowManager(fixture.dataRoot, {
         createBrowserWindow: () => {
           throw new Error('History must not need a window')
+        },
+        createLightWindow: () => {
+          throw new Error('History must not need a Light window')
         },
       })
       assert.deepEqual(restarted.getRecentProjects(), expected)
@@ -117,6 +122,7 @@ void describe('Workbench project window ownership', () => {
       const { WorkbenchWindowManager } = await import('../src/main/projects/WorkbenchWindowManager')
       let createdWindows = 0
       const manager = new WorkbenchWindowManager(dataRoot, {
+        createLightWindow: () => new ProjectWindow() as unknown as BrowserWindow,
         createBrowserWindow: () => {
           createdWindows += 1
           return new ProjectWindow() as unknown as BrowserWindow
@@ -195,6 +201,47 @@ void describe('Workbench project window ownership', () => {
         cloneParent = undefined
         await rm(dataRoot, { recursive: true, force: true })
       }
+    }
+  })
+
+  void test('opens dropped and system-selected files in Light without adopting their project', async () => {
+    const lights = new Map<string, ProjectWindow>()
+    let quit = false
+    const f = await projectTransitionFixture(async () => {}, {
+      createLightWindow: (path) => {
+        assert.equal(lights.has(path), false)
+        const light = new ProjectWindow()
+        lights.set(path, light)
+        return light as unknown as BrowserWindow
+      },
+      onLastProjectClosed: () => {
+        quit = true
+      },
+    })
+    try {
+      const selected = join(f.roots[0]!, '推导 notes.md')
+      await writeFile(selected, '$x_1$')
+      const canonical = await realpath(selected)
+      const external = f.manager.openExternalPaths([selected])
+      assert.deepEqual(external, { opened: [], openedFiles: [canonical], rejected: [] })
+      const dropped = f.manager.openDroppedPaths(f.sender, [selected, selected, f.roots[0]!])
+      assert.deepEqual(dropped.openedFiles, [canonical])
+      assert.deepEqual(
+        dropped.opened.map(({ path }) => path),
+        [f.roots[0]]
+      )
+      assert.equal(lights.size, 1)
+      const light = lights.get(canonical)!
+      const sender = light.webContents as unknown as WebContents
+      assert.equal(f.manager.getLightFilePath(sender), canonical)
+      assert.equal(f.manager.getHubForWebContents(sender), null)
+      assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().pendingFileOpen, null)
+      f.window.emit('closed')
+      assert.equal(quit, false)
+      light.emit('closed')
+      assert.equal(f.manager.getLightFilePath(sender), null)
+    } finally {
+      await rm(f.dataRoot, { recursive: true, force: true })
     }
   })
 
@@ -395,7 +442,7 @@ void describe('Workbench project window ownership', () => {
     assert.match(app, /item\.kind === 'file'/u)
     assert.match(builder, /public\.folder/u)
     assert.match(builder, /public\.source-code/u)
-    assert.match(builder, /executableArgs:[\s\S]*'%F'/u)
+    assert.match(builder, /executableArgs:\s*-\s*["']%F["']/u)
     assert.match(presentation, /ensureNoUnsavedChanges\(\)[\s\S]*switchProjectPath\(path\)/u)
     assert.match(presentation, /openProjectPathInNewWindow\(path\)/u)
     assert.match(presentation, /cloneProjectInNewWindow\(remoteUrl\)/u)

@@ -178,6 +178,23 @@
   background: var(--workbench-editor-explain-accent, #6366f1);
 }
 
+.panelEmptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 36px 20px 32px;
+  color: var(--workbench-text-muted);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.panelEmptyState p {
+  margin: 0;
+}
+
 .leftToolContent {
   @apply flex min-h-0 min-w-0 flex-col overflow-hidden;
   height: 100%;

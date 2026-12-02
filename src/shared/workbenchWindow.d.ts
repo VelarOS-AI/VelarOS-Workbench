@@ -9,6 +9,7 @@ import type { WorkbenchFsBridge } from './workbenchFs'
 import type { WorkbenchGitBridge } from './workbenchGit'
 import type { WorkbenchHistoryWindowBridge } from './workbenchHistoryWindow'
 import type { WorkbenchLanguageBridge } from './workbenchLanguage'
+import type { WorkbenchLightWindowBridge } from './workbenchLightWindow'
 import type { WorkbenchMemoryBridge } from './workbenchMemory'
 import type { WorkbenchModelBridge } from './workbenchModel'
 import type { WorkbenchProductAnalyticsBridge } from './workbenchProductAnalytics'
@@ -24,6 +25,7 @@ import type { WorkbenchWorkspaceBridge } from './workbenchWorkspace'
 declare global {
   interface Window {
     velarosWorkbenchHistoryWindow: WorkbenchHistoryWindowBridge
+    velarosWorkbenchLightWindow: WorkbenchLightWindowBridge
     velarosWorkbenchSettingsWindow: WorkbenchSettingsWindowBridge
     velarosWorkbenchAccount: WorkbenchAccountBridge
     velarosWorkbenchAgent: WorkbenchAgentBridge

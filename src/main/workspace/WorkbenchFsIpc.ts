@@ -13,7 +13,7 @@
  * 写入走项目内核，不经这里。写成功后把路径报给改动归属账本：这些改动是用户亲手做的，正在跑的那一轮
  * 不能把它们算成 Agent 的，回溯时也不能替用户撤掉。
  */
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 
 import { ipcMain, type WebContents } from 'electron'
 
@@ -42,6 +42,7 @@ import {
   type WorkbenchSearchContentRequest,
   type WorkbenchSearchEntriesRequest,
 } from '@shared/contracts/workbench'
+import { resolveWorkbenchImageMediaType } from '@shared/workbenchImage'
 import {
   isWorkbenchTextEncoding,
   isWorkbenchTextEol,
@@ -49,6 +50,7 @@ import {
 } from '@shared/workbenchTextFormat'
 
 import { WorkbenchFsChannels } from '../../shared/workbenchFs'
+import { WorkbenchLightWindowChannels } from '../../shared/workbenchLightWindow'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import type { WorkbenchWindowManager } from '../projects/WorkbenchWindowManager'
 
@@ -117,6 +119,36 @@ export function registerWorkbenchFsIpc(
       if (!parsed) return invalidRequest()
 
       return fileSystem.readTextFile(parsed)
+    })
+  )
+
+  // 文件由主进程在打开 Light 窗口时绑定，渲染进程只传正文和读盘时的版本。
+  ipcMain.handle(WorkbenchLightWindowChannels.read, (event) =>
+    callWithEnvelope(() => {
+      const path = windowManager.getLightFilePath(event.sender)
+      if (!path) return invalidRequest()
+
+      const request = { projectRoot: dirname(path), path }
+      return resolveWorkbenchImageMediaType(path)
+        ? fileSystem.readImageFile(request)
+        : fileSystem.readTextFile(request)
+    })
+  )
+
+  ipcMain.handle(WorkbenchLightWindowChannels.save, (event, input: unknown) =>
+    callWithEnvelope(() => {
+      const path = windowManager.getLightFilePath(event.sender)
+      if (!path || !isRecord(input) || resolveWorkbenchImageMediaType(path)) return invalidRequest()
+
+      const request = parseSaveFileRequest({ ...input, projectRoot: dirname(path), path })
+      if (
+        !request ||
+        !Number.isFinite(request.expectedModifiedAt) ||
+        !Number.isFinite(request.expectedSize)
+      )
+        return invalidRequest()
+
+      return parts.files.saveFile(request)
     })
   )
 

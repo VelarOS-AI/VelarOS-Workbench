@@ -207,6 +207,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       ({ WorkbenchConversationSession }) =>
         new WorkbenchConversationSession(
           this.options.shells,
+          join(this.options.dataDir, 'features'),
           this.options.nodeExecutable,
           this.options.nodePackagesDirectory
         )
@@ -610,8 +611,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         sessionId: request.sessionId,
         dataDir,
         workspace,
-        sandbox: request.sandbox,
-        crossProjectEdits: request.crossProjectEdits,
+        accessScope: request.accessScope,
         executionDepth: request.reasoningLevel,
         environment: this.options.environment,
         // 小部件在脚本执行时交来：先把欠着的正文发掉，再按所在运行放进运行消息

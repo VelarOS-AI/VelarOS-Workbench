@@ -87,14 +87,14 @@ export function WorkbenchAiChangesPanel({
           )}
         </div>
       </header>
-      <div className={styles.scroll}>
-        {rounds.length === 0 ? (
-          <div className={styles.empty}>
-            <NotePencilIcon size={20} weight="duotone" />
-            <p>{t('workbench.aiChangesEmpty')}</p>
-          </div>
-        ) : (
-          rounds.map((round) => (
+      {rounds.length === 0 ? (
+        <div className={pageStyles.panelEmptyState}>
+          <NotePencilIcon size={20} weight="duotone" aria-hidden="true" />
+          <p>{t('workbench.aiChangesEmpty')}</p>
+        </div>
+      ) : (
+        <div className={styles.scroll}>
+          {rounds.map((round) => (
             <div
               key={round.key}
               ref={(element) => {
@@ -112,9 +112,9 @@ export function WorkbenchAiChangesPanel({
                 onOpenFile={aiChanges.openFile}
               />
             </div>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

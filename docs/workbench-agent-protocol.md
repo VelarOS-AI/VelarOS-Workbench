@@ -8,7 +8,7 @@
 
 `invoke()` 执行单步，`run({ steps })` 执行一组步骤。连续提交对不同文件的编辑或保存时可以并行，同一文件的操作和界面操作保持顺序。执行开始前进入控制状态，完成或中断后自动退出。步骤需要动态使用前一步的返回值时，可在一段 JavaScript 里声明控制范围。
 
-搜索和命令默认在后台执行。传 `view: { show: true, holdMs: 1800 }` 可以显示动作界面并停留。可在运行任务后再用 `search.results` 或 `console.output` 显示同一个任务。编辑器打开和应用改动支持 `view: { show: false }`，可以保持当前编辑器视图。
+搜索和命令默认在后台执行。传 `view: { show: true, holdMs: 1800 }` 可以显示动作界面并停留。可在运行任务后再用 `search.results` 或 `console.output` 显示同一个任务。打开文件和应用改动时，默认按「设置 → IDE 控制 → 自动跟随 Agent 编辑」决定是否切换编辑器视图。单步操作可通过 `view.show` 覆盖这一偏好。
 
 ```js
 import { acquire, invoke, release } from 'velaros:workbench'

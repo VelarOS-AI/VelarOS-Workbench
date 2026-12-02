@@ -10,12 +10,20 @@ import {
   createProjectImagesModule,
   createProjectKernel,
   createProjectObservationProvider,
+  projectCapabilityPorts,
   type ProjectImagesModuleOptions,
   type ProjectSpacePort,
   typeScriptProjects,
 } from '@velaros-ai/capabilities/project'
+import { sandboxOperations } from '@velaros-ai/capabilities/sandbox'
+import { VelarSandboxModule } from '@velaros-ai/capabilities/sandbox/contracts'
+import { createLocalSandboxHost } from '@velaros-ai/capabilities/sandbox/local'
+import { createCapabilityModule } from '@velaros-ai/velaros'
 import type { RuntimeResource } from '@velaros-ai/velaros'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import type { ApprovalPort } from '@velaros-ai/velaros/kernel'
+
+import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
 /** 项目、语言查询与证据源由 Workbench 显式选择，Runtime 不推导 IDE 能力。 */
 const codeProjects = new Map<string, number>()
@@ -62,10 +70,12 @@ async function openProject(root: string, transactionStatePath: string) {
 export async function createWorkbenchConversationProject(
   root: string,
   dataDir: string,
-  authorizeCrossProject: (target: string, signal: AbortSignal) => Promise<void>,
-  images: Pick<ProjectImagesModuleOptions, 'readAttachment' | 'resizeImage'>
+  authorizeCrossProject: ((target: string, signal: AbortSignal) => Promise<void>) | undefined,
+  images: Pick<ProjectImagesModuleOptions, 'readAttachment' | 'resizeImage'>,
+  approval: ApprovalPort
 ) {
   const current = await openProject(root, join(dataDir, 'project-transactions.json'))
+  const sandbox = createLocalSandboxHost({ baseDir: join(dataDir, 'rehearsals') })
   const otherProjects = new Map<string, ReturnType<typeof openProject>>()
   const options = {
     instanceId: createHash('sha256').update(root).digest('hex'),
@@ -74,6 +84,8 @@ export async function createWorkbenchConversationProject(
     resolveProject: async (requestedRoot: string, { signal }: { signal: AbortSignal }) => {
       const target = await realpath(requestedRoot)
       if (relative(root, target) === '') return current.project
+      if (!authorizeCrossProject)
+        throw new AppError('PERMISSION', workbenchMainText('conversation.projectAccessScope'))
       let pending = otherProjects.get(target)
       if (!pending) {
         const git = await stat(join(target, '.git')).catch(() => undefined)
@@ -114,6 +126,17 @@ export async function createWorkbenchConversationProject(
       createProjectCapabilityModule(options),
       createProjectCodeModule(options),
       createProjectImagesModule({ ...options, ...images }),
+      createCapabilityModule({
+        surface: VelarSandboxModule,
+        implementation: sandboxOperations,
+        instanceId: options.instanceId,
+        dispose: () => sandbox.dispose(),
+        context: (call) => ({
+          abortSignal: call.signal,
+          approval,
+          sandbox: projectCapabilityPorts.sandbox({ ...current.project, sandbox }, call.signal),
+        }),
+      }),
     ],
     // 项目内核限制真实根；同一运行时授权的 worker 复用源，不固定父会话 ID。
     source: createProjectContextSource({ id: 'project', kernel: current.kernel }),

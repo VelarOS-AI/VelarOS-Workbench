@@ -82,6 +82,7 @@ import {
 } from '@shared/contracts/workbench'
 import type { WorkbenchAccountState } from '@shared/workbenchAccount'
 import type {
+  WorkbenchAccessScope,
   WorkbenchPermissionConfirmationMode as PermissionConfirmationMode,
   WorkbenchWebSearchEngine,
 } from '@shared/workbenchConversation'
@@ -1311,15 +1312,26 @@ export function WorkbenchSettingsDialog({
           />
         </SettingRow>
         <SettingRow
-          title={t('workbench.settingsWorkspaceSandbox')}
-          description={t('workbench.settingsWorkspaceSandboxDescription')}
+          title={t('workbench.settingsAccessScope')}
+          description={t('workbench.settingsAccessScopeDescription')}
         >
-          <Switch
+          <Select<WorkbenchAccessScope>
             size="sm"
-            checked={preferences.workspaceSandboxEnabled}
-            onCheckedChange={(workspaceSandboxEnabled) =>
-              onPreferencesChange({ workspaceSandboxEnabled })
-            }
+            className={styles.workbenchSettingsSelectTrigger}
+            value={preferences.accessScope}
+            options={[
+              {
+                value: 'project',
+                label: t('workbench.settingsAccessScopeProject'),
+                description: t('workbench.settingsAccessScopeProjectDescription'),
+              },
+              {
+                value: 'local',
+                label: t('workbench.settingsAccessScopeLocal'),
+                description: t('workbench.settingsAccessScopeLocalDescription'),
+              },
+            ]}
+            onChange={(accessScope) => onPreferencesChange({ accessScope })}
           />
         </SettingRow>
         <SettingRow
@@ -1470,6 +1482,16 @@ export function WorkbenchSettingsDialog({
                 onCheckedChange={(agentReviewChanges) =>
                   onPreferencesChange({ agentReviewChanges })
                 }
+              />
+            </SettingRow>
+            <SettingRow
+              title={t('workbench.settingsAgentFollowEditor')}
+              description={t('workbench.settingsAgentFollowEditorDescription')}
+              agentKey="agentFollowEditor"
+            >
+              <Switch
+                checked={preferences.agentFollowEditor}
+                onCheckedChange={(agentFollowEditor) => onPreferencesChange({ agentFollowEditor })}
               />
             </SettingRow>
           </div>

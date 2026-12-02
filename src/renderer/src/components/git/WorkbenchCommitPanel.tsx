@@ -621,11 +621,14 @@ export function WorkbenchCommitPanel({
               />
             )}
             <div className={styles.commitListPane} tabIndex={0}>
-              <ScrollArea className={styles.commitChangeScroll}>
-                <div className={styles.commitChangeContent}>
-                  {status?.isClean ? (
-                    <p className={styles.gitCleanState}>{t('workbench.gitClean')}</p>
-                  ) : (
+              {status?.isClean ? (
+                <div className={styles.panelEmptyState}>
+                  <CheckCircleIcon size={20} weight="duotone" aria-hidden="true" />
+                  <p>{t('workbench.gitClean')}</p>
+                </div>
+              ) : (
+                <ScrollArea className={styles.commitChangeScroll}>
+                  <div className={styles.commitChangeContent}>
                     <div className={styles.commitGroupList}>
                       {groups.map((group, groupIndex) => {
                         const isExpanded = expandedGroups.has(group.id)
@@ -778,9 +781,9 @@ export function WorkbenchCommitPanel({
                         )
                       })}
                     </div>
-                  )}
-                </div>
-              </ScrollArea>
+                  </div>
+                </ScrollArea>
+              )}
             </div>
             <form className={styles.commitForm} onSubmit={(event) => event.preventDefault()}>
               <Textarea

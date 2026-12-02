@@ -74,6 +74,35 @@ body {
   background-color: var(--scrollbar-thumb-hover, rgb(127 127 127 / 28%));
 }
 
+.velar-dialog-content,
+.velar-dialog-content.velar-confirm-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Reserve space for the close button in the title row only. */
+.velar-dialog-content .velar-dialog-header {
+  padding: 0;
+}
+
+.velar-dialog-content:has(> .velar-dialog-close-button) .velar-dialog-title {
+  min-block-size: var(--ui-icon-button-sm);
+  padding-inline-end: calc(var(--ui-icon-button-sm) + var(--ui-space-2));
+  align-content: center;
+}
+
+.velar-dialog-content > .velar-dialog-close-button {
+  inset: auto;
+  inset-block-start: var(--ui-space-control-y);
+  inset-inline-end: var(--ui-space-card-x);
+}
+
+.velar-dialog-content .velar-dialog-footer {
+  flex-wrap: wrap;
+}
+
 /* Popper may flip above its trigger in a short native window. Keep its scrollable
  * menu inside the available side instead of sizing it against the entire viewport. */
 .velar-select-content {

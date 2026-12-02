@@ -23,12 +23,12 @@ const AutomaticRuntimeModules = new Set([
  * predecessor of the current set, after the product execution receipt has verified ownership.
  * Keep the previous bytes in an audit record and let Platform validate the new binding normally.
  */
-export async function migrateWorkbenchAgentModuleBinding(
+export async function migrateWorkbenchModuleBinding(
   storage: ContextStorage,
   runtime: Pick<VelarosRuntime, 'modules'>,
   sessionId: string,
   binding: RuntimeSessionBinding,
-  moduleId: string,
+  additions: readonly string[],
   signal: AbortSignal
 ): Promise<void> {
   const title = 'runtime:binding'
@@ -36,7 +36,9 @@ export async function migrateWorkbenchAgentModuleBinding(
   if (snapshot?.records.length !== 1) return
   const prior = snapshot.records[0]!
   const body = await storage.get(sessionId, prior.objectId)
-  if (!body || body.includes(JSON.stringify(moduleId))) return
+  if (!body) return
+  const missing = new Set(additions.filter((id) => !body.includes(JSON.stringify(id))))
+  if (missing.size === 0) return
 
   const modules: Array<Pick<ModuleBinding, 'moduleId' | 'instanceId' | 'generation'>> = []
   for (let offset: number | null = 0; offset !== null; ) {
@@ -51,8 +53,8 @@ export async function migrateWorkbenchAgentModuleBinding(
     (left, right) =>
       left.moduleId.localeCompare(right.moduleId) || left.instanceId.localeCompare(right.instanceId)
   )
-  const predecessor = modules.filter((module) => module.moduleId !== moduleId)
-  if (predecessor.length !== modules.length - 1) return
+  const predecessor = modules.filter((module) => !missing.has(module.moduleId))
+  if (predecessor.length !== modules.length - missing.size) return
   const document = (set: typeof modules): string =>
     JSON.stringify({
       version: 1,

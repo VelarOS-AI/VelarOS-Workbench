@@ -24,10 +24,10 @@ function autocompleteThemeRules(theme: WorkbenchThemeId): string {
     .split('}')
     .filter(
       (rule) =>
-        rule.includes('.codeMirrorEditor :global(') ||
-        (dark && rule.includes(".codeMirrorEditor[data-code-theme-dark='true'] :global("))
+        /\.codeMirrorEditor\s+:global\(/u.test(rule) ||
+        (dark && /\.codeMirrorEditor\[data-code-theme-dark=["']true["']\]\s+:global\(/u.test(rule))
     )
-    .map((rule) => `${rule.trim()}}`)
+    .map((rule) => `${rule.trim().replace(/\s+/gu, ' ')}}`)
     .join('\n')
 }
 
@@ -50,7 +50,9 @@ void test('completion selection uses the live theme background without a left st
     assert.match(rules, /var\(--workbench-theme-color\)/u)
     assert.match(rules, /var\(--workbench-editor-tooltip-bg, var\(--workbench-bg\)\)/u)
     const selection =
-      rules.match(/\[role="option"\]\[aria-selected="true"\]\) \{([^}]+)\}/u)?.[1] ?? ''
+      rules.match(
+        /\[role=["']option["']\]\[aria-selected=["']true["']\]\s*\)\s*\{([^}]+)\}/u
+      )?.[1] ?? ''
     assert.match(selection, /background-color: color-mix\(/u)
     assert.doesNotMatch(selection, /box-shadow:|border-left:/u)
   }

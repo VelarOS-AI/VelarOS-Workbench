@@ -6,6 +6,13 @@
 Var WorkbenchStatus
 Var WorkbenchOutput
 
+!define WorkbenchOpenWithKey "Software\Classes\Applications\${PRODUCT_FILENAME}.exe"
+!define WorkbenchOpenWithCommand '"$INSTDIR\${PRODUCT_FILENAME}.exe" "%1"'
+
+!macro WorkbenchOpenWithType EXTENSION
+  WriteRegStr HKCU "${WorkbenchOpenWithKey}\SupportedTypes" ".${EXTENSION}" ""
+!macroend
+
 !ifndef BUILD_UNINSTALLER
 ; 数据随安装目录保存，安装到当前用户可写的位置。
 !macro customInit
@@ -31,6 +38,41 @@ Var WorkbenchOutput
     SetErrorLevel 1
     Abort
   ${EndIf}
+  ; 注册为可选的「打开方式」，不写扩展名的默认程序。
+  WriteRegStr HKCU "${WorkbenchOpenWithKey}" "FriendlyAppName" "${PRODUCT_NAME}"
+  WriteRegStr HKCU "${WorkbenchOpenWithKey}\DefaultIcon" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}",0'
+  WriteRegStr HKCU "${WorkbenchOpenWithKey}\shell\open\command" "" '${WorkbenchOpenWithCommand}'
+  !insertmacro WorkbenchOpenWithType txt
+  !insertmacro WorkbenchOpenWithType md
+  !insertmacro WorkbenchOpenWithType markdown
+  !insertmacro WorkbenchOpenWithType json
+  !insertmacro WorkbenchOpenWithType jsonc
+  !insertmacro WorkbenchOpenWithType yaml
+  !insertmacro WorkbenchOpenWithType yml
+  !insertmacro WorkbenchOpenWithType toml
+  !insertmacro WorkbenchOpenWithType csv
+  !insertmacro WorkbenchOpenWithType log
+  !insertmacro WorkbenchOpenWithType js
+  !insertmacro WorkbenchOpenWithType jsx
+  !insertmacro WorkbenchOpenWithType ts
+  !insertmacro WorkbenchOpenWithType tsx
+  !insertmacro WorkbenchOpenWithType html
+  !insertmacro WorkbenchOpenWithType css
+  !insertmacro WorkbenchOpenWithType vue
+  !insertmacro WorkbenchOpenWithType py
+  !insertmacro WorkbenchOpenWithType go
+  !insertmacro WorkbenchOpenWithType rs
+  !insertmacro WorkbenchOpenWithType java
+  !insertmacro WorkbenchOpenWithType c
+  !insertmacro WorkbenchOpenWithType cpp
+  !insertmacro WorkbenchOpenWithType h
+  !insertmacro WorkbenchOpenWithType hpp
+  !insertmacro WorkbenchOpenWithType cs
+  !insertmacro WorkbenchOpenWithType sh
+  !insertmacro WorkbenchOpenWithType ps1
+  !insertmacro WorkbenchOpenWithType sql
+  !insertmacro WorkbenchOpenWithType vel
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 !else
 Var WorkbenchDeleteData
@@ -54,6 +96,13 @@ Var WorkbenchCheckbox
 !macroend
 
 !macro customUnInstall
+  ${IfNot} ${isUpdated}
+    ReadRegStr $0 HKCU "${WorkbenchOpenWithKey}\shell\open\command" ""
+    ${If} $0 == '${WorkbenchOpenWithCommand}'
+      DeleteRegKey HKCU "${WorkbenchOpenWithKey}"
+      System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+    ${EndIf}
+  ${EndIf}
   ${IfNot} ${isUpdated}
   ${AndIf} $WorkbenchDeleteData == 1
     nsExec::ExecToStack '"$INSTDIR\resources\app.asar.unpacked\node_modules\node-win-x64\bin\node.exe" "$INSTDIR\resources\manage-data.cjs" remove "$INSTDIR"'

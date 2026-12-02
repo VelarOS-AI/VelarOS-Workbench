@@ -790,7 +790,7 @@ function applyConversationEnvelope(
   if (event.type === 'notice') {
     if (event.kind === ConversationCapabilityEnabledNotice) {
       const capability = event.payload
-      if (capability === 'workbenchAgent' || capability === 'crossProjectEdits')
+      if (capability === 'workbenchAgent')
         updateStandaloneChatDraft(`${run.projectRoot}\0${run.sessionId}`, (current) => ({
           ...current,
           context: {
@@ -1969,10 +1969,8 @@ function StandaloneWorkbenchChatSessionSurface({
           reasoningLevel: context.reasoningLevel,
           executionModes,
           workbenchAgent: !engine && !systemNotice && context.workbenchAgent === true,
-          crossProjectEdits: !engine && !systemNotice && context.crossProjectEdits === true,
-          // 权限确认策略、记忆开关与搜索引擎随每一轮下发：设置页改了立刻对下一轮生效。
           permissionMode: readWorkbenchPermissionConfirmationMode(),
-          sandbox: runPreferences.workspaceSandboxEnabled,
+          accessScope: runPreferences.accessScope,
           memory: runPreferences.memoryEnabled,
           webSearchEngine: runPreferences.webSearchEngine,
           engine: engine
@@ -2447,20 +2445,6 @@ function StandaloneWorkbenchChatSessionSurface({
                 value: composerContext.workbenchAgent === true,
                 onChange: (value: boolean | string) =>
                   setComposerContext((current) => ({ ...current, workbenchAgent: value === true })),
-              },
-              {
-                id: 'cross-project-edits',
-                kind: 'toggle' as const,
-                placement: 'add-menu' as const,
-                label: t('workbench.chatCrossProjectEdits'),
-                icon: 'git',
-                description: t('workbench.chatCrossProjectEditsDescription'),
-                value: composerContext.crossProjectEdits === true,
-                onChange: (value: boolean | string) =>
-                  setComposerContext((current) => ({
-                    ...current,
-                    crossProjectEdits: value === true,
-                  })),
               },
             ]
           : []),

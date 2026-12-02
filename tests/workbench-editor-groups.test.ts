@@ -408,7 +408,7 @@ void describe('preview tab wiring', () => {
     assert.match(tabBar, /data-preview=\{tab\.path === previewTabPath\}/u)
     assert.match(
       styles,
-      /\.editorTab\[data-preview='true'\] \.editorTabName,[\s\S]*?font-style: italic;/u
+      /\.editorTab\[data-preview=["']true["']\] \.editorTabName,[\s\S]*?font-style: italic;/u
     )
   })
 
@@ -902,7 +902,7 @@ void describe('split editor wiring', () => {
     assert.match(styles, /\.editorGroup \{[^}]*flex: 1 1 0;/u)
     assert.match(
       styles,
-      /\.editorGroup\[data-focused='false'\] \.editorTab\[data-active='true'\]::after/u
+      /\.editorGroup\[data-focused=["']false["']\] \.editorTab\[data-active=["']true["']\]::after/u
     )
   })
 

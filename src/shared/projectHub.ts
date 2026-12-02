@@ -79,10 +79,7 @@ export type WorkbenchProjectSwitchResult =
 
 export interface WorkbenchProjectDropResult {
   opened: WorkbenchOpenedProject[]
-  openedFiles: Array<{
-    projectPath: string
-    path: string
-  }>
+  openedFiles: string[]
   rejected: Array<{
     path: string
     reason: WorkbenchProjectOpenFailureReason

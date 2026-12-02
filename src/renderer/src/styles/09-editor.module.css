@@ -542,49 +542,16 @@
 }
 
 .lightWindowRoot {
-  @apply grid h-screen min-h-0 bg-card text-foreground;
-  grid-template-rows: 38px 35px minmax(0, 1fr);
-  --workbench-bg: var(--background-panel);
-  --workbench-border: var(--border);
-  --workbench-hover: var(--surface-subtle);
-  --workbench-text: var(--foreground);
-  --workbench-editor-bg: var(--card);
-  --workbench-editor-fg: var(--foreground);
-  --workbench-editor-muted: var(--foreground-tertiary);
-  --workbench-editor-gutter-bg: var(--control-gray-bg);
-  --workbench-editor-gutter-border: var(--border-strong);
-  --workbench-editor-active-line: rgba(var(--status-blue-rgb), 0.055);
-  --workbench-editor-active-gutter: rgba(var(--status-blue-rgb), 0.09);
-  --workbench-editor-selection: rgba(var(--status-blue-rgb), 0.16);
-  --workbench-editor-occurrence-match: rgba(56, 139, 253, 0.14);
-  --workbench-editor-occurrence-match-active: rgba(56, 139, 253, 0.28);
-  --workbench-editor-caret: #111111;
-  --workbench-editor-tooltip-bg: #ffffff;
-  --workbench-editor-hover-keyword: #0033b3;
-  --workbench-editor-hover-builtin-type: #0067c0;
-  --workbench-editor-hover-type: #007070;
-  --workbench-editor-hover-name: #871094;
-  --workbench-editor-hover-function: #795e26;
-  --workbench-editor-hover-number: #1750eb;
-  --workbench-editor-hover-string: #067d17;
-  --workbench-editor-hover-link: #2456b3;
-  --workbench-editor-hover-location: #5c6b82;
-  --workbench-editor-hover-plain: var(--workbench-editor-fg);
-  --workbench-editor-unused-fg: #6e7681;
-  --workbench-editor-diagnostic-error-fg: #8b0000;
-  --workbench-editor-diagnostic-error-underline: #e51400;
-  --workbench-editor-diagnostic-warning-underline: #bf8803;
-  --workbench-editor-diagnostic-hint-underline: #949494;
-  --workbench-editor-font-size: 12.5px;
-  --workbench-editor-line-height: 20.25px;
+  @apply grid min-h-0 bg-card text-foreground;
+  height: var(--workbench-window-height, 100dvh);
+  grid-template-rows: 38px minmax(0, 1fr);
 }
 
 .lightWindowHeader {
   @apply flex items-center justify-between border-b;
-  padding-inline: 80px 12px;
+  padding-inline: 12px;
   border-color: var(--workbench-border);
   background: var(--workbench-bg);
-  -webkit-app-region: drag;
 }
 
 .lightWindowTitleGroup {

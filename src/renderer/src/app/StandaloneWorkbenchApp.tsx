@@ -79,8 +79,21 @@ export function StandaloneWorkbenchApp(): ReactElement {
       return itemFiles.length > 0 ? itemFiles : Array.from(event.dataTransfer?.files ?? [])
     }
 
+    function targetsComposer(event: DragEvent): boolean {
+      return event.target instanceof Element && !!event.target.closest('[data-chat-input-root]')
+    }
+
+    function resetExternalDrop(): void {
+      externalDragDepthRef.current = 0
+      setExternalProjectDropActive(false)
+    }
+
     function handleDragEnter(event: DragEvent): void {
       if (!hasExternalPaths(event)) return
+      if (targetsComposer(event)) {
+        resetExternalDrop()
+        return
+      }
       event.preventDefault()
       externalDragDepthRef.current += 1
       setExternalProjectDropActive(true)
@@ -100,11 +113,15 @@ export function StandaloneWorkbenchApp(): ReactElement {
     }
 
     function handleDrop(event: DragEvent): void {
+      if (targetsComposer(event)) {
+        resetExternalDrop()
+        return
+      }
       const files = getDroppedFiles(event)
       if (files.length === 0 && externalDragDepthRef.current === 0) return
       event.preventDefault()
-      externalDragDepthRef.current = 0
-      setExternalProjectDropActive(false)
+      event.stopPropagation()
+      resetExternalDrop()
 
       const paths = files
         .map((file) => {
@@ -123,12 +140,12 @@ export function StandaloneWorkbenchApp(): ReactElement {
     window.addEventListener('dragenter', handleDragEnter)
     window.addEventListener('dragover', handleDragOver)
     window.addEventListener('dragleave', handleDragLeave)
-    window.addEventListener('drop', handleDrop)
+    window.addEventListener('drop', handleDrop, true)
     return () => {
       window.removeEventListener('dragenter', handleDragEnter)
       window.removeEventListener('dragover', handleDragOver)
       window.removeEventListener('dragleave', handleDragLeave)
-      window.removeEventListener('drop', handleDrop)
+      window.removeEventListener('drop', handleDrop, true)
     }
   }, [])
 

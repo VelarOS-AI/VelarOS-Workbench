@@ -319,7 +319,7 @@ void describe('Workbench console output highlighting', () => {
     )
     assert.match(
       terminalStyles,
-      /\.terminalOutputLine\[data-stream='stderr'\] \{\s*color: var\(--foreground\)/s
+      /\.terminalOutputLine\[data-stream=["']stderr["']\]\s*\{\s*color: var\(--foreground\)/s
     )
   })
 })

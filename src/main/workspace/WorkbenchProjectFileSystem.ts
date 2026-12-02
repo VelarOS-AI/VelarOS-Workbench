@@ -4,7 +4,7 @@
  * 行为蒸馏自 desktop 被摘除前的 workbench main 面（DirectoryListing / FileOperations /
  * PathResolver，可考古 `cf62413e4^`），契约形状单源于 `@shared/contracts`：
  * - 目录列表：projectRoot 越界防护（realpath 收束）、`.git` 恒隐藏、点号项默认隐藏、
- *   目录优先 + localeCompare 排序、hasChildren 可见子项探针、limit 钳制 + truncated。
+ *   目录优先，同类中 Git 忽略项在前，再按名称排序；hasChildren 可见子项探针、limit 钳制 + truncated。
  * - 读文本：文本似然门（NUL + 控制字节占比）、认编码与换行符（`TextCodec`）、maxChars 钳制截断。
  * - 读图片：PNG / SVG / WebP 白名单、格式头校验、读取体积上限和同句柄变更检测。
  *
@@ -144,6 +144,10 @@ export class WorkbenchProjectFileSystem {
 
     entries.sort((a, b) => {
       if (a.type !== b.type) return a.type === 'directory' ? -1 : 1
+
+      const aIgnored = a.gitIgnored ?? false
+      const bIgnored = b.gitIgnored ?? false
+      if (aIgnored !== bIgnored) return aIgnored ? -1 : 1
 
       return a.name.localeCompare(b.name)
     })

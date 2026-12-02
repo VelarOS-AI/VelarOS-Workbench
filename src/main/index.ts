@@ -35,6 +35,7 @@ import {
   WorkbenchHistoryWindowChannels,
   WorkbenchHistoryWindowQuery,
 } from '../shared/workbenchHistoryWindow'
+import { WorkbenchLightWindowQuery } from '../shared/workbenchLightWindow'
 import {
   WorkbenchSettingsTargetQuery,
   WorkbenchSettingsWindowChannels,
@@ -76,7 +77,10 @@ import { WorkbenchEngineSessionStore } from './engines/WorkbenchEngineSessionSto
 import { setWorkbenchSystemLanguageSource } from './i18n/workbenchMainLocale'
 import { WorkbenchModelCredentialStore } from './model/WorkbenchModelCredentialStore'
 import { registerWorkbenchModelIpc } from './model/WorkbenchModelIpc'
-import { fetchThroughWorkbenchSystemProxy } from './model/WorkbenchSystemHttpTransport'
+import {
+  fetchThroughWorkbenchSystemProxy,
+  workbenchSystemProxy,
+} from './model/WorkbenchSystemHttpTransport'
 import { WorkbenchWebSearchSettingsService } from './model/WorkbenchWebSearchSettings'
 import type { WorkbenchProjectHub } from './projects/ProjectHub'
 import { registerProjectHubIpc } from './projects/ProjectHubIpc'
@@ -369,6 +373,7 @@ if (dataRootDir)
     productAnalytics = await WorkbenchProductAnalyticsReporter.create({
       dataRoot: dataRootDir,
       appVersion: app.getVersion(),
+      fetchImpl: fetchThroughWorkbenchSystemProxy,
       isActive: () =>
         BrowserWindow.getAllWindows().some(
           (window) =>
@@ -401,7 +406,8 @@ if (dataRootDir)
     const providers = createDefaultWorkbenchMainCapabilityProviders(
       dataRootDir,
       { moveToTrash: (path) => shell.trashItem(path) },
-      () => shellEnvironment.getEnvironment()
+      () => shellEnvironment.getEnvironment(),
+      workbenchSystemProxy.environmentFor
     )
     // 上次运行留下的删除撤销副本：撤销记录只在内存里，重启后已对不上；删掉的东西在系统废纸篓里。
     void providers.parts.files.purgePreviousDeleteUndoCopies()
@@ -553,7 +559,21 @@ if (dataRootDir)
       shellEnvironment.refresh()
     )
     windowManager = new WorkbenchWindowManager(dataRootDir, {
+      gitProxyEnvironment: workbenchSystemProxy.environmentFor,
       createBrowserWindow: createWorkbenchWindow,
+      createLightWindow: (path) => {
+        const window = createAuxiliaryWindow(null, `${basename(path)} — VelarOS Light`, {
+          width: 900,
+          height: 650,
+          minWidth: 480,
+          minHeight: 320,
+        })
+        installWorkbenchEditorZoom(window)
+        windowCloseGuard.install(window)
+        window.once('ready-to-show', () => window.show())
+        loadAuxiliaryWindow(window, { view: WorkbenchLightWindowQuery })
+        return window
+      },
       hasRunningConversation: conversationRuntime.hasRunningConversation,
       onLastProjectClosed: () => app.quit(),
       releaseProjectResources: async (ownerId, projectRoot) => {
@@ -589,13 +609,13 @@ if (dataRootDir)
       },
     })
     const createAuxiliaryWindow = (
-      owner: BrowserWindow,
+      owner: Nullable<BrowserWindow>,
       title: string,
       dimensions = { width: 1040, height: 720, minWidth: 640, minHeight: 480 }
     ): BrowserWindow => {
       const settings = new BrowserWindow({
         ...dimensions,
-        parent: owner,
+        parent: owner ?? undefined,
         modal: false,
         ...nativeAppearance!.frameOptions(process.platform, true),
         show: false,
@@ -619,7 +639,7 @@ if (dataRootDir)
         (url) => shell.openExternal(url)
       )
       settings.webContents.on('will-navigate', (event) => event.preventDefault())
-      agentIpc?.track(settings.webContents, owner.webContents.id)
+      if (owner) agentIpc?.track(settings.webContents, owner.webContents.id)
       return settings
     }
     const loadAuxiliaryWindow = (settings: BrowserWindow, query: Record<string, string>): void => {
@@ -781,7 +801,8 @@ if (dataRootDir)
     registerProjectHubIpc(windowManager, new WorkbenchProjectRegistry(dataRootDir))
     registerWorkbenchWindowStateIpc(
       nativeAppearance,
-      (sender) => !!windowManager?.getHubForWebContents(sender)
+      (sender) =>
+        !!(windowManager?.getHubForWebContents(sender) ?? windowManager?.getLightFilePath(sender))
     )
     registerWorkbenchWindowCloseIpc(windowCloseGuard)
     app.on('before-quit', (event) => {
@@ -861,14 +882,18 @@ if (dataRootDir)
         })
     })
 
-    deferUpdateRelaunch = installWorkbenchUpdateRuntime(dataRootDir)
+    deferUpdateRelaunch = installWorkbenchUpdateRuntime(
+      dataRootDir,
+      fetchThroughWorkbenchSystemProxy
+    )
     setWorkbenchSystemLanguageSource(() => app.getPreferredSystemLanguages()[0] ?? app.getLocale())
     installProjectHubMenu(windowManager)
     installWorkbenchWindowsJumpList(windowManager)
     if (pendingExternalPaths.length > 0) {
       const paths = pendingExternalPaths.splice(0)
       const result = windowManager.openExternalPaths(paths)
-      if (result.opened.length === 0) windowManager.createWindow()
+      if (result.opened.length === 0 && result.openedFiles.length === 0)
+        windowManager.createWindow()
     } else {
       windowManager.createWindow()
     }

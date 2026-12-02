@@ -24,7 +24,8 @@ import { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesSto
 import { WorkbenchUpdateService } from './WorkbenchUpdateService'
 
 export function installWorkbenchUpdateRuntime(
-  dataRootDir: string
+  dataRootDir: string,
+  request: typeof fetch
 ): (execPath: string, paths: readonly string[]) => boolean {
   const preferences = Result.wrapSync(() => new WorkbenchUpdatePreferencesStore(dataRootDir))
   const removeHandlers = (): void => {
@@ -47,6 +48,7 @@ export function installWorkbenchUpdateRuntime(
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   })
   const endpointResolver = new WorkbenchCloudEndpointResolver({
+    fetchImpl: request,
     market,
     embeddedBaseUrl: WorkbenchEmbeddedCloudBaseUrl,
     overrideBaseUrl: process.env.VELAROS_CLOUD_URL,
@@ -66,7 +68,7 @@ export function installWorkbenchUpdateRuntime(
         })
       : null
   const service = new WorkbenchUpdateService(
-    new CloudWorkbenchReleaseSource(endpointResolver),
+    new CloudWorkbenchReleaseSource(endpointResolver, request),
     windowsUpdater ?? (async () => (await import('electron-updater')).default.autoUpdater),
     preferences.data,
     {

@@ -33,6 +33,10 @@ import {
   type WorkbenchLanguageBridge,
   WorkbenchLanguageChannels,
 } from '../shared/workbenchLanguage'
+import {
+  type WorkbenchLightWindowBridge,
+  WorkbenchLightWindowChannels,
+} from '../shared/workbenchLightWindow'
 import { type WorkbenchMemoryBridge, WorkbenchMemoryChannels } from '../shared/workbenchMemory'
 import { type WorkbenchModelBridge, WorkbenchModelChannels } from '../shared/workbenchModel'
 import {
@@ -389,6 +393,12 @@ contextBridge.exposeInMainWorld('velarosWorkbenchWorkspace', workspaceBridge)
 contextBridge.exposeInMainWorld('velarosWorkbenchUpdate', updateBridge)
 contextBridge.exposeInMainWorld('velarosWorkbenchSettingsWindow', settingsWindowBridge)
 contextBridge.exposeInMainWorld('velarosWorkbenchHistoryWindow', historyWindowBridge)
+
+const lightWindowBridge: WorkbenchLightWindowBridge = {
+  read: () => ipcRenderer.invoke(WorkbenchLightWindowChannels.read),
+  save: (request) => ipcRenderer.invoke(WorkbenchLightWindowChannels.save, request),
+}
+contextBridge.exposeInMainWorld('velarosWorkbenchLightWindow', lightWindowBridge)
 contextBridge.exposeInMainWorld('velarosWorkbenchWindowState', windowStateBridge)
 contextBridge.exposeInMainWorld('velarosWorkbenchWindowClose', windowCloseBridge)
 contextBridge.exposeInMainWorld('velarosWorkbenchProductAnalytics', productAnalyticsBridge)

@@ -128,10 +128,9 @@ const zhCN = {
     '允许 Agent 开启「IDE 控制」并继续操作？\n开启后可在聊天「+」中关闭。',
   'conversation.ideControlDenied': '用户拒绝了「IDE 控制」。操作未执行，本轮请停止使用 IDE 控制。',
   'conversation.ideControlInactive': 'IDE 控制尚未开启。',
-  'conversation.crossProjectRequest':
-    '允许 Agent 开启「跨仓修改」？\n本次请求访问：{path}\n开启后可在聊天「+」中关闭。',
-  'conversation.crossProjectDenied': '用户拒绝了「跨仓修改」。操作未执行，本轮请停止跨仓访问。',
-  'conversation.crossProjectSandbox': '工作区沙箱已开启，项目工具只能访问当前项目。',
+  'conversation.crossProjectRequest': '允许 Agent 在本轮使用项目工具访问这个 Git 仓库？\n{path}',
+  'conversation.crossProjectDenied': '用户拒绝了访问这个仓库。',
+  'conversation.projectAccessScope': '访问范围为「当前项目」，项目工具无法访问其他仓库。',
   'conversation.notInWindow': '当前窗口不能操作这个项目里的会话。',
   'conversation.invalidRequest': '无效的会话请求。',
   'conversation.memoryNotInWindow': '当前窗口不能查看这个项目的记忆。',
@@ -568,11 +567,9 @@ const enUS: Record<WorkbenchMainMessageKey, string> = {
     'The user declined IDE Control. The action was not performed. Stop using IDE Control for this turn.',
   'conversation.ideControlInactive': 'IDE Control is off.',
   'conversation.crossProjectRequest':
-    'Allow the agent to turn on cross-repository edits?\nRequested repository: {path}\nYou can turn it off in the chat + menu.',
-  'conversation.crossProjectDenied':
-    'The user declined cross-repository access. The action was not performed. Stop accessing other repositories for this turn.',
-  'conversation.crossProjectSandbox':
-    'The workspace sandbox limits project tools to the current project.',
+    'Allow the agent to use project tools in this Git repository for this turn?\n{path}',
+  'conversation.crossProjectDenied': 'The user declined access to this repository.',
+  'conversation.projectAccessScope': 'The current project is the only project in the access scope.',
   'conversation.notInWindow': 'This window cannot control conversations of that project.',
   'conversation.invalidRequest': 'Invalid conversation request.',
   'conversation.memoryNotInWindow': 'This window cannot view the memory of that project.',

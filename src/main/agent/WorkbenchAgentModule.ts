@@ -55,7 +55,7 @@ const WorkbenchAgentUsage = [
   '把 IDE 返回的 document、control 或 job 引用原样传为 target。读取和执行模式由动作自动选择。只有需要预览时才传 mode: "preview"。',
   'IDE 中可见的源码修改用 editor.applyEdits，可直接复用项目 commit 的 { oldText, newText } 片段。需要落盘时把新的 document 交给 editor.save，批量处理其他文件时可在同一脚本中使用项目工具。',
   '普通修改立即完成。用户要求观看编写过程时，使用 editor.demonstrate，例如 args: { steps: [{ text: "// 初始化\\n", at: { line: 1, column: 1 } }, { pauseMs: 800 }, { text: "let total = 0\\n" }] }。每段写完才提交，按 Esc 只会撤回正在播放的片段。',
-  '操作与界面分别控制。搜索和命令默认后台执行。用户要看过程或你正在验证 UI 时，给动作传 view: { show: true, holdMs: 1800 }，界面会显示并留出观看时间。需要只改后台时可传 view: { show: false }。修改设置和运行配置默认后台生效，说明入口位置时使用对应的 reveal 动作。聊天侧栏不参与控制。',
+  '编辑器打开文件和应用改动时，默认按用户的「自动跟随 Agent 编辑」偏好展示。搜索和命令默认后台执行。用户要看过程或你正在验证 UI 时，给动作传 view: { show: true, holdMs: 1800 }，界面会显示并留出观看时间。需要只改后台时可传 view: { show: false }。修改设置和运行配置默认后台生效，说明入口位置时使用对应的 reveal 动作。聊天侧栏不参与控制。',
   '用户按 Esc 后停止操作，等待用户明确继续。',
 ]
 

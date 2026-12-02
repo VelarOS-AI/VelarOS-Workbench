@@ -492,8 +492,6 @@
   --control-themed-hover-bg: var(--workbench-control-bg);
   --control-themed-open-bg: var(--workbench-control-bg);
 
-  width: min(340px, calc(100vw - 24px));
-  max-width: min(340px, calc(100vw - 24px));
   background: var(--workbench-surface);
   color: var(--workbench-text);
 }
@@ -738,8 +736,6 @@
   --control-themed-hover-bg: var(--workbench-control-bg);
   --control-themed-open-bg: var(--workbench-control-bg);
 
-  width: min(360px, calc(100vw - 24px));
-  max-width: min(360px, calc(100vw - 24px));
   background: var(--workbench-surface);
   color: var(--workbench-text);
 }

@@ -134,6 +134,26 @@ export function workbenchProjectWorkflow(
     omitBranches: ['platform/project'],
     branches: [
       {
+        id: 'workbench.features/custom',
+        stage: 'investigate',
+        when: zh ? '查找已安装的自定义 Feature。' : 'Find an installed custom Feature.',
+        use: { module: 'velaros:features', operation: 'list' },
+        guidance: zh
+          ? '先 list，命中后 load；用户要求安装本地来源时先 validate。'
+          : 'List available Features and load a match. Validate local sources before installing them.',
+      },
+      {
+        id: 'workbench.sandbox/rehearse',
+        stage: 'execute',
+        when: zh
+          ? '需要在项目的隔离副本里试运行命令并预览文件改动。'
+          : 'Rehearse a command in an isolated project copy and preview file changes.',
+        use: { module: 'velaros:sandbox', operation: 'create' },
+        guidance: zh
+          ? '有进程隔离后端时调用 create，再 run 和 diff；核对后按需 apply，用完 discard。'
+          : 'With a process isolation backend, create a rehearsal, then run and diff. Review before applying, and discard when finished.',
+      },
+      {
         id: 'workbench.project/semantic-lookup',
         stage: 'investigate',
         when: zh
@@ -152,7 +172,7 @@ export function workbenchProjectWorkflow(
         guidance: zh
           ? sandbox
             ? '按提交模板写唯一片段或全文，读取现有原文后提交。范围为当前项目。'
-            : '按提交模板写唯一片段或全文，读取现有原文后提交。跨仓使用绝对 projectRoot。'
+            : '按提交模板写唯一片段或全文，读取现有原文后提交。访问其他仓库时使用绝对 projectRoot，并等待用户确认。'
           : sandbox
             ? 'Use the commit template with a unique fragment or a full file, based on the actual source. Stay inside the current project.'
             : 'Use the commit template with a unique fragment or a full file, based on the actual source. For approved cross-project edits, use the absolute projectRoot.',

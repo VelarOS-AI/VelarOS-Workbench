@@ -218,7 +218,7 @@ void describe('Workbench run button menu', () => {
     assert.match(presentation, /item\.isRunning[\s\S]*workbench\.commandRunning/u)
     assert.match(
       styles,
-      /\.leftToolButton\[data-running='true'\]::after[\s\S]*top: 3px[\s\S]*right: 3px[\s\S]*width: 6px[\s\S]*height: 6px[\s\S]*background: var\(--status-green\)/u
+      /\.leftToolButton\[data-running=["']true["']\]::after[\s\S]*top: 3px[\s\S]*right: 3px[\s\S]*width: 6px[\s\S]*height: 6px[\s\S]*background: var\(--status-green\)/u
     )
   })
 })

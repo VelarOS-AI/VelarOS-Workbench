@@ -1,5 +1,5 @@
-import { existsSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, realpathSync, type Stats, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 import { type BaseWindow, BrowserWindow, type WebContents } from 'electron'
 import { execa } from 'execa'
@@ -19,6 +19,7 @@ import {
   type WorkbenchRecentProject,
 } from '../../shared/projectHub'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
+import type { WorkbenchProxyEnvironment } from '../model/WorkbenchSystemHttpTransport'
 
 import { validateProjectDirectory, WorkbenchProjectHub } from './ProjectHub'
 import { pickDirectory } from './ProjectPicker'
@@ -32,6 +33,8 @@ interface WorkbenchWindowRecord {
 
 interface WorkbenchWindowManagerOptions {
   createBrowserWindow: (hub: WorkbenchProjectHub) => BrowserWindow
+  createLightWindow: (path: string) => BrowserWindow
+  gitProxyEnvironment?: WorkbenchProxyEnvironment
   hasRunningConversation?: (projectRoot: string) => boolean
   releaseProjectResources?: (ownerId: number, projectRoot: string) => Promise<void>
   onLastProjectClosed?: () => void
@@ -48,6 +51,7 @@ export class WorkbenchWindowManager {
   private readonly store: RecentProjectsStore
   private readonly records = new Map<number, WorkbenchWindowRecord>()
   private readonly auxiliaryWindows = new Map<number, { ownerId: number; window: BrowserWindow }>()
+  private readonly lightWindows = new Map<string, BrowserWindow>()
   private readonly listeners = new Set<WorkbenchWindowManagerListener>()
 
   constructor(
@@ -142,7 +146,16 @@ export class WorkbenchWindowManager {
   }
 
   public getFocusedWindow(): Nullable<BrowserWindow> {
-    return this.getFocusedRecord()?.window ?? null
+    const focused = BrowserWindow.getFocusedWindow()
+    if (focused && this.getLightFilePath(focused.webContents)) return focused
+    return this.getFocusedRecord()?.window ?? this.lightWindows.values().next().value ?? null
+  }
+
+  public getLightFilePath(sender: WebContents): Nullable<string> {
+    for (const [path, window] of this.lightWindows) {
+      if (!window.isDestroyed() && window.webContents === sender) return path
+    }
+    return null
   }
 
   public getFocusedState(): WorkbenchProjectHubState {
@@ -295,11 +308,12 @@ export class WorkbenchWindowManager {
     const projectPath = join(parent, normalizedRemote.projectName)
     if (existsSync(projectPath)) return { ok: false, reason: 'already-exists' }
 
+    const environment = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+    const env =
+      (await this.options.gitProxyEnvironment?.(normalizedRemote.remoteUrl, environment)) ??
+      environment
     const result = await execa('git', ['clone', '--', normalizedRemote.remoteUrl, projectPath], {
-      env: {
-        ...process.env,
-        GIT_TERMINAL_PROMPT: '0',
-      },
+      env,
       reject: false,
       timeout: 120_000,
     })
@@ -383,43 +397,34 @@ export class WorkbenchWindowManager {
       if (seen.has(externalPath)) continue
       seen.add(externalPath)
 
-      let isDirectory = false
-      let isFile = false
+      let stat: Stats
+      let realPath: string
       try {
-        const stat = statSync(externalPath)
-        isDirectory = stat.isDirectory()
-        isFile = stat.isFile()
+        realPath = realpathSync(externalPath)
+        stat = statSync(realPath)
       } catch {
         rejected.push({ path: externalPath, reason: 'missing' })
         continue
       }
 
-      if (!isDirectory && !isFile) {
+      if (stat.isFile()) {
+        if (!openedFiles.includes(realPath)) {
+          this.openLightFile(realPath)
+          openedFiles.push(realPath)
+        }
+        continue
+      }
+
+      if (!stat.isDirectory()) {
         rejected.push({ path: externalPath, reason: 'not-a-directory' })
         continue
       }
 
-      const existingFileProject = isFile ? this.findContainingProjectRecord(externalPath) : null
-      const projectPath = isDirectory
-        ? externalPath
-        : (existingFileProject?.hub.getState().currentProject?.path ??
-          findNearestProjectRoot(externalPath))
-
-      const result = this.openProjectPath(sender, projectPath)
+      const result = this.openProjectPath(sender, externalPath)
       if (result.ok) {
         if (!openedProjectPaths.has(result.project.path)) {
           openedProjectPaths.add(result.project.path)
           opened.push(result.project)
-        }
-        if (isFile) {
-          const record = this.findProjectRecord(result.project.path)
-          const filePath = toProjectRelativePath(result.project.path, externalPath)
-          if (record && filePath) {
-            record.hub.requestFileOpen(filePath)
-            openedFiles.push({ projectPath: result.project.path, path: filePath })
-          } else {
-            rejected.push({ path: externalPath, reason: 'missing' })
-          }
         }
       } else {
         rejected.push({ path: externalPath, reason: result.reason })
@@ -427,6 +432,20 @@ export class WorkbenchWindowManager {
     }
 
     return { opened, openedFiles, rejected }
+  }
+
+  private openLightFile(path: string): void {
+    const current = this.lightWindows.get(path)
+    if (current && !current.isDestroyed()) {
+      this.focusWindow(current)
+      return
+    }
+
+    const window = this.options.createLightWindow(path)
+    this.lightWindows.set(path, window)
+    window.once('closed', () => {
+      if (this.lightWindows.get(path) === window) this.lightWindows.delete(path)
+    })
   }
 
   /** 只发给触发菜单的那个项目窗口；不是项目窗口（或已经关了）就什么也不做，不会新开窗口。 */
@@ -477,19 +496,6 @@ export class WorkbenchWindowManager {
     return null
   }
 
-  private findContainingProjectRecord(filePath: string): Nullable<WorkbenchWindowRecord> {
-    let containing: Nullable<WorkbenchWindowRecord> = null
-    let longestRoot = 0
-    for (const record of this.records.values()) {
-      const projectPath = record.hub.getState().currentProject?.path
-      if (projectPath && projectPath.length > longestRoot && isPathInside(projectPath, filePath)) {
-        containing = record
-        longestRoot = projectPath.length
-      }
-    }
-    return containing
-  }
-
   private focusWindow(window: BrowserWindow): void {
     if (window.isMinimized()) window.restore()
     if (!window.isVisible()) window.show()
@@ -515,7 +521,7 @@ export class WorkbenchWindowManager {
   }
 
   private quitAfterLastProjectClosed(): void {
-    if (this.getOpenProjectPaths().length === 0) {
+    if (this.lightWindows.size === 0 && this.getOpenProjectPaths().length === 0) {
       this.options.onLastProjectClosed?.()
     }
   }
@@ -564,42 +570,4 @@ function normalizeGitRemote(
 
 function emptyProjectHubState(): WorkbenchProjectHubState {
   return { currentProject: null, recentProjects: [], pendingFileOpen: null }
-}
-
-const WorkbenchProjectRootMarkers = [
-  '.git',
-  '.hg',
-  '.svn',
-  '.idea',
-  'package.json',
-  'velar.json',
-  'Cargo.toml',
-  'go.mod',
-  'pyproject.toml',
-] as const
-
-function findNearestProjectRoot(filePath: string): string {
-  let candidate = dirname(filePath)
-  while (true) {
-    if (WorkbenchProjectRootMarkers.some((marker) => existsSync(join(candidate, marker))))
-      return candidate
-    const parent = dirname(candidate)
-    if (parent === candidate) return dirname(filePath)
-    candidate = parent
-  }
-}
-
-function isPathInside(projectPath: string, candidatePath: string): boolean {
-  const projectRelativePath = relative(projectPath, candidatePath)
-  return (
-    projectRelativePath.length > 0 &&
-    projectRelativePath !== '..' &&
-    !projectRelativePath.startsWith(`..${sep}`) &&
-    !isAbsolute(projectRelativePath)
-  )
-}
-
-function toProjectRelativePath(projectPath: string, filePath: string): Nullable<string> {
-  if (!isPathInside(projectPath, filePath)) return null
-  return relative(projectPath, filePath).split(sep).join('/')
 }

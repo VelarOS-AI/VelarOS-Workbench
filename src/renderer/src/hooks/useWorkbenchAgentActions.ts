@@ -479,7 +479,7 @@ export function useWorkbenchAgentActions({
               groupRef(groupIndex!).revision !== input.group.revision)
           )
             fail('STALE_REFERENCE', 'Refresh the Workbench editor groups.', 'refresh')
-          const background = view?.show === false
+          const background = !(view?.show ?? readWorkbenchPreferences().agentFollowEditor)
           if (!background) revealEditor()
           const options = { preview: input.preview, groupIndex }
           const opened = background
@@ -633,7 +633,7 @@ export function useWorkbenchAgentActions({
                   path: tab.path,
                 }
               : undefined
-            const background = view?.show === false
+            const background = !(view?.show ?? preferences.agentFollowEditor)
             if (background && !visibleCodeEditor(tab.path)) {
               signal.throwIfAborted()
               requireDocument(target)

@@ -54,7 +54,7 @@ import {
 import { buildWorkbenchPackageScriptRunActions } from '@renderer/models/editor/workbenchPackageScriptRunGutter'
 import { resolveWorkbenchGitSurfacesActive } from '@renderer/models/git/workbenchGitSurfaceActivation'
 import { resolveWorkbenchNavigationSurface } from '@renderer/models/layout/workbenchSurfaceModel'
-import { saveLightEditorTab } from '@renderer/models/lightEditorModel'
+import { buildLightTabFromReadFile, saveLightEditorTab } from '@renderer/models/lightEditorModel'
 import {
   normalizeWorkbenchProjectRootPath,
   type WorkbenchProject,
@@ -69,10 +69,7 @@ import { currentPlatform as systemPlatformCompatibility } from '@velaros-ai/vela
 import { Result } from '@velaros-ai/velaros/core/result'
 
 import { type SystemFileChangePreviewResult } from '@shared/contracts/system'
-import {
-  type WorkbenchContentSearchMatchResult,
-  type WorkbenchReadFileResult,
-} from '@shared/contracts/workbench'
+import { type WorkbenchContentSearchMatchResult } from '@shared/contracts/workbench'
 import type { WorkbenchWatchStatus } from '@shared/workbenchWatch'
 import type { WorkbenchWindowCloseRequest } from '@shared/workbenchWindowClose'
 
@@ -156,23 +153,6 @@ function buildLightTabFromChangePreview(
     modifiedAt: null,
     totalLines: countLines(content),
     truncated: false,
-  }
-}
-
-function buildLightTabFromReadFile(file: WorkbenchReadFileResult): WorkbenchLightEditorTab {
-  return {
-    id: `${file.projectRoot}\0${file.path}`,
-    projectRoot: file.projectRoot,
-    path: file.path,
-    content: file.content,
-    size: file.size,
-    modifiedAt: file.modifiedAt,
-    totalLines: file.totalLines,
-    truncated: file.truncated,
-    encoding: file.encoding,
-    eol: file.eol,
-    textIssue: file.textIssue,
-    imagePreview: file.imagePreview,
   }
 }
 

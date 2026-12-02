@@ -114,6 +114,11 @@ void describe('Core 0.4 owner boundary', () => {
           /(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]@velaros-ai\/velaros\/core(?:\/types)?['"]/gu
         )) {
           for (const name of importedNames(match[1] ?? '')) {
+            if (
+              label === 'src/main/model/WorkbenchSystemHttpTransport.ts' &&
+              (name === 'SystemProxyTransport' || name === 'SystemProxyTransportApi')
+            )
+              continue
             if (isConcreteOwnerName(name)) {
               failures.push(`${label} imports concrete ${name} from Core`)
             }

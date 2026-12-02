@@ -10,6 +10,7 @@ import { registerWorkbenchEditorLanguage } from '@renderer/models/editor/workben
 import { VelarWorkbenchLanguageService } from '@shared/contributions/velar/service'
 import { WorkbenchHistoryWindowQuery } from '@shared/workbenchHistoryWindow'
 import { registerWorkbenchLanguageService } from '@shared/workbenchLanguageServices'
+import { WorkbenchLightWindowQuery } from '@shared/workbenchLightWindow'
 import { WorkbenchSettingsWindowQuery } from '@shared/workbenchSettingsWindow'
 
 import { StandaloneWorkbenchApp } from './app/StandaloneWorkbenchApp'
@@ -42,10 +43,20 @@ const HistoryWindow = lazy(async () => ({
 const isHistoryWindow =
   new URLSearchParams(window.location.search).get('view') === WorkbenchHistoryWindowQuery
 
+const LightWindow = lazy(async () => ({
+  default: (await import('./app/StandaloneWorkbenchLightWindow')).StandaloneWorkbenchLightWindow,
+}))
+const isLightWindow =
+  new URLSearchParams(window.location.search).get('view') === WorkbenchLightWindowQuery
+
 ReactDOM.createRoot(rootElement).render(
   <WorkbenchRuntimeProvider runtime={workbenchRuntime}>
     <WorkbenchWindowChrome>
-      {isHistoryWindow ? (
+      {isLightWindow ? (
+        <Suspense fallback={null}>
+          <LightWindow />
+        </Suspense>
+      ) : isHistoryWindow ? (
         <Suspense fallback={null}>
           <HistoryWindow />
         </Suspense>

@@ -1508,7 +1508,7 @@ void describe('focused Workbench language surface', () => {
     )
     assert.match(
       hoverFeatures,
-      /Promise\.all\(\[hoverRequest, waitForWorkbenchEditorHoverDelay\(view\)\]\)/u
+      /Promise\.all\(\[\s*hoverRequest,\s*waitForWorkbenchEditorHoverDelay\(view\),?\s*\]\)/u
     )
     // 诊断的修复另外问、回来再补按钮：不排在悬浮说明的请求前面等。
     assert.doesNotMatch(hoverFeatures, /await context\.codeActions/u)
@@ -1565,11 +1565,11 @@ void describe('focused Workbench language surface', () => {
     const styles = await readFile('src/renderer/src/styles/11-editor-tooltips.module.css', 'utf8')
     assert.match(
       styles,
-      /\.editorSymbolTooltip\[data-layout='single-code'\]\s*\{[\s\S]*?padding:\s*0;[\s\S]*?overflow:\s*hidden;/u
+      /\.editorSymbolTooltip\[data-layout=["']single-code["']\]\s*\{[\s\S]*?padding:\s*0;[\s\S]*?overflow:\s*hidden;/u
     )
     assert.match(
       styles,
-      /data-layout='single-code'[\s\S]{0,180}\.editorSymbolTooltipCode\s*\{[\s\S]*?max-height:\s*min\(420px, 50vh\);[\s\S]*?overflow-y:\s*auto;/u
+      /data-layout=["']single-code["'][\s\S]{0,180}\.editorSymbolTooltipCode\s*\{[\s\S]*?max-height:\s*min\(420px, 50vh\);[\s\S]*?overflow-y:\s*auto;/u
     )
   })
 

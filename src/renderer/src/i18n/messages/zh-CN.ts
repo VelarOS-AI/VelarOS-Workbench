@@ -72,8 +72,13 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     newProjectIoError: '目录创建失败，请检查磁盘权限后重试。',
   },
   workbench: {
-    settingsWorkspaceSandbox: '工作区沙箱',
-    settingsWorkspaceSandboxDescription: '将 Agent 的文件写入限制在当前项目；修改后从下一轮生效。',
+    settingsAccessScope: '跨仓修改',
+    settingsAccessScopeProject: '当前项目',
+    settingsAccessScopeProjectDescription: '项目工具仅访问当前项目，命令写入受沙箱限制。',
+    settingsAccessScopeLocal: '本机',
+    settingsAccessScopeLocalDescription:
+      '命令可写入本机文件，项目工具访问其他 Git 仓库前会请求确认。',
+    settingsAccessScopeDescription: '设置 Velar Agent 的访问范围。切换后请新建会话。',
     agentConsole: '控制台',
     showAgentConsole: '显示控制台',
     hideAgentConsole: '隐藏控制台',
@@ -108,7 +113,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     openingProject: '正在打开工程…',
     openingProjectDescription: '工作台窗口正在绑定选中的工程。',
     dropProjectFolder: '松开以打开文件或项目',
-    dropProjectFolderHint: '文件会在编辑器中打开，文件夹会作为项目打开',
+    dropProjectFolderHint: '文件会在 Light 窗口中打开，文件夹会作为项目打开',
     projectUnavailableTitle: '工程不可用',
     projectUnavailableDescription:
       '这个工作台窗口绑定的工程不存在或已被移除，请回到主窗口重新打开。',
@@ -168,7 +173,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     issuesStatusDismissed: '已忽略',
     aiChangesTitle: '会话改动',
     aiChangesSummary: '{rounds} 轮 · {files} 个文件',
-    aiChangesEmpty: '这个会话里 AI 还没有改过文件。AI 一动手，改过的文件就会实时列在这里。',
+    aiChangesEmpty: '暂无更改',
     aiChangesRunLabel: '第 {number} 轮',
     aiChangesLive: '进行中',
     aiChangesNoPrompt: '（没有文字的一轮）',
@@ -1260,9 +1265,6 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     chatExecutionFailed: 'Agent 执行失败，请重试或查看诊断信息。',
     chatCompressingContext: '正在压缩上下文',
     chatOperateWorkbench: 'IDE 控制',
-    chatCrossProjectEdits: '跨仓修改',
-    chatCrossProjectEditsDescription:
-      '允许项目工具访问和修改其他本地 Git 仓库。工作区沙箱开启时不可用。',
     chatOperateWorkbenchDescription:
       '允许 Agent 在当前项目的 IDE 中打开文件、搜索、编辑、改设置和运行命令。',
     chatStopFailed: '无法确认当前执行已经停止，请重试。',
@@ -1303,9 +1305,12 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsAi: 'AI',
     settingsAiDescription: '模型、代码补全与项目规则。',
     settingsIdeControl: 'IDE 控制',
-    settingsIdeControlDescription: '设置 Agent 改动在编辑器里的显示方式。',
+    settingsIdeControlDescription: '设置编辑器如何跟随 Agent 操作和展示改动。',
     settingsAgentReviewChanges: '在编辑器里审阅改动',
     settingsAgentReviewChangesDescription: '显示红绿差异块和「撤销」按钮。改动默认保留。',
+    settingsAgentFollowEditor: '自动跟随 Agent 编辑',
+    settingsAgentFollowEditorDescription:
+      'Agent 打开文件或应用改动时，自动切换到相关文件和位置。关闭后，Agent 仍可在后台打开和编辑文件。',
     agentEditUndo: '撤销',
     workerThreadRunning: '运行中',
     contextUsage: '上下文用量',
@@ -1318,7 +1323,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsPermissionConfirmationMode: '权限确认策略',
     settingsPermissionModeStandardOpen: '标准开放',
     settingsPermissionModeAskEveryTime: '每次询问',
-    settingsPermissionModeNeverAsk: '完全访问',
+    settingsPermissionModeNeverAsk: '自动批准',
     settingsAiRules: 'AI 规则',
     settingsWebSearch: '网上查资料',
     settingsWebSearchDescription:
@@ -1368,9 +1373,9 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsProjectContextNoProjectDescription: '设置会在打开项目后按项目生效。',
     settingsAppearanceDescription: '调整工作台的显示方式。',
     settingsEditorDescription: '调整代码编辑区的文本尺寸和阅读节奏。',
-    settingsPermissionsDescription: '控制 Workbench Agent 动手前要不要先征求你同意。',
+    settingsPermissionsDescription: '设置 Agent 的访问范围和操作确认方式。',
     settingsPermissionConfirmationModeDescription:
-      'Velar Agent 默认直接执行 Node 程序；每次询问会在执行整段程序和项目写入前确认；完全访问会自动批准能力请求。执行范围由项目沙箱单独控制。Claude Code 与 Codex 按各自的审批协议使用此设置。',
+      'Velar Agent 默认直接执行 Node 程序。「每次询问」会确认每段程序和项目写入。「自动批准」会批准常规操作请求。Claude Code 与 Codex 按各自的审批协议使用此设置。',
     settingsPermissionHardGateHint:
       'Agent 用交互卡向你提问、请你在几个方案里选一个时，在任何档位下都会等你回答。',
     settingsAiChangesAutoOpen: '每轮结束后打开 AI 改动',
@@ -1390,7 +1395,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsCheckForUpdates: '检查更新',
     settingsCheckingForUpdates: '正在检查…',
     settingsCurrentVersion: '当前版本',
-    settingsUpdateIdle: 'Workbench 已是最新版本。',
+    settingsUpdateIdle: '已经是最新版本',
     settingsUpdateAvailable: 'Workbench {version} 可以下载。',
     settingsUpdateDownloaded: 'Workbench {version} 已就绪，重启后安装。',
     settingsUpdateError: '检测更新失败：{error}',

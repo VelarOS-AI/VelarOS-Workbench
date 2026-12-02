@@ -133,6 +133,7 @@ test('settings inherit only their owner project, receive project changes and clo
     const { WorkbenchWindowManager } = await import('../src/main/projects/WorkbenchWindowManager')
     const manager = new WorkbenchWindowManager(root, {
       createBrowserWindow: () => new SettingsTestWindow().asWindow(),
+      createLightWindow: () => new SettingsTestWindow().asWindow(),
     })
     const owner = manager.createWindow(project) as unknown as SettingsTestWindow
     const child = new SettingsTestWindow()

@@ -1158,13 +1158,6 @@
   color: var(--status-red);
 }
 
-.gitCleanState {
-  @apply m-0 text-muted-foreground;
-  padding-block: 4px;
-  font-size: 13px;
-  line-height: var(--ui-line-relaxed);
-}
-
 .gitBranchBox {
   @apply flex min-w-0 flex-col gap-2 border;
   padding: 7px;

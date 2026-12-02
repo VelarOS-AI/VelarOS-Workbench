@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { posix } from 'node:path'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -15,7 +15,15 @@ describe('VelarOS shared resources', () => {
         homeDirectory: '/Users/example',
       })
     ).toBe(
-      join('/Users/example', 'Library', 'Application Support', 'VelarOS', 'shared', 'account', 'v1')
+      posix.join(
+        '/Users/example',
+        'Library',
+        'Application Support',
+        'VelarOS',
+        'shared',
+        'account',
+        'v1'
+      )
     )
   })
 

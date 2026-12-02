@@ -38,6 +38,13 @@
   justify-content: center;
   gap: 6px;
 }
+.current {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--workbench-text-muted);
+  font-size: 12px;
+}
 .error {
   max-width: 250px;
   color: var(--status-red);

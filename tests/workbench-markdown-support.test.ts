@@ -99,8 +99,14 @@ void describe('Workbench Markdown support', () => {
     assert.match(previewSource, /name !== 'harden'/u)
     assert.match(previewSource, /rehypePlugins=\{WORKBENCH_MARKDOWN_REHYPE_PLUGINS\}/u)
     assert.match(previewSource, /controls=\{false\}/u)
-    assert.match(editorStyles, /\[data-streamdown='table-wrapper'\][\s\S]*?display:\s*contents/u)
-    assert.match(editorStyles, /\[data-streamdown='code-block-header'\][\s\S]*?display:\s*none/u)
+    assert.match(
+      editorStyles,
+      /\[data-streamdown=["']table-wrapper["']\][\s\S]*?display:\s*contents/u
+    )
+    assert.match(
+      editorStyles,
+      /\[data-streamdown=["']code-block-header["']\][\s\S]*?display:\s*none/u
+    )
   })
 
   void test('colors Markdown code and mounts the fenced language parser', () => {

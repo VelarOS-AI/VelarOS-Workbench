@@ -138,24 +138,38 @@ void describe('Workbench project file tree', () => {
     }
   })
 
-  void test('restores Git-ignored decoration for generated directories and their descendants', async () => {
+  void test('sorts Git-ignored entries first within each type and decorates their descendants', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workbench-file-tree-'))
     const service = new WorkbenchProjectFileSystem()
 
     try {
       await execFileAsync('git', ['init', projectRoot])
-      await writeFile(join(projectRoot, '.gitignore'), 'dist/\nnode_modules/\n', 'utf8')
+      await writeFile(join(projectRoot, '.gitignore'), 'dist/\nnode_modules/\n*.log\n', 'utf8')
+      await mkdir(join(projectRoot, 'assets'))
       await mkdir(join(projectRoot, 'dist', 'nested'), { recursive: true })
       await mkdir(join(projectRoot, 'node_modules', 'package'), { recursive: true })
       await mkdir(join(projectRoot, 'src'), { recursive: true })
+      await writeFile(join(projectRoot, 'README.md'), '', 'utf8')
+      await writeFile(join(projectRoot, 'z-build.log'), '', 'utf8')
       await writeFile(join(projectRoot, 'dist', 'nested', 'bundle.js'), '', 'utf8')
       await writeFile(join(projectRoot, 'node_modules', 'package', 'index.js'), '', 'utf8')
       await writeFile(join(projectRoot, 'src', 'main.ts'), '', 'utf8')
+      await writeFile(join(projectRoot, 'src', 'z-generated.log'), '', 'utf8')
 
       const root = await service.listDirectory({ projectRoot })
+      assert.deepEqual(
+        root.entries.map((entry) => entry.name),
+        ['dist', 'node_modules', 'assets', 'src', 'z-build.log', 'README.md']
+      )
       assert.equal(root.entries.find((entry) => entry.name === 'dist')?.gitIgnored, true)
       assert.equal(root.entries.find((entry) => entry.name === 'node_modules')?.gitIgnored, true)
       assert.equal(root.entries.find((entry) => entry.name === 'src')?.gitIgnored, false)
+
+      const source = await service.listDirectory({ projectRoot, path: 'src' })
+      assert.deepEqual(
+        source.entries.map((entry) => entry.name),
+        ['z-generated.log', 'main.ts']
+      )
 
       const ignoredChild = await service.listDirectory({ projectRoot, path: 'dist' })
       assert.equal(ignoredChild.entries.find((entry) => entry.name === 'nested')?.gitIgnored, true)

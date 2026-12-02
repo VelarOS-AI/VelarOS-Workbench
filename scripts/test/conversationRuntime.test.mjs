@@ -357,7 +357,7 @@ console.log('preview-truncated=' + result.diffTruncated);`
   assert.match(change.patches.join('\n'), /^\+new-29 /mu)
 })
 
-test('cross-repository access can be approved or declined in chat', {
+test('local access scope can request cross-repository access without changing settings', {
   timeout: 30_000,
 }, async (t) => {
   let target
@@ -377,49 +377,45 @@ await commit({projectRoot:${JSON.stringify(target)},changes:[{path:${JSON.string
   target = await realpath(other)
   const file = join(target, 'cross.txt')
 
-  const disallowed = f.runtime.submit(f.sink, f.request('保持默认权限'))
+  const disallowed = f.runtime.submit(f.sink, f.request('保持默认权限', { accessScope: 'local' }))
   await disallowed.accepted
   const ref = { projectRoot: f.workspace, sessionId: 'session-1' }
   const denial = await pendingConfirmation(f)
-  assert.match(denial.message, /跨仓修改/u)
+  assert.match(denial.message, /访问这个 Git 仓库/u)
   assert.equal(denial.showDetails, true)
   assert.ok(denial.message.includes(target))
   await assert.rejects(stat(file), { code: 'ENOENT' })
   await f.runtime.answer(ref, denial.id, { approved: false, reason: '仅限当前仓库' })
   await disallowed.completed
   await assert.rejects(stat(file), { code: 'ENOENT' })
-  assert.match(JSON.stringify(f.events), /用户拒绝了「跨仓修改」。操作未执行/u)
+  assert.match(JSON.stringify(f.events), /用户拒绝了访问这个仓库/u)
   assert.match(JSON.stringify(f.events), /仅限当前仓库/u)
   assert.equal(f.edits.length, 0)
 
   const previousEvents = f.events.length
   const allowed = f.runtime.submit(
     f.sink,
-    f.request('允许修改其他仓库', { permissionMode: 'never-ask' })
+    f.request('允许修改其他仓库', { accessScope: 'local', permissionMode: 'never-ask' })
   )
   await allowed.accepted
   const approval = await pendingConfirmation(f, previousEvents)
   await f.runtime.answer(ref, approval.id, { approved: true })
   await allowed.completed
   assert.equal(await readFile(file, 'utf8'), 'written')
-  assert.ok(
-    f.events.some(
-      (event) =>
-        event.kind === 'conversation-capability-enabled' && event.payload === 'crossProjectEdits'
-    )
-  )
+  assert.ok(!f.events.some((event) => event.kind === 'conversation-capability-enabled'))
   assert.equal(f.edits.length, 1)
   assert.equal(f.edits[0].projectRoot, target)
   assert.deepEqual(f.edits[0].paths, ['cross.txt'])
   await assert.rejects(stat(join(f.workspace, 'cross.txt')), { code: 'ENOENT' })
 
-  relativePath = 'already-enabled.txt'
-  const enabledOffset = f.events.length
-  await f.runtime.submit(f.sink, f.request('开关已打开', { crossProjectEdits: true })).completed
+  relativePath = 'requires-approval-again.txt'
+  const nextOffset = f.events.length
+  const next = f.runtime.submit(f.sink, f.request('再次请求访问', { accessScope: 'local' }))
+  const nextApproval = await pendingConfirmation(f, nextOffset)
+  await assert.rejects(stat(join(target, relativePath)), { code: 'ENOENT' })
+  await f.runtime.answer(ref, nextApproval.id, { approved: true })
+  await next.completed
   assert.equal(await readFile(join(target, relativePath), 'utf8'), 'written')
-  assert.ok(
-    !f.events.slice(enabledOffset).some((event) => event.kind === 'conversation-interaction')
-  )
 })
 
 test('IDE approval opens the port and refusal gives the agent an explicit result', {
@@ -632,14 +628,63 @@ test('discovers project and browser capabilities on demand and settles the sessi
     'velaros:code',
     'velaros:images',
     'velaros:agents',
+    'velaros:sandbox',
+    'velaros:features',
   ])
     assert(observed.includes(moduleId), moduleId)
+  assert(!observed.includes('velaros:office'))
+  assert.equal(branch(f.frames[0], 'execute', 'workbench.sandbox/rehearse').use.operation, 'create')
+  assert.equal(
+    branch(f.frames[0], 'investigate', 'workbench.features/custom').use.operation,
+    'list'
+  )
   assert.deepEqual(f.browserCalls, [
     ['conversation', 'session-1'],
     ['settleRun', 'session-1'],
   ])
   await f.runtime.deleteSession({ projectRoot: f.workspace, sessionId: 'session-1' })
   assert.deepEqual(f.browserCalls.at(-1), ['leaveSite', 'session-1'])
+})
+
+test('installs a local Markdown Feature and loads its instructions on the next run', {
+  timeout: 30_000,
+}, async (t) => {
+  const f = await fixture(t, async function* (frame, _signal, call) {
+    if (call === 1)
+      yield execute(
+        frame,
+        `import { validate, install } from 'velaros:features';
+         const input = { path: 'example.md' };
+         const definition = await validate(input);
+         const feature = await install(input);
+         console.log(definition.source + ':' + feature.installed);`
+      )
+    else if (call === 3)
+      yield execute(
+        frame,
+        `import { list, load } from 'velaros:features';
+         const [feature] = await list();
+         console.log((await load({ id: feature.id })).instructions);`
+      )
+    else yield done(frame)
+    yield { type: 'finish', reason: 'stop' }
+  })
+  await writeFile(
+    join(f.workspace, 'example.md'),
+    '---\nname: example\ndescription: Example Feature\n---\nExample instructions for Workbench.\n'
+  )
+  const installing = f.runtime.submit(f.sink, f.request('Install the local test Feature'))
+  await installing.accepted
+  const confirmation = await pendingConfirmation(f)
+  await f.runtime.answer({ projectRoot: f.workspace, sessionId: 'session-1' }, confirmation.id, {
+    approved: true,
+  })
+  await installing.completed
+  assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-3)))
+  assert.match(JSON.stringify(f.frames[1]), /markdown:true/u)
+  await f.runtime.submit(f.sink, f.request('Load the installed Feature')).completed
+  assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-3)))
+  assert.match(JSON.stringify(f.frames[3]), /Example instructions for Workbench/u)
 })
 
 test('host image capability delivers project images and enforces the project path boundary', {
@@ -741,12 +786,12 @@ test('queries project diagnostics and imports code tools directly in a regular r
   assert.match(observed, /FORMATTED:const n: number = 42/u)
 })
 
-test('workspace sandbox denies native writes outside the project', {
+test('access scope controls native writes outside the project', {
   timeout: 30_000,
 }, async (t) => {
   let outside
   const f = await fixture(t, async function* (frame, _signal, call) {
-    if (call === 1)
+    if (call % 2 === 1)
       yield execute(
         frame,
         `// 检查项目写入边界\nimport {writeFile} from 'node:fs/promises';await writeFile(${JSON.stringify(outside)},'outside');`
@@ -755,7 +800,7 @@ test('workspace sandbox denies native writes outside the project', {
     yield { type: 'finish', reason: 'stop' }
   })
   outside = join(bundleDirectory, 'sandbox-outside.txt')
-  await f.runtime.submit(f.sink, f.request('写入边界', { sandbox: true })).completed
+  await f.runtime.submit(f.sink, f.request('写入边界', { accessScope: 'project' })).completed
   await assert.rejects(stat(outside), { code: 'ENOENT' })
   assert(
     f.events.some(
@@ -763,6 +808,17 @@ test('workspace sandbox denies native writes outside the project', {
     )
   )
   assert.match(JSON.stringify(f.frames[0]), /workspace-write sandbox/u)
+  const changedScope = f.runtime.submit(f.sink, f.request('尝试切换范围', { accessScope: 'local' }))
+  await assert.rejects(changedScope.accepted, /请新建会话/u)
+  await assert.rejects(changedScope.completed, /请新建会话/u)
+  assert.equal(f.frames.length, 2)
+
+  await f.runtime.submit(
+    f.sink,
+    f.request('本机写入', { sessionId: 'session-local', accessScope: 'local' })
+  ).completed
+  assert.equal(await readFile(outside, 'utf8'), 'outside')
+  assert.match(JSON.stringify(f.frames[2]), /full local access/u)
 })
 
 test('reports context compression while the maintenance model is running', async (t) => {
@@ -996,7 +1052,10 @@ test('provides enabled IDE instructions and delivers a pause to the next run', {
   const current = JSON.parse(await old.get(session, binding.objectId))
   const previous = JSON.stringify({
     ...current,
-    modules: current.modules.filter((module) => module.moduleId !== 'velaros:workbench'),
+    modules: current.modules.filter(
+      (module) =>
+        !['velaros:workbench', 'velaros:sandbox', 'velaros:features'].includes(module.moduleId)
+    ),
   })
   const previousId = await old.put(session, previous)
   assert.ok(

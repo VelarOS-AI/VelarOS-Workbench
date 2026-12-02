@@ -45,7 +45,10 @@ void describe('pre-split Workbench shell parity', () => {
     assert.match(panel, /childrenByPath=\{childrenByPath\}/)
     assert.doesNotMatch(panel, /treeRootEntries/)
     assert.doesNotMatch(row, /treeRootActionButton/)
-    assert.match(styles, /\.filePanelProjectHeader[\s\S]*flex:\s*0 0 35px[\s\S]*height:\s*35px/)
+    assert.match(
+      styles,
+      /\.filePanelProjectHeader\s*\{[^}]*--file-panel-header-height:\s*calc\(var\(--workbench-tab-height, 35px\) \+ 1px\);[^}]*flex:\s*0 0 var\(--file-panel-header-height\);[^}]*height:\s*var\(--file-panel-header-height\);/
+    )
     assert.match(shellStyles, /--workbench-tab-height:\s*35px/)
     assert.equal(shellStyles.match(/--workbench-tab-height:/g)?.length, 1)
     // 搜索表单就在项目面板里、标题栏下面，不挪进标题栏；表单随搜索面板按需加载。
@@ -141,7 +144,12 @@ void describe('pre-split Workbench shell parity', () => {
       topStyles,
       /\.gitBranchMenuList[\s\S]*max-height:\s*var\(--topbar-panel-list-max-height\)/
     )
-    assert.match(topStyles, /\.gitBranchCreateDialog[\s\S]*max-width:\s*min\(340px/)
+    assert.match(control, /<DialogContent className=\{styles\.gitBranchCreateDialog\}>/)
+    const globalStyles = readSource('src/renderer/src/styles/index.css')
+    assert.match(
+      globalStyles,
+      /\.velar-dialog-content,[^{]*\{\s*width:\s*min\(420px, calc\(100vw - 24px\)\);/
+    )
     assert.doesNotMatch(topStyles, /\.gitSync/)
     // Workbench 键位方案里的默认键。
     assert.match(shortcuts, /workbench: \{[\s\S]*?'toggle-changes': 'Mod\+Shift\+G',/)
@@ -520,7 +528,7 @@ void describe('pre-split Workbench shell parity', () => {
 
     assert.match(
       globalStyles,
-      /\.velar-select-content\[data-state='closed'\][\s\S]*animation:\s*none/
+      /\.velar-select-content\[data-state=["']closed["']\][\s\S]*animation:\s*none/
     )
   })
 

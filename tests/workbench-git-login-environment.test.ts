@@ -18,10 +18,13 @@ void describe('Workbench Git runs in the login-shell environment', () => {
     assert.equal(entry.match(/createShellEnvironment\(/gu)?.length, 1)
     assert.match(
       entry,
-      /createDefaultWorkbenchMainCapabilityProviders\([\s\S]*?\(\) => shellEnvironment\.getEnvironment\(\)\n\s*\)/u
+      /createDefaultWorkbenchMainCapabilityProviders\([\s\S]*?\(\) => shellEnvironment\.getEnvironment\(\),\s*workbenchSystemProxy\.environmentFor\s*\)/u
     )
     assert.match(entry, /new WorkbenchShellHostRegistry\(shellEnvironment,/u)
-    assert.match(providers, /new WorkbenchGitService\(\{ environment: loginEnvironment \}\)/u)
+    assert.match(
+      providers,
+      /new WorkbenchGitService\(\{\s*environment: loginEnvironment,\s*proxyEnvironment: gitProxyEnvironment,/u
+    )
     // 探针给服务一份固定的环境，不看这台机器的 shell 配置和全局 git 配置。
     assert.match(probe, /new WorkbenchGitService\(\{ environment: [\s\S]*?ProbeGitEnvironment/u)
   })

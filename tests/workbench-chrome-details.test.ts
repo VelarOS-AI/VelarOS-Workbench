@@ -122,15 +122,15 @@ void describe('Workbench window and chat chrome details', () => {
     assert.match(presentation, /data-mac-title-inset=\{macTitleInset && !windowFullScreen\}/u)
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset='true'\] \.workbenchSettingsHeader \{\n\s*padding-left: 76px;/u
+      /\[data-mac-title-inset=["']true["']\]\s+\.workbenchSettingsHeader\s*\{\s*padding-left: 76px;/u
     )
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset='true'\] \.leftToolRailColumn \{\n\s*padding-top: 36px;/u
+      /\[data-mac-title-inset=["']true["']\]\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
     )
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset='true'\]\s+\.embeddedKernelRoot\[data-file-panel-open='false'\]\s+\.editorTabBar \{\n\s*padding-left: calc\(76px - var\(--workbench-left-rail-width\)\);/u
+      /\[data-mac-title-inset=["']true["']\]\s+\.embeddedKernelRoot\[data-file-panel-open=["']false["']\]\s+\.editorTabBar\s*\{\s*padding-left: calc\(76px - var\(--workbench-left-rail-width\)\);/u
     )
   })
 
@@ -196,7 +196,7 @@ void describe('Workbench window and chat chrome details', () => {
 
     // 文件历史使用独立原生窗口；内容头部不重复实现窗口关闭与拖拽区。
     assert.doesNotMatch(editorPanel, /<FileHistoryView|fileHistoryMode/u)
-    assert.match(editorPanel, /velarosWorkbenchHistoryWindow\.open/u)
+    assert.match(editorPanel, /velarosWorkbenchHistoryWindow\s*\.open/u)
     assert.match(
       readSource('src/renderer/src/app/StandaloneWorkbenchHistoryWindow.tsx'),
       /<FileHistoryView/u
@@ -243,10 +243,13 @@ void describe('Workbench window and chat chrome details', () => {
     // 按钮去阴影仍是两个类的分量（发送按钮有内容时的投影照旧压住），只给原语同分量的聚焦环与分段控件选中项的
     // 悬停投影让路；标签 / 面板里两个类的那组也不压阴影，带子选择器或元素名、特异性更高的那组一直连聚焦环一起
     // 压掉，保持原样。
-    assert.match(settingsStyles, /\n\.root \[data-slot='button'\] \{\n\s*transform: none;\n\}/u)
     assert.match(
       settingsStyles,
-      /\n\.root\s+:global\(\[data-slot='button'\]:where\(:not\(:focus-visible, \.velar-segmented-control-active:hover\)\)\) \{\n\s*box-shadow: none;\n\}/u
+      /\.root\s+\[data-slot=["']button["']\]\s*\{\s*transform: none;\s*\}/u
+    )
+    assert.match(
+      settingsStyles,
+      /\.root\s+:global\(\s*\[data-slot=["']button["']\]:where\(:not\(:focus-visible,\s*\.velar-segmented-control-active:hover\)\)\s*\)\s*\{\s*box-shadow: none;\s*\}/u
     )
     const primitives = 'node_modules/@velaros-ai/ui/dist/styles/components/primitives'
     assert.match(
@@ -276,11 +279,11 @@ void describe('Workbench window and chat chrome details', () => {
     )
     assert.match(
       chatStyles,
-      /\.workbenchChatBody :global\(\.velar-paragraph\)\[class\*='_textContent'\] \{\n\s*line-height: var\(--ui-line-default\);/u
+      /\.workbenchChatBody\s+:global\(\.velar-paragraph\)\[class\*=["']_textContent["']\]\s*\{\s*line-height: var\(--ui-line-default\);/u
     )
     assert.match(
       chatStyles,
-      /\.workbenchChatBody :global\(\.velar-stack-gap-lg\)\[class\*='_messageListInnerSide'\] \{\n\s*gap: var\(--ui-space-4\);/u
+      /\.workbenchChatBody\s+:global\(\.velar-stack-gap-lg\)\[class\*=["']_messageListInnerSide["']\]\s*\{\s*gap: var\(--ui-space-4\);/u
     )
   })
 
@@ -329,8 +332,11 @@ void describe('Workbench window and chat chrome details', () => {
 
     assert.match(indicator, /<span className=\{styles\.gauge\}>\s*<ChatContextUsageGauge/u)
     assert.match(styles, /\.gauge \{\n\s*display: contents;/u)
-    assert.match(styles, /\.gauge \[class\*='_iconRing'\] \{\n\s*box-shadow: none;/u)
-    assert.match(styles, /\.gauge \[class\*='_iconOnly'\] \{\n\s*border-color: transparent;/u)
+    assert.match(styles, /\.gauge\s+\[class\*=["']_iconRing["']\]\s*\{\s*box-shadow: none;/u)
+    assert.match(
+      styles,
+      /\.gauge\s+\[class\*=["']_iconOnly["']\]\s*\{\s*border-color: transparent;/u
+    )
     // 覆写要命中的那圈描边确实还画在共享包的 `.iconRing` 上，类名按 `velar_<哈希>_<local>` 生成。
     // 规则体里嵌着 @supports 块：只在顶层右花括号（行首的 `}`）之前找。
     assert.match(sharedGauge, /\n\.iconRing \{(?:(?!\n\}).)*?box-shadow: inset 0 0 0 1px/su)
@@ -355,7 +361,7 @@ void describe('Workbench window and chat chrome details', () => {
     // 与它那条 22px 网格列同宽，卡片不再另外钉尺寸。
     assert.match(
       styles,
-      /\.root \[class\*='_fileButton'\] \{\n\s*min-height: 30px;\n\s*padding-block: 4px;/u
+      /\.root\s+\[class\*=["']_fileButton["']\]\s*\{\s*min-height: 30px;\s*padding-block: 4px;/u
     )
     assert.doesNotMatch(styles, /_fileExpandButton/u)
     assert.match(

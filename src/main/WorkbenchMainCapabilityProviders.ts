@@ -1,3 +1,4 @@
+import type { WorkbenchProxyEnvironment } from './model/WorkbenchSystemHttpTransport'
 import { WorkbenchChatRunChangeStore } from './workspace/git/WorkbenchChatRunChanges'
 import { WorkbenchGitService } from './workspace/git/WorkbenchGitService'
 import { WorkbenchLanguageServiceWorkerClient } from './workspace/language/LanguageServiceWorkerClient'
@@ -37,7 +38,8 @@ export function createDefaultWorkbenchMainCapabilityProviders(
   /**
    * 登录 shell 的环境：Git 命令连同它跑的提交钩子、git-lfs 都跑在里面。
    */
-  loginEnvironment: () => Promise<NodeJS.ProcessEnv>
+  loginEnvironment: () => Promise<NodeJS.ProcessEnv>,
+  gitProxyEnvironment: WorkbenchProxyEnvironment
 ): WorkbenchMainCapabilityProviders {
   const language = new WorkbenchLanguageServiceWorkerClient()
   const parts = createWorkbenchAppParts(dataRootDir, { ...dependencies, loginEnvironment })
@@ -56,7 +58,10 @@ export function createDefaultWorkbenchMainCapabilityProviders(
   return {
     parts,
     fileSystem: new WorkbenchProjectFileSystem(),
-    git: new WorkbenchGitService({ environment: loginEnvironment }),
+    git: new WorkbenchGitService({
+      environment: loginEnvironment,
+      proxyEnvironment: gitProxyEnvironment,
+    }),
     chatRunChanges: new WorkbenchChatRunChangeStore(() =>
       parts.storagePaths.getChatRunChangesDir()
     ),

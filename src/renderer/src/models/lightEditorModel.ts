@@ -2,6 +2,7 @@ import { toOptional } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { Result } from '@velaros-ai/velaros/core/result'
 
+import type { WorkbenchReadFileResult } from '@shared/contracts/workbench'
 import type { WorkbenchTextEncoding, WorkbenchTextEol } from '@shared/workbenchTextFormat'
 
 import {
@@ -17,6 +18,10 @@ export const EMPTY_LIGHT_EDITOR_PROJECT_CONTEXT_INDEX: WorkbenchProjectContextIn
   symbols: [],
   loadedDirectoryCount: 0,
   indexedFileCount: 0,
+}
+
+export function buildLightTabFromReadFile(file: WorkbenchReadFileResult): WorkbenchLightEditorTab {
+  return { ...file, id: `${file.projectRoot}\0${file.path}` }
 }
 
 export async function saveLightEditorTab(

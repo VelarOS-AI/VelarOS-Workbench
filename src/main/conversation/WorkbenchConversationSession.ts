@@ -44,7 +44,7 @@ import {
   WorkbenchAgentActions,
   WorkbenchAgentFailure,
 } from '../../shared/workbenchAgent'
-import type { WorkbenchConversationCapability } from '../../shared/workbenchConversation'
+import { DefaultWorkbenchAccessScope } from '../../shared/workbenchConversation'
 import {
   createWorkbenchAgentModule,
   WorkbenchAgentModuleId,
@@ -57,12 +57,16 @@ import { LoginConfirmation, WorkbenchCapabilityConfirmation } from './Conversati
 import { createWorkbenchConsoleModule } from './WorkbenchConsoleModule'
 import {
   bindWorkbenchConversationExecution,
-  migrateWorkbenchAgentModuleBinding,
+  migrateWorkbenchModuleBinding,
   readWorkbenchConversationExecution,
   WorkbenchConversationContextFileName,
 } from './WorkbenchConversationBinding'
 import { createWorkbenchConversationProject } from './WorkbenchConversationProject'
 import { workbenchProjectWorkflow } from './WorkbenchConversationRules'
+import {
+  createWorkbenchFeatureLibrary,
+  createWorkbenchFeatureModule,
+} from './WorkbenchFeatureLibrary'
 import type {
   ConversationControlHandle,
   ConversationControlOptions,
@@ -94,8 +98,11 @@ export interface WorkbenchConversationSessionApi {
 
 /** 项目会话按需发现与调用代码能力；标准 Node 进程和后台任务由应用宿主持有。 */
 export class WorkbenchConversationSession implements WorkbenchConversationSessionApi {
+  private featureLibrary?: ReturnType<typeof createWorkbenchFeatureLibrary>
+
   public constructor(
     private readonly shells: WorkbenchShellHostRegistryApi,
+    private readonly featureDirectory: string,
     private readonly nodeExecutable?: string,
     private readonly nodePackagesDirectory?: string
   ) {}
@@ -103,11 +110,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
   public async open(options: ConversationWorkspaceOptions): Promise<ConversationWorkspaceHandle> {
     options.signal.throwIfAborted()
     const root = options.workspace
-    const sandbox = options.sandbox ?? false
-    const enabled = {
-      workbenchAgent: options.workbenchAgentEnabled === true,
-      crossProjectEdits: options.crossProjectEdits === true && !sandbox,
-    }
+    const accessScope = options.accessScope ?? DefaultWorkbenchAccessScope
+    const sandbox = accessScope === 'project'
+    let workbenchAgentEnabled = options.workbenchAgentEnabled === true
     let session: VelarosSession | undefined
     let runtime: VelarosRuntime | undefined
     let storage: ReturnType<typeof localContextStorage> | undefined
@@ -135,40 +140,34 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       options.confirmationMode === 'never-ask' && detail !== LoginConfirmation
         ? { approved: true, message: null }
         : requestApproval(message, signal, detail)
-    const capabilityRequests = new Map<WorkbenchConversationCapability, Promise<ApprovalDecision>>()
-    const requestCapability = async (
-      capability: WorkbenchConversationCapability,
-      message: string,
-      signal: AbortSignal
-    ): Promise<string | null> => {
+    let workbenchAgentApproval: Promise<ApprovalDecision> | undefined
+    const requestWorkbenchAgent = async (signal: AbortSignal): Promise<string | null> => {
       signal.throwIfAborted()
-      if (enabled[capability]) return null
-      let pending = capabilityRequests.get(capability)
-      if (!pending) {
-        pending = requestApproval(message, options.signal, WorkbenchCapabilityConfirmation).then(
-          (decision) => {
-            if (decision.approved) {
-              options.signal.throwIfAborted()
-              enabled[capability] = true
-              options.enableCapability?.(capability)
-            }
-            return decision
-          }
-        )
-        capabilityRequests.set(capability, pending)
-      }
-      const decision = await pending
+      if (workbenchAgentEnabled) return null
+      workbenchAgentApproval ??= requestApproval(
+        workbenchMainText('conversation.ideControlRequest'),
+        options.signal,
+        WorkbenchCapabilityConfirmation
+      ).then((decision) => {
+        if (decision.approved) {
+          options.signal.throwIfAborted()
+          workbenchAgentEnabled = true
+          options.enableCapability?.('workbenchAgent')
+        }
+        return decision
+      })
+      const decision = await workbenchAgentApproval
       signal.throwIfAborted()
       if (decision.approved) return null
-      const refusal = workbenchMainText(
-        capability === 'workbenchAgent'
-          ? 'conversation.ideControlDenied'
-          : 'conversation.crossProjectDenied'
-      )
+      const refusal = workbenchMainText('conversation.ideControlDenied')
       return decision.message ? `${refusal}\n${decision.message}` : refusal
     }
-    const confirm = async (message: string, signal: AbortSignal): Promise<void> => {
-      const decision = await decide(message, signal)
+    const confirm = async (
+      message: string,
+      signal: AbortSignal,
+      detail?: ToolConfirmationDecisionOptions
+    ): Promise<void> => {
+      const decision = await decide(message, signal, detail)
       if (!decision.approved)
         throw new AppError(
           'PERMISSION',
@@ -220,19 +219,32 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         output: options.showCommandOutput,
       })
+      const crossProjectApprovals = new Map<string, Promise<ApprovalDecision>>()
+      const authorizeCrossProject = async (target: string, signal: AbortSignal): Promise<void> => {
+        signal.throwIfAborted()
+        let approval = crossProjectApprovals.get(target)
+        if (!approval) {
+          approval = requestApproval(
+            workbenchMainText('conversation.crossProjectRequest', { path: target }),
+            options.signal,
+            WorkbenchCapabilityConfirmation
+          )
+          crossProjectApprovals.set(target, approval)
+        }
+        const decision = await approval
+        signal.throwIfAborted()
+        if (!decision.approved) {
+          const refusal = workbenchMainText('conversation.crossProjectDenied')
+          throw new AppError(
+            'PERMISSION',
+            decision.message ? `${refusal}\n${decision.message}` : refusal
+          )
+        }
+      }
       project = await createWorkbenchConversationProject(
         root,
         options.dataDir,
-        async (target, signal) => {
-          if (sandbox)
-            throw new AppError('PERMISSION', workbenchMainText('conversation.crossProjectSandbox'))
-          const refusal = await requestCapability(
-            'crossProjectEdits',
-            workbenchMainText('conversation.crossProjectRequest', { path: target }),
-            signal
-          )
-          if (refusal) throw new AppError('PERMISSION', refusal)
-        },
+        sandbox ? undefined : authorizeCrossProject,
         {
           resizeImage: options.resizeImage,
           readAttachment: (id, original, call) => {
@@ -240,10 +252,35 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
               throw new AppError('PERMISSION', '上传图片仅限本会话任务读取')
             return session.readImageAttachment(id, original, call.signal)
           },
+        },
+        {
+          awaitConfirmation: (message, signal, detail) =>
+            confirm(message, signal ?? options.signal, detail),
+          awaitConfirmationDecision: (message, signal, detail) =>
+            decide(message, signal ?? options.signal, detail),
         }
       )
+      const features = createWorkbenchFeatureModule({
+        root,
+        node,
+        confirm,
+        library: () => {
+          this.featureLibrary ??= createWorkbenchFeatureLibrary(
+            this.featureDirectory,
+            executable,
+            this.nodePackagesDirectory,
+            this.shells.host(this.featureDirectory, 'danger-full-access'),
+            node.runtime?.packages ?? []
+          ).catch((error: unknown) => {
+            this.featureLibrary = undefined
+            throw error
+          })
+          return this.featureLibrary
+        },
+      })
       const modules: Array<NonNullable<Parameters<typeof createRuntime>[0]['modules']>[number]> = [
         ...project.modules,
+        features.module,
         createWorkbenchConsoleModule(
           this.shells,
           options.sessionId,
@@ -258,7 +295,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       const { memory, web, browser, sessions } = options
       const callWorkbench: WorkbenchAgentPort['call'] | undefined = options.workbenchAgent
         ? async (method, input, signal, authorize) => {
-            if (!enabled.workbenchAgent && (method === 'watch' || method === 'release'))
+            if (!workbenchAgentEnabled && (method === 'watch' || method === 'release'))
               return {
                 ok: false,
                 error: agentError(
@@ -267,11 +304,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
                 ),
               }
             if (method !== 'discover') {
-              const refusal = await requestCapability(
-                'workbenchAgent',
-                workbenchMainText('conversation.ideControlRequest'),
-                signal
-              )
+              const refusal = await requestWorkbenchAgent(signal)
               if (refusal) return { ok: false, error: agentError('DENIED', refusal) }
             }
             const port = options.workbenchAgent?.()
@@ -425,15 +458,18 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           maxChildren: Number.MAX_SAFE_INTEGER,
         },
         widgets: { show: options.showWidget },
-        prepareSession: memory
-          ? async () => ({ memory: { primary: 'project', scopes: { project: memory } } })
-          : undefined,
+        prepareSession: async ({ sessionId }) => ({
+          node: await features.prepare(sessionId),
+          memory: memory ? { primary: 'project', scopes: { project: memory } } : undefined,
+        }),
         authorize: async (invocation, descriptor, signal) => {
           options.signal.throwIfAborted()
           if (descriptor.effects !== 'write') return
           if (
             options.confirmationMode === 'ask-every-time' &&
-            ProjectWritingModules.includes(invocation.binding.moduleId)
+            (ProjectWritingModules.includes(invocation.binding.moduleId) ||
+              (invocation.binding.moduleId === 'velaros:sandbox' &&
+                invocation.operation === 'apply'))
           )
             await confirm(
               `${invocation.binding.moduleId}.${invocation.operation}\n${JSON.stringify(invocation.input)}`,
@@ -455,8 +491,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
             use: { module: WorkbenchAgentModuleId, operation: 'invoke' },
             guidance:
               language === 'zh'
-                ? `单步用 invoke，多步用 run，具体参数从模块示例或 discover 查阅。${enabled.workbenchAgent ? '本轮 IDE 控制已启用。' : '第一个操作会请求聊天批准。'}`
-                : `Use invoke for one action and run for related actions. See the module example or discover for arguments. ${enabled.workbenchAgent ? 'IDE control is enabled.' : 'The first action requires approval in chat.'}`,
+                ? `单步用 invoke，多步用 run，具体参数从模块示例或 discover 查阅。${workbenchAgentEnabled ? '本轮 IDE 控制已启用。' : '第一个操作会请求聊天批准。'}`
+                : `Use invoke for one action and run for related actions. See the module example or discover for arguments. ${workbenchAgentEnabled ? 'IDE control is enabled.' : 'The first action requires approval in chat.'}`,
             resources: Object.entries(WorkbenchAgentActions).map(([id, action]) => ({
               id,
               summary: action.summary,
@@ -465,12 +501,12 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           },
         ])
       options.signal.throwIfAborted()
-      await migrateWorkbenchAgentModuleBinding(
+      await migrateWorkbenchModuleBinding(
         storage,
         runtime,
         options.sessionId,
         binding,
-        WorkbenchAgentModuleId,
+        [WorkbenchAgentModuleId, 'velaros:sandbox', 'velaros:features'],
         options.signal
       )
       session = await runtime.openSession(options.sessionId)
