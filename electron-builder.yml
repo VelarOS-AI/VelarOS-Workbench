@@ -13,6 +13,7 @@ files:
   - "!node_modules/@velaros-ai/**/*.{ts,tsx,mts,cts,tsbuildinfo}"
   - "!node_modules/@velaros-ai/**/{test,tests,spec,fixtures}/**/*"
   - "!node_modules/@velaros-ai/**/*.{test,spec}.{js,mjs,cjs}"
+  - "!node_modules/@velaros-ai/velaros/execution/native/**/*"
   - "!node_modules/gpt-tokenizer/cjs/**/*"
   - "!node_modules/gpt-tokenizer/data/**/*"
   - "!node_modules/gpt-tokenizer/dist/**/*"
@@ -28,7 +29,6 @@ asar: true
 asarUnpack:
   - node_modules/@lydell/**
   - node_modules/node-*/bin/node*
-  - node_modules/@velaros-ai/velaros/execution/native/win32-*/velaros-process-host.exe
 artifactName: VelarOS-Workbench-${version}-${os}-${arch}.${ext}
 afterPack: ./scripts/release/verifyPackagedWorkbench.mjs
 
@@ -81,6 +81,11 @@ dmg:
 
 win:
   icon: resources/icons/icon.ico
+  extraResources:
+    - from: node_modules/@velaros-ai/velaros/execution/native/win32-${arch}
+      to: windows-execution
+      filter:
+        - velaros-process-host.exe
   target:
     - zip
     - nsis

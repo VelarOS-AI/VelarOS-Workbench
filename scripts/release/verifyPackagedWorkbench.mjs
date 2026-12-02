@@ -133,7 +133,21 @@ async function verifyPackagedWorkbench({
 }) {
   const paths = resolvePackagedWorkbenchPaths(appOutDir, platformName)
   await waitForPackagedApp(paths.appArchive)
-  if (platformName === 'win32') await verifyWindowsX64Executable(appOutDir)
+  if (platformName === 'win32') {
+    await verifyWindowsX64Executable(appOutDir)
+    const filename = 'velaros-process-host.exe'
+    const source = path.join(
+      projectDir,
+      'node_modules/@velaros-ai/velaros/execution/native',
+      `win32-${architecture ?? 'x64'}`,
+      filename
+    )
+    const packaged = path.join(paths.resourcesRoot, 'windows-execution', filename)
+    assert(
+      (await readFile(packaged)).equals(await readFile(source)),
+      `Packaged process host differs from the Platform archive: ${packaged}`
+    )
+  }
 
   const workbenchPackage = JSON.parse(await readFile(path.join(projectDir, 'package.json'), 'utf8'))
   if (!workbenchPackage.version) throw new Error('Workbench version is missing')

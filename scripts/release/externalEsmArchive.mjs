@@ -133,6 +133,8 @@ function packageFiles(record) {
   for (const item of publishedFiles) {
     // 打包器可提升捆绑依赖；按 Node 解析路径单独校验包身份和资源。
     if (item === 'node_modules' || item.startsWith('node_modules/')) continue
+    // Windows 进程宿主在目标平台的应用资源目录中单独核对。
+    if (record.name === '@velaros-ai/velaros' && item === 'execution/native') continue
     if (item.includes('*') || item.startsWith('!'))
       throw new Error(`外部平台包发布资源须有明确路径：${record.name} ${item}`)
     const path = resolve(record.root, item)

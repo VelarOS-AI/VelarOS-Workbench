@@ -3,7 +3,7 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
-      "version": "0.4.73",
+      "version": "0.4.74",
       "releasedAt": "2026-12-02",
       "title": { "zh": "模型缓存与对话体验", "en": "Model caching and conversations" },
       "added": { "zh": [], "en": [] },
