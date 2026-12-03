@@ -5,6 +5,7 @@ import { workbenchGitDiffScopeLabel } from '@renderer/models/git/changesPanel.mo
 import {
   buildWorkbenchContentDiffRows,
   buildWorkbenchGitPatchRows,
+  collectWorkbenchDiffChangeAnchors,
   type WorkbenchUnifiedDiffRow,
 } from '@renderer/models/git/workbenchGitDiffModel'
 import {
@@ -117,8 +118,8 @@ export function GitDiffEditorPanel({
     () => (textPreview ? buildPreviewRows(textPreview, patch) : []),
     [patch, textPreview]
   )
-  const changedLineCount = useMemo(
-    () => diffRows.filter((row) => row.kind === 'addition' || row.kind === 'deletion').length,
+  const changeBlockCount = useMemo(
+    () => collectWorkbenchDiffChangeAnchors(diffRows).length,
     [diffRows]
   )
   /** 正在处理的那一块（从 0 起）。 */
@@ -227,7 +228,7 @@ export function GitDiffEditorPanel({
   useEffect(() => {
     if (
       !focusFirstChangeRequestId ||
-      !changedLineCount ||
+      !changeBlockCount ||
       appliedFocusRequestRef.current === focusFirstChangeRequestId
     )
       return
@@ -237,7 +238,7 @@ export function GitDiffEditorPanel({
       appliedFocusRequestRef.current = focusFirstChangeRequestId
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [changedLineCount, focusFirstChangeRequestId])
+  }, [changeBlockCount, focusFirstChangeRequestId])
   return (
     <section className={styles.diffViewerPanel}>
       <div className={styles.diffViewerToolbar}>
@@ -255,7 +256,7 @@ export function GitDiffEditorPanel({
               <IconButton
                 variant="ghost"
                 size="icon-sm"
-                disabled={!changedLineCount}
+                disabled={!changeBlockCount}
                 label={t('workbench.gitDiffPrevious')}
                 title={t('workbench.gitDiffPrevious')}
                 onClick={() => diffViewRef.current?.goToChange(-1)}
@@ -265,7 +266,7 @@ export function GitDiffEditorPanel({
               <IconButton
                 variant="ghost"
                 size="icon-sm"
-                disabled={!changedLineCount}
+                disabled={!changeBlockCount}
                 label={t('workbench.gitDiffNext')}
                 title={t('workbench.gitDiffNext')}
                 onClick={() => diffViewRef.current?.goToChange(1)}
@@ -274,7 +275,7 @@ export function GitDiffEditorPanel({
               </IconButton>
             </div>
             <Paragraph spacing="none" className={styles.diffViewerSummary}>
-              {t('workbench.gitDiffChangeSummary', { count: changedLineCount })}
+              {t('workbench.gitDiffChangeSummary', { count: changeBlockCount })}
             </Paragraph>
           </div>
         )}
