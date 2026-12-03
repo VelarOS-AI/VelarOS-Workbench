@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import * as nodeFs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -58,6 +59,74 @@ interface WindowsUpdateTask {
   readonly restart: boolean
 }
 
+type WindowsUpdateLocation = Pick<
+  WindowsArchiveUpdaterOptions,
+  'appId' | 'executable' | 'userDataDirectory'
+>
+
+function recordRelaunch(task: WindowsUpdateTask, paths: readonly string[]): void {
+  const file = join(task.helperDirectory, 'relaunch.json')
+  const requestedPaths = new Set(paths)
+  if (existsSync(file)) {
+    const request: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (
+      !isPlainObject(request) ||
+      request.jobId !== task.jobId ||
+      !Array.isArray(request.paths) ||
+      !request.paths.every((path) => isString(path) && isAbsolute(path))
+    )
+      throw new AppError('SECURITY', 'Invalid Windows update relaunch request.')
+    for (const path of request.paths) requestedPaths.add(path)
+  }
+  writeTextFileAtomicallySync(
+    file,
+    JSON.stringify({ jobId: task.jobId, paths: [...requestedPaths] })
+  )
+}
+
+/** A new primary instance must release its executable while the update helper is replacing it. */
+export function deferWindowsStartupDuringUpdate(
+  location: WindowsUpdateLocation,
+  paths: readonly string[]
+): boolean {
+  try {
+    const task = readTaskOwner(
+      JSON.parse(
+        readFileSync(join(location.userDataDirectory, 'windows-update-owner.json'), 'utf8')
+      ),
+      location
+    )
+    if (task.pid === process.pid) return false
+    const ready: unknown = JSON.parse(
+      readFileSync(join(task.helperDirectory, `observer-ready-${task.jobId}.json`), 'utf8')
+    )
+    if (
+      !isPlainObject(ready) ||
+      ready.jobId !== task.jobId ||
+      typeof ready.workerPid !== 'number' ||
+      !Number.isSafeInteger(ready.workerPid) ||
+      ready.workerPid <= 0 ||
+      ready.workerPid === process.pid
+    )
+      return false
+    const terminal = join(task.helperDirectory, 'terminal.json')
+    if (
+      existsSync(terminal) ||
+      existsSync(join(task.helperDirectory, `observer-error-${task.jobId}.json`)) ||
+      existsSync(join(task.helperDirectory, `observer-stop-${task.jobId}.json`))
+    )
+      return false
+    process.kill(ready.workerPid, 0)
+    recordRelaunch(task, paths)
+    return !existsSync(terminal)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT' && code !== 'ESRCH')
+      Log.tag('WindowsArchiveUpdater').caught('Could not defer startup to the update helper', error)
+    return false
+  }
+}
+
 /** Windows 更新下载 ZIP，由应用目录外的独立进程完成替换。 */
 export class WindowsArchiveUpdater extends AppUpdater {
   readonly #executor = new ElectronHttpExecutor((auth, callback) =>
@@ -65,12 +134,13 @@ export class WindowsArchiveUpdater extends AppUpdater {
   )
   #worker?: WindowsUpdateWorker
   #installing = false
+  #recoveryOperation?: Promise<void>
   readonly #preparationListeners = new Set<(progress: WorkbenchUpdatePreparationProgress) => void>()
   public readonly recovery: Promise<void>
 
   public constructor(private readonly options: WindowsArchiveUpdaterOptions) {
     super(undefined)
-    this.recovery = this.#readPreviousResult()
+    this.recovery = this.#recoverPreviousUpdate()
   }
 
   public deferRelaunch(execPath: string, paths: readonly string[]): boolean {
@@ -81,10 +151,7 @@ export class WindowsArchiveUpdater extends AppUpdater {
 
     try {
       // will-quit 不等待异步操作。更新助手在父进程退出后读取启动请求。
-      writeTextFileAtomicallySync(
-        join(worker.task.helperDirectory, 'relaunch.json'),
-        JSON.stringify({ jobId: worker.task.jobId, paths })
-      )
+      recordRelaunch(worker.task, paths)
       return true
     } catch (error) {
       Log.tag('WindowsArchiveUpdater').caught('Could not pass relaunch to the update helper', error)
@@ -137,8 +204,8 @@ export class WindowsArchiveUpdater extends AppUpdater {
   }
 
   async #prepare(archive: string, version: string, sha512: string): Promise<void> {
-    await this.recovery
     await this.cancelPreparedUpdate()
+    await this.#recoverPreviousUpdate()
     const jobId = randomUUID()
     // Windows can expose TEMP through an 8.3 alias; validate the physical helper path.
     const helperDirectory = join(await realpath(tmpdir()), `velaros-update-helper-${jobId}`)
@@ -408,6 +475,15 @@ export class WindowsArchiveUpdater extends AppUpdater {
     }
   }
 
+  #recoverPreviousUpdate(): Promise<void> {
+    if (!this.#recoveryOperation) {
+      this.#recoveryOperation = this.#readPreviousResult().finally(() => {
+        this.#recoveryOperation = undefined
+      })
+    }
+    return this.#recoveryOperation
+  }
+
   async #readPreviousResult(): Promise<void> {
     await this.#retryCompletedCleanups()
     const ownerFile = join(this.options.userDataDirectory, 'windows-update-owner.json')
@@ -420,18 +496,23 @@ export class WindowsArchiveUpdater extends AppUpdater {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
         throw error
       }
-      task = this.#readTaskOwner(owner)
+      task = readTaskOwner(owner, this.options)
       const resultFile = join(
         this.options.userDataDirectory,
         `windows-update-result-${task.jobId}.json`
       )
       let result: unknown
-      try {
-        result = JSON.parse(await readFile(resultFile, 'utf8'))
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-          throw new AppError('CONFLICT', 'Windows update completion has not been recorded yet.')
-        throw error
+      for (let attempt = 0; ; attempt++) {
+        try {
+          result = JSON.parse(await readFile(resultFile, 'utf8'))
+          break
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+          // The replacement may already be runnable while the observer is publishing its receipt.
+          if (attempt === 10 || !existsSync(join(task.helperDirectory, 'terminal.json')))
+            throw new AppError('CONFLICT', 'Windows update completion has not been recorded yet.')
+          await TimerScope.sleep(100, { label: 'WindowsArchiveUpdater.receipt' })
+        }
       }
       if (
         !isPlainObject(result) ||
@@ -521,7 +602,7 @@ export class WindowsArchiveUpdater extends AppUpdater {
         const record: unknown = JSON.parse(await readFile(file, 'utf8'))
         if (!isPlainObject(record) || record.schema !== 1 || record.completed !== true)
           throw new AppError('SECURITY', 'Invalid completed update cleanup record.')
-        const task = this.#readTaskOwner(record.task)
+        const task = readTaskOwner(record.task, this.options)
         if (name !== `windows-update-cleanup-${task.jobId}.json`)
           throw new AppError('SECURITY', 'Mismatched update cleanup record.')
         await this.#cleanupCompletedTask(task, file)
@@ -533,64 +614,58 @@ export class WindowsArchiveUpdater extends AppUpdater {
       }
     }
   }
+}
 
-  #readTaskOwner(value: unknown): WindowsUpdateTask {
-    if (
-      !isPlainObject(value) ||
-      value.schema !== 1 ||
-      !isString(value.jobId) ||
-      !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(value.jobId) ||
-      value.appId !== this.options.appId ||
-      value.appDir !== dirname(this.options.executable) ||
-      value.executable !== basename(this.options.executable) ||
-      value.userDataDir !== this.options.userDataDirectory ||
-      !isString(value.helperDirectory) ||
-      !isAbsolute(value.helperDirectory) ||
-      basename(value.helperDirectory) !== `velaros-update-helper-${value.jobId}` ||
-      value.workRoot !==
-        join(dirname(dirname(this.options.executable)), `.velaros-update-${value.jobId}`) ||
-      !isString(value.archive) ||
-      !isAbsolute(value.archive) ||
-      !isString(value.version) ||
-      !isString(value.sha512) ||
-      typeof value.pid !== 'number' ||
-      !Number.isSafeInteger(value.pid) ||
-      value.pid <= 0 ||
-      !isBoolean(value.restart)
-    )
-      throw new AppError('SECURITY', 'Invalid Windows update task owner.')
-    const helperDirectory = value.helperDirectory
-    const workRoot = join(
-      dirname(dirname(this.options.executable)),
-      `.velaros-update-${value.jobId}`
-    )
-    for (const directory of [helperDirectory, workRoot]) {
-      for (const protectedDirectory of [
-        dirname(this.options.executable),
-        this.options.userDataDirectory,
-      ]) {
-        const path = relative(directory, protectedDirectory)
-        if (path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)))
-          throw new AppError(
-            'SECURITY',
-            'Windows update cleanup would include application or user data.'
-          )
-      }
+function readTaskOwner(value: unknown, location: WindowsUpdateLocation): WindowsUpdateTask {
+  if (
+    !isPlainObject(value) ||
+    value.schema !== 1 ||
+    !isString(value.jobId) ||
+    !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(value.jobId) ||
+    value.appId !== location.appId ||
+    value.appDir !== dirname(location.executable) ||
+    value.executable !== basename(location.executable) ||
+    value.userDataDir !== location.userDataDirectory ||
+    !isString(value.helperDirectory) ||
+    !isAbsolute(value.helperDirectory) ||
+    basename(value.helperDirectory) !== `velaros-update-helper-${value.jobId}` ||
+    value.workRoot !==
+      join(dirname(dirname(location.executable)), `.velaros-update-${value.jobId}`) ||
+    !isString(value.archive) ||
+    !isAbsolute(value.archive) ||
+    !isString(value.version) ||
+    !isString(value.sha512) ||
+    typeof value.pid !== 'number' ||
+    !Number.isSafeInteger(value.pid) ||
+    value.pid <= 0 ||
+    !isBoolean(value.restart)
+  )
+    throw new AppError('SECURITY', 'Invalid Windows update task owner.')
+  const helperDirectory = value.helperDirectory
+  const workRoot = value.workRoot
+  for (const directory of [helperDirectory, workRoot]) {
+    for (const protectedDirectory of [dirname(location.executable), location.userDataDirectory]) {
+      const path = relative(directory, protectedDirectory)
+      if (path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)))
+        throw new AppError(
+          'SECURITY',
+          'Windows update cleanup would include application or user data.'
+        )
     }
-    return {
-      schema: 1,
-      jobId: value.jobId,
-      appId: this.options.appId,
-      appDir: dirname(this.options.executable),
-      executable: basename(this.options.executable),
-      userDataDir: this.options.userDataDirectory,
-      helperDirectory,
-      workRoot,
-      archive: value.archive,
-      version: value.version,
-      sha512: value.sha512,
-      pid: value.pid,
-      restart: value.restart,
-    }
+  }
+  return {
+    schema: 1,
+    jobId: value.jobId,
+    appId: location.appId,
+    appDir: dirname(location.executable),
+    executable: basename(location.executable),
+    userDataDir: location.userDataDirectory,
+    helperDirectory,
+    workRoot,
+    archive: value.archive,
+    version: value.version,
+    sha512: value.sha512,
+    pid: value.pid,
+    restart: value.restart,
   }
 }

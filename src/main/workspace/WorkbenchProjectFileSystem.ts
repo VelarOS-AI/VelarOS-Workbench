@@ -34,15 +34,17 @@ import {
   type WorkbenchReadImageFileRequest,
   type WorkbenchReadImageFileResult,
 } from '@shared/contracts/workbench'
-import {
-  resolveWorkbenchImageMediaType,
-  type WorkbenchImageMediaType,
-} from '@shared/workbenchImage'
 import { DefaultWorkbenchTextFormat } from '@shared/workbenchTextFormat'
 
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
 import { isPathInsideRoot } from './PathContainmentHelper'
+import {
+  createWorkbenchImagePreview,
+  requireWorkbenchImageMediaType,
+  WorkbenchImageReadMaxBytes,
+  workbenchImageTooLarge,
+} from './WorkbenchImageFile'
 import { readWorkbenchTextFile } from './TextFile'
 import { describeWorkbenchSymlink } from './WorkbenchSymlinks'
 
@@ -50,11 +52,8 @@ const DefaultDirectoryLimit = 1000
 const MaxDirectoryLimit = 5000
 const DefaultReadMaxChars = 300_000
 const MaxReadChars = 1_000_000
-const MaxImageReadBytes = 10 * 1024 * 1024
-const SvgProbeMaxBytes = 64 * 1024
 /** 一次最多核对这么多路径（终端一屏里的路径也用不了这么多）。 */
 const MaxExistingFileChecks = 64
-const PngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 export class WorkbenchProjectFileSystem {
   public async listDirectory(
@@ -206,10 +205,7 @@ export class WorkbenchProjectFileSystem {
     try {
       const projectRoot = await this.resolveProjectRoot(request.projectRoot)
       const filePath = await this.resolveInsideProject(projectRoot, request.path)
-      const mediaType = resolveWorkbenchImageMediaType(filePath)
-      if (!mediaType) {
-        throw new AppError('VALIDATION', workbenchMainText('files.imageUnsupported'))
-      }
+      const mediaType = requireWorkbenchImageMediaType(filePath)
 
       const maxBytes = this.clampImageReadMaxBytes(request.maxBytes)
       const handle = await open(filePath, 'r')
@@ -220,12 +216,7 @@ export class WorkbenchProjectFileSystem {
         if (!fileStats.isFile()) {
           throw new AppError('VALIDATION', workbenchMainText('files.imageTargetNotFile'))
         }
-        if (fileStats.size > maxBytes) {
-          throw new AppError(
-            'VALIDATION',
-            workbenchMainText('files.imageTooLarge', { limit: this.formatByteLimit(maxBytes) })
-          )
-        }
+        if (fileStats.size > maxBytes) throw workbenchImageTooLarge(maxBytes)
 
         buffer = Buffer.allocUnsafe(fileStats.size)
         let offset = 0
@@ -246,9 +237,7 @@ export class WorkbenchProjectFileSystem {
         await handle.close()
       }
 
-      if (!this.matchesImageFormat(buffer, mediaType)) {
-        throw new AppError('VALIDATION', workbenchMainText('files.imageContentMismatch'))
-      }
+      const imagePreview = createWorkbenchImagePreview(buffer, mediaType)
 
       const relativePath = this.toProjectRelativePath(projectRoot, filePath)
       const gitIgnored = (await this.getGitIgnoredPaths(projectRoot, [relativePath])).has(
@@ -265,10 +254,7 @@ export class WorkbenchProjectFileSystem {
         totalLines: 1,
         truncated: false,
         gitIgnored,
-        imagePreview: {
-          mediaType,
-          data: Uint8Array.from(buffer),
-        },
+        imagePreview,
       }
     } catch (error) {
       throw this.normalizeReadError(error, request.path)
@@ -400,106 +386,8 @@ export class WorkbenchProjectFileSystem {
   }
 
   private clampImageReadMaxBytes(value: number | undefined): number {
-    if (!value || !Number.isFinite(value)) return MaxImageReadBytes
+    if (!value || !Number.isFinite(value)) return WorkbenchImageReadMaxBytes
 
-    return Math.min(MaxImageReadBytes, Math.max(1, Math.round(value)))
-  }
-
-  private formatByteLimit(value: number): string {
-    if (value < 1024) return `${value} B`
-    if (value < 1024 * 1024) return `${Math.round(value / 1024)} KiB`
-
-    return `${Math.round(value / (1024 * 1024))} MiB`
-  }
-
-  private matchesSvgFormat(buffer: Buffer): boolean {
-    if (buffer.includes(0)) return false
-
-    let source: string
-    try {
-      const sample = buffer.subarray(0, SvgProbeMaxBytes)
-      source = new TextDecoder('utf-8', { fatal: true }).decode(sample, {
-        stream: buffer.length > sample.length,
-      })
-    } catch {
-      return false
-    }
-
-    source = source.replace(/^\uFEFF/u, '')
-    for (let prefixCount = 0; prefixCount < 32; prefixCount += 1) {
-      source = source.trimStart()
-      if (source.startsWith('<?')) {
-        const end = source.indexOf('?>')
-        if (end < 0) return false
-        source = source.slice(end + 2)
-        continue
-      }
-      if (source.startsWith('<!--')) {
-        const end = source.indexOf('-->')
-        if (end < 0) return false
-        source = source.slice(end + 3)
-        continue
-      }
-      if (/^<!doctype\s+svg(?:\s|>)/iu.test(source)) {
-        const end = source.indexOf('>')
-        if (end < 0 || source.slice(0, end).includes('[')) return false
-        source = source.slice(end + 1)
-        continue
-      }
-      break
-    }
-
-    return /^<svg(?:[\s/>])/iu.test(source.trimStart())
-  }
-
-  private matchesPngFormat(buffer: Buffer): boolean {
-    if (buffer.length < 45 || !buffer.subarray(0, PngSignature.length).equals(PngSignature))
-      return false
-
-    let offset = PngSignature.length
-    let hasImageData = false
-    let chunkIndex = 0
-    while (offset + 12 <= buffer.length) {
-      const dataLength = buffer.readUInt32BE(offset)
-      if (dataLength > buffer.length - offset - 12) return false
-
-      const chunkType = buffer.toString('ascii', offset + 4, offset + 8)
-      if (chunkIndex === 0 && (chunkType !== 'IHDR' || dataLength !== 13)) return false
-      if (chunkType === 'IDAT') hasImageData = true
-
-      offset += dataLength + 12
-      if (chunkType === 'IEND') return dataLength === 0 && hasImageData && offset === buffer.length
-      chunkIndex += 1
-    }
-
-    return false
-  }
-
-  private matchesWebpFormat(buffer: Buffer): boolean {
-    if (
-      buffer.length < 20 ||
-      buffer.toString('ascii', 0, 4) !== 'RIFF' ||
-      buffer.toString('ascii', 8, 12) !== 'WEBP' ||
-      buffer.readUInt32LE(4) + 8 !== buffer.length
-    )
-      return false
-
-    const chunkType = buffer.toString('ascii', 12, 16)
-    if (chunkType !== 'VP8 ' && chunkType !== 'VP8L' && chunkType !== 'VP8X') return false
-
-    const chunkLength = buffer.readUInt32LE(16)
-    const paddedChunkLength = chunkLength + (chunkLength % 2)
-    return paddedChunkLength <= buffer.length - 20
-  }
-
-  private matchesImageFormat(buffer: Buffer, mediaType: WorkbenchImageMediaType): boolean {
-    switch (mediaType) {
-      case 'image/png':
-        return this.matchesPngFormat(buffer)
-      case 'image/webp':
-        return this.matchesWebpFormat(buffer)
-      case 'image/svg+xml':
-        return this.matchesSvgFormat(buffer)
-    }
+    return Math.min(WorkbenchImageReadMaxBytes, Math.max(1, Math.round(value)))
   }
 }

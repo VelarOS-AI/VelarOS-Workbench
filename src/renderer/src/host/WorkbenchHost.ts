@@ -37,6 +37,7 @@ import {
   type WorkbenchEntryMutationResult,
   type WorkbenchFindExistingFilesRequest,
   type WorkbenchFindExistingFilesResult,
+  type WorkbenchImagePreview,
   type WorkbenchIndexProjectRequest,
   type WorkbenchIndexProjectResult,
   type WorkbenchInlineCompletionRequest,
@@ -127,6 +128,7 @@ import type { WorkbenchGitBranchEdit } from '@shared/workbenchGit'
 import type {
   WorkbenchGitBlameRequest,
   WorkbenchGitCancelRemoteActionResult,
+  WorkbenchGitImageRequest,
 } from '@shared/workbenchGit'
 
 export interface WorkbenchProjectIndexOptions {
@@ -302,6 +304,7 @@ export interface WorkbenchWorkspaceKernelPort {
     workspaceRoot: string,
     options: { commitSha: string; path: string }
   ): Promise<Result<SystemWorkspaceGitFileAtCommitResult>>
+  getWorkspaceGitImage(request: WorkbenchGitImageRequest): Promise<Result<WorkbenchImagePreview>>
   getWorkspaceGitBlame(
     workspaceRoot: string,
     options: Omit<WorkbenchGitBlameRequest, 'workspaceRoot'>

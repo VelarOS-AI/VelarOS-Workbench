@@ -35,6 +35,7 @@ import {
   type WorkspaceGitStashOptions,
 } from '@shared/contracts/workspaceGit'
 
+import type { WorkbenchImagePreview } from './contracts/workbench'
 import type { WorkbenchFsCallResult } from './workbenchFs'
 import type { WorkbenchTextEncoding, WorkbenchTextEol } from './workbenchTextFormat'
 
@@ -45,6 +46,7 @@ export const WorkbenchGitChannels = {
   lineStats: 'workbench-app:git:line-stats',
   diff: 'workbench-app:git:diff',
   fileAtCommit: 'workbench-app:git:file-at-commit',
+  image: 'workbench-app:git:image',
   blame: 'workbench-app:git:blame',
   log: 'workbench-app:git:log',
   generateCommitMessage: 'workbench-app:git:generate-commit-message',
@@ -92,6 +94,11 @@ export interface WorkbenchGitDiffRequest extends WorkbenchGitRootRequest, Worksp
 export interface WorkbenchGitFileAtCommitRequest extends WorkbenchGitRootRequest {
   commitSha: string
   path: string
+}
+
+export interface WorkbenchGitImageRequest extends WorkbenchGitRootRequest {
+  path: string
+  source: 'head' | 'index'
 }
 
 /**
@@ -256,6 +263,7 @@ export interface WorkbenchGitBridge {
   getFileAtCommit(
     request: WorkbenchGitFileAtCommitRequest
   ): Promise<WorkbenchFsCallResult<SystemWorkspaceGitFileAtCommitResult>>
+  getImage(request: WorkbenchGitImageRequest): Promise<WorkbenchFsCallResult<WorkbenchImagePreview>>
   getBlame(
     request: WorkbenchGitBlameRequest
   ): Promise<WorkbenchFsCallResult<SystemWorkspaceGitBlameResult>>

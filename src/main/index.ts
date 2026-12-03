@@ -98,7 +98,10 @@ import { WorkbenchWindowManager } from './projects/WorkbenchWindowManager'
 import { installWorkbenchWindowsJumpList } from './projects/WorkbenchWindowsJumpList'
 import { installWorkbenchWindowState } from './projects/WorkbenchWindowState'
 import { registerWorkbenchWindowStateIpc } from './projects/WorkbenchWindowStateIpc'
-import { installWorkbenchUpdateRuntime } from './updates/WorkbenchUpdateRuntime'
+import {
+  deferWorkbenchStartupForWindowsUpdate,
+  installWorkbenchUpdateRuntime,
+} from './updates/WorkbenchUpdateRuntime'
 import { registerWorkbenchDebugIpc } from './workspace/debug/WorkbenchDebugIpc'
 import { registerWorkbenchGitIpc } from './workspace/git/WorkbenchGitIpc'
 import { prepareInstalledDataRoot } from './workspace/InstalledDataLocation'
@@ -209,7 +212,9 @@ const instanceLaunchData: WorkbenchInstanceLaunchData = {
   externalPaths: pendingExternalPaths,
 }
 const hasSingleInstanceLock = app.requestSingleInstanceLock(instanceLaunchData)
-if (!hasSingleInstanceLock) {
+const deferredByWindowsUpdate =
+  hasSingleInstanceLock && deferWorkbenchStartupForWindowsUpdate(pendingExternalPaths)
+if (!hasSingleInstanceLock || deferredByWindowsUpdate) {
   app.quit()
 } else {
   app.on('second-instance', (_event, argv, workingDirectory, additionalData) => {
@@ -246,7 +251,8 @@ if (!hasSingleInstanceLock) {
   })
 }
 
-const dataRootDir = hasSingleInstanceLock ? configureWorkbenchDataRoot() : null
+const dataRootDir =
+  hasSingleInstanceLock && !deferredByWindowsUpdate ? configureWorkbenchDataRoot() : null
 
 function configureWorkbenchDataRoot(): Nullable<string> {
   if (WorkbenchIsDevelopmentRuntime || process.platform !== 'win32') return app.getPath('userData')
@@ -555,9 +561,6 @@ if (dataRootDir)
       engineConversationRuntime,
       conversationRecovery
     )
-    registerWorkbenchGitIpc(providers.git, providers.chatRunChanges, () =>
-      shellEnvironment.refresh()
-    )
     windowManager = new WorkbenchWindowManager(dataRootDir, {
       gitProxyEnvironment: workbenchSystemProxy.environmentFor,
       createBrowserWindow: createWorkbenchWindow,
@@ -608,6 +611,12 @@ if (dataRootDir)
         )
       },
     })
+    registerWorkbenchGitIpc(
+      providers.git,
+      providers.chatRunChanges,
+      () => shellEnvironment.refresh(),
+      windowManager
+    )
     const createAuxiliaryWindow = (
       owner: Nullable<BrowserWindow>,
       title: string,

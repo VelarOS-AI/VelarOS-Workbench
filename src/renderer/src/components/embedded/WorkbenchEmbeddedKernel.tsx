@@ -163,6 +163,7 @@ export function WorkbenchEmbeddedKernel({
         ) : leftMode === 'changes' ? (
           <LazyWorkbenchCommitPanel
             git={model.changes.git}
+            activeDiffItem={model.changes.activeDiffItem}
             onOpenDiff={model.changes.onOpenDiff}
             onOpenFile={model.changes.onOpenFile}
             onOpenGitTool={model.changes.onOpenGitTool}

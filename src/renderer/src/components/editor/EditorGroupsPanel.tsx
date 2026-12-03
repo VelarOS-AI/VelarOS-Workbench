@@ -359,7 +359,7 @@ export function EditorGroupsPanel({
                 selectedFileDiagnostics={group.selectedFileDiagnostics}
                 isSelectedFileDiagnosticsPending={group.isSelectedFileDiagnosticsPending}
                 tabs={group.tabs}
-                diff={index === 0 ? diff : { diffWorkspaceRoot: diff.diffWorkspaceRoot }}
+                diff={index === 0 ? diff : {}}
                 workspace={{
                   ...group.workspace,
                   ...reportFromGroup[index],

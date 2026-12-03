@@ -104,7 +104,6 @@ void describe('Cmd/Ctrl+W closes the editor tab, Shift closes the window', () =>
     // 与画面一致的前台顺序；最后才是普通文件标签，没有选中的文件就什么也不做。
     const order = [
       'activeAuxiliaryTab.onClose?.()',
-      'onCloseDiffTab?.()',
       'lightTab.onClose()',
       // 固定标签不随 ⌘W 关掉。
       'if (selectedFilePath && !selectedTabPinned) onCloseOpenFile(selectedFilePath)',

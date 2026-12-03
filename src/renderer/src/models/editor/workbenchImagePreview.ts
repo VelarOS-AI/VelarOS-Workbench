@@ -1,3 +1,5 @@
+import type { WorkbenchImagePreview } from '@shared/contracts/workbench'
+
 export const WORKBENCH_IMAGE_MIN_MANUAL_ZOOM = 0.1
 export const WORKBENCH_IMAGE_MAX_MANUAL_ZOOM = 8
 
@@ -7,6 +9,19 @@ const WORKBENCH_IMAGE_ZOOM_STEPS = [
 
 export type WorkbenchImageZoomDirection = 'in' | 'out'
 export type WorkbenchImageZoomShortcutAction = WorkbenchImageZoomDirection | 'actual' | 'fit'
+
+export function isSameWorkbenchImagePreview(
+  left: WorkbenchImagePreview | undefined,
+  right: WorkbenchImagePreview | undefined
+): boolean {
+  if (left === right) return true
+  if (!left || !right) return false
+  return (
+    left.mediaType === right.mediaType &&
+    left.data.byteLength === right.data.byteLength &&
+    left.data.every((byte, index) => byte === right.data[index])
+  )
+}
 
 interface WorkbenchImageFitZoomInput {
   naturalWidth: number

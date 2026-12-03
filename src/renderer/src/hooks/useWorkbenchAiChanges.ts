@@ -67,7 +67,7 @@ export interface WorkbenchAiChangesState {
 
 interface UseWorkbenchAiChangesOptions {
   projectRoot: string | null
-  /** 项目下全部会话：面板只列当前会话的轮次，其余会话只用来判断编辑区里它们的标签还在不在。 */
+  /** 项目下全部会话：只展示当前会话，同时按各自的轮次校正已打开的标签。 */
   sessions: readonly WorkbenchChatSessionSnapshot[]
   currentSessionId: string
   /** 一轮结束后自动打开这一轮改过的文件。 */
@@ -193,7 +193,22 @@ export function useWorkbenchAiChanges({
   const [expandedRoundKeys, setExpandedRoundKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [revealRequest, setRevealRequest] = useState<{ roundKey: string; id: number } | null>(null)
   const [seenUntil, setSeenUntil] = useState<number | null>(null)
-  const [tabGroup, setTabGroup] = useState<TabGroupState>(EmptyTabGroup)
+  const [tabGroups, setTabGroups] = useState<ReadonlyMap<string, TabGroupState>>(() => new Map())
+  const tabGroup = tabGroups.get(currentSessionId) ?? EmptyTabGroup
+  const setTabGroup = useCallback(
+    (update: (group: TabGroupState) => TabGroupState): void => {
+      setTabGroups((current) => {
+        const group = current.get(currentSessionId) ?? EmptyTabGroup
+        const updated = update(group)
+        if (updated === group) return current
+        const next = new Map(current)
+        if (updated.tabs.length === 0) next.delete(currentSessionId)
+        else next.set(currentSessionId, updated)
+        return next
+      })
+    },
+    [currentSessionId]
+  )
   const knownRoundsRef = useRef<KnownRounds | null>(null)
   const roundsRef = useLatest(rounds)
   const latestCapturedAtRef = useLatest(latestCapturedAt)
@@ -214,7 +229,7 @@ export function useWorkbenchAiChanges({
     setExpandedRoundKeys(new Set())
     setRevealRequest(null)
     setSeenUntil(null)
-    setTabGroup(EmptyTabGroup)
+    setTabGroups(new Map())
   }, [projectRoot])
 
   const notifyShown = useCallback((): void => onShowRef.current(), [onShowRef])
@@ -231,7 +246,7 @@ export function useWorkbenchAiChanges({
       target: { sessionId: string; recordId: string },
       options?: { auto?: boolean }
     ): Promise<void> => {
-      if (!projectRoot) return
+      if (!projectRoot || target.sessionId !== currentSessionId) return
       const auto = options?.auto === true
       const roundKey = getWorkbenchAiChangeRoundKey(target.sessionId, target.recordId)
       const round = roundsRef.current.find((candidate) => candidate.key === roundKey)
@@ -271,7 +286,7 @@ export function useWorkbenchAiChanges({
       expandRound(roundKey)
       notifyShown()
     },
-    [expandRound, notifyShown, projectRoot, roundsRef]
+    [currentSessionId, expandRound, notifyShown, projectRoot, roundsRef, setTabGroup]
   )
 
   useEffect(() => {
@@ -313,6 +328,7 @@ export function useWorkbenchAiChanges({
       round: WorkbenchAiChangeRound,
       change: { path: string; status: WorkbenchChatRunFileChangeStatus }
     ): void => {
+      if (round.sessionId !== currentSessionId) return
       openGenerationRef.current += 1
       const id = tabId(round.sessionId, round.recordId, change.path)
       setTabGroup((current) => ({
@@ -337,7 +353,7 @@ export function useWorkbenchAiChanges({
       }))
       notifyShown()
     },
-    [notifyShown]
+    [currentSessionId, notifyShown, setTabGroup]
   )
 
   const selectTab = useCallback(
@@ -350,16 +366,29 @@ export function useWorkbenchAiChanges({
       )
       notifyShown()
     },
-    [notifyShown]
+    [notifyShown, setTabGroup]
   )
 
-  const closeTab = useCallback((id: string): void => {
-    openGenerationRef.current += 1
-    setTabGroup((current) => withoutTabs(current, (tab) => tab.id === id))
-  }, [])
+  const closeTab = useCallback(
+    (id: string): void => {
+      openGenerationRef.current += 1
+      setTabGroup((current) => withoutTabs(current, (tab) => tab.id === id))
+    },
+    [setTabGroup]
+  )
 
   useEffect(() => {
-    setTabGroup((current) => syncTabsWithRounds(current, capturedAtByRound))
+    setTabGroups((current) => {
+      let next: Map<string, TabGroupState> | undefined
+      for (const [sessionId, group] of current) {
+        const updated = syncTabsWithRounds(group, capturedAtByRound)
+        if (updated === group) continue
+        next ??= new Map(current)
+        if (updated.tabs.length === 0) next.delete(sessionId)
+        else next.set(sessionId, updated)
+      }
+      return next ?? current
+    })
   }, [capturedAtByRound])
 
   const toggleRound = useCallback((roundKey: string): void => {
@@ -376,12 +405,12 @@ export function useWorkbenchAiChanges({
   )
   const closeAllTabs = useCallback((): void => {
     openGenerationRef.current += 1
-    setTabGroup(EmptyTabGroup)
-  }, [])
+    setTabGroup(() => EmptyTabGroup)
+  }, [setTabGroup])
   const deactivate = useCallback((): void => {
     openGenerationRef.current += 1
     setTabGroup((current) => (current.shown ? { ...current, shown: false } : current))
-  }, [])
+  }, [setTabGroup])
 
   const { tabs } = tabGroup
   const activeTab = tabs.find((tab) => tab.id === tabGroup.activeTabId) ?? null

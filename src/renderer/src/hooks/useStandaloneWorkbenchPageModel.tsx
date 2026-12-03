@@ -671,11 +671,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     status: toNullable(gitState.summary?.status),
     onRefresh: refreshGitPanelWithWorkspace,
     onCheckoutBranch: checkoutBranch,
-    setSelectedChangePath: (path) => {
-      if (!path) {
-        editorNavigation.closeDiff()
-      }
-    },
     translate,
   })
   // 冲突文件在编辑器里解决完、存了盘：问一句要不要标记为已解决。
@@ -791,16 +786,17 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     aiChanges.deactivate()
   })
   const previousRestoredSessionKey = useRef(workbench.projectSessionKey)
-  const { uncoverPrimaryGroup } = editorNavigation
+  const { closeAllGitDiffTabs, uncoverPrimaryGroup } = editorNavigation
   useEffect(() => {
     const key = workbench.projectSessionKey
     if (!key || previousRestoredSessionKey.current === key) return
     if (previousRestoredSessionKey.current) {
+      closeAllGitDiffTabs()
       showEditorSurface()
       uncoverPrimaryGroup()
     }
     previousRestoredSessionKey.current = key
-  }, [showEditorSurface, uncoverPrimaryGroup, workbench.projectSessionKey])
+  }, [closeAllGitDiffTabs, showEditorSurface, uncoverPrimaryGroup, workbench.projectSessionKey])
 
   /**
    * 页面导航的唯一入口：先按 `resolveWorkbenchNavigationSurface` 把编辑区落在哪一组、左侧切到哪个面板

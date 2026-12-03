@@ -9,7 +9,7 @@ import { isWorkbenchUpdateChannel, WorkbenchUpdateChannels } from '../../shared/
 import { resolveWorkbenchNodeExecutable } from '../conversation/WorkbenchNodeRuntime'
 import { resolveVelarOSOfficialWebsiteMarket } from '../VelarOSOfficialWebsite'
 
-import { WindowsArchiveUpdater } from './WindowsArchiveUpdater'
+import { deferWindowsStartupDuringUpdate, WindowsArchiveUpdater } from './WindowsArchiveUpdater'
 import {
   WorkbenchCloudEndpointResolver,
   WorkbenchCloudRoutingManifestFileStore,
@@ -22,6 +22,22 @@ import { CloudWorkbenchReleaseSource } from './WorkbenchReleaseSource'
 import { WorkbenchUpdateDownloadCache } from './WorkbenchUpdateDownloadCache'
 import { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesStore'
 import { WorkbenchUpdateService } from './WorkbenchUpdateService'
+
+function windowsUpdateLocation() {
+  return {
+    appId: 'com.velaros.workbench',
+    executable: process.execPath,
+    userDataDirectory: app.getPath('userData'),
+  }
+}
+
+export function deferWorkbenchStartupForWindowsUpdate(paths: readonly string[]): boolean {
+  return (
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    deferWindowsStartupDuringUpdate(windowsUpdateLocation(), paths)
+  )
+}
 
 export function installWorkbenchUpdateRuntime(
   dataRootDir: string,
@@ -60,11 +76,9 @@ export function installWorkbenchUpdateRuntime(
   const windowsUpdater =
     process.platform === 'win32' && app.isPackaged
       ? new WindowsArchiveUpdater({
-          appId: 'com.velaros.workbench',
-          executable: process.execPath,
+          ...windowsUpdateLocation(),
           nodeExecutable: resolveWorkbenchNodeExecutable(),
           workerFile: join(process.resourcesPath, 'windows-update.cjs'),
-          userDataDirectory: app.getPath('userData'),
         })
       : null
   const service = new WorkbenchUpdateService(

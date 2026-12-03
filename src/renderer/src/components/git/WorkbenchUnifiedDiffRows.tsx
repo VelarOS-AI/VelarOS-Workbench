@@ -22,7 +22,7 @@ import type {
 export type WorkbenchUnifiedDiffRowsHandle = ReadOnlyDiffCodeMirrorHandle
 
 /**
- * 查看器本体（CodeMirror 视图、行内变化、并排两栏）不进工作区外壳包：第一次显示差异时才加载。
+ * 查看器本体（CodeMirror 视图、并排两栏）不进工作区外壳包：第一次显示差异时才加载。
  * 这里只从那个模块拿类型，值一律走这个按需加载的入口。
  */
 const LazyReadOnlyDiffCodeMirror = lazyWithPreload<
@@ -43,7 +43,7 @@ interface WorkbenchUnifiedDiffRowsProps {
 
 /**
  * Workbench 唯一的文件差异查看器。Git、提交、AI 变更与本地历史都经过这里，
- * 共享行号、语法高亮、增删底色和词级差异高亮。改动前后上下合在一栏还是左右并排跟着偏好走
+ * 共享行号、语法高亮和增删底色。改动前后上下合在一栏还是左右并排跟着偏好走
  * （`diffLayout`，工具栏上的 `WorkbenchDiffLayoutToggle` 切换），这几处用的是同一个。
  */
 export const WorkbenchUnifiedDiffRows = forwardRef<

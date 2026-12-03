@@ -8,7 +8,6 @@ import { EditorState } from '@codemirror/state'
 import type { Decoration } from '@codemirror/view'
 import { describe, test } from 'bun:test'
 
-import { computeWorkbenchDiffInlineChanges } from '../src/renderer/src/models/git/workbenchDiffInlineChanges'
 import {
   buildWorkbenchDiffPaneLayout,
   getWorkbenchDiffPaneText,
@@ -86,7 +85,7 @@ const sample = rows(
   [null, 0, 0, 0, null, 1, null, null, 2, null]
 )
 
-/** 一栏里的装饰，按位置排好：`行号:类名` 或 `行号:类名[文字]`（行内的标记）或 `行号:按钮/空位`。 */
+/** 一栏里的装饰，按位置排好：`行号:类名` 或 `行号:按钮/空位`。 */
 function describeDecorations(
   diffRows: WorkbenchUnifiedDiffRow[],
   pane: WorkbenchDiffPane,
@@ -98,7 +97,6 @@ function describeDecorations(
     state,
     diffRows,
     pane,
-    computeWorkbenchDiffInlineChanges(diffRows),
     hunkLines,
     withActions
       ? { actions: [{ id: 'stage', label: 'Stage' }], disabled: false, onAction: () => undefined }
@@ -109,14 +107,15 @@ function describeDecorations(
   const cursor = decorations.iter()
   while (cursor.value) {
     const spec = (cursor.value as Decoration).spec as {
-      class?: string
       attributes?: { class?: string }
       widget?: { placeholder?: boolean }
     }
     const line = state.doc.lineAt(cursor.from).number
     if (spec.widget) described.push(`${line}:${spec.widget.placeholder ? 'space' : 'buttons'}`)
-    else if (spec.attributes?.class) described.push(`${line}:${spec.attributes.class}`)
-    else described.push(`${line}:${spec.class}[${state.sliceDoc(cursor.from, cursor.to)}]`)
+    else {
+      assert.ok(spec.attributes?.class)
+      described.push(`${line}:${spec.attributes.class}`)
+    }
     cursor.next()
   }
   return described
@@ -207,15 +206,13 @@ void describe('Workbench side-by-side diff rows', () => {
 })
 
 void describe('Workbench diff decorations', () => {
-  void test('one column: changed lines are tinted and the changed words marked', () => {
+  void test('one column: additions and deletions only use the row tint', () => {
     const layout = buildWorkbenchDiffPaneLayout(sample, 'unified')
     assert.deepEqual(describeDecorations(sample, layout.panes[0], layout.hunkLines, true), [
       '2:buttons',
       '2:cm-diffLineDel',
-      '2:cm-diffWordDel[1]',
       '3:cm-diffLineDel',
       '4:cm-diffLineAdd',
-      '4:cm-diffWordAdd[10]',
       '6:buttons',
       '6:cm-diffLineAdd',
       '9:buttons',
@@ -229,7 +226,6 @@ void describe('Workbench diff decorations', () => {
     assert.deepEqual(describeDecorations(sample, left, layout.hunkLines, true), [
       '2:space',
       '2:cm-diffLineDel',
-      '2:cm-diffWordDel[1]',
       '3:cm-diffLineDel',
       '5:space',
       '5:cm-diffLineFiller',
@@ -239,7 +235,6 @@ void describe('Workbench diff decorations', () => {
     assert.deepEqual(describeDecorations(sample, right, layout.hunkLines, true), [
       '2:buttons',
       '2:cm-diffLineAdd',
-      '2:cm-diffWordAdd[10]',
       '3:cm-diffLineFiller',
       '5:buttons',
       '5:cm-diffLineAdd',
@@ -355,8 +350,8 @@ void describe('Workbench diff viewer loading', () => {
       styles,
       /\.workbenchDiffPanes\[data-layout=["']unified["']\] > \[data-pane=["']secondary["']\] \{\s*display: none;/u
     )
-    assert.match(styles, /:global\((?:\.cm-editor )?\.cm-diffWordAdd\)/u)
-    assert.match(styles, /:global\(\.cm-diffWordDel\)/u)
+    assert.match(styles, /\.cm-diffLineAdd\) \{\s*background: var\(--status-green-soft\)/u)
+    assert.match(styles, /\.cm-diffLineDel\) \{\s*background: var\(--status-red-soft\)/u)
     assert.match(styles, /:global\(\.cm-diffLineFiller\)/u)
   })
 })

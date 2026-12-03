@@ -157,6 +157,7 @@ function SettingsSubsection({
   inline = false,
   badge,
   headerAction,
+  headerFeedback,
 }: {
   title: string
   description: string
@@ -167,6 +168,7 @@ function SettingsSubsection({
   inline?: boolean
   badge?: ReactNode
   headerAction?: ReactNode
+  headerFeedback?: ReactNode
 }): ReactElement {
   const content = (
     <section className={styles.workbenchSettingsGroup} aria-label={title}>
@@ -184,6 +186,7 @@ function SettingsSubsection({
       revealRequest={revealRequest}
       badge={badge}
       headerAction={headerAction}
+      headerFeedback={headerFeedback}
     >
       {content}
     </SettingsDisclosure>
@@ -1429,6 +1432,15 @@ export function WorkbenchSettingsDialog({
           badge={
             updateResult?.ok && (
               <WorkbenchSettingsPill>{updateResult.data.currentVersion}</WorkbenchSettingsPill>
+            )
+          }
+          headerFeedback={
+            updateResult?.ok &&
+            updateResult.data.phase === 'error' &&
+            updateResult.data.error && (
+              <span className={styles.workbenchSettingsDisclosureError} role="alert">
+                {updateResult.data.error}
+              </span>
             )
           }
           headerAction={

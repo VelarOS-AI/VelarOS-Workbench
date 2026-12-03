@@ -30,6 +30,7 @@ export interface WorkbenchEmbeddedFilePanelModel {
 
 export interface WorkbenchEmbeddedCommitPanelModel {
   git: WorkbenchGitPanelSessionProps
+  activeDiffItem: WorkbenchCommitPanelProps['activeDiffItem']
   onOpenDiff: WorkbenchCommitPanelProps['onOpenDiff']
   onOpenFile: WorkbenchCommitPanelProps['onOpenFile']
   onOpenGitTool: WorkbenchCommitPanelProps['onOpenGitTool']

@@ -256,9 +256,10 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         selectedFilePath: workbench.selectedFilePath,
         onRefresh: model.actions.refreshGitPanel,
       },
-      onOpenDiff: (item, options) => {
+      activeDiffItem: editorNavigation.diffItem,
+      onOpenDiff: (item) => {
         model.actions.showEditorSurface()
-        editorNavigation.openDiff(item, options)
+        editorNavigation.openDiff(item)
       },
       onOpenFile: (path) => void editorNavigation.selectFile(path),
       onOpenGitTool: () => model.surface.openBottomTool('git'),
@@ -286,9 +287,6 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         onMoveTabToGroup: model.actions.moveEditorTabToGroup,
       },
       diff: {
-        diffWorkspaceRoot: activeProject.rootPath,
-        activeDiffItem: editorNavigation.diffItem,
-        focusFirstChangeRequestId: editorNavigation.diffFocusFirstChangeRequestId,
         lightTab: editorNavigation.lightTab
           ? {
               item: editorNavigation.lightTab,
@@ -298,8 +296,6 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
               onSave: () => model.actions.saveEmbeddedLightTab(),
             }
           : null,
-        onCloseDiffTab: editorNavigation.closeDiff,
-        onGitStateChanged: model.actions.refreshGitPanel,
       },
       debug: {
         tabs: editorNavigation.debug.tabs,

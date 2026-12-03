@@ -36,7 +36,6 @@ import {
   getWorkbenchGitChangeDisplayPath,
   getWorkbenchGitChangeItemTone,
   type WorkbenchGitChangeItem,
-  type WorkbenchOpenDiffOptions,
 } from '@renderer/models/git/workbenchGitModel'
 import { useStableWorkbenchMessageTranslate } from '@renderer/runtime/useStableWorkbenchMessaging'
 
@@ -69,7 +68,8 @@ import { WorkbenchGitStashDialog } from './WorkbenchGitStashDialog'
 
 export interface WorkbenchCommitPanelProps {
   git: WorkbenchGitPanelSessionProps
-  onOpenDiff: (item: WorkbenchGitChangeItem, options?: WorkbenchOpenDiffOptions) => void
+  activeDiffItem?: LooseOptional<WorkbenchGitChangeItem>
+  onOpenDiff: (item: WorkbenchGitChangeItem) => void
   onOpenFile: (path: string) => Promise<void> | void
   /** 打开底部的 Git 工具窗（贮藏列在那里）。 */
   onOpenGitTool: () => void
@@ -99,6 +99,7 @@ export function WorkbenchCommitPanel({
     selectedFilePath,
     onRefresh,
   },
+  activeDiffItem,
   onOpenDiff,
   onOpenFile,
   onOpenGitTool,
@@ -166,6 +167,7 @@ export function WorkbenchCommitPanel({
     [changeItems, selectedChangeKey]
   )
   const selectedItem =
+    activeDiffItem ??
     clickedItem ??
     changeItems.find((item) => item.path === selectedFilePath) ??
     changeItems[0] ??
@@ -180,9 +182,9 @@ export function WorkbenchCommitPanel({
       deriveRollbackTargetItems(
         changeItems,
         selectable ? selectedCommitPaths : NoCommitPaths,
-        clickedItem
+        activeDiffItem ?? clickedItem
       ),
-    [changeItems, clickedItem, selectable, selectedCommitPaths]
+    [activeDiffItem, changeItems, clickedItem, selectable, selectedCommitPaths]
   )
   // 输入框里的提交说明草稿，按这次会提交的文件拟：暂存区；或勾选的；一个都没勾时是全部。
   const commitDraft = useMemo(
@@ -723,10 +725,10 @@ export function WorkbenchCommitPanel({
                                       <button
                                         type="button"
                                         className={styles.commitFileMain}
-                                        onClick={() => setSelectedChangeKey(itemKey)}
-                                        onDoubleClick={() =>
-                                          onOpenDiff(item, { focusFirstChange: true })
-                                        }
+                                        onClick={() => {
+                                          setSelectedChangeKey(itemKey)
+                                          onOpenDiff(item)
+                                        }}
                                       >
                                         <WorkbenchTreeEntryIcon
                                           path={item.path}

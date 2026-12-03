@@ -27,10 +27,6 @@ import {
   type WorkbenchDiffHunkAction,
 } from '@renderer/models/editor/workbenchDiffHunkActions'
 import {
-  computeWorkbenchDiffInlineChanges,
-  type WorkbenchDiffInlineChanges,
-} from '@renderer/models/git/workbenchDiffInlineChanges'
-import {
   buildWorkbenchDiffPaneLayout,
   getWorkbenchDiffPaneText,
   type WorkbenchDiffPane,
@@ -163,22 +159,16 @@ const LineDecorations = {
   deletion: Decoration.line({ attributes: { class: 'cm-diffLineDel' } }),
   filler: Decoration.line({ attributes: { class: 'cm-diffLineFiller' } }),
 }
-/** 行里变了的那几个词：比整行的底色更深的一层。 */
-const WordDecorations = {
-  addition: Decoration.mark({ class: 'cm-diffWordAdd' }),
-  deletion: Decoration.mark({ class: 'cm-diffWordDel' }),
-}
 const FillerGutterMarker = new DiffGutterMarker(null, null, 'filler')
 
 /**
- * 一栏的装饰：增删行的底色、占位行的斜纹、行里变了的词、每块上方的按钮（或者同样高的空位）。
+ * 一栏的装饰：增删行的底色、占位行的斜纹、每块上方的按钮（或者同样高的空位）。
  * `state` 的正文是这一栏的正文（{@link getWorkbenchDiffPaneText}）。
  */
 export function buildReadOnlyDiffDecorations(
   state: EditorState,
   rows: readonly WorkbenchUnifiedDiffRow[],
   pane: WorkbenchDiffPane,
-  inlineChanges: WorkbenchDiffInlineChanges,
   hunkLines: ReadonlyMap<number, number>,
   hunkActions: Nullable<ReadOnlyDiffHunkActions>,
   readHandler: () => Nullable<ReadOnlyDiffHunkActions['onAction']>
@@ -214,10 +204,6 @@ export function buildReadOnlyDiffDecorations(
     const { kind } = rows[rowIndex]
     if (kind !== 'addition' && kind !== 'deletion') return
     ranges.push(LineDecorations[kind].range(line.from))
-    for (const change of inlineChanges.get(rowIndex) ?? []) {
-      if (change.from < change.to && change.to <= line.length)
-        ranges.push(WordDecorations[kind].range(line.from + change.from, line.from + change.to))
-    }
   })
 
   return Decoration.set(ranges, true)
@@ -227,7 +213,6 @@ function createDiffPaneView(options: {
   parent: HTMLElement
   pane: WorkbenchDiffPane
   rows: readonly WorkbenchUnifiedDiffRow[]
-  inlineChanges: WorkbenchDiffInlineChanges
   hunkLines: ReadonlyMap<number, number>
   extensions: Extension[]
   readHunkActions: () => Nullable<ReadOnlyDiffHunkActions>
@@ -239,15 +224,7 @@ function createDiffPaneView(options: {
     state: EditorState,
     hunkActions: Nullable<ReadOnlyDiffHunkActions>
   ): DecorationSet =>
-    buildReadOnlyDiffDecorations(
-      state,
-      rows,
-      pane,
-      options.inlineChanges,
-      options.hunkLines,
-      hunkActions,
-      readHandler
-    )
+    buildReadOnlyDiffDecorations(state, rows, pane, options.hunkLines, hunkActions, readHandler)
 
   const decorationField = StateField.define<DecorationSet>({
     create: (state) => decorate(state, options.readHunkActions()),
@@ -378,7 +355,6 @@ export const ReadOnlyDiffCodeMirror = forwardRef<
   const editorMetricsCompartment = useMemo(() => new Compartment(), [])
   const editorMetrics = useWorkbenchEditorMetrics()
   const editorMetricsRef = useLatest(editorMetrics)
-  const inlineChanges = useMemo(() => computeWorkbenchDiffInlineChanges(rows), [rows])
 
   useLayoutEffect(() => {
     for (const view of viewsRef.current)
@@ -431,7 +407,6 @@ export const ReadOnlyDiffCodeMirror = forwardRef<
         parent: hosts[index],
         pane,
         rows,
-        inlineChanges,
         hunkLines: paneLayout.hunkLines,
         extensions,
         readHunkActions: () => hunkActionsRef.current,
@@ -463,7 +438,6 @@ export const ReadOnlyDiffCodeMirror = forwardRef<
     editorMetricsRef,
     goToChange,
     hunkActionsRef,
-    inlineChanges,
     layout,
     path,
     rows,

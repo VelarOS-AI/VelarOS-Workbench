@@ -300,6 +300,8 @@ const standaloneWorkbenchHost: WorkbenchHost = {
         toHostResult(
           await window.velarosWorkbenchGit.getFileAtCommit({ workspaceRoot, ...options })
         ),
+      getWorkspaceGitImage: async (request) =>
+        toHostResult(await window.velarosWorkbenchGit.getImage(request)),
       getWorkspaceGitBlame: async (workspaceRoot, options) =>
         toHostResult(await window.velarosWorkbenchGit.getBlame({ ...options, workspaceRoot })),
       getWorkspaceGitLog: async (workspaceRoot, options) =>

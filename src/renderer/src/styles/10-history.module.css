@@ -394,15 +394,10 @@
   background: var(--status-red-soft);
 }
 
-/* 改过的行里变了的那几个词：在整行的底色上再深一层。 */
+/* 普通编辑器里待审核的 Agent 写入范围。 */
 :global(.cm-editor .cm-diffWordAdd) {
   border-radius: 2px;
   background: color-mix(in oklab, var(--status-green) 40%, transparent);
-}
-
-.workbenchUnifiedDiffCode :global(.cm-diffWordDel) {
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--status-red) 38%, transparent);
 }
 
 /* 并排时一侧多出来的行，在另一侧是空的占位行：斜纹，一眼看得出这里没有内容。 */

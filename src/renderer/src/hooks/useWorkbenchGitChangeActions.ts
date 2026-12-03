@@ -26,7 +26,6 @@ export interface UseWorkbenchGitChangeActionsParams {
   status: Nullable<SystemWorkspaceGitSummary['status']>
   onRefresh: () => Promise<void> | void
   onCheckoutBranch: WorkbenchGitCheckoutBranch
-  setSelectedChangePath: (path: Nullable<string>) => void
   translate: WorkbenchGitChangeTranslate
 }
 
@@ -36,7 +35,6 @@ export function useWorkbenchGitChangeActions({
   status,
   onRefresh,
   onCheckoutBranch,
-  setSelectedChangePath,
   translate,
 }: UseWorkbenchGitChangeActionsParams) {
   const { t, messageLatest, tLatest } = translate
@@ -82,9 +80,6 @@ export function useWorkbenchGitChangeActions({
           action
         )
       )
-      if (action === 'discard') {
-        setSelectedChangePath(null)
-      }
       await onRefreshLatest.current()
       messageLatest.current.success({
         title: tLatest.current(

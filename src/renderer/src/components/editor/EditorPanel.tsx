@@ -49,10 +49,7 @@ import type {
   WorkbenchIndentationRequest,
 } from '@renderer/models/editor/workbenchIndentation'
 import { isWorkbenchMarkdownPreviewPath } from '@renderer/models/editor/workbenchMarkdownPreview'
-import {
-  type WorkbenchGitChangeItem,
-  type WorkbenchGitDecorationMap,
-} from '@renderer/models/git/workbenchGitModel'
+import type { WorkbenchGitDecorationMap } from '@renderer/models/git/workbenchGitModel'
 import {
   DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
   formatWorkbenchShortcutHint,
@@ -95,7 +92,6 @@ import type {
   WorkbenchEditorSurfaceBundle,
 } from '../../types/workbenchSurfaceBundles'
 import { type TopToolbarProps } from '../chrome/TopToolbar'
-import { GitDiffEditorPanel } from '../git/GitDiffEditorPanel'
 
 import type { EditorNavigationRequest } from './CodeInsightPanel'
 import type {
@@ -203,9 +199,6 @@ export interface WorkbenchEditorPanelGroupProps {
 }
 
 export interface WorkbenchEditorPanelDiffProps {
-  diffWorkspaceRoot: string
-  activeDiffItem?: LooseOptional<WorkbenchGitChangeItem>
-  focusFirstChangeRequestId?: number
   auxiliaryTabs?: WorkbenchEditorPanelAuxiliaryTab[]
   /**
    * 调试 webview 常驻层：所有打开的调试选项卡的 webview 一直挂载在编辑区里，
@@ -221,9 +214,6 @@ export interface WorkbenchEditorPanelDiffProps {
     onSave: () => void | Promise<boolean>
     readOnly?: boolean
   }>
-  onCloseDiffTab?: () => void
-  /** 在差异里按块暂存、回滚之后：刷新 Git 状态。 */
-  onGitStateChanged?: () => Promise<void> | void
 }
 
 export interface WorkbenchEditorPanelWorkspaceProps {
@@ -337,15 +327,7 @@ export function EditorPanel({
     onReorderOpenTabs,
     closeActiveTabRequestId = 0,
   },
-  diff: {
-    activeDiffItem = null,
-    focusFirstChangeRequestId = 0,
-    auxiliaryTabs = [],
-    debugTabsLayer = null,
-    lightTab = null,
-    onCloseDiffTab,
-    onGitStateChanged,
-  },
+  diff: { auxiliaryTabs = [], debugTabsLayer = null, lightTab = null },
   workspace: {
     onSaveSelectedFile,
     onToggleSelectedFileEditMode,
@@ -610,7 +592,7 @@ export function EditorPanel({
       ),
     [auxiliaryTabs, isolatedTabGroup]
   )
-  const hasEditorOverlayTab = !!(activeDiffItem || lightTab || activeAuxiliaryTab)
+  const hasEditorOverlayTab = !!(lightTab || activeAuxiliaryTab)
   const markdownPreviewAvailable =
     !hasEditorOverlayTab && isWorkbenchMarkdownPreviewPath(selectedFilePath)
   const markdownPreviewActive =
@@ -906,14 +888,10 @@ export function EditorPanel({
     onDismiss: () => setTabContextMenu(null),
   })
 
-  /** 关掉编辑区前台的那个标签：辅助标签、差异、轻量预览、文件。 */
+  /** 关掉编辑区前台的那个标签：辅助标签、轻量预览、文件。 */
   function closeActiveEditorTab(): void {
     if (activeAuxiliaryTab) {
       activeAuxiliaryTab.onClose?.()
-      return
-    }
-    if (activeDiffItem) {
-      onCloseDiffTab?.()
       return
     }
     if (lightTab) {
@@ -993,7 +971,6 @@ export function EditorPanel({
           dirtyTabCount={dirtyTabCount}
           autosaveFailures={autosaveFailures}
           gitDecorations={gitDecorations}
-          diffTabItem={isolatedTabGroup ? null : activeDiffItem}
           lightTabItem={isolatedTabGroup ? null : lightTab?.item || null}
           auxiliaryTabItems={visibleAuxiliaryTabs}
           tabContextMenu={tabContextMenu}
@@ -1011,8 +988,6 @@ export function EditorPanel({
           onRevertOpenFile={onRevertOpenFile}
           onAddFileToChat={onAddFilesToChat ? (path) => onAddFilesToChat([path]) : undefined}
           onReorderOpenTabs={onReorderOpenTabs}
-          onSelectDiffTab={() => undefined}
-          onCloseDiffTab={onCloseDiffTab}
           onSelectLightTab={lightTab?.onSelect}
           onCloseLightTab={lightTab?.onClose}
           onSaveAllOpenFiles={onSaveAllOpenFiles}
@@ -1092,15 +1067,6 @@ export function EditorPanel({
           {debugTabsLayer}
           {activeAuxiliaryTab ? (
             <>{toNullable(activeAuxiliaryTab.content)}</>
-          ) : activeDiffItem ? (
-            <GitDiffEditorPanel
-              projectRoot={projectRoot}
-              item={activeDiffItem}
-              workbenchTheme={workbenchTheme}
-              focusFirstChangeRequestId={focusFirstChangeRequestId}
-              hasUnsavedOpenTabs={chrome.hasUnsavedOpenTabs}
-              onGitStateChanged={onGitStateChanged}
-            />
           ) : lightTab ? (
             <WorkbenchLightFilePanel
               tab={lightTab.item}

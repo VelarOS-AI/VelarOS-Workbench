@@ -7,6 +7,7 @@ import type {
 } from '../../types/workbenchTypes'
 import type { WorkbenchOpenFileSnapshot } from '../project/workbenchProjectContextIndex'
 import { fileLanguage } from '../shared/workbenchUtils'
+import { isSameWorkbenchImagePreview } from './workbenchImagePreview'
 
 export const WORKBENCH_EDITOR_FILES_CHANGED_DEBOUNCE_MS = 800
 export const WORKBENCH_EDITOR_TRANSACTION_FILES_CHANGED_DEBOUNCE_MS = 0
@@ -60,19 +61,8 @@ export function hasFileSnapshotChanged(
     currentFile.encoding !== diskFile.encoding ||
     currentFile.eol !== diskFile.eol ||
     currentFile.textIssue !== diskFile.textIssue ||
-    !sameImagePreview(currentFile.imagePreview, diskFile.imagePreview)
+    !isSameWorkbenchImagePreview(currentFile.imagePreview, diskFile.imagePreview)
   )
-}
-
-function sameImagePreview(
-  left: WorkbenchReadFileResult['imagePreview'],
-  right: WorkbenchReadFileResult['imagePreview']
-): boolean {
-  if (!left || !right) return left === right
-  if (left.mediaType !== right.mediaType || left.data.byteLength !== right.data.byteLength)
-    return false
-
-  return left.data.every((byte, index) => byte === right.data[index])
 }
 
 /**

@@ -20,6 +20,7 @@ import {
   FolderIcon,
   GitBranchIcon,
   GitCommitIcon,
+  GitDiffIcon,
   NotePencilIcon,
   PlayIcon,
   TerminalWindowIcon,
@@ -55,11 +56,13 @@ import {
 } from '../components/embedded/workbenchEmbeddedKernelAdapter'
 import { WorkbenchFileTypeIcon } from '../components/files/WorkbenchFileTypeIcon'
 import { WorkbenchTreeDeleteDialog } from '../components/files/WorkbenchTreeDeleteDialog'
+import { GitDiffEditorPanel } from '../components/git/GitDiffEditorPanel'
 import { type BottomTool, CommandPanel } from '../components/terminal/CommandPanel'
 import { useWorkbenchAgentProcessAvailability } from '../hooks/useWorkbenchAgentProcessAvailability'
 import { useWorkbenchTerminalFileLinks } from '../hooks/useWorkbenchTerminalFileLinks'
 import { useWorkbenchWindowFullScreen } from '../hooks/useWorkbenchWindowFullScreen'
 import { buildWorkbenchStatusBarTextFormat } from '../models/editor/workbenchEditorTextFormat'
+import { getWorkbenchGitChangeDisplayPath } from '../models/git/workbenchGitModel'
 import { formatWorkbenchShortcutHint } from '../models/layout/workbenchKeyboardShortcuts'
 import {
   discoverWorkbenchVelarProjectRoots,
@@ -476,6 +479,29 @@ export function StandaloneWorkbenchPagePresentation({
     },
   }
   const baseEmbeddedKernelModel = buildStandaloneWorkbenchEmbeddedKernelModel(model, editorChrome)
+  const gitDiffTabs = editorNavigation.gitDiff.tabs.map(
+    ({ id, item, focusFirstChangeRequestId }) => ({
+      id: `git-diff:${id}`,
+      title: getWorkbenchGitChangeDisplayPath(item),
+      label: t('workbench.gitDiffTabTitle', { file: item.fileName }),
+      icon: <GitDiffIcon size={13} />,
+      active: editorNavigation.gitDiff.activeId === id,
+      kind: 'diff',
+      onSelect: () => editorNavigation.selectGitDiffTab(id),
+      onClose: () => editorNavigation.closeGitDiffTab(id),
+      content: (
+        <GitDiffEditorPanel
+          key={id}
+          projectRoot={projectRoot}
+          item={item}
+          workbenchTheme={workbenchPreferences.preferences.theme}
+          focusFirstChangeRequestId={focusFirstChangeRequestId}
+          hasUnsavedOpenTabs={workbench.hasUnsavedOpenTabs}
+          onGitStateChanged={model.actions.refreshGitPanel}
+        />
+      ),
+    })
+  )
   const { aiChanges } = model
   // 「AI 改动」对比标签：独占标签组，激活时标签栏只显示这一组，与普通文件标签隔开。
   const aiChangeTabs = aiChanges.tabs.map((tab) => {
@@ -598,6 +624,7 @@ export function StandaloneWorkbenchPagePresentation({
                   : []),
               ]
             : []),
+          ...gitDiffTabs,
         ],
       },
     },

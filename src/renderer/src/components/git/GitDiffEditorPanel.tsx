@@ -30,6 +30,7 @@ import { AppError, isEmpty } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
 
 import { type WorkspaceGitHunkAction } from '@shared/contracts/workspaceGit'
+import { isWorkbenchImagePreviewPath } from '@shared/workbenchImage'
 import {
   isWorkbenchGitWholeFilePatch,
   parseWorkbenchGitFilePatches,
@@ -45,6 +46,7 @@ import styles from '../../styles/workbenchPageStyles'
 import { useMemoizedFn } from '../../support/genericHooks'
 import { preloadWhenIdle } from '../../support/lazyWithPreload'
 import type { ReadOnlyDiffHunkActions } from '../editor/ReadOnlyDiffCodeMirror'
+import { WorkbenchImagePreview } from '../editor/WorkbenchImagePreview'
 import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
 
 import { WorkbenchDiffLayoutToggle } from './WorkbenchDiffLayoutToggle'
@@ -75,14 +77,16 @@ interface GitHunkActionRequest {
 }
 
 /** git 的补丁（未跟踪文件没有）。 */
-function readPreviewPatch(preview: WorkbenchEditorDiffPreview): Nullable<WorkbenchGitFilePatch> {
+type TextDiffPreview = Extract<WorkbenchEditorDiffPreview, { kind: 'text' }>
+
+function readPreviewPatch(preview: TextDiffPreview): Nullable<WorkbenchGitFilePatch> {
   if (preview.scope === 'untracked') return null
   return parseWorkbenchGitFilePatches(preview.diff)[0] ?? null
 }
 
 /** 差异行：未跟踪文件整份都是新增；别的按 git 的补丁铺，读到了一侧全文时没变的行也铺开。 */
 function buildPreviewRows(
-  preview: WorkbenchEditorDiffPreview,
+  preview: TextDiffPreview,
   patch: Nullable<WorkbenchGitFilePatch>
 ): WorkbenchUnifiedDiffRow[] {
   if (preview.scope === 'untracked')
@@ -103,13 +107,15 @@ export function GitDiffEditorPanel({
   const { t, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const diffViewRef = useRef<WorkbenchUnifiedDiffRowsHandle>(null)
   const displayPath = getWorkbenchGitChangeDisplayPath(item)
+  const isImage = isWorkbenchImagePreviewPath(item.path)
   const { preview, isLoading, error, reload } = useWorkbenchGitDiffPreview({ item, projectRoot })
   // 差异还在读的时候先把查看器本体的代码拉下来，读完就能画。
-  useEffect(() => preloadWhenIdle([WorkbenchDiffViewerCode]), [])
-  const patch = useMemo(() => (preview ? readPreviewPatch(preview) : null), [preview])
+  useEffect(() => (isImage ? undefined : preloadWhenIdle([WorkbenchDiffViewerCode])), [isImage])
+  const textPreview = preview?.kind === 'text' ? preview : null
+  const patch = useMemo(() => (textPreview ? readPreviewPatch(textPreview) : null), [textPreview])
   const diffRows = useMemo(
-    () => (preview ? buildPreviewRows(preview, patch) : []),
-    [patch, preview]
+    () => (textPreview ? buildPreviewRows(textPreview, patch) : []),
+    [patch, textPreview]
   )
   const changedLineCount = useMemo(
     () => diffRows.filter((row) => row.kind === 'addition' || row.kind === 'deletion').length,
@@ -202,8 +208,8 @@ export function GitDiffEditorPanel({
   // 按块操作只在暂存、未暂存这两侧的差异上有；新建、删除、二进制、没读完整的补丁只能整个文件操作。
   const hunkSide = item.group === 'staged' || item.group === 'unstaged' ? item.group : null
   const hunkActions = useMemo<Nullable<ReadOnlyDiffHunkActions>>(() => {
-    if (!preview || !patch || !hunkSide || preview.scope !== hunkSide) return null
-    if (preview.truncated || isWorkbenchGitWholeFilePatch(patch)) return null
+    if (!textPreview || !patch || !hunkSide || textPreview.scope !== hunkSide) return null
+    if (textPreview.truncated || isWorkbenchGitWholeFilePatch(patch)) return null
     return {
       actions:
         hunkSide === 'staged'
@@ -215,7 +221,7 @@ export function GitDiffEditorPanel({
       disabled: pendingHunk !== null,
       onAction: handleHunkAction,
     }
-  }, [handleHunkAction, hunkSide, patch, pendingHunk, preview, t])
+  }, [handleHunkAction, hunkSide, patch, pendingHunk, t, textPreview])
 
   const appliedFocusRequestRef = useRef(0)
   useEffect(() => {
@@ -242,34 +248,36 @@ export function GitDiffEditorPanel({
           </Text>
           <strong title={displayPath}>{displayPath}</strong>
         </div>
-        <div className={styles.diffViewerSummaryGroup}>
-          <div className={styles.diffViewerNav}>
-            <WorkbenchDiffLayoutToggle />
-            <IconButton
-              variant="ghost"
-              size="icon-sm"
-              disabled={!changedLineCount}
-              label={t('workbench.gitDiffPrevious')}
-              title={t('workbench.gitDiffPrevious')}
-              onClick={() => diffViewRef.current?.goToChange(-1)}
-            >
-              <ArrowLeftIcon size={14} />
-            </IconButton>
-            <IconButton
-              variant="ghost"
-              size="icon-sm"
-              disabled={!changedLineCount}
-              label={t('workbench.gitDiffNext')}
-              title={t('workbench.gitDiffNext')}
-              onClick={() => diffViewRef.current?.goToChange(1)}
-            >
-              <ArrowRightIcon size={14} />
-            </IconButton>
+        {!isImage && (
+          <div className={styles.diffViewerSummaryGroup}>
+            <div className={styles.diffViewerNav}>
+              <WorkbenchDiffLayoutToggle />
+              <IconButton
+                variant="ghost"
+                size="icon-sm"
+                disabled={!changedLineCount}
+                label={t('workbench.gitDiffPrevious')}
+                title={t('workbench.gitDiffPrevious')}
+                onClick={() => diffViewRef.current?.goToChange(-1)}
+              >
+                <ArrowLeftIcon size={14} />
+              </IconButton>
+              <IconButton
+                variant="ghost"
+                size="icon-sm"
+                disabled={!changedLineCount}
+                label={t('workbench.gitDiffNext')}
+                title={t('workbench.gitDiffNext')}
+                onClick={() => diffViewRef.current?.goToChange(1)}
+              >
+                <ArrowRightIcon size={14} />
+              </IconButton>
+            </div>
+            <Paragraph spacing="none" className={styles.diffViewerSummary}>
+              {t('workbench.gitDiffChangeSummary', { count: changedLineCount })}
+            </Paragraph>
           </div>
-          <Paragraph spacing="none" className={styles.diffViewerSummary}>
-            {t('workbench.gitDiffChangeSummary', { count: changedLineCount })}
-          </Paragraph>
-        </div>
+        )}
       </div>
       <div className={styles.diffEditorScroll}>
         {isLoading ? (
@@ -280,7 +288,13 @@ export function GitDiffEditorPanel({
           <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
             {error}
           </Paragraph>
-        ) : !preview || isEmpty(diffRows) ? (
+        ) : preview?.kind === 'image' ? (
+          <WorkbenchImagePreview
+            path={preview.path}
+            preview={preview.image}
+            size={preview.image.data.byteLength}
+          />
+        ) : !textPreview || isEmpty(diffRows) ? (
           <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
             {t('workbench.gitDiffEmpty')}
           </Paragraph>
@@ -289,12 +303,12 @@ export function GitDiffEditorPanel({
             <WorkbenchUnifiedDiffRows
               ref={diffViewRef}
               rows={diffRows}
-              path={preview.path}
+              path={textPreview.path}
               workbenchTheme={workbenchTheme}
               ariaLabel={t('workbench.gitDiffPreview')}
               hunkActions={hunkActions}
             />
-            {!!preview.truncated && (
+            {!!textPreview.truncated && (
               <Paragraph spacing="none" tone="muted" className={styles.gitDiffTruncated}>
                 {t('workbench.gitDiffTruncated')}
               </Paragraph>

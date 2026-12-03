@@ -42,6 +42,7 @@ import {
   type WorkspaceGitRemoteActionResult,
   type WorkspaceGitStatusResult,
 } from '@shared/contracts/system'
+import type { WorkbenchImagePreview } from '@shared/contracts/workbench'
 import {
   type WorkspaceGitDetachedHead,
   type WorkspaceGitHunkActionOptions,
@@ -56,6 +57,7 @@ import {
   isWorkspaceGitConflictEntry,
   type WorkbenchGitBlameRequest,
   type WorkbenchGitBranchEdit,
+  type WorkbenchGitImageRequest,
 } from '@shared/workbenchGit'
 import { parseWorkbenchGitBlame } from '@shared/workbenchGitBlame'
 import {
@@ -79,6 +81,12 @@ import {
   signalWorkbenchProcesses,
 } from '../terminal/WorkbenchProcessTree'
 import { decodeWorkbenchTextContent, encodeWorkbenchText } from '../TextCodec'
+import {
+  createWorkbenchImagePreview,
+  requireWorkbenchImageMediaType,
+  WorkbenchImageReadMaxBytes,
+  workbenchImageTooLarge,
+} from '../WorkbenchImageFile'
 
 import type {
   GitRepository,
@@ -398,6 +406,23 @@ export class WorkbenchGitService {
     // 按编辑器读盘的方式解码（认 GB18030 / UTF-16、去 BOM、换行统一为 LF）：拿它跟编辑器里的
     // 正文比时，编码与换行符的差别才不会被算成改动。
     return { rootPath, content: decodeWorkbenchTextContent(blob) }
+  }
+
+  public async getImage({
+    workspaceRoot,
+    path,
+    source,
+  }: WorkbenchGitImageRequest): Promise<WorkbenchImagePreview> {
+    const rootPath = await this.resolveRoot(workspaceRoot)
+    const relativePath = this.normalizePathspec(rootPath, path)
+    const mediaType = requireWorkbenchImageMediaType(relativePath)
+    const revision = source === 'head' ? 'HEAD' : ''
+    const buffer = await this.showGitBlob(
+      rootPath,
+      `${revision}:./${relativePath}`,
+      WorkbenchImageReadMaxBytes
+    )
+    return createWorkbenchImagePreview(buffer, mediaType)
   }
 
   /**
@@ -2128,19 +2153,21 @@ export class WorkbenchGitService {
    * 原样读出一个 blob 的字节：不按 UTF-8 解码，也不去掉末尾的换行。用 execFile 而不是 execa：
    * execa 的 `encoding: 'buffer'` 在 bun 下（测试、probe）起不来子进程。
    */
-  private async showGitBlob(rootPath: string, spec: string): Promise<Uint8Array> {
+  private async showGitBlob(rootPath: string, spec: string, imageLimit?: number): Promise<Buffer> {
     const args = ['show', spec]
     try {
       const { stdout } = await execFileAsync('git', [...GitOutputConfig, ...args], {
         cwd: rootPath,
         env: await this.buildGitEnvironment({}),
         encoding: 'buffer',
-        maxBuffer: GitOutputMaxBytes,
+        maxBuffer: imageLimit ?? GitOutputMaxBytes,
       })
       return stdout
     } catch (error) {
       const { stderr, code } = error as { stderr?: unknown; code?: unknown }
       if (code === 'ENOENT') throw gitExecutableMissingError()
+      if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && imageLimit !== undefined)
+        throw workbenchImageTooLarge(imageLimit)
       return this.throwGitFailure(args, {
         stdout: '',
         stderr: Buffer.isBuffer(stderr) ? stderr.toString('utf8') : AppError.getMessage(error),

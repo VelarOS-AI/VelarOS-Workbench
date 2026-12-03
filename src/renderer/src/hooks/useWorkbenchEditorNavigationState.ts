@@ -17,10 +17,13 @@ import {
   WorkbenchNavigationHistory,
   type WorkbenchNavigationPoint,
 } from '@renderer/models/editor/workbenchNavigationHistory'
-import type {
-  WorkbenchGitChangeItem,
-  WorkbenchOpenDiffOptions,
-} from '@renderer/models/git/workbenchGitModel'
+import {
+  closeWorkbenchGitDiffTab,
+  EmptyWorkbenchGitDiffTabs,
+  openWorkbenchGitDiffTab,
+  refreshWorkbenchGitDiffTabs,
+} from '@renderer/models/git/workbenchGitDiffTabs'
+import type { WorkbenchGitChangeItem } from '@renderer/models/git/workbenchGitModel'
 import type { WorkbenchLightEditorTab } from '@renderer/types/workbenchTypes'
 
 import { isFalse, isPositiveNumber, optionalWhen, toNullable } from '@velaros-ai/velaros/core'
@@ -88,8 +91,12 @@ export function useWorkbenchEditorNavigationState({
   const focusedGroupIndexLatest = useLatest(focusedGroupIndex)
   const [cursorStore] = useState(createWorkbenchEditorCursorStore)
   const { getSnapshot: readCursorPosition, set: setCursorPosition } = cursorStore
-  const [diffItem, setDiffItem] = useState<Nullable<WorkbenchGitChangeItem>>(null)
-  const [diffFocusFirstChangeRequestId, setDiffFocusFirstChangeRequestId] = useState(0)
+  const [gitDiff, setGitDiff] = useState(EmptyWorkbenchGitDiffTabs)
+  const diffItem = gitDiff.tabs.find((tab) => tab.id === gitDiff.activeId)?.item ?? null
+  const hideGitDiff = useCallback((): void => {
+    setGitDiff((current) => (current.activeId ? { ...current, activeId: null } : current))
+  }, [])
+  const closeAllGitDiffTabs = useCallback((): void => setGitDiff(EmptyWorkbenchGitDiffTabs), [])
   const [lightTab, setLightTab] = useState<Nullable<WorkbenchLightEditorTab>>(null)
   const [debugTabs, setDebugTabs] = useState<WorkbenchDebugTab[]>([])
   const [activeDebugTabId, setActiveDebugTabId] = useState<Nullable<string>>(null)
@@ -150,13 +157,12 @@ export function useWorkbenchEditorNavigationState({
     })
   }, [focusedGroupIndexLatest, readCursorPosition, selectedFilePathLatest])
 
-  /** 左边那组要显示文件了：把盖在那组编辑器上的 Git 对比、只读预览收掉，网页调试标签放到后面。 */
+  /** 回到左组的文件编辑器：保留 Git 对比和网页调试标签，关闭只读预览。 */
   const uncoverPrimaryGroup = useCallback((): void => {
-    setDiffItem(null)
-    setDiffFocusFirstChangeRequestId(0)
+    hideGitDiff()
     setLightTab(null)
     setActiveDebugTabId(null)
-  }, [])
+  }, [hideGitDiff])
 
   /**
    * 要在编辑区里显示一个文件了：它落在左边那组时，把盖在那组编辑器上的标签让开。落在右边那组时不动它们——
@@ -229,40 +235,30 @@ export function useWorkbenchEditorNavigationState({
   }
 
   useEffect(() => {
-    if (!diffItem) return
+    setGitDiff((current) => refreshWorkbenchGitDiffTabs(current, gitChangeItems))
+  }, [gitChangeItems])
 
-    // 暂存了一部分的文件两侧各一条：先找同一侧；这一侧的改动没了（全暂存了、全取消暂存了）就跟到另一侧。
-    const next =
-      gitChangeItems.find((item) => item.path === diffItem.path && item.group === diffItem.group) ??
-      gitChangeItems.find((item) => item.path === diffItem.path)
-    if (!next) {
-      setDiffItem(null)
-      return
-    }
-
-    // 刷新会重建行；合并到最新条目，确保暂存、未暂存和未跟踪状态正确。
-    // 但不要求状态码完全一致，格式可能漂移，否则会误关差异视图。
-    if (
-      next.group !== diffItem.group ||
-      next.statusCode !== diffItem.statusCode ||
-      next.indexStatus !== diffItem.indexStatus ||
-      next.workTreeStatus !== diffItem.workTreeStatus
-    ) {
-      setDiffItem(next)
-    }
-  }, [diffItem, gitChangeItems])
-
-  function openDiff(item: WorkbenchGitChangeItem, options?: WorkbenchOpenDiffOptions): void {
+  function openDiff(item: WorkbenchGitChangeItem): void {
     onPrimaryGroupTabShownLatest.current?.()
     setLightTab(null)
     setActiveDebugTabId(null)
-    setDiffFocusFirstChangeRequestId((requestId) => (options?.focusFirstChange ? requestId + 1 : 0))
-    setDiffItem(item)
+    setGitDiff((current) => openWorkbenchGitDiffTab(current, item))
+  }
+
+  function selectGitDiffTab(id: string): void {
+    onPrimaryGroupTabShownLatest.current?.()
+    setLightTab(null)
+    setActiveDebugTabId(null)
+    setGitDiff((current) =>
+      current.activeId !== id && current.tabs.some((tab) => tab.id === id)
+        ? { ...current, activeId: id }
+        : current
+    )
   }
 
   function openLightTab(tab: WorkbenchLightEditorTab): void {
     onPrimaryGroupTabShownLatest.current?.()
-    setDiffItem(null)
+    hideGitDiff()
     setActiveDebugTabId(null)
     setLightTab(tab)
   }
@@ -274,7 +270,7 @@ export function useWorkbenchEditorNavigationState({
 
       onPrimaryGroupTabShownLatest.current?.()
       // webview 调试页与 diff/light 互斥（都占编辑区）。
-      setDiffItem(null)
+      hideGitDiff()
       setLightTab(null)
 
       const existing = debugTabsRef.current.find((tab) => tab.url === url)
@@ -287,17 +283,17 @@ export function useWorkbenchEditorNavigationState({
       setDebugTabs((current) => [...current, { id, url, title: deriveDebugTabTitle(url) }])
       setActiveDebugTabId(id)
     },
-    [debugTabsRef, onPrimaryGroupTabShownLatest]
+    [debugTabsRef, hideGitDiff, onPrimaryGroupTabShownLatest]
   )
 
   const selectDebugTab = useCallback(
     (id: string): void => {
       onPrimaryGroupTabShownLatest.current?.()
-      setDiffItem(null)
+      hideGitDiff()
       setLightTab(null)
       setActiveDebugTabId(id)
     },
-    [onPrimaryGroupTabShownLatest]
+    [hideGitDiff, onPrimaryGroupTabShownLatest]
   )
 
   const closeDebugTab = useCallback((id: string): void => {
@@ -320,23 +316,26 @@ export function useWorkbenchEditorNavigationState({
     ? `${WorkbenchAgentBrowserTabPrefix}${agentBrowserTabSessionId}`
     : null
   /** Agent 进了站点：打开（或切到）这个会话的浏览器标签。 */
-  const openAgentBrowserTab = useCallback((sessionId: string): void => {
-    const normalizedSessionId = sessionId.trim()
-    if (!normalizedSessionId) return
+  const openAgentBrowserTab = useCallback(
+    (sessionId: string): void => {
+      const normalizedSessionId = sessionId.trim()
+      if (!normalizedSessionId) return
 
-    setAgentBrowserTabSessionId(normalizedSessionId)
-    setDiffItem(null)
-    setLightTab(null)
-    setActiveDebugTabId(`${WorkbenchAgentBrowserTabPrefix}${normalizedSessionId}`)
-  }, [])
+      setAgentBrowserTabSessionId(normalizedSessionId)
+      hideGitDiff()
+      setLightTab(null)
+      setActiveDebugTabId(`${WorkbenchAgentBrowserTabPrefix}${normalizedSessionId}`)
+    },
+    [hideGitDiff]
+  )
   const selectAgentBrowserTab = useCallback((): void => {
     if (!agentBrowserTabSessionId) return
 
     onPrimaryGroupTabShownLatest.current?.()
-    setDiffItem(null)
+    hideGitDiff()
     setLightTab(null)
     setActiveDebugTabId(`${WorkbenchAgentBrowserTabPrefix}${agentBrowserTabSessionId}`)
-  }, [agentBrowserTabSessionId, onPrimaryGroupTabShownLatest])
+  }, [agentBrowserTabSessionId, hideGitDiff, onPrimaryGroupTabShownLatest])
   /** 会话的浏览器离站（或换了会话）：收起标签；给了会话就只收那个会话的。 */
   const closeAgentBrowserTab = useCallback((expectedSessionId?: string): void => {
     setAgentBrowserTabSessionId((sessionId) => {
@@ -377,7 +376,7 @@ export function useWorkbenchEditorNavigationState({
     activeProblemStore,
     cursorStore,
     diffItem,
-    diffFocusFirstChangeRequestId,
+    gitDiff,
     goToLocation,
     goBack: () => goThroughHistory('back'),
     goForward: () => goThroughHistory('forward'),
@@ -400,10 +399,9 @@ export function useWorkbenchEditorNavigationState({
     setCursorPosition,
     readCursorPosition,
     debug,
-    closeDiff: () => {
-      setDiffItem(null)
-      setDiffFocusFirstChangeRequestId(0)
-    },
+    selectGitDiffTab,
+    closeGitDiffTab: (id: string) => setGitDiff((current) => closeWorkbenchGitDiffTab(current, id)),
+    closeAllGitDiffTabs,
     closeLightTab: () => setLightTab(null),
     /** 左边那组要显示文件了（标签从右边那组挪了过来）：把盖在那组编辑器上的标签让开。 */
     uncoverPrimaryGroup,

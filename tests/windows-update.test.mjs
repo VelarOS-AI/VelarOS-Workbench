@@ -10,6 +10,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   symlink,
   writeFile,
 } from 'node:fs/promises'
@@ -156,12 +157,16 @@ async function readReceipt(job) {
 test('archive update replaces Electron files while preserving user data, uninstaller and extra files', async (t) => {
   const { job, helper } = await fixture(t)
   const prepared = await prepare(job, helper)
-  await replaceApplication(job, prepared)
+  const dataFile = join(job.appDir, 'data', 'history.json')
+  const before = await stat(dataFile, { bigint: true })
+  const backup = await replaceApplication(job, prepared)
   assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'new exe')
   assert.equal(await readFile(join(job.appDir, 'resources/app.asar'), 'utf8'), 'new asar')
   assert.equal(await readFile(join(job.appDir, 'Uninstall Example App.exe'), 'utf8'), 'uninstaller')
   assert.equal(await readFile(join(job.appDir, 'user-note.txt'), 'utf8'), 'keep this')
-  assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
+  assert.equal(await readFile(dataFile, 'utf8'), 'installed data')
+  assert.equal((await stat(dataFile, { bigint: true })).ino, before.ino)
+  await assert.rejects(stat(join(backup, 'data')), { code: 'ENOENT' })
   assert.equal(
     await readFile(join(job.userDataDir, 'conversations.json'), 'utf8'),
     'my conversations'
@@ -198,6 +203,7 @@ test('failed directory switch rolls the old application back', async (t) => {
   )
   assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
   assert.equal(await readFile(join(job.appDir, 'resources/app.asar'), 'utf8'), 'old asar')
+  assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
 })
 
 test('a failed rollback preserves the install error and the previous files', async (t) => {
@@ -223,6 +229,10 @@ test('a failed rollback preserves the install error and the previous files', asy
     }
   )
   assert.equal(await readFile(join(retained, job.executable), 'utf8'), 'old exe')
+  assert.equal(
+    await readFile(join(prepared.workRoot, 'next', 'data', 'history.json'), 'utf8'),
+    'installed data'
+  )
   assert.equal(
     await readFile(join(job.userDataDir, 'conversations.json'), 'utf8'),
     'my conversations'
@@ -320,23 +330,26 @@ test('detached updater waits for its parent to exit before applying an update', 
   assert.equal(dirname(result.workRoot), dirname(job.appDir))
 })
 
-for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
+for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reopen']) {
+  const expectsRelaunch = action === 'relaunch' || action === 'reopen'
   test(action === 'cancel'
     ? 'prepared Windows updater cancels only after its worker exits'
-    : action === 'relaunch'
-      ? 'launch during shutdown opens the updated executable with the requested path'
-      : `prepared Windows updater applies on ${action} without another download`, {
+    : action === 'reopen'
+      ? 'a new Windows process hands its launch to the pending update'
+      : action === 'relaunch'
+        ? 'launch during shutdown opens the updated executable with the requested path'
+        : `prepared Windows updater applies on ${action} without another download`, {
     timeout: 30_000,
     skip: process.platform !== 'win32',
   }, async (t) => {
     const { root, job, executable } = await fixture(
       t,
       {},
-      action === 'relaunch' ? buildRelaunchProbe : undefined
+      expectsRelaunch ? buildRelaunchProbe : undefined
     )
     const relaunchLedger = join(root, 'relaunch-arguments.txt')
     const requestedPath = join(root, 'project with spaces')
-    if (action === 'relaunch') await mkdir(requestedPath)
+    if (expectsRelaunch) await mkdir(requestedPath)
     const temporaryAlias = join(root, 'temporary-alias')
     await symlink(root, temporaryAlias, 'junction')
     const bundledWorker = join(root, 'worker.cjs')
@@ -371,8 +384,15 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
         contents: `
           import { readFile } from 'node:fs/promises'
           import { join } from 'node:path'
-          import { WindowsArchiveUpdater } from './src/main/updates/WindowsArchiveUpdater.ts'
+          import { deferWindowsStartupDuringUpdate, WindowsArchiveUpdater } from './src/main/updates/WindowsArchiveUpdater.ts'
           const options = JSON.parse(process.env.UPDATE_OPTIONS)
+          if (process.env.UPDATE_ACTION === 'startup') {
+            if (!deferWindowsStartupDuringUpdate(options, [process.env.UPDATE_REQUESTED_PATH])) {
+              throw new Error('The new instance did not hand its launch to the active update')
+            }
+            process.disconnect()
+            process.exit(0)
+          }
           const updater = new WindowsArchiveUpdater(options)
           updater.autoInstallOnAppQuit = true
           updater.autoRunAppAfterInstall = false
@@ -505,6 +525,14 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
         task.jobId
       )
     assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+    if (action === 'reopen') {
+      const startup = startParent('startup')
+      let startupError = ''
+      startup.stderr.on('data', (bytes) => {
+        startupError += bytes.toString()
+      })
+      assert.equal((await once(startup, 'exit'))[0], 0, startupError)
+    }
     parent.send(action)
     const [code] = await exited
     assert.equal(code, 0, error)
@@ -522,7 +550,7 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch']) {
     assert.equal(result.helperDirectory, task.helperDirectory)
     assert.equal(result.workRoot, task.workRoot)
     assert.deepEqual(await readFile(join(job.appDir, job.executable)), executable)
-    if (action === 'relaunch') {
+    if (expectsRelaunch) {
       const deadline = Date.now() + 5_000
       let args
       while (Date.now() < deadline) {

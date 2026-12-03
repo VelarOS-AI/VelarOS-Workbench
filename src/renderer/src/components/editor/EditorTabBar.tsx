@@ -17,7 +17,6 @@ import {
   EyeIcon,
   FileIcon,
   FloppyDiskIcon,
-  GitDiffIcon,
   LockSimpleIcon,
   PencilSimpleIcon,
   PushPinSimpleIcon,
@@ -38,11 +37,7 @@ import {
 } from '@renderer/models/editor/workbenchEditorTabDrag'
 import { buildWorkbenchEditorTabLabels } from '@renderer/models/editor/workbenchEditorTabLabels'
 import { isDirtyTab } from '@renderer/models/editor/workbenchEditorTabs'
-import {
-  getWorkbenchGitChangeDisplayPath,
-  type WorkbenchGitChangeItem,
-  type WorkbenchGitDecorationMap,
-} from '@renderer/models/git/workbenchGitModel'
+import type { WorkbenchGitDecorationMap } from '@renderer/models/git/workbenchGitModel'
 import type {
   WorkbenchLightEditorTab,
   WorkbenchOpenEditorTab,
@@ -113,7 +108,6 @@ interface EditorTabBarProps {
   /** 自动保存存不下的文件与原因：标签名后标一个红点，悬停看原因。 */
   autosaveFailures?: WorkbenchEditorAutosaveFailures
   gitDecorations: WorkbenchGitDecorationMap
-  diffTabItem?: LooseOptional<WorkbenchGitChangeItem>
   lightTabItem?: LooseOptional<WorkbenchLightEditorTab>
   auxiliaryTabItems?: WorkbenchEditorAuxiliaryTabItem[]
   tabContextMenu: Nullable<WorkbenchEditorTabContextMenuState>
@@ -141,8 +135,6 @@ interface EditorTabBarProps {
   /** 标签右键「添加到聊天」：把这个文件作为引用挂到聊天输入框（只挂路径）。 */
   onAddFileToChat?: (path: string) => void
   onReorderOpenTabs: (fromPath: string, toPath: string) => void
-  onSelectDiffTab?: () => void
-  onCloseDiffTab?: () => void
   onSelectLightTab?: () => void
   onCloseLightTab?: () => void
   onSaveAllOpenFiles: () => void
@@ -191,7 +183,6 @@ export function EditorTabBar({
   dirtyTabCount,
   autosaveFailures,
   gitDecorations,
-  diffTabItem = null,
   lightTabItem = null,
   auxiliaryTabItems = [],
   tabContextMenu,
@@ -210,8 +201,6 @@ export function EditorTabBar({
   onRevertOpenFile,
   onAddFileToChat,
   onReorderOpenTabs,
-  onSelectDiffTab,
-  onCloseDiffTab,
   onSelectLightTab,
   onCloseLightTab,
   onSaveAllOpenFiles,
@@ -240,18 +229,15 @@ export function EditorTabBar({
     // 斜体的名字宽一点、窄一点：预览标签换了要重新量。
     previewTabPath ?? '',
     pinnedTabCount,
-    diffTabItem ? getWorkbenchGitChangeDisplayPath(diffTabItem) : '',
     lightTabItem?.id ?? '',
     auxiliaryTabItems.map((tab) => `${tab.id}:${tab.title}:${tab.active}`).join('\u001f'),
   ].join('\u001e')
   const activeAuxiliaryTab = auxiliaryTabItems.find((tab) => tab.active)
   const activeTabKey = activeAuxiliaryTab
     ? `auxiliary:${activeAuxiliaryTab.id}`
-    : diffTabItem
-      ? `diff:${getWorkbenchGitChangeDisplayPath(diffTabItem)}`
-      : lightTabItem
-        ? `light:${lightTabItem.id}`
-        : selectedFilePath
+    : lightTabItem
+      ? `light:${lightTabItem.id}`
+      : selectedFilePath
   const { tabScrollerOverflow, tabScrollerRef } = useWorkbenchEditorTabOverflow(
     tabOverflowKey,
     activeTabKey,
@@ -411,9 +397,8 @@ export function EditorTabBar({
     },
   })
 
-  if (!openTabs.length && !diffTabItem && !lightTabItem && !auxiliaryTabItems.length) return null
+  if (!openTabs.length && !lightTabItem && !auxiliaryTabItems.length) return null
 
-  const diffTabTitle = diffTabItem ? getWorkbenchGitChangeDisplayPath(diffTabItem) : ''
   const lightTabFileName = lightTabItem ? fileNameFromPath(lightTabItem.path) : ''
   const contextTab = tabContextMenu
     ? openTabs.find((tab) => tab.path === tabContextMenu.path)
@@ -443,10 +428,7 @@ export function EditorTabBar({
             const isDirty = isDirtyTab(tab)
             const isPinned = tabIndex < pinnedTabCount
             const isActive =
-              !diffTabItem &&
-              !lightTabItem &&
-              !hasActiveAuxiliaryTab &&
-              tab.path === selectedFilePath
+              !lightTabItem && !hasActiveAuxiliaryTab && tab.path === selectedFilePath
             const gitDecoration = gitDecorations.get(tab.path)
             const hasExternalChange = !!tab.externalChange
             const tabLabel = tabLabels.get(tab.path)
@@ -537,38 +519,6 @@ export function EditorTabBar({
               </div>
             )
           })}
-          {!!diffTabItem && (
-            <div
-              className={styles.editorTab}
-              data-active={!hasActiveAuxiliaryTab}
-              data-kind="diff"
-              {...middleClickCloseHandlers(onCloseDiffTab)}
-            >
-              <Button
-                variant="ghost"
-                size="block"
-                className={styles.editorTabMain}
-                role="tab"
-                aria-selected={!hasActiveAuxiliaryTab}
-                title={diffTabTitle}
-                onClick={onSelectDiffTab}
-              >
-                <GitDiffIcon size={13} />
-                <span className={styles.editorTabName}>
-                  {t('workbench.gitDiffTabTitle', { file: diffTabItem.fileName })}
-                </span>
-              </Button>
-              <IconButton
-                size="icon-sm"
-                className={styles.editorTabClose}
-                title={t('workbench.closeEditorTab')}
-                label={t('workbench.closeEditorTab')}
-                onClick={onCloseDiffTab}
-              >
-                <XIcon size={12} />
-              </IconButton>
-            </div>
-          )}
           {!!lightTabItem && (
             <div
               className={styles.editorTab}
@@ -723,10 +673,7 @@ export function EditorTabBar({
           {openTabs.map((tab, tabIndex) => {
             const isPinned = tabIndex < pinnedTabCount
             const isActive =
-              !diffTabItem &&
-              !lightTabItem &&
-              !hasActiveAuxiliaryTab &&
-              tab.path === selectedFilePath
+              !lightTabItem && !hasActiveAuxiliaryTab && tab.path === selectedFilePath
             const gitDecoration = gitDecorations.get(tab.path)
             const hasExternalChange = !!tab.externalChange
             const tabLabel = tabLabels.get(tab.path)
@@ -791,31 +738,6 @@ export function EditorTabBar({
               </div>
             )
           })}
-          {!!diffTabItem && (
-            <div className={styles.editorTabListItem} data-active={!hasActiveAuxiliaryTab}>
-              <Button
-                variant="ghost"
-                size="block"
-                className={styles.editorTabListMain}
-                title={diffTabItem.path}
-                onClick={() => runToolbarAction(() => onSelectDiffTab?.())}
-              >
-                <GitDiffIcon size={14} />
-                <span className={styles.editorTabName}>
-                  {t('workbench.gitDiffTabTitle', { file: diffTabItem.fileName })}
-                </span>
-              </Button>
-              <IconButton
-                size="icon-sm"
-                className={styles.editorTabListClose}
-                title={t('workbench.closeEditorTab')}
-                label={t('workbench.closeEditorTab')}
-                onClick={() => runToolbarAction(() => onCloseDiffTab?.())}
-              >
-                <XIcon size={13} />
-              </IconButton>
-            </div>
-          )}
           {!!lightTabItem && (
             <div className={styles.editorTabListItem} data-active={!hasActiveAuxiliaryTab}>
               <Button

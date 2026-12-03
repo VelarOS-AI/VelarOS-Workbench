@@ -30,6 +30,38 @@ async function invoke(channel: string, request: unknown): Promise<{ ok: boolean 
 }
 
 void describe('Workbench Git IPC requests', () => {
+  void test('reads Git images only from the active project and an admitted source', async () => {
+    const { registerWorkbenchGitIpc } = await import('../src/main/workspace/git/WorkbenchGitIpc')
+    const requests: unknown[] = []
+    registerWorkbenchGitIpc(
+      {
+        getImage: async (request: unknown) => {
+          requests.push(request)
+          return { mediaType: 'image/png', data: new Uint8Array() }
+        },
+      } as never,
+      {} as never,
+      async () => undefined,
+      {
+        assertProjectForWebContents: (_sender, root) => {
+          if (root !== '/project') throw new Error('The project is not owned by this window')
+        },
+      }
+    )
+
+    const request = { workspaceRoot: '/project', path: 'image.png', source: 'index' }
+    assert.equal((await invoke(WorkbenchGitChannels.image, request)).ok, true)
+    assert.equal(
+      (await invoke(WorkbenchGitChannels.image, { ...request, source: 'other' })).ok,
+      false
+    )
+    assert.equal(
+      (await invoke(WorkbenchGitChannels.image, { ...request, workspaceRoot: '/elsewhere' })).ok,
+      false
+    )
+    assert.deepEqual(requests, [request])
+  })
+
   void test('Git reload shares the environment refresh and updates open views after it completes', async () => {
     const { registerWorkbenchGitIpc } = await import('../src/main/workspace/git/WorkbenchGitIpc')
     const refreshed = Promise.withResolvers<void>()

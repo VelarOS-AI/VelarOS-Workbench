@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
+import { isSameWorkbenchImagePreview } from '@renderer/models/editor/workbenchImagePreview'
 import type { WorkbenchGitDiffPreviewScope } from '@renderer/models/git/changesPanel.model'
 import {
   isWorkbenchGitDiffAffectedByChange,
@@ -9,6 +10,9 @@ import type { WorkbenchGitChangeItem } from '@renderer/models/git/workbenchGitMo
 
 import { AppError } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
+
+import type { WorkbenchImagePreview } from '@shared/contracts/workbench'
+import { isWorkbenchImagePreviewPath } from '@shared/workbenchImage'
 
 import { useMonotonicAsyncRequest } from '../support/genericHooks'
 import { useWorkspaceFilesChangedRefresh } from '../support/useWorkspaceFilesChangedRefresh'
@@ -22,14 +26,19 @@ const FullFileMaxChars = 1_000_000
  * - 合并冲突：工作区相对 HEAD，全文是工作区里带冲突标记的那一版。
  * - 未跟踪：没有补丁，全文就是整个文件。
  */
-export interface WorkbenchEditorDiffPreview {
+export type WorkbenchEditorDiffPreview = {
   path: string
   scope: WorkbenchGitDiffPreviewScope
-  diff: string
-  /** 读不到、或读到的被截断了时为 null：只显示各块改动。 */
-  content: Nullable<WorkbenchGitPatchContent>
-  truncated: boolean
-}
+} & (
+  | {
+      kind: 'text'
+      diff: string
+      /** 读不到、或读到的被截断了时为 null：只显示各块改动。 */
+      content: Nullable<WorkbenchGitPatchContent>
+      truncated: boolean
+    }
+  | { kind: 'image'; image: WorkbenchImagePreview }
+)
 
 export interface WorkbenchGitDiffPreviewState {
   preview: Nullable<WorkbenchEditorDiffPreview>
@@ -89,9 +98,20 @@ async function loadWorkbenchGitDiffPreview(
   projectRoot: string,
   item: WorkbenchGitChangeItem
 ): Promise<WorkbenchEditorDiffPreview> {
+  if (isWorkbenchImagePreviewPath(item.path)) {
+    const image = await readChangedImage(projectRoot, item)
+    return {
+      kind: 'image',
+      path: item.path,
+      scope: item.group === 'conflicted' ? 'working' : item.group,
+      image,
+    }
+  }
+
   if (item.group === 'untracked') {
     const text = await readWorkingFileContent(projectRoot, item.path)
     return {
+      kind: 'text',
       path: item.path,
       scope: 'untracked',
       diff: '',
@@ -111,6 +131,7 @@ async function loadWorkbenchGitDiffPreview(
   ])
   const diff = Result.unwrap(result)
   return {
+    kind: 'text',
     path: item.path,
     scope: diff.scope,
     diff: diff.diff,
@@ -119,14 +140,40 @@ async function loadWorkbenchGitDiffPreview(
   }
 }
 
+async function readChangedImage(
+  projectRoot: string,
+  item: WorkbenchGitChangeItem
+): Promise<WorkbenchImagePreview> {
+  const { path } = item
+  if (item.group === 'staged' || (item.group === 'unstaged' && item.workTreeStatus === 'D')) {
+    return Result.unwrap(
+      await workbenchHost.kernel.workspace.getWorkspaceGitImage({
+        workspaceRoot: projectRoot,
+        path,
+        source: item.group === 'staged' && item.indexStatus === 'D' ? 'head' : 'index',
+      })
+    )
+  }
+
+  const file = Result.unwrap(
+    await workbenchHost.kernel.project.readWorkbenchImageFile({ projectRoot, path })
+  )
+  return file.imagePreview
+}
+
 function isSamePreview(
   left: Nullable<WorkbenchEditorDiffPreview>,
   right: WorkbenchEditorDiffPreview
 ): boolean {
+  if (!left || left.path !== right.path || left.scope !== right.scope) return false
+  if (left.kind === 'image' || right.kind === 'image') {
+    return (
+      left.kind === 'image' &&
+      right.kind === 'image' &&
+      isSameWorkbenchImagePreview(left.image, right.image)
+    )
+  }
   return (
-    !!left &&
-    left.path === right.path &&
-    left.scope === right.scope &&
     left.diff === right.diff &&
     left.content?.side === right.content?.side &&
     left.content?.text === right.content?.text &&

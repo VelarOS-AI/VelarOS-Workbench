@@ -78,6 +78,7 @@ export function SettingsDisclosure({
   onExpandedChange,
   badge,
   headerAction,
+  headerFeedback,
   children,
 }: {
   title: string
@@ -87,6 +88,7 @@ export function SettingsDisclosure({
   onExpandedChange?: (expanded: boolean) => void
   badge?: ReactNode
   headerAction?: ReactNode
+  headerFeedback?: ReactNode
   children: ReactNode
 }): ReactElement {
   const [expanded, setExpanded] = useState(defaultOpen)
@@ -113,6 +115,7 @@ export function SettingsDisclosure({
             {description && (
               <span className={styles.workbenchSettingsDisclosureDescription}>{description}</span>
             )}
+            {headerFeedback}
           </span>
           <CaretRightIcon
             size={18}

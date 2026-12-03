@@ -122,11 +122,6 @@ export function WorkbenchSettingsUpdateAction({
           )}
         </Button>
       )}
-      {phase === 'error' && (
-        <span className={styles.error} role="alert">
-          {state.error}
-        </span>
-      )}
     </div>
   )
 }

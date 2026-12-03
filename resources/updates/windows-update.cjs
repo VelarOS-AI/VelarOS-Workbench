@@ -244,8 +244,11 @@ async function replaceApplication(job, prepared, rename = fs.rename) {
     throw new Error('Prepared Windows update was modified.')
   // NSIS 的卸载程序和用户额外放入的文件不在程序清单中，替换时原样保留。
   const managed = new Set(prepared.managedEntries.map((name) => name.toLowerCase()))
+  let dataDirectory
   for (const name of await fs.readdir(job.appDir)) {
-    if (!managed.has(name.toLowerCase())) {
+    const normalized = name.toLowerCase()
+    if (normalized === 'data') dataDirectory = name
+    else if (!managed.has(normalized)) {
       await fs.cp(path.join(job.appDir, name), path.join(stage, name), {
         recursive: true,
         dereference: false,
@@ -256,10 +259,18 @@ async function replaceApplication(job, prepared, rename = fs.rename) {
     }
   }
   await retry(() => rename(job.appDir, backup))
+  let dataMoved = false
   try {
+    // Staging and the installation share a volume. Move user data after the app releases it.
+    if (dataDirectory) {
+      await retry(() => fs.rename(path.join(backup, dataDirectory), path.join(stage, dataDirectory)))
+      dataMoved = true
+    }
     await retry(() => rename(stage, job.appDir))
   } catch (error) {
     try {
+      if (dataMoved)
+        await retry(() => fs.rename(path.join(stage, dataDirectory), path.join(backup, dataDirectory)))
       await retry(() => fs.rename(backup, job.appDir))
     } catch (rollbackError) {
       const failure = new AggregateError(
@@ -610,7 +621,7 @@ async function run(command, helperDir) {
           success: false,
           cancelled: true,
           error: '',
-          restartAllowed: false,
+          restartAllowed: true,
         })
       )
       return
@@ -620,29 +631,16 @@ async function run(command, helperDir) {
     if (process.connected) process.send({ ready: true })
     if (process.connected) process.disconnect()
   }
-  let backup
   let exited = false
   let terminal
   let failure
   try {
     await waitForExit(job.pid)
     exited = true
-    backup = await replaceApplication(job, prepared)
+    await replaceApplication(job, prepared)
     terminal = { success: true, cancelled: false, error: '', restartAllowed: true }
   } catch (error) {
     failure = error
-    if (backup) {
-      try {
-        await retry(() => fs.rename(job.appDir, path.join(prepared.workRoot, 'failed')))
-        await retry(() => fs.rename(backup, job.appDir))
-      } catch (rollbackError) {
-        failure = new AggregateError(
-          [error, rollbackError],
-          `${error.message}; rollback failed: ${rollbackError.message}`
-        )
-        failure.rollbackFailed = true
-      }
-    }
     terminal = {
       success: false,
       cancelled: false,

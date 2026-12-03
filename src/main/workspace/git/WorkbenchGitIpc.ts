@@ -20,6 +20,7 @@ import {
   type WorkbenchGitFileActionRequest,
   type WorkbenchGitFileAtCommitRequest,
   type WorkbenchGitHunkActionRequest,
+  type WorkbenchGitImageRequest,
   type WorkbenchGitLogRequest,
   type WorkbenchGitOperationRequest,
   type WorkbenchGitRemoteActionRequest,
@@ -28,6 +29,7 @@ import {
   type WorkbenchGitStashRequest,
   type WorkbenchGitSwitchBranchRequest,
 } from '../../../shared/workbenchGit'
+import type { WorkbenchWindowManager } from '../../projects/WorkbenchWindowManager'
 import { callWithEnvelope, hasStringFields, invalidRequest } from '../ipcBoundary'
 
 import type { WorkbenchChatRunChangeStore } from './WorkbenchChatRunChanges'
@@ -36,7 +38,8 @@ import type { WorkbenchGitService } from './WorkbenchGitService'
 export function registerWorkbenchGitIpc(
   service: WorkbenchGitService,
   runChanges: WorkbenchChatRunChangeStore,
-  refreshEnvironment: () => Promise<unknown>
+  refreshEnvironment: () => Promise<unknown>,
+  windowManager?: Pick<WorkbenchWindowManager, 'assertProjectForWebContents'>
 ): void {
   let environmentReload: Promise<void> | undefined
   ipcMain.handle(WorkbenchGitChannels.reloadEnvironment, () =>
@@ -72,6 +75,14 @@ export function registerWorkbenchGitIpc(
     callWithEnvelope(() => {
       const request = parseFileAtCommit(input)
       return service.getFileAtCommit(request.workspaceRoot, request.commitSha, request.path)
+    })
+  )
+  ipcMain.handle(WorkbenchGitChannels.image, (event, input: unknown) =>
+    callWithEnvelope(() => {
+      if (!windowManager) return invalidRequest()
+      const request = parseImage(input)
+      windowManager.assertProjectForWebContents(event.sender, request.workspaceRoot)
+      return service.getImage(request)
     })
   )
   ipcMain.handle(WorkbenchGitChannels.blame, (_event, input: unknown) =>
@@ -208,6 +219,13 @@ function parseFileAtCommit(input: unknown): WorkbenchGitFileAtCommitRequest {
     commitSha: input['commitSha'] as string,
     path: input['path'] as string,
   }
+}
+
+function parseImage(input: unknown): WorkbenchGitImageRequest {
+  if (!hasStringFields(input, ['workspaceRoot', 'path'])) return invalidRequest()
+  const { source } = input
+  if (source !== 'head' && source !== 'index') return invalidRequest()
+  return { workspaceRoot: input['workspaceRoot'] as string, path: input['path'] as string, source }
 }
 
 function parseBlame(input: unknown): WorkbenchGitBlameRequest {

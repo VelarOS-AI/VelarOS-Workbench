@@ -983,10 +983,7 @@ void describe('split editor wiring', () => {
       /if \(index === focusedGroupLatest\.current\)\s*globalWorkspaceLatest\.current\?\.onCursorPositionChange\?\.\(position\)/u
     )
     // Git 对比、只读预览、调试页只盖在左边那组上；结构图、AI 改动占整个编辑区。
-    assert.match(
-      groupsPanel,
-      /diff=\{index === 0 \? diff : \{ diffWorkspaceRoot: diff\.diffWorkspaceRoot \}\}/u
-    )
+    assert.match(groupsPanel, /diff=\{index === 0 \? diff : \{\}\}/u)
     assert.match(
       groupsPanel,
       /const visibleGroups = isolatedTabGroup \? groups\.slice\(0, 1\) : groups/u
