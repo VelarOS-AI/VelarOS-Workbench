@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { realpathSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -221,7 +222,8 @@ void describe('Workbench project window ownership', () => {
     try {
       const selected = join(f.roots[0]!, '推导 notes.md')
       await writeFile(selected, '$x_1$')
-      const canonical = await realpath(selected)
+      // Bun 的异步和同步 realpath 在 Windows 上可能返回不同的 8.3 路径形式。
+      const canonical = realpathSync(selected)
       const external = f.manager.openExternalPaths([selected])
       assert.deepEqual(external, { opened: [], openedFiles: [canonical], rejected: [] })
       const dropped = f.manager.openDroppedPaths(f.sender, [selected, selected, f.roots[0]!])
