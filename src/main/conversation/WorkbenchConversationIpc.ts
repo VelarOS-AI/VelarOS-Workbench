@@ -210,8 +210,7 @@ export function registerWorkbenchConversationIpc(
     callWithEnvelope(async () => {
       const ref = ownedRef(event, parseSessionRequest(raw))
       const goal = await runtime.getGoal(ref)
-      const plan = await runtime.getPlan(ref)
-      return { goal: goalArtifact(ref.sessionId, goal), plan }
+      return { goal: goalArtifact(ref.sessionId, goal) }
     })
   )
   ipcMain.handle(WorkbenchConversationChannels.updateGoal, (event, raw: unknown) =>

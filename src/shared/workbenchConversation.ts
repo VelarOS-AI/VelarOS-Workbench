@@ -8,7 +8,7 @@ import type {
   StreamUsageTelemetryPayload,
   TeamExecutionPhase,
 } from '@velaros-ai/ui/conversation/contracts'
-import type { ActInvocationSummary, TaskPlan } from '@velaros-ai/velaros/contracts'
+import type { ActInvocationSummary } from '@velaros-ai/velaros/contracts'
 import type { ModelSelection } from '@velaros-ai/velaros/model'
 
 import type { WorkbenchFsCallResult } from './workbenchFs'
@@ -162,7 +162,6 @@ export interface WorkbenchConversationUpdateGoalRequest
 
 export interface WorkbenchConversationGoalResult {
   goal: Nullable<ActiveContextArtifact>
-  plan?: Nullable<TaskPlan>
 }
 
 /**

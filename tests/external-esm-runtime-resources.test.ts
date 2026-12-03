@@ -19,7 +19,7 @@ test('production resources exclude compiled acceptance tests and still reject ru
     const manifest = JSON.stringify({
       name: '@velaros-ai/proof',
       version: '1.0.0',
-      files: ['dist'],
+      files: ['dist', 'modules'],
       exports: { '.': './dist/index.js' },
     })
     await writeFile(join(directory, 'package.json'), manifest)

@@ -1,4 +1,8 @@
-import { type WorkspaceGitBranch, type WorkspaceGitStatusResult } from '@shared/contracts/system'
+import {
+  type SystemWorkspaceGitSwitchBranchResult,
+  type WorkspaceGitBranch,
+  type WorkspaceGitStatusResult,
+} from '@shared/contracts/system'
 import { type WorkspaceGitOperationState } from '@shared/contracts/workspaceGit'
 
 import { type WorkbenchI18nContextValue } from '../../i18n/WorkbenchLocalizationProvider'
@@ -7,6 +11,11 @@ import { getWorkbenchGitOperationName } from './workbenchGitOperationModel'
 import { describeWorkbenchGitHead } from './workbenchGitTopBarModel'
 
 type Translate = WorkbenchI18nContextValue['t']
+
+export type WorkbenchGitCheckoutBranch = (
+  branch: string,
+  options?: { create?: boolean; startPoint?: string }
+) => Promise<SystemWorkspaceGitSwitchBranchResult>
 
 export type WorkbenchGitBranchNamespace = 'local' | 'remote'
 

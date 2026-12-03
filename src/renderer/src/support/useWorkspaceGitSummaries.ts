@@ -18,7 +18,8 @@ interface UseWorkspaceGitSummariesResult {
   isLoading: boolean
   error: Nullable<string>
   isGitMissing: boolean
-  refresh: () => Promise<void>
+  refresh: () => Promise<Nullable<SystemWorkspaceGitSummary>>
+  acceptSummary: (summary: SystemWorkspaceGitSummary) => void
 }
 
 export function useWorkspaceGitSummaries(
@@ -31,8 +32,19 @@ export function useWorkspaceGitSummaries(
   const [error, setError] = useState<Nullable<AppError>>(null)
   const generationRef = useRef(0)
 
-  const refresh = useCallback(async (): Promise<void> => {
-    if (!enabled || !workspaceRoot) return
+  const acceptSummary = useCallback(
+    (summary: SystemWorkspaceGitSummary): void => {
+      if (summary.rootPath !== workspaceRoot) return
+      generationRef.current += 1
+      setActiveSummary(summary)
+      setError(null)
+      setIsLoading(false)
+    },
+    [workspaceRoot]
+  )
+
+  const refresh = useCallback(async (): Promise<Nullable<SystemWorkspaceGitSummary>> => {
+    if (!enabled || !workspaceRoot) return null
     const generation = ++generationRef.current
     setIsLoading(true)
     setError(null)
@@ -40,11 +52,14 @@ export function useWorkspaceGitSummaries(
       const summary = Result.unwrap(
         await workbenchHost.kernel.workspace.getWorkspaceGitSummary(workspaceRoot)
       )
-      if (generation === generationRef.current) setActiveSummary(summary)
+      if (generation !== generationRef.current) return null
+      setActiveSummary(summary)
+      return summary
     } catch (loadError) {
-      if (generation !== generationRef.current) return
+      if (generation !== generationRef.current) return null
       setActiveSummary(null)
       setError(AppError.from(loadError))
+      return null
     } finally {
       if (generation === generationRef.current) setIsLoading(false)
     }
@@ -68,5 +83,6 @@ export function useWorkspaceGitSummaries(
     error: error?.message ?? null,
     isGitMissing: error?.code === 'NOT_FOUND',
     refresh,
+    acceptSummary,
   }
 }

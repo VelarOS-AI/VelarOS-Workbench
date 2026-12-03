@@ -216,6 +216,7 @@ export function useWorkbenchEditorController({
   const externalFileRefreshQueuedRef = useRef(false)
   const openedFileSnapshotsRef = useRef<WorkbenchOpenFileSnapshot[]>([])
   const pendingFilePathRef = useRef<Nullable<string>>(null)
+  const editorSessionGeneration = useRef(0)
   // 还在读的那个文件又被普通打开了一次（双击的第二下）：读完开成普通标签，不是预览。
   const pendingOpenKeepsTabRef = useRef(false)
   const timers = useTimerScope('useWorkbenchEditorController')
@@ -565,6 +566,7 @@ export function useWorkbenchEditorController({
   })
 
   const resetSelectedFile = useMemoizedFn((): void => {
+    editorSessionGeneration.current += 1
     abandonInFlightRequests()
     externalChangeNoticeKeysRef.current.clear()
     commitLayout(createWorkbenchEditorGroupsLayout())
@@ -685,12 +687,14 @@ export function useWorkbenchEditorController({
       }
 
       const owningProjectId = activeProject.id
+      const sessionGeneration = editorSessionGeneration.current
       const generation = options.background ? null : start()
       if (generation !== null) {
         pendingFilePathRef.current = path
         pendingOpenKeepsTabRef.current = false
       }
       const ownsRead = (): boolean =>
+        sessionGeneration === editorSessionGeneration.current &&
         (generation === null || isActive(generation)) &&
         activeProjectRef.current?.id === owningProjectId
 
@@ -735,8 +739,8 @@ export function useWorkbenchEditorController({
    * 相邻的标签）。恢复期间用户自己点开的文件留着，并且停在它上面。
    */
   const restoreEditorSession = useMemoizedFn(
-    async (savedLayout: WorkbenchEditorGroupsLayout): Promise<void> => {
-      if (!activeProject) return
+    async (savedLayout: WorkbenchEditorGroupsLayout, signal?: AbortSignal): Promise<void> => {
+      if (!activeProject || signal?.aborted) return
 
       const savedPaths = listWorkbenchEditorLayoutPaths(savedLayout)
       if (isEmpty(savedPaths)) return
@@ -754,7 +758,7 @@ export function useWorkbenchEditorController({
         } catch (error) {
           log.debug('恢复 workbench 打开文件失败', { path, error })
         }
-        if (activeProjectRef.current?.id !== owningProjectId) return
+        if (signal?.aborted || activeProjectRef.current?.id !== owningProjectId) return
       }
 
       setOpenTabsByPath((current) => {

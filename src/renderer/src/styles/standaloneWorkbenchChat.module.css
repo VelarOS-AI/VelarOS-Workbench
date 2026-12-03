@@ -2,6 +2,36 @@
   animation: wb-spin 0.8s linear infinite;
 }
 
+.workbenchChatMessageFileLink {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--workbench-accent-solid);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.workbenchChatMessageFileLink > svg {
+  flex: none;
+  align-self: center;
+}
+
+.workbenchChatMessageFileLink > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workbenchChatMessageFileLink:hover {
+  text-decoration: underline;
+}
+
 .toolWindowPanel,
 .workbenchChatPanel {
   display: flex;

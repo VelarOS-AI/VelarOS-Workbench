@@ -13,6 +13,11 @@ import {
 } from '../editor/workbenchEditorGroups'
 import { ROOT_PATH } from '../shared/workbenchUtils'
 
+import type {
+  WorkspaceGitDetachedHead,
+  WorkspaceGitOperationState,
+} from '@shared/contracts/workspaceGit'
+
 const STORAGE_KEY = 'velaros.workbench.project-session.v1'
 const MAX_PERSISTED_OPEN_TABS = 32
 const MAX_PERSISTED_EXPANDED_PATHS = 240
@@ -143,6 +148,48 @@ const workbenchProjectSessionStore =
     readErrorMessage: '读取 workbench 项目会话失败，使用空会话',
     writeErrorMessage: '写入 workbench 项目会话失败',
   })
+
+export function workbenchProjectSessionKey(
+  projectId: string,
+  head?: { branch: Nullable<string>; detachedHead: Nullable<WorkspaceGitDetachedHead> },
+  operation?: Nullable<WorkspaceGitOperationState>
+): string {
+  const branch =
+    operation?.kind === 'rebase' && operation.detail
+      ? operation.detail.replace(/^refs\/heads\//u, '')
+      : head?.branch
+  if (branch) return `${projectId}\0refs/heads/${branch}`
+  if (head?.detachedHead) return `${projectId}\0commit/${head.detachedHead.sha}`
+  return projectId
+}
+
+/** 第一次识别 Git 分支时，把旧的项目级状态交给当前分支。 */
+export function restoreWorkbenchProjectSession(
+  projectId: string,
+  sessionKey: string,
+  storage?: StorageLike
+): Nullable<PersistedWorkbenchProjectSession> {
+  const sessions = workbenchProjectSessionStore.read(storage)
+  const saved = sessions[sessionKey]
+  if (saved) return saved
+  if (!sessions[projectId] || Object.keys(sessions).some((key) => key.startsWith(`${projectId}\0`)))
+    return null
+
+  const legacy = sessions[projectId]
+  moveWorkbenchProjectSession(projectId, sessionKey, storage)
+  return legacy
+}
+
+export function moveWorkbenchProjectSession(from: string, to: string, storage?: StorageLike): void {
+  if (from === to) return
+  workbenchProjectSessionStore.update((current) => {
+    const snapshot = current[from]
+    if (!snapshot) return current
+    const next = { ...current, [to]: snapshot }
+    delete next[from]
+    return next
+  }, storage)
+}
 
 export function readWorkbenchProjectSession(
   projectId: string,

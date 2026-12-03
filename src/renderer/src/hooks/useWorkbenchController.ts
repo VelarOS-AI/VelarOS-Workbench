@@ -14,8 +14,10 @@ import {
 } from '@renderer/models/project/workbenchProjectContextIndex'
 import type { WorkbenchProject } from '@renderer/models/project/workbenchProjects'
 import {
-  readWorkbenchProjectSession,
+  moveWorkbenchProjectSession,
+  restoreWorkbenchProjectSession,
   saveWorkbenchProjectSessionSnapshot,
+  type WorkbenchProjectSessionSnapshot,
 } from '@renderer/models/project/workbenchProjectSessionModel'
 
 import { isEmpty, Log } from '@velaros-ai/velaros/core'
@@ -40,6 +42,7 @@ import { useWorkbenchTreeController } from './useWorkbenchTreeController'
 
 interface UseWorkbenchControllerOptions {
   project: WorkbenchProject
+  sessionKey: Nullable<string>
   /** 「预览标签」这项设置：关着时单击文件、点搜索结果都开普通标签。 */
   previewTabsEnabled?: boolean
   sessionCursorByPathRef: React.MutableRefObject<Record<string, { line: number; column: number }>>
@@ -55,9 +58,13 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const [pendingSessionNavigation, setPendingSessionNavigation] =
     useState<Nullable<EditorNavigationRequest>>(null)
-  const { project, sessionCursorByPathRef } = options
+  const { project, sessionKey, sessionCursorByPathRef } = options
   const sessionNavigationIdRef = useRef(0)
-  const [openedProjectId, setOpenedProjectId] = useState<Nullable<string>>(null)
+  const [openedSessionKey, setOpenedSessionKey] = useState<Nullable<string>>(null)
+  const openedSessionKeyRef = useRef<Nullable<string>>(null)
+  const didStartSessionRestore = useRef(false)
+  const checkoutSnapshot =
+    useRef<Nullable<{ key: string; snapshot: WorkbenchProjectSessionSnapshot }>>(null)
 
   const tree = useWorkbenchTreeController({ activeProject: project })
   const search = useWorkbenchSearchController({ activeProject: project })
@@ -69,7 +76,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const commandActions = command.actions
   const projectIndex = useWorkbenchProjectIndexController({
     activeProject: project,
-    enabled: openedProjectId === project.id,
+    enabled: openedSessionKey !== null,
   })
   const editor = useWorkbenchEditorController({
     activeProject: project,
@@ -81,8 +88,10 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     },
     onExternalFilesChanged: () => {
       commandActions.command.markValidationStale()
-      void tree.refreshLoadedDirectories()
-      void projectIndex.refreshProjectIndex()
+      if (openedSessionKeyRef.current && !checkoutSnapshot.current) {
+        void tree.refreshLoadedDirectories()
+        void projectIndex.refreshProjectIndex()
+      }
     },
   })
 
@@ -92,12 +101,14 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
       editor.selectFile(path, options)
   )
 
-  // 文件视图只有一个当前态：编辑器 selectedFilePath 是文件选择的 owner，文件树只做投影。
-  // 因此标签、搜索、面包屑等任意入口切换文件时，左侧树都会在同一轮状态提交后跟随。
+  // 会话恢复分别还原编辑器和树的选择。之后切换活动文件时，树再跟随编辑器。
+  const previousFileScopeRef = useRef(openedSessionKey)
   useEffect(() => {
-    if (!editor.selectedFilePath) return
+    const previous = previousFileScopeRef.current
+    previousFileScopeRef.current = openedSessionKey
+    if (!openedSessionKey || previous !== openedSessionKey || !editor.selectedFilePath) return
     void tree.revealEntryPath(editor.selectedFilePath, { quiet: true })
-  }, [editor.selectedFilePath, tree.revealEntryPath])
+  }, [editor.selectedFilePath, openedSessionKey, tree.revealEntryPath])
 
   const moveOpenEntryPath = useMemoizedFn(
     (previousPath: string, nextPath: string, modifiedAt?: LooseOptional<number>): void => {
@@ -226,53 +237,88 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     editorContent: editor.editorContent,
     externalRevision: editor.externalRevision,
   })
-  const persistActiveProjectSession = useMemoizedFn((): void => {
-    if (openedProjectId !== project.id) return
-
-    saveWorkbenchProjectSessionSnapshot(project.id, {
+  const readSessionSnapshot = useMemoizedFn(
+    (): WorkbenchProjectSessionSnapshot => ({
       expandedPaths: tree.expandedPaths,
       selectedEntryPath: tree.selectedEntryPath,
       editorLayout: editor.editorLayout,
-      cursorByPath: sessionCursorByPathRef.current,
+      cursorByPath: { ...sessionCursorByPathRef.current },
     })
+  )
+  const persistActiveProjectSession = useMemoizedFn((): void => {
+    const key = openedSessionKeyRef.current
+    if (!key) return
+    const captured = checkoutSnapshot.current
+    saveWorkbenchProjectSessionSnapshot(
+      key,
+      captured?.key === key ? captured.snapshot : readSessionSnapshot()
+    )
+  })
+  const captureSessionBeforeCheckout = useMemoizedFn((): (() => void) => {
+    const key = openedSessionKeyRef.current
+    if (!key || checkoutSnapshot.current?.key === key) return () => undefined
+    const capture = { key, snapshot: readSessionSnapshot() }
+    checkoutSnapshot.current = capture
+    persistActiveProjectSession()
+    return () => {
+      if (checkoutSnapshot.current === capture) checkoutSnapshot.current = null
+    }
+  })
+  const renameSession = useMemoizedFn((from: string, to: string): void => {
+    if (openedSessionKeyRef.current === from) {
+      persistActiveProjectSession()
+      if (checkoutSnapshot.current?.key === from) checkoutSnapshot.current = null
+      openedSessionKeyRef.current = to
+      setOpenedSessionKey(to)
+    }
+    moveWorkbenchProjectSession(from, to)
   })
 
-  const clearPendingSessionNavigation = useMemoizedFn((): void => {
+  const clearPendingSessionNavigation = useMemoizedFn((id: number): void => {
+    setPendingSessionNavigation((current) => (current?.id === id ? null : current))
+  })
+
+  const restoreProject = useMemoizedFn(async (key: string, signal: AbortSignal): Promise<void> => {
+    if (openedSessionKeyRef.current === key) return
+    if (openedSessionKeyRef.current && (editor.hasUnsavedOpenTabs || editor.isSavingFile)) return
+
+    persistActiveProjectSession()
+    checkoutSnapshot.current = null
+    openedSessionKeyRef.current = null
+    setOpenedSessionKey(null)
     setPendingSessionNavigation(null)
-  })
-
-  const restoreProject = useMemoizedFn(async (signal: AbortSignal): Promise<void> => {
+    if (didStartSessionRestore.current) {
+      editor.resetSelectedFile()
+      tree.resetTree()
+    }
+    didStartSessionRestore.current = true
     try {
-      const session = readWorkbenchProjectSession(project.id)
-      const loaded = await tree.loadRootDirectory(project)
+      const session = restoreWorkbenchProjectSession(project.id, key)
+      sessionCursorByPathRef.current = { ...session?.cursorByPath }
+      const loaded = await tree.loadRootDirectory(project, signal)
       if (signal.aborted || !loaded) return
       if (session) {
-        sessionCursorByPathRef.current = { ...session.cursorByPath }
-
-        await tree.restoreExpandedPaths(session.expandedPaths, { quiet: true })
+        await Promise.all([
+          tree.restoreExpandedPaths(session.expandedPaths, { quiet: true, signal }),
+          editor.restoreEditorSession(session.editorLayout, signal),
+        ])
         if (signal.aborted) return
 
-        if (session.selectedEntryPath) {
-          tree.setSelectedEntryPath(session.selectedEntryPath)
-        }
-
-        await editor.restoreEditorSession(session.editorLayout)
-        if (signal.aborted) return
-
-        // 回到当前文件上次的光标位置（读不出来的标签已经丢掉，当前文件以恢复出来的为准）。
+        tree.setSelectedEntryPath(session.selectedEntryPath)
         const cursorPath = getWorkbenchEditorFocusedPath(session.editorLayout)
         const cursor = cursorPath ? session.cursorByPath[cursorPath] : null
         if (cursorPath && cursor) {
           sessionNavigationIdRef.current += 1
           setPendingSessionNavigation({
             id: sessionNavigationIdRef.current,
+            path: cursorPath,
             line: cursor.line,
             column: cursor.column,
           })
         }
       }
-
-      setOpenedProjectId(project.id)
+      openedSessionKeyRef.current = key
+      setOpenedSessionKey(key)
     } catch (error) {
       if (signal.aborted) return
 
@@ -284,11 +330,16 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     }
   })
 
+  const restoreKey =
+    openedSessionKey && (editor.hasUnsavedOpenTabs || editor.isSavingFile)
+      ? openedSessionKey
+      : sessionKey
   useEffect(() => {
+    if (!restoreKey) return
     const controller = new AbortController()
-    void restoreProject(controller.signal)
+    void restoreProject(restoreKey, controller.signal)
     return () => controller.abort()
-  }, [project.id, restoreProject])
+  }, [restoreKey, restoreProject])
 
   function closeProject(): boolean {
     if (!editor.ensureNoUnsavedChanges()) return false
@@ -323,7 +374,9 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
 
   return {
     activeProject: project,
-    projectSessionReady: openedProjectId === project.id,
+    projectSessionKey: openedSessionKey,
+    captureSessionBeforeCheckout,
+    renameSession,
     rootEntries: tree.rootEntries,
     selectedEntry: tree.selectedEntry,
     selectedEntryPath: tree.selectedEntryPath,

@@ -115,6 +115,7 @@ export function useWorkbenchGitState({
     error: summaryError,
     isGitMissing: isSummaryGitMissing,
     refresh: refreshSummary,
+    acceptSummary,
   } = useWorkspaceGitSummaries(workspaceRoot, {
     enabled: projectEnabled,
     refreshOnMount: true,
@@ -137,7 +138,9 @@ export function useWorkbenchGitState({
   const [workspaceChangeRefresh] = useState(() =>
     createWorkbenchGitWorkspaceChangeRefresh({
       refreshLineStats: () => refreshLineStatsLatest.current(),
-      refreshSummary: () => refreshSummaryLatest.current(),
+      refreshSummary: async () => {
+        await refreshSummaryLatest.current()
+      },
       isGitSurfaceActive: () => gitSurfacesActiveLatest.current,
     })
   )
@@ -208,6 +211,7 @@ export function useWorkbenchGitState({
   }, [projectEnabled, refresh])
 
   return {
+    acceptSummary,
     changeItems,
     canShowGitBranchControl,
     decorations,
@@ -219,6 +223,7 @@ export function useWorkbenchGitState({
     isSummaryLoading,
     lineStatsSnapshot: scopedLineStatsSnapshot,
     refresh,
+    refreshSessionSummary: refreshSummary,
     workspaceRoot,
     summary: scopedSummary,
     topBarSummary,

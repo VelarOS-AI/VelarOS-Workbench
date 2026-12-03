@@ -18,6 +18,7 @@ import {
 } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import { describeWorkbenchRunConfiguration } from '@renderer/models/commands/workbenchNamedRunConfigurations'
+import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import { hasWorkbenchGitHead } from '@renderer/models/git/workbenchGitTopBarModel'
 
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
@@ -50,7 +51,8 @@ export interface TopToolbarProps {
   onGitWorkingTreeChanged: () => Promise<void>
   gitSshKeyPath?: string
   hasUnsavedOpenTabs: boolean
-  onRepositoryChanged: () => void | Promise<void>
+  onCheckoutBranch: WorkbenchGitCheckoutBranch
+  onBranchRenamed: (from: string, to: string) => void
   onOpenGitCommitTool: () => void
   onOpenSettings: () => void
   topRun: WorkbenchTopRunControl
@@ -65,7 +67,8 @@ export function WorkbenchTopLeading({
   onGitWorkingTreeChanged,
   gitSshKeyPath,
   hasUnsavedOpenTabs,
-  onRepositoryChanged,
+  onCheckoutBranch,
+  onBranchRenamed,
   onOpenGitCommitTool,
   onInspectGitBranch,
 }: Pick<
@@ -76,7 +79,8 @@ export function WorkbenchTopLeading({
   | 'onGitWorkingTreeChanged'
   | 'gitSshKeyPath'
   | 'hasUnsavedOpenTabs'
-  | 'onRepositoryChanged'
+  | 'onCheckoutBranch'
+  | 'onBranchRenamed'
   | 'onOpenGitCommitTool'
 > & {
   onInspectGitBranch: (workspaceRoot: string, branch: string, compare: boolean) => void
@@ -94,7 +98,8 @@ export function WorkbenchTopLeading({
       hasUnsavedOpenTabs={hasUnsavedOpenTabs}
       onRefresh={onGitRefresh}
       onWorkingTreeChanged={onGitWorkingTreeChanged}
-      onRepositoryChanged={onRepositoryChanged}
+      onCheckoutBranch={onCheckoutBranch}
+      onBranchRenamed={onBranchRenamed}
       onOpenCommitTool={onOpenGitCommitTool}
       onInspectBranch={onInspectGitBranch}
     />

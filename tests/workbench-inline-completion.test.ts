@@ -4,6 +4,7 @@ import type { ModelRequestClient } from '@velaros-ai/velaros/model'
 
 import { WorkbenchInlineCompletionGenerator } from '../src/main/workspace/language/WorkbenchInlineCompletion'
 import {
+  createStandaloneWorkbenchModelProviderOptions,
   createStandaloneWorkbenchModelSelectorProviders,
   createStandaloneWorkbenchProviderModelOptions,
   getStandaloneWorkbenchModelProviderPreset,
@@ -55,6 +56,19 @@ describe('Workbench inline completion', () => {
     const gateway = getStandaloneWorkbenchModelProviderPreset('openai-compatible-gateway')
     expect(gateway.baseURLConfigurable).toBe(true)
     expect(gateway.validationKind).toBe('openai-compatible-models')
+  })
+
+  test('uses the Codex CLI label in settings and the chat model selector', () => {
+    const provider = 'openai-responses'
+    expect(
+      createStandaloneWorkbenchModelProviderOptions([], () => '').find(
+        (option) => option.value === provider
+      )?.label
+    ).toBe('Codex CLI')
+    expect(createStandaloneWorkbenchModelSelectorProviders(provider, '', [])[0]).toMatchObject({
+      value: provider,
+      label: 'Codex CLI',
+    })
   })
 
   test('adds Velar Dev only from explicit online account authorization', () => {

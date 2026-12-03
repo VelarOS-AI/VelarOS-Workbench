@@ -83,7 +83,10 @@ void describe('Workbench navigation surface', () => {
       'async function handleWorkbenchChatWorkspacePathOpen',
       '\n  }\n'
     )
-    assert.match(workspacePath, /await navigate\(\{ target: 'file', path: relativePath \}\)/u)
+    assert.match(
+      workspacePath,
+      /await navigate\(\{ target: 'file', path: relativePath, line, column \}\)/u
+    )
     const fileChangeOpen = sliceSource(
       pageModel,
       'async function handleWorkbenchChatFileChangeOpen',
@@ -157,8 +160,8 @@ void describe('Workbench navigation surface', () => {
   })
 })
 
-void describe('Workbench chat composer placeholder', () => {
-  void test('the composer uses a short, fixed file reference hint', () => {
+void describe('Workbench chat composer accessible name', () => {
+  void test('the composer supplies the shared input with the file reference hint', () => {
     const adapter = readSource('src/renderer/src/runtime/standaloneWorkbenchChatAdapter.tsx')
     const chinese = readSource('src/renderer/src/i18n/messages/zh-CN.ts')
     assert.match(adapter, /placeholder: t\('workbench\.chatPlaceholder'\)/u)
@@ -340,7 +343,10 @@ void describe('Workbench Git refresh on workspace changes', () => {
     // 顶栏 +/- 与完整快照都跟工作区改动；Git 界面没开时完整快照放慢（文件树的 Git 颜色靠它）。
     assert.match(gitState, /createWorkbenchGitWorkspaceChangeRefresh\(\{/u)
     assert.match(gitState, /refreshLineStats: \(\) => refreshLineStatsLatest\.current\(\),/u)
-    assert.match(gitState, /refreshSummary: \(\) => refreshSummaryLatest\.current\(\),/u)
+    assert.match(
+      gitState,
+      /refreshSummary: async \(\) => \{\s*await refreshSummaryLatest\.current\(\)/u
+    )
     assert.match(gitState, /isGitSurfaceActive: \(\) => gitSurfacesActiveLatest\.current,/u)
     // 项目绑定后的首次拉取由各读取 Hook 完成，不等 Git 界面打开。
     for (const source of [summaries, lineStats]) {
@@ -355,9 +361,9 @@ void describe('Workbench Git refresh on workspace changes', () => {
       // 拉取不看原因、没有 force：刷新请求不带参数。
       assert.doesNotMatch(source, /RefreshReason|RefreshRequest|reason:|force:|_request/u)
     }
-    for (const source of [summaries, lineStats]) {
-      assert.match(source, /refresh: \(\) => Promise<void>/u)
-      assert.match(source, /async \(\): Promise<void> => \{/u)
-    }
+    assert.match(summaries, /refresh: \(\) => Promise<Nullable<SystemWorkspaceGitSummary>>/u)
+    assert.match(summaries, /async \(\): Promise<Nullable<SystemWorkspaceGitSummary>> => \{/u)
+    assert.match(lineStats, /refresh: \(\) => Promise<void>/u)
+    assert.match(lineStats, /async \(\): Promise<void> => \{/u)
   })
 })

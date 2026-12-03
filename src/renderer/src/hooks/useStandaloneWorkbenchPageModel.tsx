@@ -52,6 +52,7 @@ import {
   type WorkbenchEditorOpenTabIntent,
 } from '@renderer/models/editor/workbenchEditorGroups'
 import { buildWorkbenchPackageScriptRunActions } from '@renderer/models/editor/workbenchPackageScriptRunGutter'
+import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import { resolveWorkbenchGitSurfacesActive } from '@renderer/models/git/workbenchGitSurfaceActivation'
 import { resolveWorkbenchNavigationSurface } from '@renderer/models/layout/workbenchSurfaceModel'
 import { buildLightTabFromReadFile, saveLightEditorTab } from '@renderer/models/lightEditorModel'
@@ -59,7 +60,10 @@ import {
   normalizeWorkbenchProjectRootPath,
   type WorkbenchProject,
 } from '@renderer/models/project/workbenchProjects'
-import type { PersistedWorkbenchEditorCursor } from '@renderer/models/project/workbenchProjectSessionModel'
+import {
+  type PersistedWorkbenchEditorCursor,
+  workbenchProjectSessionKey,
+} from '@renderer/models/project/workbenchProjectSessionModel'
 import type { WorkbenchLightEditorTab } from '@renderer/types/workbenchTypes'
 
 import { type BrowserElementSelection } from '@velaros-ai/capabilities/browser/contracts'
@@ -68,7 +72,10 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import { currentPlatform as systemPlatformCompatibility } from '@velaros-ai/velaros/core/platform'
 import { Result } from '@velaros-ai/velaros/core/result'
 
-import { type SystemFileChangePreviewResult } from '@shared/contracts/system'
+import type {
+  SystemFileChangePreviewResult,
+  SystemWorkspaceFilesChangedEvent,
+} from '@shared/contracts/system'
 import { type WorkbenchContentSearchMatchResult } from '@shared/contracts/workbench'
 import type { WorkbenchWatchStatus } from '@shared/workbenchWatch'
 import type { WorkbenchWindowCloseRequest } from '@shared/workbenchWindowClose'
@@ -196,14 +203,35 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   const sessionCursorByPathRef = useRef<Record<string, PersistedWorkbenchEditorCursor>>({})
   const workbenchPreferences = useWorkbenchPreferences()
   const zoomEditor = useWorkbenchEditorZoom(workbenchPreferences)
+  const chat = useWorkbenchChatProjectRuntime(project.rootPath)
+  const { currentSession, sessions } = chat
+  const surface = useWorkbenchSurfaceState()
+  const activeWorkbenchChatSessionId =
+    surface.activeRightTool === 'chat' && currentSession.kind === 'chat' ? currentSession.id : null
+  const gitSurfacesActive = resolveWorkbenchGitSurfacesActive({
+    activeBottomTool: surface.activeBottomTool,
+    activeLeftTool: surface.activeLeftTool,
+    activeWorkbenchChatSessionId,
+    isCommandPanelCollapsed: surface.isCommandPanelCollapsed,
+  })
+  const gitState = useWorkbenchGitState({ activeProject: project, gitSurfacesActive })
+  const head = gitState.summary?.status ?? gitState.lineStatsSnapshot
+  const observedSessionKey =
+    head || gitState.summary?.repository === false
+      ? workbenchProjectSessionKey(project.id, head ?? undefined, gitState.summary?.operation)
+      : null
+  // Git 刷新失败时保留当前分支的会话归属。首次打开无法读取 Git 时仍可使用项目状态。
+  const lastSessionKey = useRef<Nullable<string>>(null)
+  useLayoutEffect(() => {
+    if (observedSessionKey) lastSessionKey.current = observedSessionKey
+  }, [observedSessionKey])
   const workbench = useWorkbenchController({
     project,
+    sessionKey:
+      observedSessionKey ?? lastSessionKey.current ?? (gitState.error ? project.id : null),
     previewTabsEnabled: workbenchPreferences.preferences.editorPreviewTabs,
     sessionCursorByPathRef,
   })
-  const chat = useWorkbenchChatProjectRuntime(toNullable(workbench.activeProject?.rootPath))
-  const { currentSession, sessions } = chat
-  const surface = useWorkbenchSurfaceState()
   const layout = useWorkbenchLayoutController({
     commandPanelOpen: !surface.isCommandPanelCollapsed,
     rightToolOpen: surface.isRightToolOpen,
@@ -269,18 +297,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     setVelarLogicGraphActive(false)
   }, [velarLogicGraphOpen])
 
-  const activeWorkbenchChatSessionId =
-    surface.activeRightTool === 'chat' && currentSession.kind === 'chat' ? currentSession.id : null
-  const gitSurfacesActive = resolveWorkbenchGitSurfacesActive({
-    activeBottomTool: surface.activeBottomTool,
-    activeLeftTool: surface.activeLeftTool,
-    activeWorkbenchChatSessionId,
-    isCommandPanelCollapsed: surface.isCommandPanelCollapsed,
-  })
-  const gitState = useWorkbenchGitState({
-    activeProject: workbench.activeProject,
-    gitSurfacesActive,
-  })
   const activePackageScriptRunConfigurations = useMemo(() => {
     if (!workbench.selectedFilePath) return []
 
@@ -457,8 +473,8 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     active: surface.isQuickOpenOpen,
   })
   useWorkbenchProjectSessionPersistence({
-    enabled: workbench.projectSessionReady,
-    projectId: toNullable(workbench.activeProject?.id),
+    enabled: !workbench.pendingSessionNavigation,
+    sessionKey: workbench.projectSessionKey,
     expandedPaths: workbench.expandedPaths,
     selectedEntryPath: workbench.selectedEntryPath,
     editorLayout: workbench.editorLayout,
@@ -467,20 +483,16 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     cursorByPathRef: sessionCursorByPathRef,
   })
 
-  const goToLocationLatest = useLatest(editorNavigation.goToLocation)
+  const { restoreCursor } = editorNavigation
   useEffect(() => {
     const pending = workbench.pendingSessionNavigation
     const selectedFilePath = workbench.selectedFilePath
-    if (!pending || !selectedFilePath) return
-
-    // 恢复会话时回到上次的光标：当前文件是预览标签的话照旧是预览标签（普通打开会把它留下）。
-    void goToLocationLatest
-      .current(selectedFilePath, pending.line, pending.column, { preview: true })
-      .finally(() => {
-        workbench.clearPendingSessionNavigation()
-      })
+    if (!pending) return
+    if (selectedFilePath && pending.path === selectedFilePath)
+      restoreCursor(selectedFilePath, pending.line, pending.column)
+    workbench.clearPendingSessionNavigation(pending.id)
   }, [
-    goToLocationLatest,
+    restoreCursor,
     workbench.clearPendingSessionNavigation,
     workbench.pendingSessionNavigation?.id,
     workbench.selectedFilePath,
@@ -619,13 +631,46 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   )
   const workspaceFileRefreshInFlightRef = useRef(false)
   const workspaceFileRefreshQueuedRef = useRef(false)
+  const checkoutInFlightRef = useRef(false)
+  const checkoutBranch: WorkbenchGitCheckoutBranch = useMemoizedFn(async (branch, options) => {
+    if (checkoutInFlightRef.current)
+      throw new AppError('CONFLICT', t('workbench.gitBranchActionFailedFallback'))
+    if (workbench.hasUnsavedOpenTabs || workbench.isSavingFile)
+      throw new AppError('VALIDATION', t('workbench.gitUnsavedBlockedDescription'))
+    checkoutInFlightRef.current = true
+    const releaseSnapshot = workbench.captureSessionBeforeCheckout()
+    try {
+      const result = Result.unwrap(
+        await workbenchHost.kernel.workspace.switchWorkspaceGitBranch(
+          project.rootPath,
+          branch,
+          options
+        )
+      )
+      if (result.previousBranch === result.branch) releaseSnapshot()
+      gitState.acceptSummary(result.summary)
+      void gitState.refresh()
+      return result
+    } catch (error) {
+      releaseSnapshot()
+      throw error
+    } finally {
+      checkoutInFlightRef.current = false
+    }
+  })
+  const renameBranchSession = useMemoizedFn((from: string, to: string): void => {
+    workbench.renameSession(
+      workbenchProjectSessionKey(project.id, { branch: from, detachedHead: null }),
+      workbenchProjectSessionKey(project.id, { branch: to, detachedHead: null })
+    )
+  })
 
   const gitChangeActions = useWorkbenchGitChangeActions({
     workspaceRoot: workbench.activeProject?.rootPath ?? '',
     hasUnsavedOpenTabs: workbench.hasUnsavedOpenTabs,
     status: toNullable(gitState.summary?.status),
     onRefresh: refreshGitPanelWithWorkspace,
-    onRepositoryChanged: handleRepositoryChanged,
+    onCheckoutBranch: checkoutBranch,
     setSelectedChangePath: (path) => {
       if (!path) {
         editorNavigation.closeDiff()
@@ -645,6 +690,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   // 文件树按磁盘事件刷新，一次只跑一轮；正在刷新时又来了事件就记下来，读完紧接着再刷一轮——
   // 丢掉的话 Agent 连着新建的第二个文件在树里一直不出现。
   const runWorkspaceFileRefresh = useMemoizedFn(async (): Promise<void> => {
+    if (checkoutInFlightRef.current || !workbench.projectSessionKey) return
     if (workspaceFileRefreshInFlightRef.current) {
       workspaceFileRefreshQueuedRef.current = true
       return
@@ -659,6 +705,27 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     workspaceFileRefreshQueuedRef.current = false
     await runWorkspaceFileRefresh()
   })
+
+  const handleWorkspaceFilesChanged = useMemoizedFn(
+    async (event: SystemWorkspaceFilesChangedEvent): Promise<void> => {
+      if (checkoutInFlightRef.current) return
+      if (event.paths.includes('.git/HEAD')) {
+        // 终端改变 HEAD 时先记住离开的文件树，再让文件刷新处理新分支里的目录。
+        const previous = workbench.projectSessionKey
+        const releaseSnapshot = workbench.captureSessionBeforeCheckout()
+        const summary = await gitState.refreshSessionSummary()
+        if (
+          previous &&
+          summary &&
+          workbenchProjectSessionKey(project.id, summary.status ?? undefined, summary.operation) !==
+            previous
+        )
+          return
+        releaseSnapshot()
+      }
+      await runWorkspaceFileRefresh()
+    }
+  )
 
   // 文件监听停了（起不来、出错后还没恢复）：一直挂着提示，恢复了或换了项目再收起。恢复时主进程补发
   // 一次整个根目录的变更，文件树、打开的文件、Git 状态会各自重读。
@@ -687,7 +754,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   useWorkspaceFilesChangedRefresh({
     rootPath: workbench.activeProject?.rootPath,
     enabled: !!workbench.activeProject,
-    onChanged: runWorkspaceFileRefresh,
+    onChanged: handleWorkspaceFilesChanged,
     onWatchStatus: showWorkspaceWatchStatus,
   })
 
@@ -723,6 +790,17 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     setVelarLogicGraphActive(false)
     aiChanges.deactivate()
   })
+  const previousRestoredSessionKey = useRef(workbench.projectSessionKey)
+  const { uncoverPrimaryGroup } = editorNavigation
+  useEffect(() => {
+    const key = workbench.projectSessionKey
+    if (!key || previousRestoredSessionKey.current === key) return
+    if (previousRestoredSessionKey.current) {
+      showEditorSurface()
+      uncoverPrimaryGroup()
+    }
+    previousRestoredSessionKey.current = key
+  }, [showEditorSurface, uncoverPrimaryGroup, workbench.projectSessionKey])
 
   /**
    * 页面导航的唯一入口：先按 `resolveWorkbenchNavigationSurface` 把编辑区落在哪一组、左侧切到哪个面板
@@ -850,12 +928,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
 
   function handleWorkbenchChatRunChangesReview(target: WorkbenchChatRunChangesTarget): void {
     void navigate({ target: 'ai-changes', round: target })
-  }
-
-  async function handleRepositoryChanged(): Promise<void> {
-    workbench.closeAllOpenFiles()
-    workbench.selectEntryPath(null)
-    await refreshProjectAndGit()
   }
 
   async function initializeRepository(): Promise<void> {
@@ -989,14 +1061,18 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   }
 
   /** 回答里的路径在编辑器里打开；返回 false = 不在当前项目里，交给调用方决定要不要让系统打开。 */
-  async function handleWorkbenchChatWorkspacePathOpen(path: string): Promise<boolean> {
+  async function handleWorkbenchChatWorkspacePathOpen(
+    path: string,
+    line?: number,
+    column?: number
+  ): Promise<boolean> {
     const activeProject = workbench.activeProject
     if (!activeProject) return false
 
     const relativePath = resolveWorkbenchChatWorkspacePath(path, activeProject.rootPath)
     if (!relativePath || relativePath === '.') return false
 
-    await navigate({ target: 'file', path: relativePath })
+    await navigate({ target: 'file', path: relativePath, line, column })
     return true
   }
 
@@ -1295,7 +1371,8 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
       openSettings,
       refreshGitPanel: gitState.refresh,
       refreshProjectAndGit,
-      handleRepositoryChanged,
+      checkoutBranch,
+      renameBranchSession,
       initializeRepository,
       handleWorkbenchChatFileChangeOpen: openChatFileChange,
       handleWorkbenchChatFileChangesReview: reviewChatFileChanges,

@@ -98,6 +98,15 @@ export function useWorkbenchEditorNavigationState({
   const debugTabsRef = useLatest(debugTabs)
   const [navigationRequest, setNavigationRequest] =
     useState<Nullable<EditorNavigationRequest>>(null)
+  const restoreCursor = useCallback((path: string, line: number, column?: number): void => {
+    setNavigationRequest((request) => ({
+      id: (request?.id ?? 0) + 1,
+      path,
+      line,
+      column,
+      focus: false,
+    }))
+  }, [])
   // 状态栏显示的缩进（编辑器报上来），以及状态栏缩进菜单交回编辑器的操作。
   const [indentation, setIndentation] = useState<Nullable<WorkbenchIndentation>>(null)
   const [indentationRequest, setIndentationRequest] =
@@ -379,6 +388,7 @@ export function useWorkbenchEditorNavigationState({
     requestIndentationChange,
     editorCommandRequest,
     requestEditorCommand,
+    restoreCursor,
     lightTab,
     navigationRequest,
     openDiff,

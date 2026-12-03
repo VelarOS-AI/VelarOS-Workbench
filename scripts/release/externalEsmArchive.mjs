@@ -138,7 +138,11 @@ function packageFiles(record) {
     if (item.includes('*') || item.startsWith('!'))
       throw new Error(`外部平台包发布资源须有明确路径：${record.name} ${item}`)
     const path = resolve(record.root, item)
-    if (!existsSync(path)) throw new Error(`外部平台包资源缺失：${record.name}/${item}`)
+    if (!existsSync(path)) {
+      // files 是发布白名单，空目录不会进入归档。实际存在的资源和运行时引用仍逐项核对。
+      if (record.manifest.files) continue
+      throw new Error(`外部平台包资源缺失：${record.name}/${item}`)
+    }
     if (statSync(path).isDirectory()) walk(path, item)
     else if (
       !SourceOnly.test(item) &&

@@ -3,6 +3,32 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.75",
+      "releasedAt": "2026-12-03",
+      "title": {
+        "zh": "模型缓存、项目导航与 Git",
+        "en": "Model caching, project navigation and Git"
+      },
+      "added": {
+        "zh": [
+          "支持在对话中打开工作区文件链接。"
+        ],
+        "en": [
+          "Open workspace file links directly from conversations."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "模型线路统一采用自动缓存，改进长时间工具执行的等待策略。",
+          "改进编辑器导航、Git 分支操作和项目会话恢复。"
+        ],
+        "en": [
+          "Model endpoints use automatic caching, with improved waiting for long-running tools.",
+          "Improved editor navigation, Git branch operations, and project session restoration."
+        ]
+      }
+    },
+    {
       "version": "0.4.74",
       "releasedAt": "2026-12-02",
       "title": { "zh": "模型缓存与对话体验", "en": "Model caching and conversations" },

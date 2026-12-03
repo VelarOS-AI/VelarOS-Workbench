@@ -50,9 +50,12 @@ import {
 import { buildWorkbenchProjectContextIndex } from '../src/renderer/src/models/project/workbenchProjectContextIndex'
 import {
   buildWorkbenchProjectSessionSnapshot,
+  moveWorkbenchProjectSession,
   normalizeWorkbenchProjectSession,
   readWorkbenchProjectSession,
+  restoreWorkbenchProjectSession,
   saveWorkbenchProjectSessionSnapshot,
+  workbenchProjectSessionKey,
 } from '../src/renderer/src/models/project/workbenchProjectSessionModel'
 import type { WorkbenchOpenEditorTab } from '../src/renderer/src/types/workbenchTypes'
 
@@ -1119,6 +1122,73 @@ void describe('project context from editor files', () => {
 })
 
 void describe('saved editor tab layout', () => {
+  void test('branches keep independent layouts, positions and tree selections after migrating old state', () => {
+    const values = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value)
+      },
+      removeItem: (key: string) => {
+        values.delete(key)
+      },
+    }
+    const project = 'branch-test-project'
+    const main = workbenchProjectSessionKey(project, { branch: 'main', detachedHead: null })
+    const feature = workbenchProjectSessionKey(project, {
+      branch: 'feature/tree',
+      detachedHead: null,
+    })
+    const detached = workbenchProjectSessionKey(project, {
+      branch: null,
+      detachedHead: { sha: '1234567890', shortSha: '1234567' },
+    })
+    const mainSnapshot = {
+      expandedPaths: ['.', 'source'],
+      selectedEntryPath: 'source',
+      editorLayout: pin(open(empty, 'common.ts'), 'common.ts'),
+      cursorByPath: { 'common.ts': { line: 12, column: 7 } },
+    }
+    const featureSnapshot = {
+      expandedPaths: ['.', 'tests'],
+      selectedEntryPath: 'tests',
+      editorLayout: toRight(open(empty, 'tests/spec.ts', 'common.ts'), 'common.ts'),
+      cursorByPath: { 'common.ts': { line: 5, column: 2 } },
+    }
+    saveWorkbenchProjectSessionSnapshot(project, mainSnapshot, storage)
+    assert.deepEqual(restoreWorkbenchProjectSession(project, main, storage), {
+      ...mainSnapshot,
+      version: 1,
+    })
+    assert.equal(readWorkbenchProjectSession(project, storage), null)
+    assert.equal(restoreWorkbenchProjectSession(project, feature, storage), null)
+
+    saveWorkbenchProjectSessionSnapshot(feature, featureSnapshot, storage)
+    assert.deepEqual(restoreWorkbenchProjectSession(project, main, storage), {
+      ...mainSnapshot,
+      version: 1,
+    })
+    assert.deepEqual(restoreWorkbenchProjectSession(project, feature, storage), {
+      ...featureSnapshot,
+      version: 1,
+    })
+    assert.equal(restoreWorkbenchProjectSession(project, detached, storage), null)
+    const rebasingMain = workbenchProjectSessionKey(
+      project,
+      { branch: null, detachedHead: { sha: '1234567890', shortSha: '1234567' } },
+      { kind: 'rebase', step: 2, total: 3, detail: 'refs/heads/main' }
+    )
+    assert.equal(rebasingMain, main)
+
+    const renamed = workbenchProjectSessionKey(project, { branch: 'renamed', detachedHead: null })
+    moveWorkbenchProjectSession(feature, renamed, storage)
+    assert.equal(restoreWorkbenchProjectSession(project, feature, storage), null)
+    assert.deepEqual(restoreWorkbenchProjectSession(project, renamed, storage), {
+      ...featureSnapshot,
+      version: 1,
+    })
+  })
+
   void test('saving one project preserves the other project layout and cursor round-trip', () => {
     const values = new Map<string, string>()
     const storage = {

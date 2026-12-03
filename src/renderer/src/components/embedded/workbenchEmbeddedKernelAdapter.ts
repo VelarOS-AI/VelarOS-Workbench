@@ -43,7 +43,8 @@ export function buildStandaloneWorkbenchEditorChrome(
   const editorChromeActions = {
     onGitRefresh: model.actions.refreshGitPanel,
     onGitWorkingTreeChanged: model.actions.refreshProjectAndGit,
-    onRepositoryChanged: model.actions.handleRepositoryChanged,
+    onCheckoutBranch: model.actions.checkoutBranch,
+    onBranchRenamed: model.actions.renameBranchSession,
     onOpenGitCommitTool: () => {
       model.surface.setActiveLeftTool('commit')
       if (!model.surface.isFilePanelOpen) model.surface.toggleFilePanel()

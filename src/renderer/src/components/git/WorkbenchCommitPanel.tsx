@@ -602,7 +602,9 @@ export function WorkbenchCommitPanel({
     <>
       <section className={styles.commitToolPanel} onKeyDown={handleKeyDown}>
         <header className={styles.filePanelProjectHeader}>
-          <span className={styles.filePanelViewTitle}>{t('workbench.commitToolWindow')}</span>
+          <span className={styles.filePanelViewTitle} data-indent="none">
+            {t('workbench.commitToolWindow')}
+          </span>
         </header>
         {!summary?.repository ? (
           <p className={styles.panelEmpty}>

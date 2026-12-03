@@ -50,6 +50,10 @@
   );
 }
 
+.filePanelViewTitle[data-indent="none"] {
+  padding-inline-start: 0;
+}
+
 .filePanelViewTitle,
 .projectControlName {
   color: var(--workbench-text);

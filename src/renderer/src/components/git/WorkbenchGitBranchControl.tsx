@@ -15,6 +15,7 @@ import {
   describeWorkbenchGitRemoteNote,
   listWorkbenchGitMenuBranches,
   resolveWorkbenchGitBranchSwitch,
+  type WorkbenchGitCheckoutBranch,
   type WorkbenchGitRemoteActionItem,
 } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import {
@@ -56,8 +57,8 @@ interface WorkbenchGitBranchControlProps {
   hasUnsavedOpenTabs: boolean
   onRefresh: () => Promise<void>
   onWorkingTreeChanged: () => Promise<void>
-  /** 切了分支：工作区里的文件跟着变了。 */
-  onRepositoryChanged: () => void | Promise<void>
+  onCheckoutBranch: WorkbenchGitCheckoutBranch
+  onBranchRenamed: (from: string, to: string) => void
   /** 拉取出了冲突：打开提交面板，冲突文件列在「合并冲突」里。 */
   onOpenCommitTool: () => void
   onInspectBranch: (workspaceRoot: string, branch: string, compare: boolean) => void
@@ -77,7 +78,8 @@ export function WorkbenchGitBranchControl({
   hasUnsavedOpenTabs,
   onRefresh,
   onWorkingTreeChanged,
-  onRepositoryChanged,
+  onCheckoutBranch,
+  onBranchRenamed,
   onOpenCommitTool,
   onInspectBranch,
 }: WorkbenchGitBranchControlProps): Nullable<ReactElement> {
@@ -167,14 +169,7 @@ export function WorkbenchGitBranchControl({
     const target = resolveWorkbenchGitBranchSwitch(branch, branches)
     setPendingBranch(branch.name)
     try {
-      const result = Result.unwrap(
-        await workbenchHost.kernel.workspace.switchWorkspaceGitBranch(
-          workspaceRoot,
-          target.branch,
-          target.options
-        )
-      )
-      await onRepositoryChanged()
+      const result = await onCheckoutBranch(target.branch, target.options)
       messageLatest.current.success({
         title: tLatest.current('workbench.gitBranchSwitchSuccessTitle'),
         description: tLatest.current('workbench.gitBranchSwitchSuccessDescription', {
@@ -232,6 +227,7 @@ export function WorkbenchGitBranchControl({
       const result = Result.unwrap(
         await workbenchHost.kernel.workspace.editWorkspaceGitBranch(workspaceRoot, source, edit)
       )
+      if (edit.action === 'rename') onBranchRenamed(source, result.branch)
       await onRefresh()
       messageLatest.current.success({
         title: tLatest.current(
@@ -272,8 +268,8 @@ export function WorkbenchGitBranchControl({
     try {
       const startPoint = createSource?.revision
       const created = checkoutCreatedBranch
-        ? Result.unwrap(
-            await workbenchHost.kernel.workspace.switchWorkspaceGitBranch(workspaceRoot, name, {
+        ? (
+            await onCheckoutBranch(name, {
               create: true,
               startPoint,
             })
@@ -285,8 +281,7 @@ export function WorkbenchGitBranchControl({
               startPoint
             )
           ).branch
-      if (checkoutCreatedBranch) await onRepositoryChanged()
-      else await onRefresh()
+      if (!checkoutCreatedBranch) await onRefresh()
       messageLatest.current.success({
         title: tLatest.current('workbench.gitBranchCreateSuccessTitle'),
         description: tLatest.current(

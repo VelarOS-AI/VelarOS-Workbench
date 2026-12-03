@@ -256,7 +256,8 @@
 .workbenchSettingsRowControl > :global([data-slot="select-trigger"]),
 .workbenchSettingsRowControl > :global([data-slot="input"]),
 .workbenchSettingsRowControl > :global([data-slot="text-select"]),
-.workbenchSettingsRowControl > :global([data-slot="segmented-control"]) {
+.workbenchSettingsRowControl > :global([data-slot="segmented-control"]),
+.workbenchSettingsRowControl > .workbenchSettingsModelKeyControl {
   width: min(100%, 300px);
 }
 .workbenchSettingsTavilyControls {
@@ -720,7 +721,8 @@
   .workbenchSettingsRowControl {
     justify-content: flex-start;
   }
-  .workbenchSettingsRowControl > :global([data-slot]) {
+  .workbenchSettingsRowControl > :global([data-slot]),
+  .workbenchSettingsRowControl > .workbenchSettingsModelKeyControl {
     width: 100%;
   }
 }
@@ -1231,7 +1233,6 @@
 }
 .workbenchSettingsModelKeyControl {
   display: flex;
-  width: 100%;
   align-items: center;
   gap: 6px;
 }

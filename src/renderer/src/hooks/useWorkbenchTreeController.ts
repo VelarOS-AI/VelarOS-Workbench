@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import {
   getWorkbenchPathAncestorDirectories,
@@ -41,6 +41,7 @@ interface WorkbenchTreeDirectoryRead {
 export interface WorkbenchTreeLoadOptions {
   quiet?: boolean
   replace?: boolean
+  signal?: AbortSignal
 }
 
 export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeControllerOptions) {
@@ -48,6 +49,7 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
   const activeProjectRef = useLatest(activeProject)
   const directoryRequests = useMemo(() => new Map<string, object>(), [activeProject?.id])
   const directoryRequestsRef = useLatest(directoryRequests)
+  const treeGeneration = useRef(0)
 
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set([ROOT_PATH]))
   const [childrenByPath, setChildrenByPath] = useState<Map<string, WorkbenchDirectoryEntry[]>>(
@@ -109,12 +111,13 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
       options: WorkbenchTreeLoadOptions = {}
     ): Promise<Nullable<WorkbenchTreeDirectoryRead>> => {
       const owningProjectId = project.id
-      if (activeProjectRef.current?.id !== owningProjectId) return null
+      if (options.signal?.aborted || activeProjectRef.current?.id !== owningProjectId) return null
 
       const requests = directoryRequestsRef.current
       const request = {}
       requests.set(path, request)
       const isCurrent = (): boolean =>
+        !options.signal?.aborted &&
         activeProjectRef.current?.id === owningProjectId &&
         directoryRequestsRef.current === requests &&
         requests.get(path) === request
@@ -198,8 +201,9 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     async (
       project: WorkbenchProject,
       paths: readonly string[],
-      options: Pick<WorkbenchTreeLoadOptions, 'quiet'> & { skipCached?: boolean } = {}
+      options: Pick<WorkbenchTreeLoadOptions, 'quiet' | 'signal'> & { skipCached?: boolean } = {}
     ): Promise<void> => {
+      const generation = treeGeneration.current
       const uniquePaths = [...new Set(paths)].filter(
         (path) => !options.skipCached || !childrenByPathRef.current.has(path)
       )
@@ -209,11 +213,17 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
         offset < uniquePaths.length;
         offset += WORKBENCH_TREE_DIRECTORY_BATCH_SIZE
       ) {
+        if (options.signal?.aborted) return
         const batch = uniquePaths.slice(offset, offset + WORKBENCH_TREE_DIRECTORY_BATCH_SIZE)
         const results = await Promise.all(
           batch.map((path) => requestDirectory(project, path, options))
         )
-        if (activeProjectRef.current?.id !== project.id) return
+        if (
+          options.signal?.aborted ||
+          treeGeneration.current !== generation ||
+          activeProjectRef.current?.id !== project.id
+        )
+          return
 
         commitDirectoryResults(
           results.filter((result): result is WorkbenchTreeDirectoryRead => !!result)
@@ -222,20 +232,28 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     }
   )
 
-  const loadRootDirectory = useMemoizedFn(async (project: WorkbenchProject): Promise<boolean> => {
-    const owningProjectId = project.id
+  const loadRootDirectory = useMemoizedFn(
+    async (project: WorkbenchProject, signal?: AbortSignal): Promise<boolean> => {
+      const owningProjectId = project.id
+      const generation = treeGeneration.current
 
-    try {
-      setIsLoadingTree(true)
-      return !!(await loadDirectory(project, ROOT_PATH, { replace: true }))
-    } finally {
-      if (activeProjectRef.current?.id === owningProjectId) {
-        setIsLoadingTree(false)
+      try {
+        setIsLoadingTree(true)
+        return !!(await loadDirectory(project, ROOT_PATH, { replace: true, signal }))
+      } finally {
+        if (
+          !signal?.aborted &&
+          treeGeneration.current === generation &&
+          activeProjectRef.current?.id === owningProjectId
+        ) {
+          setIsLoadingTree(false)
+        }
       }
     }
-  })
+  )
 
   const resetTree = useMemoizedFn((): void => {
+    treeGeneration.current += 1
     directoryRequestsRef.current.clear()
     setExpandedPaths(new Set([ROOT_PATH]))
     setChildrenByPath(new Map())
@@ -264,9 +282,9 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
   const restoreExpandedPaths = useMemoizedFn(
     async (
       paths: readonly string[],
-      options: Pick<WorkbenchTreeLoadOptions, 'quiet'> = {}
+      options: Pick<WorkbenchTreeLoadOptions, 'quiet' | 'signal'> = {}
     ): Promise<void> => {
-      if (!activeProject) return
+      if (!activeProject || options.signal?.aborted) return
 
       const normalized = new Set<string>([ROOT_PATH])
       for (const path of paths) {

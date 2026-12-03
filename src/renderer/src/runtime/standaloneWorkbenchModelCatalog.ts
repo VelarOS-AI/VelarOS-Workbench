@@ -30,6 +30,11 @@ export interface StandaloneWorkbenchModelProviderPreset {
 
 const CompletionModelHint = /(?:coder|codestral|code|mini|flash|haiku|fast|lite|small)/iu
 const MetaModelHint = /(?:\/auto$|\/free$|^auto$)/iu
+const WorkbenchProviderLabels: Readonly<Partial<Record<ChatProviderId, string>>> = {
+  velaros: getWorkbenchManagedModelProviderLabel('velaros'),
+  'velar-dev': getWorkbenchManagedModelProviderLabel('velar-dev'),
+  'openai-responses': 'Codex CLI',
+}
 
 function resolveCompletionModel(models: readonly string[], defaultModel: string): string {
   return (
@@ -54,12 +59,7 @@ const AllStandaloneWorkbenchModelProviderPresets: readonly StandaloneWorkbenchMo
       )
       return {
         id: manifest.id,
-        label:
-          manifest.id === 'velaros' || manifest.id === 'velar-dev'
-            ? getWorkbenchManagedModelProviderLabel(
-                manifest.id === 'velar-dev' ? 'velar-dev' : 'velaros'
-              )
-            : manifest.label,
+        label: WorkbenchProviderLabels[manifest.id] ?? manifest.label,
         description: manifest.description,
         defaultBaseURL: manifest.defaultBaseURL,
         defaultModel,

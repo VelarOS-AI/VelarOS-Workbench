@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
+import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import type { WorkbenchGitChangeItem } from '@renderer/models/git/workbenchGitModel'
 
 import { isPresent } from '@velaros-ai/velaros/core'
@@ -24,7 +25,7 @@ export interface UseWorkbenchGitChangeActionsParams {
   hasUnsavedOpenTabs: boolean
   status: Nullable<SystemWorkspaceGitSummary['status']>
   onRefresh: () => Promise<void> | void
-  onRepositoryChanged: () => Promise<void> | void
+  onCheckoutBranch: WorkbenchGitCheckoutBranch
   setSelectedChangePath: (path: Nullable<string>) => void
   translate: WorkbenchGitChangeTranslate
 }
@@ -34,13 +35,12 @@ export function useWorkbenchGitChangeActions({
   hasUnsavedOpenTabs,
   status,
   onRefresh,
-  onRepositoryChanged,
+  onCheckoutBranch,
   setSelectedChangePath,
   translate,
 }: UseWorkbenchGitChangeActionsParams) {
   const { t, messageLatest, tLatest } = translate
   const onRefreshLatest = useLatest(onRefresh)
-  const onRepositoryChangedLatest = useLatest(onRepositoryChanged)
 
   const [pendingFileAction, setPendingFileAction] = useState<Nullable<string>>(null)
   const [newBranchName, setNewBranchName] = useState('')
@@ -119,10 +119,7 @@ export function useWorkbenchGitChangeActions({
     // 有没提交的改动不预先拦：会被覆盖时 git 自己拒绝，下面照原话报出来。
     try {
       setPendingBranchAction(`switch:${targetBranch}`)
-      const result = Result.unwrap(
-        await workbenchHost.kernel.workspace.switchWorkspaceGitBranch(workspaceRoot, targetBranch)
-      )
-      await onRepositoryChangedLatest.current()
+      const result = await onCheckoutBranch(targetBranch)
       messageLatest.current.success({
         title: tLatest.current('workbench.gitBranchSwitchSuccessTitle'),
         description: tLatest.current('workbench.gitBranchSwitchSuccessDescription', {

@@ -8,11 +8,16 @@ import {
 } from '@velaros-ai/ui/conversation'
 
 import {
+  rehypeWorkbenchChatFileLinks,
+  WorkbenchChatFileLinkTag,
+} from '../../models/chat/workbenchChatMessageFileLinks'
+import {
   formatWorkbenchChatPathForDisplay,
   resolveWorkbenchChatAbsolutePath,
 } from '../../models/chat/workbenchChatWorkspacePath'
 import { workbenchMessage } from '../workbenchMessageHost'
 
+import { WorkbenchChatMessageFileLink } from './WorkbenchChatMessageFileLink'
 import { useWorkbenchScriptLiveOutput } from './workbenchScriptLiveOutput'
 
 type MessageActionOptions = Parameters<ConversationBlockHooks['useMessageActionView']>[0]
@@ -113,4 +118,8 @@ export const standaloneWorkbenchConversationBlockHooks: ConversationBlockHooks =
   useMessageActionView: useWorkbenchMessageActionView,
   useAutoTranslateThinkingEnabled: () => false,
   useScriptLiveOutput: useWorkbenchScriptLiveOutput,
+  messageMarkdown: {
+    rehypePlugin: rehypeWorkbenchChatFileLinks,
+    components: { [WorkbenchChatFileLinkTag]: WorkbenchChatMessageFileLink },
+  },
 }
