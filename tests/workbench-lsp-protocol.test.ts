@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { describe, test } from 'bun:test'
 
@@ -16,6 +16,9 @@ import {
   shouldDetachExternalLspProcess,
   terminateExternalLspProcessTree,
 } from '../src/main/workspace/language/ExternalLspProcessLifecycle'
+import { registerWorkbenchLanguageService } from '../src/shared/workbenchLanguageServices'
+
+import { createLanguageProject } from './helpers/languageProject'
 
 const fixture = fileURLToPath(new URL('./fixtures/protocol-lsp.cjs', import.meta.url))
 
@@ -71,6 +74,89 @@ function extensionClient(
 }
 
 void describe('external LSP protocol boundaries', () => {
+  void test('a folder operation discovers its language server and maps edits before the move', async () => {
+    const unregister = registerWorkbenchLanguageService({
+      id: 'file-operation-fixture',
+      label: 'File Operation Fixture',
+      runtime: 'lsp-server',
+      installKind: 'builtin',
+      extensions: ['protocol'],
+      languages: [],
+      command: process.execPath,
+      args: [fixture, 'file-operations'],
+    })
+    try {
+      const project = await createLanguageProject({
+        'modules/part.protocol': 'part',
+        'main.protocol': 'saved source',
+      })
+      try {
+        const { changes } = await project.services.getFileRenameEdits({
+          projectRoot: project.projectRoot,
+          before: true,
+          renames: [{ previousPath: 'modules', path: 'lib' }],
+          openFiles: [{ path: 'main.protocol', content: 'unsaved source' }],
+        })
+        assert.equal(changes.length, 1)
+        assert.equal(changes[0]?.path, 'main.protocol')
+        assert.equal(changes[0]?.expectedContent, 'unsaved source')
+        assert.deepEqual(JSON.parse(changes[0]!.edits[0]!.newText), {
+          files: [
+            {
+              oldUri: pathToFileURL(join(project.projectRoot, 'modules')).toString(),
+              newUri: pathToFileURL(join(project.projectRoot, 'lib')).toString(),
+            },
+          ],
+          text: 'unsaved source',
+        })
+        assert.equal(await project.read('modules/part.protocol'), 'part')
+      } finally {
+        await project.dispose()
+      }
+    } finally {
+      unregister()
+    }
+  })
+
+  void test('matches file and folder operations against static and dynamic LSP registrations', async () => {
+    const processes = new ExternalLspProcessHost()
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workbench-lsp-file-operations-'))
+    const client = protocolClient(processes, projectRoot, 'file-operations')
+    const path = (name: string) => join(projectRoot, name)
+    const uri = (name: string) => pathToFileURL(path(name)).toString()
+    try {
+      const edits = await client.willChangeFiles(
+        [
+          { path: path('old.PROTOCOL'), newPath: path('new.PROTOCOL'), directory: false },
+          { path: path('modules'), newPath: path('lib'), directory: true },
+          { path: path('folder.protocol'), newPath: path('other'), directory: true },
+          { path: path('readme.md'), newPath: path('notes.md'), directory: false },
+          { path: path('deleted.protocol'), directory: false },
+        ],
+        new Map([[path('main.protocol'), 'unsaved source']])
+      )
+      assert.deepEqual(
+        edits.map((edit) =>
+          JSON.parse(edit.changes?.[uri('main.protocol')]?.[0]?.newText ?? 'null')
+        ),
+        [
+          {
+            files: [
+              { oldUri: uri('old.PROTOCOL'), newUri: uri('new.PROTOCOL') },
+              { oldUri: uri('modules'), newUri: uri('lib') },
+            ],
+            text: 'unsaved source',
+          },
+          { files: [{ uri: uri('deleted.protocol') }], text: 'unsaved source' },
+        ]
+      )
+    } finally {
+      await client.dispose()
+      await processes.close()
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  })
+
   void test('releases the worker queue after synchronizing a document awaiting diagnostics', async () => {
     const lspProcesses = new ExternalLspProcessHost()
     const projectRoot = await mkdtemp(join(tmpdir(), 'workbench-lsp-diagnostic-gate-'))

@@ -30,6 +30,7 @@ import { Result } from '@velaros-ai/velaros/core/result'
 import {
   type WorkbenchDeleteEntryResult,
   type WorkbenchDirectoryEntry,
+  type WorkbenchLanguageServiceFileEdit,
   type WorkbenchLanguageServiceNewFile,
 } from '@shared/contracts/workbench'
 
@@ -53,8 +54,21 @@ interface UseWorkbenchMutationControllerOptions {
   pruneTreeCache: (path: string) => void
   resetSearch: () => void
   onTreeChanged: () => void
-  /** 改名 / 移动做成了的项：跟着要做的事（更新引用它们的 import）从这里接，不挡住这次操作。 */
-  onEntriesMoved: (moves: readonly WorkbenchEntryMove[]) => void
+  prepareReferenceUpdates: (
+    projectRoot: string,
+    moves: readonly WorkbenchEntryMove[],
+    deletions: string[]
+  ) => Promise<WorkbenchLanguageServiceFileEdit[]>
+  onEntriesMoved: (
+    projectRoot: string,
+    moves: readonly WorkbenchEntryMove[],
+    prepared: readonly WorkbenchLanguageServiceFileEdit[]
+  ) => Promise<void> | void
+  onEntriesDeleted: (
+    projectRoot: string,
+    paths: readonly string[],
+    prepared: readonly WorkbenchLanguageServiceFileEdit[]
+  ) => Promise<void>
 }
 
 interface WorkbenchDeleteUndoBatch {
@@ -82,7 +96,9 @@ export function useWorkbenchMutationController({
   pruneTreeCache,
   resetSearch,
   onTreeChanged,
+  prepareReferenceUpdates,
   onEntriesMoved,
+  onEntriesDeleted,
 }: UseWorkbenchMutationControllerOptions) {
   const commentStore = useWorkbenchCommentStore()
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
@@ -91,6 +107,8 @@ export function useWorkbenchMutationController({
   const moveOpenEntryPathLatest = useLatest(moveOpenEntryPath)
   const onTreeChangedLatest = useLatest(onTreeChanged)
   const onEntriesMovedLatest = useLatest(onEntriesMoved)
+  const onEntriesDeletedLatest = useLatest(onEntriesDeleted)
+  const prepareReferenceUpdatesLatest = useLatest(prepareReferenceUpdates)
   const pruneTreeCacheLatest = useLatest(pruneTreeCache)
   const refreshMutationParentLatest = useLatest(refreshMutationParent)
   const resetSearchLatest = useLatest(resetSearch)
@@ -131,6 +149,10 @@ export function useWorkbenchMutationController({
   function resetTreeAction(): void {
     setPendingTreeAction(null)
     setTreeActionName('')
+  }
+
+  function pathInDirectory(parent: string, name: string): string {
+    return parent === ROOT_PATH ? name : `${parent}/${name}`
   }
 
   /** 统一的树变更失败提示：被多处 IPC catch 复用。 */
@@ -350,6 +372,24 @@ export function useWorkbenchMutationController({
 
     try {
       setIsMutatingTree(true)
+      const prepared = await prepareReferenceUpdatesLatest.current(
+        owningProject.rootPath,
+        entry.symlink
+          ? []
+          : [
+              {
+                previousPath: entry.path,
+                path: pathInDirectory(getParentPath(entry.path), normalizedName),
+                type: entry.type,
+              },
+            ],
+        []
+      )
+      if (
+        activeProjectRef.current?.id !== owningProjectId ||
+        !ensureNoUnsavedFilesInPath(entry.path)
+      )
+        return null
       const result = Result.unwrap(
         await workbenchHost.kernel.project.renameWorkbenchEntry({
           projectRoot: owningProject.rootPath,
@@ -372,12 +412,15 @@ export function useWorkbenchMutationController({
 
       moveOpenEntryPathLatest.current(entry.path, result.entry.path, result.entry.modifiedAt)
       commentStore.renamePath(owningProject.rootPath, entry.path, result.entry.path)
-      onEntriesMovedLatest.current([
-        { previousPath: entry.path, path: result.entry.path, type: result.entry.type },
-      ])
       messageLatest.current.success({
         title: tLatest.current('workbench.renameSucceeded'),
       })
+      if (!entry.symlink)
+        await onEntriesMovedLatest.current(
+          owningProject.rootPath,
+          [{ previousPath: entry.path, path: result.entry.path, type: result.entry.type }],
+          prepared
+        )
       return result.entry
     } catch (error) {
       if (activeProjectRef.current?.id !== owningProjectId) return null
@@ -469,6 +512,22 @@ export function useWorkbenchMutationController({
 
     try {
       setIsMutatingTree(true)
+      const prepared = await prepareReferenceUpdatesLatest.current(
+        owningProject.rootPath,
+        movableEntries
+          .filter((entry) => !entry.symlink)
+          .map((entry) => ({
+            previousPath: entry.path,
+            path: pathInDirectory(targetParentPath, entry.name),
+            type: entry.type,
+          })),
+        []
+      )
+      if (
+        activeProjectRef.current?.id !== owningProjectId ||
+        !movableEntries.every((entry) => ensureNoUnsavedFilesInPath(entry.path))
+      )
+        return
       // 一项一项地挪：某一项没成（重名之类）不挡住其余的，挪成了的都要跟着换标签与评论的路径。
       const { succeeded, failed } = await runTreeMutationPerEntry(
         movableEntries,
@@ -502,20 +561,24 @@ export function useWorkbenchMutationController({
           )
           commentStore.renamePath(owningProject.rootPath, result.previousPath, result.entry.path)
         }
-        onEntriesMovedLatest.current(
-          succeeded.map(({ result }) => ({
-            previousPath: result.previousPath,
-            path: result.entry.path,
-            type: result.entry.type,
-          }))
-        )
-
         await Promise.all(
           [...parentsToRefresh].map((parentPath) => refreshMutationParentLatest.current(parentPath))
         )
         setSelectedEntryPathLatest.current(toNullable(succeeded.at(-1)?.result.entry.path))
         resetTreeAction()
         resetSearchLatest.current()
+        if (activeProjectRef.current?.id !== owningProjectId) return
+        await onEntriesMovedLatest.current(
+          owningProject.rootPath,
+          succeeded
+            .filter(({ item }) => !item.symlink)
+            .map(({ result }) => ({
+              previousPath: result.previousPath,
+              path: result.entry.path,
+              type: result.entry.type,
+            })),
+          isEmpty(failed) ? prepared : []
+        )
       }
 
       if (isEmpty(failed)) {
@@ -613,6 +676,16 @@ export function useWorkbenchMutationController({
 
       if (signal.aborted || activeProjectRef.current?.id !== owningProjectId) return
 
+      const prepared = await prepareReferenceUpdatesLatest.current(
+        owningProject.rootPath,
+        [],
+        deletePreviews.filter(({ entry }) => !entry.symlink).map(({ entry }) => entry.path)
+      )
+      if (
+        signal.aborted ||
+        !deletePreviews.every(({ entry }) => ensureNoUnsavedFilesInPath(entry.path))
+      )
+        return
       // 一项一项地移到废纸篓：某一项没成不挡住其余的；移走了的进撤销栈，标签按回执时的草稿处理。
       const deleted = await runTreeMutationPerEntry(
         deletePreviews,
@@ -653,6 +726,12 @@ export function useWorkbenchMutationController({
       }
       notifyTrashOnlyDeletes(trashOnly)
       notifyTreeMutationFailures('workbench.deleteFailedEntries', failures, deletableEntries.length)
+      if (!signal.aborted && isEmpty(deleted.failed) && !isEmpty(prepared))
+        await onEntriesDeletedLatest.current(
+          owningProject.rootPath,
+          deletedResults.map(({ deletedPath }) => deletedPath),
+          prepared
+        )
     } catch (error) {
       if (activeProjectRef.current?.id !== owningProjectId) return
 
@@ -687,6 +766,26 @@ export function useWorkbenchMutationController({
 
     try {
       setIsMutatingTree(true)
+      const previousPath = actionSnapshot.kind === 'rename' ? actionSnapshot.entryPath : undefined
+      const prepared =
+        previousPath && actionSnapshot.entryType
+          ? await prepareReferenceUpdatesLatest.current(
+              owningProject.rootPath,
+              [
+                {
+                  previousPath,
+                  path: pathInDirectory(actionSnapshot.basePath, name),
+                  type: actionSnapshot.entryType,
+                },
+              ],
+              []
+            )
+          : []
+      if (
+        activeProjectRef.current?.id !== owningProjectId ||
+        (previousPath && !ensureNoUnsavedFilesInPath(previousPath))
+      )
+        return
       const result =
         actionSnapshot.kind === 'rename'
           ? Result.unwrap(
@@ -724,9 +823,11 @@ export function useWorkbenchMutationController({
         if (previousPath) {
           moveOpenEntryPathLatest.current(previousPath, result.entry.path, result.entry.modifiedAt)
           commentStore.renamePath(owningProject.rootPath, previousPath, result.entry.path)
-          onEntriesMovedLatest.current([
-            { previousPath, path: result.entry.path, type: result.entry.type },
-          ])
+          await onEntriesMovedLatest.current(
+            owningProject.rootPath,
+            [{ previousPath, path: result.entry.path, type: result.entry.type }],
+            prepared
+          )
         }
       }
 

@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { join, relative, resolve } from 'node:path'
 
 import * as ts from 'typescript'
 import {
@@ -68,11 +69,14 @@ import {
 
 import { workbenchMainText } from '../../i18n/workbenchMainMessages'
 
+import { readWorkbenchTextFile } from '../TextFile'
+import { shouldSkipProjectDirectory } from '../WorkbenchSkippedDirectories'
 import {
   type ExternalLspCodeAction,
   type ExternalLspDiagnostic,
   type ExternalLspDocumentHighlight,
   type ExternalLspDocumentSymbol,
+  type ExternalLspFileOperation,
   type ExternalLspInlayHint,
   type ExternalLspLocation,
   ExternalLspManager,
@@ -109,6 +113,7 @@ import {
   resolveTypeScriptCompletionItem,
 } from './TypeScriptCompletions'
 import {
+  buildTypeScriptFileDeleteEdits,
   buildTypeScriptFileRenameEdits,
   mergeTypeScriptFileRenameEdits,
 } from './TypeScriptFileRenameEdits'
@@ -1672,9 +1677,11 @@ class WorkbenchLanguageServices {
    * 当作在场的文件带上——TypeScript 要在程序里找得到新位置的文件，才肯把指向旧位置的 import 改过去。
    */
   public async getFileRenameEdits(
-    request: WorkbenchLanguageServiceFileRenameEditsRequest
+    request: WorkbenchLanguageServiceFileRenameEditsRequest,
+    signal?: AbortSignal
   ): Promise<WorkbenchLanguageServiceFileRenameEditsResult> {
     const projectRoot = await this.pathResolver.resolveProjectRoot(request.projectRoot)
+    if (request.before) return this.prepareFileOperationEdits(projectRoot, request, signal)
     const renames = request.renames.map((rename) => ({
       previousFileName: this.resolveAbsoluteProjectPath(projectRoot, rename.previousPath),
       fileName: this.resolveAbsoluteProjectPath(projectRoot, rename.path),
@@ -1727,8 +1734,183 @@ class WorkbenchLanguageServices {
           )
         )
       )
+      this.snapshotTypeScriptEdits(projectRoot, merged, files)
     }
     return { projectRoot, changes: [...merged.values()] }
+  }
+
+  private snapshotTypeScriptEdits(
+    projectRoot: string,
+    changes: Map<string, WorkbenchLanguageServiceFileEdit>,
+    files: ReadonlyMap<string, string>
+  ): void {
+    for (const change of changes.values()) {
+      if (change.expectedContent !== undefined) continue
+      const path = this.resolveAbsoluteProjectPath(projectRoot, change.path)
+      const content = files.get(path) ?? safeReadFile(path)
+      if (content == null || content.length > 1_000_000) changes.delete(change.path)
+      else change.expectedContent = content.replace(/\r\n?/gu, '\n')
+    }
+  }
+
+  private async prepareFileOperationEdits(
+    projectRoot: string,
+    request: WorkbenchLanguageServiceFileRenameEditsRequest,
+    signal?: AbortSignal
+  ): Promise<WorkbenchLanguageServiceFileRenameEditsResult> {
+    const operations: ExternalLspFileOperation[] = []
+    for (const operation of [
+      ...request.renames.map(({ previousPath, path }) => ({ path: previousPath, newPath: path })),
+      ...(request.deletions ?? []).map((path) => ({ path, newPath: undefined })),
+    ]) {
+      signal?.throwIfAborted()
+      const path = this.resolveAbsoluteProjectPath(projectRoot, operation.path)
+      if (!relative(projectRoot, path)) continue
+      const actual = await realpath(path).catch(() => null)
+      if (!actual || relative(path, actual)) continue
+      const stats = await lstat(path).catch(() => null)
+      if (!stats || (!stats.isFile() && !stats.isDirectory())) continue
+      operations.push({
+        path,
+        directory: stats.isDirectory(),
+        newPath: operation.newPath
+          ? this.resolveAbsoluteProjectPath(projectRoot, operation.newPath)
+          : undefined,
+      })
+    }
+
+    const openFiles = new Map(
+      (request.openFiles ?? []).map(({ path, content }) => [
+        this.resolveAbsoluteProjectPath(projectRoot, path),
+        content,
+      ])
+    )
+    const deletedPaths = operations.filter(({ newPath }) => !newPath).map(({ path }) => path)
+    const deletedGroups = deletedPaths.map((path) => [
+      ...readMovedTypeScriptFiles(projectRoot, path).keys(),
+    ])
+    const merged = new Map<string, WorkbenchLanguageServiceFileEdit>()
+    const overlay = new Map(
+      [...openFiles].filter(([path]) => TypeScriptExtensions.has(this.extensionWithDot(path)))
+    )
+    for (const anchor of deletedGroups.some((group) => group.length > 0)
+      ? planTypeScriptFileRenameProjects(projectRoot, deletedGroups)
+      : []) {
+      const { service, files } = acquireTypeScriptLanguageService(
+        projectRoot,
+        anchor,
+        [anchor],
+        overlay
+      )
+      mergeTypeScriptFileRenameEdits(
+        merged,
+        freezeTypeScriptProgramWhile(service, () =>
+          buildTypeScriptFileDeleteEdits(
+            {
+              service,
+              fileName: anchor,
+              content: files.get(anchor) ?? '',
+              readFile: (path) =>
+                files.get(normalizeTypeScriptFileName(path)) ?? safeReadFile(path),
+              toRelativePath: (path) => this.relativePathFor(projectRoot, path),
+            },
+            deletedPaths
+          )
+        )
+      )
+      this.snapshotTypeScriptEdits(projectRoot, merged, files)
+    }
+    mergeTypeScriptFileRenameEdits(
+      merged,
+      await this.prepareExternalFileOperationEdits(projectRoot, operations, openFiles, signal)
+    )
+    return { projectRoot, changes: [...merged.values()] }
+  }
+
+  private async prepareExternalFileOperationEdits(
+    projectRoot: string,
+    operations: readonly ExternalLspFileOperation[],
+    openFiles: ReadonlyMap<string, string>,
+    signal?: AbortSignal
+  ): Promise<WorkbenchLanguageServiceFileEdit[]> {
+    const candidates = new Map<
+      string,
+      { descriptor: WorkbenchLanguageServiceDescriptor; path: string }
+    >()
+    const consider = (path: string): void => {
+      const descriptor = resolveBuiltinWorkbenchLanguageService(getWorkbenchPathExtension(path))
+      if (!descriptor || !this.isExternalRuntime(descriptor.runtime)) return
+      const root = resolveExternalLspRuntimeRoot(projectRoot, path, descriptor)
+      const key = JSON.stringify([descriptor.id, root])
+      if (!candidates.has(key)) candidates.set(key, { descriptor, path })
+    }
+    const queue = operations.filter(({ directory }) => directory).map(({ path }) => path)
+    for (const operation of operations) {
+      if (operation.directory) continue
+      consider(operation.path)
+      if (operation.newPath) consider(operation.newPath)
+    }
+    for (let remaining = 4096; queue.length > 0 && remaining > 0; ) {
+      signal?.throwIfAborted()
+      const directory = queue.pop()!
+      const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+      for (const entry of entries) {
+        if (remaining-- <= 0) break
+        const path = join(directory, entry.name)
+        if (entry.isFile()) consider(path)
+        else if (entry.isDirectory() && !shouldSkipProjectDirectory(entry.name, false))
+          queue.push(path)
+      }
+    }
+    // 已启动的服务也可能关心其他语言或资源文件。逐个按各自的根与协议过滤器分发。
+    const clients = new Map(
+      this.externalLsp
+        .activeFileOperationClients(projectRoot)
+        .map(({ client, runtimeRoot }) => [client, runtimeRoot])
+    )
+    await Promise.allSettled(
+      [...candidates.values()].map(async ({ descriptor, path }) => {
+        const client = await this.externalLsp.client(projectRoot, descriptor, path)
+        clients.set(client, resolveExternalLspRuntimeRoot(projectRoot, path, descriptor))
+      })
+    )
+    const responses = await Promise.allSettled(
+      [...clients].map(async ([client, root]) => {
+        const matching = operations.filter(
+          ({ path, newPath, directory }) =>
+            isPathInside(root, path) ||
+            (!!newPath && isPathInside(root, newPath)) ||
+            (directory && isPathInside(path, root))
+        )
+        if (matching.length === 0) return []
+        const documents = new Map(
+          [...openFiles].filter(([path]) => client.accepts(path) && isPathInside(root, path))
+        )
+        const edits = await client.willChangeFiles(matching, documents, signal)
+        return edits.flatMap((edit) => this.mapExternalWorkspaceEdit(projectRoot, edit))
+      })
+    )
+    const changes = new Map<string, WorkbenchLanguageServiceFileEdit>()
+    for (const response of responses) {
+      if (response.status !== 'fulfilled') continue
+      mergeTypeScriptFileRenameEdits(changes, response.value)
+    }
+    for (const change of changes.values()) {
+      const path = this.resolveAbsoluteProjectPath(projectRoot, change.path)
+      const content = openFiles.get(path)
+      if (content !== undefined) {
+        change.expectedContent = content
+        continue
+      }
+      const resolved = await realpath(path).catch(() => null)
+      const snapshot =
+        resolved && this.pathResolver.isAllowedProjectPath(projectRoot, resolved)
+          ? await readWorkbenchTextFile(resolved, 1_000_000).catch(() => null)
+          : null
+      if (!snapshot || snapshot.truncated) changes.delete(change.path)
+      else change.expectedContent = snapshot.content
+    }
+    return [...changes.values()]
   }
 
   /**

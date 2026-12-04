@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { WorkbenchLanguageServiceWorkspaceEditRequest } from '@renderer/models/editor/workbenchCodeActions'
 import { getWorkbenchEditorFocusedPath } from '@renderer/models/editor/workbenchEditorGroups'
 import {
@@ -19,11 +19,18 @@ import {
   saveWorkbenchProjectSessionSnapshot,
   type WorkbenchProjectSessionSnapshot,
 } from '@renderer/models/project/workbenchProjectSessionModel'
+import {
+  readWorkbenchPreferences,
+  updateWorkbenchPreferences,
+} from '@renderer/models/workbenchPreferences'
 
 import { isEmpty, Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
-import { type WorkbenchDirectoryEntry } from '@shared/contracts/workbench'
+import {
+  type WorkbenchDirectoryEntry,
+  type WorkbenchLanguageServiceFileEdit,
+} from '@shared/contracts/workbench'
 
 import type { EditorNavigationRequest } from '../components/editor/CodeInsightPanel'
 import { useStableWorkbenchMessageTranslate } from '../runtime/useStableWorkbenchMessaging'
@@ -53,6 +60,17 @@ interface UseWorkbenchControllerOptions {
 export type WorkbenchSelectFileOptions = WorkbenchFileOpenOptions
 
 const log = Log.tag('workbench-controller')
+
+const referenceUpdatePreference = {
+  move: 'editorUpdateReferencesOnMove',
+  delete: 'editorUpdateReferencesOnDelete',
+} as const
+
+interface ReferenceConfirmation {
+  count: number
+  operation: keyof typeof referenceUpdatePreference
+  resolve: (apply: boolean) => void
+}
 
 export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
@@ -123,36 +141,100 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     openTabs: editor.openTabs,
   })
   const importUpdaterRef = useRef<Nullable<WorkbenchImportUpdater>>(null)
-  /**
-   * 文件树里改名 / 移动做成之后，在后面更新引用它们的 import（只有 JS/TS 文件与目录才去问语言服务）。
-   * 改名已经成了：这里不挡它，语言服务慢了、出错了也不回头动它；有文件改了才说一声改了几个。
-   */
-  const updateImportsAfterEntriesMoved = useMemoizedFn(
-    (moves: readonly WorkbenchEntryMove[]): void => {
-      const projectRoot = importUpdateStateLatest.current.projectRoot
-      if (!projectRoot) return
+  const referenceConfirmationRef = useRef<Nullable<ReferenceConfirmation>>(null)
+  const [referenceConfirmation, setReferenceConfirmation] =
+    useState<Nullable<ReferenceConfirmation>>(null)
+  const referenceProjectScope = useRef<AbortController>(null)
+  useLayoutEffect(() => {
+    const scope = new AbortController()
+    referenceProjectScope.current = scope
+    setReferenceConfirmation(null)
+    return () => {
+      scope.abort()
+      referenceProjectScope.current = null
+      referenceConfirmationRef.current?.resolve(false)
+      referenceConfirmationRef.current = null
+    }
+  }, [project.rootPath])
 
-      importUpdaterRef.current ??= createWorkbenchImportUpdater({
-        getProjectRoot: () => importUpdateStateLatest.current.projectRoot,
-        getOpenTabs: () => importUpdateStateLatest.current.openTabs,
-        requestEdits: (request) => getWorkbenchLanguageServiceFileRenameEdits(request),
-        applyEdits: (changes) => editor.applyLanguageServiceEdits(changes),
-        report: (outcome) => {
-          if (outcome.kind === 'failed') {
-            messageLatest.current.warning({
-              title: tLatest.current('workbench.languageServiceImportsFailed'),
-              description: outcome.message,
-            })
-            return
-          }
-          const report = buildWorkbenchLanguageServiceEditReport(outcome, {
-            kind: 'import-update',
-            translate: tLatest.current,
-          })
-          if (report) messageLatest.current[report.tone](report)
-        },
+  const resolveReferenceConfirmation = useMemoizedFn((apply: boolean, remember = false) => {
+    const confirmation = referenceConfirmationRef.current
+    if (!confirmation) return
+    referenceConfirmationRef.current = null
+    setReferenceConfirmation(null)
+    if (remember) {
+      const result = updateWorkbenchPreferences({
+        [referenceUpdatePreference[confirmation.operation]]: apply ? 'always' : 'never',
       })
-      void importUpdaterRef.current.entriesMoved(projectRoot, moves)
+      if (!result.ok)
+        messageLatest.current.error({
+          title: tLatest.current('workbench.settingsTitle'),
+          description: result.error.message,
+        })
+    }
+    confirmation.resolve(apply)
+  })
+
+  const importUpdater = useMemoizedFn(() => {
+    importUpdaterRef.current ??= createWorkbenchImportUpdater({
+      getProjectRoot: () => importUpdateStateLatest.current.projectRoot,
+      getOpenTabs: () => importUpdateStateLatest.current.openTabs,
+      requestEdits: (request) => getWorkbenchLanguageServiceFileRenameEdits(request),
+      applyEdits: (changes) => editor.applyLanguageServiceEdits(changes),
+      confirm: (count, operation) => {
+        if (!referenceProjectScope.current) return Promise.resolve(false)
+        const mode = readWorkbenchPreferences()[referenceUpdatePreference[operation]]
+        if (mode !== 'ask') return Promise.resolve(mode === 'always')
+        const { promise, resolve } = Promise.withResolvers<boolean>()
+        const confirmation = { count, operation, resolve }
+        referenceConfirmationRef.current = confirmation
+        setReferenceConfirmation(confirmation)
+        return promise
+      },
+      report: (outcome) => {
+        if (outcome.kind === 'failed') {
+          messageLatest.current.warning({
+            title: tLatest.current('workbench.languageServiceImportsFailed'),
+            description: outcome.message,
+          })
+          return
+        }
+        const report = buildWorkbenchLanguageServiceEditReport(outcome, {
+          kind: 'import-update',
+          translate: tLatest.current,
+        })
+        if (report) messageLatest.current[report.tone](report)
+      },
+    })
+    return importUpdaterRef.current
+  })
+
+  const prepareReferenceUpdates = useMemoizedFn(
+    async (
+      projectRoot: string,
+      moves: readonly WorkbenchEntryMove[],
+      deletions: string[]
+    ): Promise<WorkbenchLanguageServiceFileEdit[]> => {
+      const operation = deletions.length > 0 ? 'delete' : 'move'
+      if (readWorkbenchPreferences()[referenceUpdatePreference[operation]] === 'never') return []
+      if (moves.length === 0 && deletions.length === 0) return []
+      try {
+        const result = await getWorkbenchLanguageServiceFileRenameEdits({
+          projectRoot,
+          before: true,
+          renames: moves.map(({ previousPath, path }) => ({ previousPath, path })),
+          deletions,
+          openFiles: importUpdateStateLatest.current.openTabs.map(({ path, content }) => ({
+            path,
+            content,
+          })),
+        })
+        if (result.ok) return result.data.changes.filter(({ edits }) => edits.length > 0)
+        log.debug('File operation reference lookup failed', { error: result.error })
+      } catch (error) {
+        log.debug('File operation reference lookup failed', { error })
+      }
+      return []
     }
   )
 
@@ -174,7 +256,18 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
       commandActions.command.markValidationStale()
       void projectIndex.refreshProjectIndex()
     },
-    onEntriesMoved: updateImportsAfterEntriesMoved,
+    prepareReferenceUpdates,
+    onEntriesMoved: (projectRoot, moves, prepared) => {
+      if (readWorkbenchPreferences().editorUpdateReferencesOnMove === 'never') return
+      return importUpdater().entriesMoved(projectRoot, moves, prepared)
+    },
+    onEntriesDeleted: (projectRoot, paths, prepared) =>
+      importUpdater().entriesDeleted(
+        projectRoot,
+        prepared.filter(
+          ({ path }) => !paths.some((deleted) => path === deleted || path.startsWith(`${deleted}/`))
+        )
+      ),
   })
   /**
    * 语言服务的一份动到编辑器之外的改动（快速修复、重构）：先建要新建的文件，建成了让编辑器套上当前文件的那部分，
@@ -482,6 +575,8 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     copyTreeEntries: mutation.copyTreeEntries,
     deleteTreeEntries: mutation.deleteTreeEntries,
     deleteConfirmationMessage: mutation.deleteConfirmationMessage,
+    referenceConfirmation,
+    resolveReferenceConfirmation,
     resolveDeleteConfirmation: mutation.resolveDeleteConfirmation,
     undoLastDeletedEntries: mutation.undoLastDeletedEntries,
     resetTreeAction: mutation.resetTreeAction,

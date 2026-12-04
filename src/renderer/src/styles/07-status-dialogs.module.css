@@ -1017,3 +1017,8 @@ button.statusBarItem:hover {
   height: 3px;
   accent-color: var(--workbench-accent-solid);
 }
+.fileReferenceRemember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -992,6 +992,12 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     treeMutationFailureSeparator: '；',
     treeMutationMoreFailures: '另有 {count} 项',
     deleteConfirmationTitle: '确认删除',
+    fileReferenceUpdateTitle: '更新导入和导出',
+    fileReferenceMovePrompt: '移动或重命名后，是否更新 {count} 个文件中的相关引用？',
+    fileReferenceDeletePrompt: '删除后，是否清理 {count} 个文件中的相关引用？',
+    fileReferenceRemember: '不再询问',
+    fileReferenceSkip: '跳过',
+    fileReferenceApply: '更新',
     deleteConfirm:
       '确定删除“{name}”吗？它会被移到系统废纸篓（回收站），较小的项目还可以用 ⌘Z / Ctrl+Z 撤销。',
     deleteDirectoryConfirm:
@@ -1456,6 +1462,11 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsEditorShowTypeHints: '行内类型提示',
     settingsEditorShowTypeHintsHint: '在代码旁显示推导出的类型，例如变量类型和函数返回类型。',
     settingsEditorFormatOnSave: '保存时格式化',
+    settingsUpdateReferencesOnMove: '移动或重命名时更新导入和导出',
+    settingsUpdateReferencesOnDelete: '删除时清理导入和导出',
+    settingsReferenceUpdateAsk: '询问',
+    settingsReferenceUpdateAlways: '自动处理',
+    settingsReferenceUpdateNever: '关闭',
     settingsEditorFormatOnSaveHint:
       '在编辑区里按 ⌘S / Ctrl+S 保存时先格式化当前文件：项目里有 Prettier 就用它，没有就用内置规则。自动保存不格式化。',
     settingsEditorWordWrapHint: '长行在编辑区宽度处折行显示；在编辑区里按 {shortcut} 也能切换。',

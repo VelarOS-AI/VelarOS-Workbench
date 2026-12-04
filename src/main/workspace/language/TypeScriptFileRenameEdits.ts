@@ -9,6 +9,7 @@ import {
   type TypeScriptEditContext,
   typeScriptWriteSettings,
 } from './TypeScriptCodeActions'
+import { isPathInside } from './TypeScriptProjectHost'
 
 /** 一个文件或目录的改名 / 移动，绝对路径。请求到来时磁盘上已经是新位置。 */
 export interface TypeScriptFileRename {
@@ -73,4 +74,77 @@ export function mergeTypeScriptFileRenameEdits(
   changes: readonly WorkbenchLanguageServiceFileEdit[]
 ): void {
   for (const change of changes) if (!merged.has(change.path)) merged.set(change.path, change)
+}
+import * as ts from 'typescript'
+
+/** 删除模块时只清理直接再导出和纯副作用导入，保留可能仍被业务代码使用的绑定。 */
+export function buildTypeScriptFileDeleteEdits(
+  context: TypeScriptEditContext,
+  deletedPaths: readonly string[]
+): WorkbenchLanguageServiceFileEdit[] {
+  const program = context.service.getProgram()
+  if (!program) return []
+  const checker = program.getTypeChecker()
+  const options = program.getCompilerOptions()
+  const resolutionCache = ts.createModuleResolutionCache(
+    program.getCurrentDirectory(),
+    ts.sys.useCaseSensitiveFileNames ? (path) => path : (path) => path.toLowerCase(),
+    options
+  )
+  const isDeleted = (path: string): boolean =>
+    deletedPaths.some((deletedPath) => isPathInside(deletedPath, path))
+  const changes: ts.FileTextChanges[] = []
+  for (const file of program.getSourceFiles()) {
+    if (
+      !context.toRelativePath(file.fileName) ||
+      isDeleted(file.fileName) ||
+      program.isSourceFileFromExternalLibrary(file)
+    )
+      continue
+    const textChanges: ts.TextChange[] = []
+    for (const statement of file.statements) {
+      if (
+        !ts.isExportDeclaration(statement) &&
+        !(ts.isImportDeclaration(statement) && !statement.importClause)
+      )
+        continue
+      const specifier = statement.moduleSpecifier
+      if (!specifier || !ts.isStringLiteralLike(specifier)) continue
+      const module = checker.getSymbolAtLocation(specifier)
+      const targetWasDeleted = module?.declarations
+        ? module.declarations.some(
+            (declaration) => ts.isSourceFile(declaration) && isDeleted(declaration.fileName)
+          )
+        : (() => {
+            // 只有副作用的脚本可以没有模块符号，仍按项目的模块解析规则找目标。
+            const target = ts.resolveModuleName(
+              specifier.text,
+              file.fileName,
+              options,
+              ts.sys,
+              resolutionCache,
+              undefined,
+              ts.getModeForUsageLocation(file, specifier, options)
+            ).resolvedModule
+            return target && isDeleted(target.resolvedFileName)
+          })()
+      if (!targetWasDeleted) continue
+      const start = statement.getStart(file)
+      const lineStarts = file.getLineStarts()
+      const { line: startLine } = file.getLineAndCharacterOfPosition(start)
+      const { line: endLine } = file.getLineAndCharacterOfPosition(statement.end)
+      const lineStart = lineStarts[startLine]!
+      const lineEnd = lineStarts[endLine + 1] ?? file.text.length
+      const ownLines =
+        !file.text.slice(lineStart, start).trim() && !file.text.slice(statement.end, lineEnd).trim()
+      textChanges.push({
+        span: ownLines
+          ? { start: lineStart, length: lineEnd - lineStart }
+          : { start, length: statement.end - start },
+        newText: '',
+      })
+    }
+    if (textChanges.length > 0) changes.push({ fileName: file.fileName, textChanges })
+  }
+  return mapTypeScriptFileChanges(context, changes)?.changes ?? []
 }

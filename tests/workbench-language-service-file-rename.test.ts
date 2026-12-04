@@ -65,6 +65,41 @@ async function errorsOf(project: LanguageProjectFixture, path: string): Promise<
     .map((diagnostic) => diagnostic.message)
 }
 
+void test('deleting a directory plans cleanup only for imports and re-exports it resolves', async () => {
+  const content = [
+    "import './old/setup'",
+    "export * from '@app/old/value'",
+    "import { value } from './old/value'",
+    "export * from './other'",
+    'console.log(value)',
+  ].join('\n')
+  const project = await createLanguageProject({
+    'tsconfig.json': Tsconfig,
+    'src/old/setup.ts': 'console.log("setup")\n',
+    'src/old/value.ts': 'export const value = 1\n',
+    'src/other.ts': 'export const other = 2\n',
+    'src/index.ts': content,
+  })
+  try {
+    const { changes } = await project.services.getFileRenameEdits({
+      projectRoot: project.projectRoot,
+      before: true,
+      renames: [],
+      deletions: ['src/old'],
+      openFiles: [{ path: 'src/index.ts', content: `// draft\n${content}` }],
+    })
+    assert.equal(changes.length, 1)
+    assert.equal(changes[0]?.expectedContent, `// draft\n${content}`)
+    assert.equal(
+      applyFileEdits(`// draft\n${content}`, 'src/index.ts', changes),
+      "// draft\nimport { value } from './old/value'\nexport * from './other'\nconsole.log(value)"
+    )
+    assert.equal(await project.read('src/index.ts'), content)
+  } finally {
+    await project.dispose()
+  }
+})
+
 void describe('imports follow a renamed or moved file', () => {
   void test('renaming a file rewrites relative and aliased imports and nothing else', async () => {
     const project = await createLanguageProject({

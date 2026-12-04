@@ -44,6 +44,12 @@ function initializeResult(id) {
       capabilities: {
         completionProvider: {},
         hoverProvider: true,
+        ...(mode === 'file-operations'
+          ? { workspace: { fileOperations: { willRename: { filters: [
+                { scheme: 'file', pattern: { glob: '**/*.protocol', matches: 'file', options: { ignoreCase: true } } },
+                { scheme: 'file', pattern: { glob: '**/modules', matches: 'folder' } },
+              ] } } } }
+          : {}),
         ...(mode === 'extension'
           ? {
               experimental: { velar: { ownershipGraph: { protocolVersion: 1 } } },
@@ -58,6 +64,21 @@ function initializeResult(id) {
 function handleClientRequest(message) {
   switch (message.method) {
     case 'initialize':
+      if (mode === 'file-operations') {
+        if (!message.params.capabilities.workspace.fileOperations.willDelete) process.exit(3)
+        send({
+          jsonrpc: '2.0',
+          id: 'register-delete',
+          method: 'client/registerCapability',
+          params: { registrations: [{
+            id: 'delete-source',
+            method: 'workspace/willDeleteFiles',
+            registerOptions: { filters: [
+              { scheme: 'file', pattern: { glob: '**/*.protocol', matches: 'file' } },
+            ] },
+          }] },
+        })
+      }
       if (mode === 'server-request') {
         // 与客户端 initialize 请求同一个 id：按 id 分派的客户端会用它错误地 resolve 掉自己的 Promise。
         send({
@@ -113,6 +134,17 @@ function handleClientRequest(message) {
       break
     case 'workspace/didChangeWatchedFiles':
       observedFileChanges = message.params?.changes ?? []
+      break
+    case 'workspace/willRenameFiles':
+    case 'workspace/willDeleteFiles':
+      send({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: { changes: { [openedDocument.uri]: [{
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+          newText: JSON.stringify({ files: message.params.files, text: openedDocument.text }),
+        }] } },
+      })
       break
     case 'velar/ownershipGraph':
       send({

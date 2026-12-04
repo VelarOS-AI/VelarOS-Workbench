@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { URI } from 'vscode-uri'
@@ -103,6 +103,37 @@ export interface ExternalLspWorkspaceEdit {
     textDocument?: { uri?: string }
     edits?: ExternalLspTextEdit[]
   }>
+}
+
+type LspFileOperationMethod = 'workspace/willRenameFiles' | 'workspace/willDeleteFiles'
+
+export interface ExternalLspFileOperation {
+  path: string
+  directory: boolean
+  newPath?: string
+}
+
+function matchesFileOperation(options: unknown, operation: ExternalLspFileOperation): boolean {
+  const filters = objectValue(options)?.['filters']
+  if (!Array.isArray(filters)) return false
+  return filters.some((value: unknown) => {
+    const filter = objectValue(value)
+    const pattern = objectValue(filter?.['pattern'])
+    const glob = pattern?.['glob']
+    if (filter?.['scheme'] !== undefined && filter['scheme'] !== 'file') return false
+    if (typeof glob !== 'string') return false
+    const kind = pattern?.['matches']
+    if (kind && kind !== (operation.directory ? 'folder' : 'file')) return false
+    const ignoreCase = objectValue(pattern?.['options'])?.['ignoreCase'] === true
+    const matches = (path: string): boolean => {
+      const portable = path.replaceAll('\\', '/')
+      return posix.matchesGlob(
+        ignoreCase ? portable.toLowerCase() : portable,
+        ignoreCase ? glob.toLowerCase() : glob
+      )
+    }
+    return matches(operation.path) || (!!operation.newPath && matches(operation.newPath))
+  })
 }
 
 export interface ExternalLspDocumentSymbol {
@@ -596,6 +627,10 @@ export class ExternalLspClient {
   private readonly diagnosticWaiters = new Map<string, DiagnosticWaiter[]>()
   private hasCompletedAnalysis = false
   private serverCapabilities: Record<string, unknown> = {}
+  private readonly fileOperationRegistrations = new Map<
+    string,
+    { method: LspFileOperationMethod; options: unknown }
+  >()
   private initializePromise: Nullable<Promise<void>> = null
   private processTermination: Nullable<{
     child: ExternalLspTransport
@@ -734,6 +769,51 @@ export class ExternalLspClient {
     this.notify('workspace/didChangeWatchedFiles', {
       changes: paths.map((path) => ({ uri: pathToFileURL(path).toString(), type: 2 })),
     })
+  }
+
+  public async willChangeFiles(
+    operations: readonly ExternalLspFileOperation[],
+    documents: ReadonlyMap<string, string>,
+    signal?: AbortSignal
+  ): Promise<ExternalLspWorkspaceEdit[]> {
+    signal?.throwIfAborted()
+    await this.initialize()
+    const requests = [
+      ['workspace/willRenameFiles', 'willRename'],
+      ['workspace/willDeleteFiles', 'willDelete'],
+    ] as const
+    const edits: ExternalLspWorkspaceEdit[] = []
+    for (const [method, capability] of requests) {
+      const filters = [
+        valueAtPath(this.serverCapabilities, ['workspace', 'fileOperations', capability]),
+        ...[...this.fileOperationRegistrations.values()]
+          .filter((registration) => registration.method === method)
+          .map((registration) => registration.options),
+      ]
+      const files = operations.flatMap<{ oldUri: string; newUri: string } | { uri: string }>(
+        (operation) => {
+          if (
+            (method === 'workspace/willRenameFiles') !== (operation.newPath !== undefined) ||
+            !filters.some((options) => matchesFileOperation(options, operation))
+          )
+            return []
+          const uri = pathToFileURL(operation.path).toString()
+          return operation.newPath
+            ? [{ oldUri: uri, newUri: pathToFileURL(operation.newPath).toString() }]
+            : [{ uri }]
+        }
+      )
+      if (files.length === 0) continue
+      this.retainDocuments(documents.keys())
+      for (const [path, content] of documents) await this.synchronize(path, content)
+      const result = objectValue(await this.request(method, { files }, signal)) as
+        | ExternalLspWorkspaceEdit
+        | undefined
+      // 文件树负责移动和删除。需要额外文件操作的编辑不能只应用其中的文本部分。
+      if (result && !result.documentChanges?.some((change) => !change.textDocument))
+        edits.push(result)
+    }
+    return edits
   }
 
   public async completion(
@@ -1153,7 +1233,12 @@ export class ExternalLspClient {
       capabilities: {
         // 声明什么就实现什么：既然 params 里传了 workspaceFolders，能力节就必须对齐，
         // 对应的 workspace/workspaceFolders 请求由 handleServerRequest 回复。
-        workspace: { workspaceFolders: true, diagnostics: { refreshSupport: false } },
+        workspace: {
+          workspaceFolders: true,
+          diagnostics: { refreshSupport: false },
+          workspaceEdit: { documentChanges: true },
+          fileOperations: { dynamicRegistration: true, willRename: true, willDelete: true },
+        },
         textDocument: {
           diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
           completion: {
@@ -1495,8 +1580,33 @@ export class ExternalLspClient {
       }
       case 'workspace/workspaceFolders':
         return { result: [this.workspaceFolder()] }
-      case 'client/registerCapability':
-      case 'client/unregisterCapability':
+      case 'client/registerCapability': {
+        const registrations = objectValue(params)?.['registrations']
+        if (Array.isArray(registrations))
+          for (const value of registrations) {
+            const registration = objectValue(value)
+            const id = registration?.['id']
+            const method = registration?.['method']
+            if (
+              typeof id === 'string' &&
+              (method === 'workspace/willRenameFiles' || method === 'workspace/willDeleteFiles')
+            )
+              this.fileOperationRegistrations.set(id, {
+                method,
+                options: registration?.['registerOptions'],
+              })
+          }
+        return { result: null }
+      }
+      case 'client/unregisterCapability': {
+        const registrations = objectValue(params)?.['unregisterations']
+        if (Array.isArray(registrations))
+          for (const value of registrations) {
+            const id = objectValue(value)?.['id']
+            if (typeof id === 'string') this.fileOperationRegistrations.delete(id)
+          }
+        return { result: null }
+      }
       case 'window/workDoneProgress/create':
         return { result: null }
       case 'window/showMessageRequest':
@@ -1545,6 +1655,7 @@ export class ExternalLspClient {
     this.process = null
     this.initializePromise = null
     this.serverCapabilities = {}
+    this.fileOperationRegistrations.clear()
     this.documents.clear()
     this.diagnostics.clear()
     this.inbound.length = 0
@@ -1703,6 +1814,11 @@ export class ExternalLspManager {
     await Promise.all(
       [...changes].map(([client, clientPaths]) => client.filesChanged([...clientPaths]))
     )
+  }
+
+  public activeFileOperationClients(workspaceRoot: string) {
+    const boundary = canonicalPath(workspaceRoot)
+    return [...this.clients.values()].filter((managed) => managed.workspaceRoot === boundary)
   }
 
   public invalidate(workspaceRoot: string): Promise<void> {

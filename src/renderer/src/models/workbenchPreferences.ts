@@ -33,6 +33,7 @@ const log = Log.tag('workbench-preferences')
 export type WorkbenchDensity = 'compact' | 'balanced' | 'comfortable'
 /** 差异查看器怎么排：改动前后上下合在一栏（unified），或者左右并排（split）。 */
 export type WorkbenchDiffLayout = 'unified' | 'split'
+export type WorkbenchFileReferenceUpdateMode = 'ask' | 'always' | 'never'
 
 export interface WorkbenchPreferences {
   accent: WorkbenchAccent
@@ -51,6 +52,8 @@ export interface WorkbenchPreferences {
    * 都开普通标签。
    */
   editorPreviewTabs: boolean
+  editorUpdateReferencesOnMove: WorkbenchFileReferenceUpdateMode
+  editorUpdateReferencesOnDelete: WorkbenchFileReferenceUpdateMode
   agentReviewChanges: boolean
   agentFollowEditor: boolean
   /** 差异查看器的排法（Git 改动、本地历史、AI 改动共用），在查看器的工具栏上切换。 */
@@ -97,6 +100,8 @@ export const DEFAULT_WORKBENCH_PREFERENCES: WorkbenchPreferences = {
   editorShowTypeHints: false,
   editorFormatOnSave: false,
   editorPreviewTabs: true,
+  editorUpdateReferencesOnMove: 'ask',
+  editorUpdateReferencesOnDelete: 'ask',
   agentReviewChanges: true,
   agentFollowEditor: true,
   diffLayout: 'unified',
@@ -164,6 +169,11 @@ const WorkbenchPermissionConfirmationModes = new Set<PermissionConfirmationMode>
 
 const WorkbenchDensities = new Set<WorkbenchDensity>(['compact', 'balanced', 'comfortable'])
 const WorkbenchDiffLayouts = new Set<WorkbenchDiffLayout>(['unified', 'split'])
+const WorkbenchFileReferenceUpdateModes = new Set<WorkbenchFileReferenceUpdateMode>([
+  'ask',
+  'always',
+  'never',
+])
 
 export function getWorkbenchFileTreeRowHeight(density: WorkbenchDensity): number {
   switch (density) {
@@ -294,6 +304,16 @@ export function normalizeWorkbenchPreferences(
       typeof preferences?.editorPreviewTabs === 'boolean'
         ? preferences.editorPreviewTabs
         : DEFAULT_WORKBENCH_PREFERENCES.editorPreviewTabs,
+    editorUpdateReferencesOnMove: normalizeChoice(
+      preferences?.editorUpdateReferencesOnMove,
+      WorkbenchFileReferenceUpdateModes,
+      DEFAULT_WORKBENCH_PREFERENCES.editorUpdateReferencesOnMove
+    ),
+    editorUpdateReferencesOnDelete: normalizeChoice(
+      preferences?.editorUpdateReferencesOnDelete,
+      WorkbenchFileReferenceUpdateModes,
+      DEFAULT_WORKBENCH_PREFERENCES.editorUpdateReferencesOnDelete
+    ),
     agentReviewChanges:
       typeof preferences?.agentReviewChanges === 'boolean'
         ? preferences.agentReviewChanges

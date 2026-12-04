@@ -43,13 +43,22 @@ export interface WorkbenchImportUpdatePorts {
   ): Promise<WorkbenchLanguageServiceEditOutcome>
   /** 有话要说时才调：改了文件、有文件没改成，或者没答上来。没有 import 要改就不调。 */
   report(outcome: WorkbenchImportUpdateOutcome): void
+  confirm?(count: number, operation: 'move' | 'delete'): Promise<boolean>
   /** 等语言服务多久；过了就当它没答上来。 */
   timeoutMs?: number
 }
 
 export interface WorkbenchImportUpdater {
   /** 文件树里的改名 / 移动做成了：去更新引用它们的 import。不挡住调用方；返回的 Promise 在这一轮做完时结束。 */
-  entriesMoved(projectRoot: string, moves: readonly WorkbenchEntryMove[]): Promise<void>
+  entriesMoved(
+    projectRoot: string,
+    moves: readonly WorkbenchEntryMove[],
+    prepared?: readonly WorkbenchLanguageServiceFileEdit[]
+  ): Promise<void>
+  entriesDeleted(
+    projectRoot: string,
+    prepared: readonly WorkbenchLanguageServiceFileEdit[]
+  ): Promise<void>
 }
 
 /** 主进程给交互请求的时限是 12 秒，到点它自己会答一个超时；这里多等一会儿，只防答复根本没回来。 */
@@ -149,7 +158,36 @@ export function createWorkbenchImportUpdater(
   let generation = 0
   let tail: Promise<void> = Promise.resolve()
 
-  async function run(runGeneration: number): Promise<void> {
+  async function apply(
+    projectRoot: string,
+    changes: readonly WorkbenchLanguageServiceFileEdit[],
+    operation: 'move' | 'delete',
+    failures: readonly WorkbenchLanguageServiceFileChangeFailure[],
+    isCurrent: () => boolean
+  ): Promise<void> {
+    if (!isCurrent() || ports.getProjectRoot() !== projectRoot) return
+    if (
+      changes.length > 0 &&
+      (!ports.confirm || (await ports.confirm(changes.length, operation))) &&
+      isCurrent() &&
+      ports.getProjectRoot() === projectRoot
+    ) {
+      const outcome = await ports.applyEdits(changes)
+      if (outcome.changedFiles > 0 || outcome.failures.length > 0 || failures.length > 0)
+        ports.report({
+          kind: 'applied',
+          changedFiles: outcome.changedFiles,
+          failures: [...outcome.failures, ...failures],
+        })
+    } else if (changes.length === 0 && failures.length > 0) {
+      ports.report({ kind: 'applied', changedFiles: 0, failures: [...failures] })
+    }
+  }
+
+  async function run(
+    runGeneration: number,
+    prepared: readonly WorkbenchLanguageServiceFileEdit[]
+  ): Promise<void> {
     const job = pending
     if (runGeneration !== generation || !job) return
     const { projectRoot, renames } = job
@@ -172,56 +210,70 @@ export function createWorkbenchImportUpdater(
 
       const sentTabs = openTabs()
       const sent = new Map(sentTabs.map((tab) => [tab.path, tab.content]))
-      const result = await withTimeout(
-        ports.requestEdits({
-          projectRoot,
-          renames,
-          // 开着的 JS/TS 文件都带上正文，不只是有未保存改动的：改动最后套在编辑缓冲上，行列就得照缓冲里的
-          // 正文算（标签没改过，磁盘上的文件却可能已经被别人改了）。
-          openFiles: sentTabs.filter((tab) => usesWorkbenchTypeScriptLanguageService(tab.path)),
-        }),
-        ports.timeoutMs ?? DefaultImportUpdateTimeoutMs
-      )
+      const result =
+        renames.length === 0
+          ? null
+          : await withTimeout(
+              ports.requestEdits({
+                projectRoot,
+                renames,
+                // 开着的 JS/TS 文件都带上正文，不只是有未保存改动的：改动最后套在编辑缓冲上，行列就得照缓冲里的
+                // 正文算（标签没改过，磁盘上的文件却可能已经被别人改了）。
+                openFiles: sentTabs.filter((tab) =>
+                  usesWorkbenchTypeScriptLanguageService(tab.path)
+                ),
+              }),
+              ports.timeoutMs ?? DefaultImportUpdateTimeoutMs
+            )
       if (!isCurrent()) return
       if (ports.getProjectRoot() !== projectRoot) {
         finish()
         return
       }
-      if (result === TimedOut || !result.ok) {
-        finish()
+      if (result === TimedOut || result?.ok === false) {
         ports.report({
           kind: 'failed',
           message: result === TimedOut ? undefined : result.error.message,
         })
-        return
       }
 
       const current = new Map(openTabs().map((tab) => [tab.path, tab.content]))
-      const changes = result.data.changes.filter((change) => change.edits.length > 0)
+      const changes =
+        result && result !== TimedOut && result.ok
+          ? result.data.changes.filter((change) => change.edits.length > 0)
+          : []
       const stale = changes.filter((change) => sent.get(change.path) !== current.get(change.path))
       if (stale.length > 0 && attempt < MaxImportUpdateAttempts) continue
 
       // 开着的排前面：它们在同一拍里改完，来不及再被编辑；写盘的放后面慢慢来。
-      const fresh = changes.filter((change) => !stale.includes(change))
-      const outcome = await ports.applyEdits([
-        ...fresh.filter((change) => current.has(change.path)),
-        ...fresh.filter((change) => !current.has(change.path)),
-      ])
-      finish()
-      const failures: WorkbenchLanguageServiceFileChangeFailure[] = [
-        ...outcome.failures,
-        ...stale.map((change) => ({ path: change.path, reason: 'changed-in-editor' as const })),
+      const typeScriptPaths = new Set(changes.map(({ path }) => path))
+      const fresh = [
+        ...changes.filter((change) => !stale.includes(change)),
+        ...prepared.filter((change) => !typeScriptPaths.has(change.path)),
       ]
-      if (outcome.changedFiles > 0 || failures.length > 0)
-        ports.report({ kind: 'applied', changedFiles: outcome.changedFiles, failures })
+      await apply(
+        projectRoot,
+        [
+          ...fresh.filter((change) => current.has(change.path)),
+          ...fresh.filter((change) => !current.has(change.path)),
+        ],
+        'move',
+        stale.map((change) => ({ path: change.path, reason: 'changed-in-editor' })),
+        isCurrent
+      )
+      finish()
       return
     }
   }
 
   return {
-    entriesMoved(projectRoot, moves) {
+    entriesMoved(projectRoot, moves, prepared = []) {
       const renames = selectWorkbenchImportUpdateRenames(moves)
-      if (renames.length === 0) return tail
+      if (renames.length === 0 && prepared.length === 0) return tail
+      const relocated = prepared.map((change) => ({
+        ...change,
+        path: followWorkbenchRenames(change.path, moves),
+      }))
 
       pending = {
         projectRoot,
@@ -233,8 +285,16 @@ export function createWorkbenchImportUpdater(
       generation += 1
       const runGeneration = generation
       tail = tail.then(() =>
-        run(runGeneration).catch((error: unknown) => {
+        run(runGeneration, relocated).catch((error: unknown) => {
           if (runGeneration === generation) pending = null
+          ports.report({ kind: 'failed', message: AppError.from(error).message })
+        })
+      )
+      return tail
+    },
+    entriesDeleted(projectRoot, prepared) {
+      tail = tail.then(() =>
+        apply(projectRoot, prepared, 'delete', [], () => true).catch((error: unknown) => {
           ports.report({ kind: 'failed', message: AppError.from(error).message })
         })
       )

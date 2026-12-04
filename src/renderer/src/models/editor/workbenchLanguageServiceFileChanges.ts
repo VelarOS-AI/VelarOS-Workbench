@@ -61,6 +61,8 @@ export async function writeWorkbenchLanguageServiceFileChange(
   if (!canEditWorkbenchFileContent(file)) return { path: change.path, reason: 'unsupported-text' }
   if (resolveWorkbenchEditorEditMode(file, undefined) !== 'edit')
     return { path: change.path, reason: 'read-only' }
+  if (change.expectedContent !== undefined && file.content !== change.expectedContent)
+    return { path: change.path, reason: 'changed-on-disk' }
 
   const content = applyWorkbenchLanguageServiceEditsToContent(file.content, change.edits)
   if (content === file.content) return null

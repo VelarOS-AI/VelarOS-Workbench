@@ -1042,6 +1042,13 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     treeMutationFailureSeparator: '; ',
     treeMutationMoreFailures: 'and {count} more',
     deleteConfirmationTitle: 'Confirm deletion',
+    fileReferenceUpdateTitle: 'Update imports and exports',
+    fileReferenceMovePrompt:
+      'Update references in {count} affected files after the move or rename?',
+    fileReferenceDeletePrompt: 'Clean up references in {count} affected files after deletion?',
+    fileReferenceRemember: 'Don’t ask again',
+    fileReferenceSkip: 'Skip',
+    fileReferenceApply: 'Update',
     deleteConfirm:
       'Delete “{name}”? It moves to the system Trash (Recycle Bin); small items can also be undone with Cmd+Z / Ctrl+Z.',
     deleteDirectoryConfirm:
@@ -1536,6 +1543,11 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsEditorShowTypeHintsHint:
       'Show inferred types next to code, such as variable and function return types.',
     settingsEditorFormatOnSave: 'Format on save',
+    settingsUpdateReferencesOnMove: 'Update imports and exports on move or rename',
+    settingsUpdateReferencesOnDelete: 'Clean up imports and exports on delete',
+    settingsReferenceUpdateAsk: 'Ask',
+    settingsReferenceUpdateAlways: 'Automatic',
+    settingsReferenceUpdateNever: 'Off',
     settingsEditorFormatOnSaveHint:
       "Format the file when you save it with ⌘S / Ctrl+S in the editor, using the project's Prettier if it has one and the built-in rules otherwise. Autosave doesn't format.",
     settingsEditorWordWrapHint:

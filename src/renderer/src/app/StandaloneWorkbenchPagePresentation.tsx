@@ -55,6 +55,7 @@ import {
   buildStandaloneWorkbenchEmbeddedKernelModel,
 } from '../components/embedded/workbenchEmbeddedKernelAdapter'
 import { WorkbenchFileTypeIcon } from '../components/files/WorkbenchFileTypeIcon'
+import { WorkbenchFileReferenceDialog } from '../components/files/WorkbenchFileReferenceDialog'
 import { WorkbenchTreeDeleteDialog } from '../components/files/WorkbenchTreeDeleteDialog'
 import { GitDiffEditorPanel } from '../components/git/GitDiffEditorPanel'
 import { type BottomTool, CommandPanel } from '../components/terminal/CommandPanel'
@@ -1090,6 +1091,13 @@ export function StandaloneWorkbenchPagePresentation({
           message={workbench.deleteConfirmationMessage}
           onResolve={workbench.resolveDeleteConfirmation}
         />
+        {workbench.referenceConfirmation && (
+          <WorkbenchFileReferenceDialog
+            count={workbench.referenceConfirmation.count}
+            operation={workbench.referenceConfirmation.operation}
+            onResolve={workbench.resolveReferenceConfirmation}
+          />
+        )}
         {runConfigurationsMounted && (
           <Suspense fallback={null}>
             <LazyWorkbenchRunConfigurationsDialog

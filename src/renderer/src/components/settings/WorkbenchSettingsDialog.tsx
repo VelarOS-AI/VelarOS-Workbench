@@ -760,6 +760,11 @@ export function WorkbenchSettingsDialog({
   }
 
   function renderEditorSection(): ReactElement {
+    const referenceUpdateOptions = [
+      { value: 'ask', label: t('workbench.settingsReferenceUpdateAsk') },
+      { value: 'always', label: t('workbench.settingsReferenceUpdateAlways') },
+      { value: 'never', label: t('workbench.settingsReferenceUpdateNever') },
+    ] as const
     return (
       <div className={styles.workbenchSettingsSectionPanel}>
         <SettingsDisclosure
@@ -828,6 +833,28 @@ export function WorkbenchSettingsDialog({
             />
           </SettingRow>
         </SettingsDisclosure>
+        <SettingRow title={t('workbench.settingsUpdateReferencesOnMove')}>
+          <Select
+            size="sm"
+            className={styles.workbenchSettingsSelectTrigger}
+            value={preferences.editorUpdateReferencesOnMove}
+            options={[...referenceUpdateOptions]}
+            onChange={(editorUpdateReferencesOnMove) =>
+              onPreferencesChange({ editorUpdateReferencesOnMove })
+            }
+          />
+        </SettingRow>
+        <SettingRow title={t('workbench.settingsUpdateReferencesOnDelete')}>
+          <Select
+            size="sm"
+            className={styles.workbenchSettingsSelectTrigger}
+            value={preferences.editorUpdateReferencesOnDelete}
+            options={[...referenceUpdateOptions]}
+            onChange={(editorUpdateReferencesOnDelete) =>
+              onPreferencesChange({ editorUpdateReferencesOnDelete })
+            }
+          />
+        </SettingRow>
         <SettingsDisclosure
           title={t('workbench.settingsEditorMore')}
           description={t('workbench.settingsEditorMoreDescription')}

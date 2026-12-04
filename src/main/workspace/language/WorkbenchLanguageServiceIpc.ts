@@ -501,7 +501,16 @@ function parseFileRenameEditsRequest(
 ): Nullable<WorkbenchLanguageServiceFileRenameEditsRequest> {
   if (!hasStringFields(input, ['projectRoot'])) return null
   const rawRenames = input['renames']
-  if (!Array.isArray(rawRenames) || rawRenames.length === 0 || rawRenames.length > MaxFileRenames)
+  const before = input['before'] === true
+  const deletions = input['deletions'] ?? []
+  if (
+    !Array.isArray(rawRenames) ||
+    !Array.isArray(deletions) ||
+    (!before && deletions.length > 0) ||
+    !deletions.every((path) => typeof path === 'string' && path.length > 0) ||
+    rawRenames.length + deletions.length === 0 ||
+    rawRenames.length + deletions.length > MaxFileRenames
+  )
     return null
 
   const renames: WorkbenchLanguageServiceFileRename[] = []
@@ -516,6 +525,7 @@ function parseFileRenameEditsRequest(
   return {
     projectRoot: input['projectRoot'] as string,
     renames,
+    ...(before ? { before: true as const, deletions } : {}),
     ...parseOpenFiles(input['openFiles']),
   }
 }

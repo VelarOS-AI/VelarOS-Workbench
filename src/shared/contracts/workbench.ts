@@ -466,6 +466,8 @@ export interface WorkbenchLanguageServiceTextEdit {
 export interface WorkbenchLanguageServiceFileEdit {
   path: string
   edits: WorkbenchLanguageServiceTextEdit[]
+  /** 正文仍与计算改动时一致才应用，适用于需要经过文件操作和确认的改动。 */
+  expectedContent?: string
 }
 
 export interface WorkbenchLanguageServiceRenameResult {
@@ -758,14 +760,12 @@ export interface WorkbenchLanguageServiceFileRename {
   path: string
 }
 
-/**
- * 文件或目录改名、移动之后，引用它们的 import 该怎么改。请求发出时磁盘上已经是新位置；`openFiles` 是开着的
- * JavaScript / TypeScript 标签与编辑缓冲里的正文，改动按它算（最后也是套在缓冲上）。只有 JavaScript / TypeScript
- * 文件（与含有它们的目录）会有改动。
- */
+/** 默认计算移动后的 TypeScript 改动。before 阶段在源路径仍存在时询问外部服务并计算删除清理。 */
 export interface WorkbenchLanguageServiceFileRenameEditsRequest {
   projectRoot: string
   renames: WorkbenchLanguageServiceFileRename[]
+  before?: true
+  deletions?: string[]
   openFiles?: WorkbenchLanguageServiceOpenFile[]
 }
 

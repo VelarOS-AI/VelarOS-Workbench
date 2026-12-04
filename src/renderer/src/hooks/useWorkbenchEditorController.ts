@@ -406,6 +406,10 @@ export function useWorkbenchEditorController({
           failures.push({ path: change.path, reason: 'read-only' })
           continue
         }
+        if (change.expectedContent !== undefined && tab.content !== change.expectedContent) {
+          failures.push({ path: change.path, reason: 'changed-in-editor' })
+          continue
+        }
         const nextContent = applyWorkbenchLanguageServiceEditsToContent(tab.content, change.edits)
         updateOpenTabContent(tab.file, nextContent)
         changedFiles += 1

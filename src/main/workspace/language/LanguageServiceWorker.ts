@@ -102,7 +102,7 @@ async function dispatch(
     case 'getOrganizeImports':
       return languageServices.getOrganizeImports(request.request)
     case 'getFileRenameEdits':
-      return languageServices.getFileRenameEdits(request.request)
+      return languageServices.getFileRenameEdits(request.request, signal)
     case 'getCallHierarchy':
       return languageServices.getCallHierarchy(request.request)
   }
