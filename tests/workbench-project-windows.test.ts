@@ -404,6 +404,7 @@ void describe('Workbench project window ownership', () => {
       control,
       styles,
       builder,
+      installer,
     ] = await Promise.all([
       readFile('src/main/index.ts', 'utf8'),
       readFile('src/main/projects/WorkbenchWindowManager.ts', 'utf8'),
@@ -416,6 +417,7 @@ void describe('Workbench project window ownership', () => {
       readFile('src/renderer/src/components/chrome/WorkbenchProjectControl.tsx', 'utf8'),
       readFile('src/renderer/src/styles/02-chrome-top.module.css', 'utf8'),
       readFile('electron-builder.yml', 'utf8'),
+      readFile('resources/installation/installer.nsh', 'utf8'),
     ])
 
     assert.match(main, /requestSingleInstanceLock\(instanceLaunchData\)/u)
@@ -444,7 +446,12 @@ void describe('Workbench project window ownership', () => {
     assert.match(app, /item\.kind === 'file'/u)
     assert.match(builder, /public\.folder/u)
     assert.match(builder, /public\.source-code/u)
+    assert.match(builder, /mimeTypes:\s*-\s*inode\/directory/u)
     assert.match(builder, /executableArgs:\s*-\s*["']%F["']/u)
+    assert.match(installer, /Directory\\shell\\VelarOSWorkbench/u)
+    assert.match(installer, /Directory\\Background\\shell\\VelarOSWorkbench/u)
+    assert.match(installer, /WorkbenchOpenFolderCommand/u)
+    assert.match(installer, /WorkbenchOpenFolderBackgroundCommand/u)
     assert.match(presentation, /ensureNoUnsavedChanges\(\)[\s\S]*switchProjectPath\(path\)/u)
     assert.match(presentation, /openProjectPathInNewWindow\(path\)/u)
     assert.match(presentation, /cloneProjectInNewWindow\(remoteUrl\)/u)

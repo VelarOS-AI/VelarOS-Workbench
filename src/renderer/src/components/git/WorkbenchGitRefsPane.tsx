@@ -92,8 +92,10 @@ export function WorkbenchGitRefsPane({
           )}
           <section className={styles.gitBranchGroup}>
             <p>
-              {t('workbench.gitStashes')}
-              {!!stashes.length && ` · ${stashes.length}`}
+              <span>{t('workbench.gitStashes')}</span>
+              {!!stashes.length && (
+                <span className={styles.gitBranchGroupCount}>{stashes.length}</span>
+              )}
             </p>
             {visibleStashes.map((stash) => (
               <button
@@ -150,7 +152,10 @@ function BranchGroup({
 }: BranchGroupProps): ReactElement {
   return (
     <section className={styles.gitBranchGroup}>
-      <p>{label}</p>
+      <p>
+        <span>{label}</span>
+        <span className={styles.gitBranchGroupCount}>{branches.length}</span>
+      </p>
       {branches.map((branch) => (
         <button
           key={branch.name}

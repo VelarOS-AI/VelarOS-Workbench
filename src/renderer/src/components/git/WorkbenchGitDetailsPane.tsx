@@ -138,16 +138,18 @@ export function WorkbenchGitDetailsPane({
           {target.kind === 'commit' ? (
             <>
               <header className={styles.gitCommitHeader}>
-                <h5 className={styles.gitCommitDetailTitle}>{target.commit.subject}</h5>
-                {!!target.commit.refs.length && (
-                  <div className={styles.gitCommitRefs}>
-                    {sortWorkbenchGitRefs(target.commit.refs).map((ref) => (
-                      <span key={`${ref.kind}:${ref.name}`} data-kind={ref.kind}>
-                        {ref.current ? `HEAD → ${ref.name}` : ref.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                <div className={styles.gitCommitTitleRow}>
+                  <h5 className={styles.gitCommitDetailTitle}>{target.commit.subject}</h5>
+                  {!!target.commit.refs.length && (
+                    <div className={styles.gitCommitRefs}>
+                      {sortWorkbenchGitRefs(target.commit.refs).map((ref) => (
+                        <span key={`${ref.kind}:${ref.name}`} data-kind={ref.kind}>
+                          {ref.current ? `HEAD → ${ref.name}` : ref.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 {actions}
               </header>
               <dl className={styles.gitCommitMetaGrid}>
@@ -177,14 +179,16 @@ export function WorkbenchGitDetailsPane({
           ) : (
             <>
               <header className={styles.gitCommitHeader}>
-                <h5 className={styles.gitCommitDetailTitle}>
-                  {getWorkbenchGitStashTitle(target.stash, t)}
-                </h5>
-                <div className={styles.gitCommitRefs}>
-                  <span>{`stash@{${target.stash.index}}`}</span>
-                  {target.stash.includesUntracked && (
-                    <span>{t('workbench.gitStashIncludesUntracked')}</span>
-                  )}
+                <div className={styles.gitCommitTitleRow}>
+                  <h5 className={styles.gitCommitDetailTitle}>
+                    {getWorkbenchGitStashTitle(target.stash, t)}
+                  </h5>
+                  <div className={styles.gitCommitRefs}>
+                    <span>{`stash@{${target.stash.index}}`}</span>
+                    {target.stash.includesUntracked && (
+                      <span>{t('workbench.gitStashIncludesUntracked')}</span>
+                    )}
+                  </div>
                 </div>
                 {actions}
               </header>

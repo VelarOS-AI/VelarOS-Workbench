@@ -30,6 +30,9 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
   const executable = `${productName}.exe`
   const applicationKey = `Software\\Classes\\Applications\\${executable}`
   const openWithKey = `HKCU\\${applicationKey}`
+  const openFolderKey = 'HKCU\\Software\\Classes\\Directory\\shell\\VelarOSWorkbench'
+  const openFolderBackgroundKey =
+    'HKCU\\Software\\Classes\\Directory\\Background\\shell\\VelarOSWorkbench'
   const uninstallName = `Uninstall ${executable}`
   const uninstaller = join(root, uninstallName)
   const setup = join(output, 'Workbench-Setup.exe')
@@ -123,6 +126,54 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
     assert.match(registered, /FriendlyAppName\s+REG_SZ/u)
     assert.match(registered, /\.md\s+REG_SZ/u)
     assert.match(registered, /\.txt\s+REG_SZ/u)
+    const folderCommand = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($env:WORKBENCH_TEST_OPEN_FOLDER_KEY).GetValue('')",
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          WORKBENCH_TEST_OPEN_FOLDER_KEY: `Software\\Classes\\Directory\\shell\\VelarOSWorkbench\\command`,
+        },
+        windowsHide: true,
+      }
+    ).trim()
+    const folderBackgroundCommand = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($env:WORKBENCH_TEST_OPEN_FOLDER_KEY).GetValue('')",
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          WORKBENCH_TEST_OPEN_FOLDER_KEY: `Software\\Classes\\Directory\\Background\\shell\\VelarOSWorkbench\\command`,
+        },
+        windowsHide: true,
+      }
+    ).trim()
+    assert.equal(folderCommand, `"${join(program, executable)}" "%1"`)
+    assert.equal(folderBackgroundCommand, `"${join(program, executable)}" "%V"`)
+    assert.match(
+      execFileSync('reg.exe', ['query', openFolderKey, '/s'], {
+        encoding: 'utf8',
+        windowsHide: true,
+      }),
+      /Icon\s+REG_SZ/u
+    )
+    assert.match(
+      execFileSync('reg.exe', ['query', openFolderBackgroundKey, '/s'], {
+        encoding: 'utf8',
+        windowsHide: true,
+      }),
+      /Icon\s+REG_SZ/u
+    )
     const history = join(data, 'history.json')
     await writeFile(history, 'keep installed data')
     await symlink(legacy, join(data, 'external-link'), 'junction')
@@ -137,6 +188,8 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
     assert.equal(await readFile(join(legacy, 'history.json'), 'utf8'), 'legacy data')
   } finally {
     spawnSync('reg.exe', ['delete', openWithKey, '/f'], { windowsHide: true })
+    spawnSync('reg.exe', ['delete', openFolderKey, '/f'], { windowsHide: true })
+    spawnSync('reg.exe', ['delete', openFolderBackgroundKey, '/f'], { windowsHide: true })
     await rm(root, { recursive: true, force: true, maxRetries: 4 })
   }
 })

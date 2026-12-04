@@ -109,6 +109,8 @@ nsis:
 linux:
   category: Development
   syncDesktopName: true
+  mimeTypes:
+    - inode/directory
   executableArgs:
     - "%F"
   target:

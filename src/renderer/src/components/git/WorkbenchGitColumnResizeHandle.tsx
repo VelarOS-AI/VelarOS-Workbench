@@ -3,9 +3,10 @@ import { type PointerEvent, type ReactElement, useRef } from 'react'
 import styles from '../../styles/workbenchPageStyles'
 
 function columnWidthsProperty(container: HTMLElement): string {
-  return container.lastElementChild?.classList.contains(styles.gitCommitPatch)
-    ? '--git-log-custom-patch-columns'
-    : '--git-log-custom-columns'
+  const isPatch = container.lastElementChild?.classList.contains(styles.gitCommitPatch)
+  if (container.dataset.stashSelected === 'true')
+    return isPatch ? '--git-log-stash-patch-columns' : '--git-log-stash-columns'
+  return isPatch ? '--git-log-custom-patch-columns' : '--git-log-custom-columns'
 }
 
 export function WorkbenchGitColumnResizeHandle({ label }: { label: string }): ReactElement {

@@ -8,6 +8,10 @@ Var WorkbenchOutput
 
 !define WorkbenchOpenWithKey "Software\Classes\Applications\${PRODUCT_FILENAME}.exe"
 !define WorkbenchOpenWithCommand '"$INSTDIR\${PRODUCT_FILENAME}.exe" "%1"'
+!define WorkbenchOpenFolderKey "Software\Classes\Directory\shell\VelarOSWorkbench"
+!define WorkbenchOpenFolderBackgroundKey "Software\Classes\Directory\Background\shell\VelarOSWorkbench"
+!define WorkbenchOpenFolderCommand '"$INSTDIR\${PRODUCT_FILENAME}.exe" "%1"'
+!define WorkbenchOpenFolderBackgroundCommand '"$INSTDIR\${PRODUCT_FILENAME}.exe" "%V"'
 
 !macro WorkbenchOpenWithType EXTENSION
   WriteRegStr HKCU "${WorkbenchOpenWithKey}\SupportedTypes" ".${EXTENSION}" ""
@@ -72,6 +76,15 @@ Var WorkbenchOutput
   !insertmacro WorkbenchOpenWithType ps1
   !insertmacro WorkbenchOpenWithType sql
   !insertmacro WorkbenchOpenWithType vel
+  ; 资源管理器的文件夹菜单和文件夹空白处菜单都直接把目录交给单实例入口。
+  WriteRegStr HKCU "${WorkbenchOpenFolderKey}" "" "$(WorkbenchOpenFolder)"
+  WriteRegStr HKCU "${WorkbenchOpenFolderKey}" "MUIVerb" "$(WorkbenchOpenFolder)"
+  WriteRegStr HKCU "${WorkbenchOpenFolderKey}" "Icon" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}",0'
+  WriteRegStr HKCU "${WorkbenchOpenFolderKey}\command" "" '${WorkbenchOpenFolderCommand}'
+  WriteRegStr HKCU "${WorkbenchOpenFolderBackgroundKey}" "" "$(WorkbenchOpenFolder)"
+  WriteRegStr HKCU "${WorkbenchOpenFolderBackgroundKey}" "MUIVerb" "$(WorkbenchOpenFolder)"
+  WriteRegStr HKCU "${WorkbenchOpenFolderBackgroundKey}" "Icon" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}",0'
+  WriteRegStr HKCU "${WorkbenchOpenFolderBackgroundKey}\command" "" '${WorkbenchOpenFolderBackgroundCommand}'
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 !else
@@ -102,6 +115,15 @@ Var WorkbenchCheckbox
       DeleteRegKey HKCU "${WorkbenchOpenWithKey}"
       System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     ${EndIf}
+    ReadRegStr $0 HKCU "${WorkbenchOpenFolderKey}\command" ""
+    ${If} $0 == '${WorkbenchOpenFolderCommand}'
+      DeleteRegKey HKCU "${WorkbenchOpenFolderKey}"
+    ${EndIf}
+    ReadRegStr $0 HKCU "${WorkbenchOpenFolderBackgroundKey}\command" ""
+    ${If} $0 == '${WorkbenchOpenFolderBackgroundCommand}'
+      DeleteRegKey HKCU "${WorkbenchOpenFolderBackgroundKey}"
+    ${EndIf}
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${EndIf}
   ${IfNot} ${isUpdated}
   ${AndIf} $WorkbenchDeleteData == 1
@@ -127,6 +149,8 @@ Var WorkbenchCheckbox
 !ifndef BUILD_UNINSTALLER
 LangString WorkbenchDataInvalid ${LANG_ENGLISH} "Choose a writable installation folder that can contain VelarOS Workbench data."
 LangString WorkbenchDataInvalid ${LANG_SIMPCHINESE} "请选择可写、可存放 VelarOS Workbench 数据的安装目录。"
+LangString WorkbenchOpenFolder ${LANG_ENGLISH} "Open with VelarOS Workbench"
+LangString WorkbenchOpenFolder ${LANG_SIMPCHINESE} "在 VelarOS Workbench 中打开"
 !else
 LangString WorkbenchRemoveTitle ${LANG_ENGLISH} "Uninstall options"
 LangString WorkbenchRemoveTitle ${LANG_SIMPCHINESE} "卸载与数据"

@@ -366,11 +366,17 @@ export function WorkbenchGitToolPanel({
       )}
       <div className={styles.gitIdeShell}>
         <div className={styles.gitIdeContent}>
-          <div className={styles.gitLogView}>
+          <div
+            className={styles.gitLogView}
+            data-stash-selected={selectedStash ? 'true' : undefined}
+          >
             <WorkbenchGitRefsPane
               branches={branches}
               logBranch={logBranch}
-              onSelectBranch={(branch) => setLogSelection({ workspaceRoot, branch })}
+              onSelectBranch={(branch) => {
+                setSelectedStashSha(null)
+                setLogSelection({ workspaceRoot, branch })
+              }}
               onBranchContextMenu={(branch, event) =>
                 openBranchMenu(resolveWorkbenchGitListedBranch(branch), branch.current, event)
               }
@@ -380,79 +386,87 @@ export function WorkbenchGitToolPanel({
               onSelectStash={(stash) => setSelectedStashSha(stash.sha)}
             />
             <WorkbenchGitColumnResizeHandle label={t('workbench.gitResizeBranches')} />
-            <section className={styles.gitLogListPane}>
-              <div className={styles.gitSearchBar}>
-                <div className={styles.gitSearchField}>
-                  <SearchField
-                    size="sm"
-                    value={logSearch}
-                    placeholder={t('workbench.gitLogSearchPlaceholder')}
-                    onChange={(event) => setLogSearch(event.target.value)}
-                  />
-                </div>
-                <button
-                  type="button"
-                  className={styles.gitLogScope}
-                  title={scopeToggleLabel}
-                  aria-label={scopeToggleLabel}
-                  disabled={!logBranch && !currentBranch}
-                  onClick={() => setLogSelection(logBranch ? { workspaceRoot, branch: '' } : null)}
-                >
-                  {logBranch ? <GitBranchIcon size={12} /> : <GitForkIcon size={12} />}
-                  <span>
-                    {comparing
-                      ? t('workbench.gitBranchCompareScope', { branch: logBranch })
-                      : logBranch || t('workbench.gitLogAllBranches')}
-                  </span>
-                </button>
-                <span className={styles.gitLogCount}>
-                  {log.isLoadingMore && <SpinnerGapIcon size={11} className={styles.spinIcon} />}
-                  {t(
-                    log.hasMore ? 'workbench.gitLogResultCountMore' : 'workbench.gitLogResultCount',
-                    {
-                      count: filteredCommits.length,
+            {!selectedStash && (
+              <section className={styles.gitLogListPane}>
+                <div className={styles.gitSearchBar}>
+                  <div className={styles.gitSearchField}>
+                    <SearchField
+                      size="sm"
+                      value={logSearch}
+                      placeholder={t('workbench.gitLogSearchPlaceholder')}
+                      onChange={(event) => setLogSearch(event.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.gitLogScope}
+                    title={scopeToggleLabel}
+                    aria-label={scopeToggleLabel}
+                    disabled={!logBranch && !currentBranch}
+                    onClick={() =>
+                      setLogSelection(logBranch ? { workspaceRoot, branch: '' } : null)
                     }
-                  )}
-                </span>
-              </div>
-              {log.isLoading ? (
-                <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
-                  {t('workbench.gitLogLoading')}
-                </Paragraph>
-              ) : log.error ? (
-                <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
-                  {log.error}
-                </Paragraph>
-              ) : filteredCommits.length || log.hasMore ? (
-                <WorkbenchGitLogList
-                  commits={filteredCommits}
-                  graph={searching ? null : graph}
-                  graphLanes={graphLanes}
-                  selectedSha={selectedStash ? null : selectedCommitSha}
-                  onSelect={(sha) => {
-                    setSelectedStashSha(null)
-                    setSelectedCommitSha(sha)
-                  }}
-                  hasMore={log.hasMore}
-                  autoLoadMore={!searching}
-                  loadMoreLabel={t('workbench.gitLogLoadOlder', { count: commits.length })}
-                  onLoadMore={log.loadMore}
-                  onCommitContextMenu={openCommitMenu}
-                  onRefContextMenu={(ref, commit, event) => {
-                    // 标签、分离的 HEAD 不是分支：在它们上面点右键按提交算。
-                    const branch = resolveWorkbenchGitRefBranch(ref)
-                    if (branch) openBranchMenu(branch, !!ref.current, event)
-                    else openCommitMenu(commit, event)
-                  }}
-                  ariaLabel={t('workbench.gitLog')}
-                />
-              ) : (
-                <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
-                  {t('workbench.gitLogEmpty')}
-                </Paragraph>
-              )}
-            </section>
-            <WorkbenchGitColumnResizeHandle label={t('workbench.gitResizeLog')} />
+                  >
+                    {logBranch ? <GitBranchIcon size={12} /> : <GitForkIcon size={12} />}
+                    <span>
+                      {comparing
+                        ? t('workbench.gitBranchCompareScope', { branch: logBranch })
+                        : logBranch || t('workbench.gitLogAllBranches')}
+                    </span>
+                  </button>
+                  <span className={styles.gitLogCount}>
+                    {log.isLoadingMore && <SpinnerGapIcon size={11} className={styles.spinIcon} />}
+                    {t(
+                      log.hasMore
+                        ? 'workbench.gitLogResultCountMore'
+                        : 'workbench.gitLogResultCount',
+                      {
+                        count: filteredCommits.length,
+                      }
+                    )}
+                  </span>
+                </div>
+                {log.isLoading ? (
+                  <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
+                    {t('workbench.gitLogLoading')}
+                  </Paragraph>
+                ) : log.error ? (
+                  <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
+                    {log.error}
+                  </Paragraph>
+                ) : filteredCommits.length || log.hasMore ? (
+                  <WorkbenchGitLogList
+                    commits={filteredCommits}
+                    graph={searching ? null : graph}
+                    graphLanes={graphLanes}
+                    selectedSha={selectedStash ? null : selectedCommitSha}
+                    onSelect={(sha) => {
+                      setSelectedStashSha(null)
+                      setSelectedCommitSha(sha)
+                    }}
+                    hasMore={log.hasMore}
+                    autoLoadMore={!searching}
+                    loadMoreLabel={t('workbench.gitLogLoadOlder', { count: commits.length })}
+                    onLoadMore={log.loadMore}
+                    onCommitContextMenu={openCommitMenu}
+                    onRefContextMenu={(ref, commit, event) => {
+                      // 标签、分离的 HEAD 不是分支：在它们上面点右键按提交算。
+                      const branch = resolveWorkbenchGitRefBranch(ref)
+                      if (branch) openBranchMenu(branch, !!ref.current, event)
+                      else openCommitMenu(commit, event)
+                    }}
+                    ariaLabel={t('workbench.gitLog')}
+                  />
+                ) : (
+                  <Paragraph spacing="none" tone="muted" className={styles.gitDiffEmpty}>
+                    {t('workbench.gitLogEmpty')}
+                  </Paragraph>
+                )}
+              </section>
+            )}
+            {!selectedStash && (
+              <WorkbenchGitColumnResizeHandle label={t('workbench.gitResizeLog')} />
+            )}
             <WorkbenchGitDetailsPane
               workspaceRoot={workspaceRoot}
               target={detailsTarget}
@@ -463,6 +477,7 @@ export function WorkbenchGitToolPanel({
                       <Button
                         key={action}
                         size="sm"
+                        className={styles.gitDetailActionButton}
                         variant={action === 'drop' ? 'destructiveOutline' : 'outline'}
                         disabled={!!pendingStashAction || (action !== 'drop' && hasUnsavedOpenTabs)}
                         title={t(StashActionHintKeys[action])}
