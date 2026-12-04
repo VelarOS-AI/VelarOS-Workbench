@@ -705,6 +705,7 @@ export function WorkbenchCommitPanel({
                                       className={styles.commitFileRow}
                                       data-selectable={selectable}
                                       data-git-tone={getWorkbenchGitChangeItemTone(item)}
+                                      data-git-status={item.statusCode}
                                       data-active={
                                         !!selectedItem &&
                                         getCommitPanelItemKey(selectedItem) === itemKey

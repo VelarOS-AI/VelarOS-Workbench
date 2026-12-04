@@ -78,6 +78,7 @@ void describe('Workbench file icon surface', () => {
     for (const relativePath of [
       'src/renderer/src/components/files/FileTreeRow.tsx',
       'src/renderer/src/components/git/WorkbenchCommitPanel.tsx',
+      'src/renderer/src/components/git/WorkbenchGitDetailsPane.tsx',
     ]) {
       const source = readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
       assert.match(source, /<WorkbenchTreeEntryIcon\b/u, relativePath)

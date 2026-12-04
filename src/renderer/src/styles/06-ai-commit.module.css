@@ -208,6 +208,12 @@
   color: var(--workbench-git-untracked-fg);
 }
 
+.commitFileRow[data-git-status="D"] .commitFileName {
+  color: var(--workbench-text-muted);
+  font-style: italic;
+  text-decoration: line-through;
+}
+
 /* 合并冲突：还没解决，不能提交也不能回滚。 */
 .commitFileRow[data-git-tone="conflicted"] .commitFileName {
   color: var(--status-red);

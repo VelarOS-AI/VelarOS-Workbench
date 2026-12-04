@@ -1,7 +1,6 @@
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarBlankIcon,
-  FileCodeIcon,
   FilesIcon,
   GitBranchIcon,
   HashStraightIcon,
@@ -30,6 +29,7 @@ import { type WorkspaceGitStash } from '@shared/contracts/workspaceGit'
 
 import styles from '../../styles/workbenchPageStyles'
 
+import { WorkbenchTreeEntryIcon } from '../files/WorkbenchTreeEntryIcon'
 import { WorkbenchGitColumnResizeHandle } from './WorkbenchGitColumnResizeHandle'
 
 /** 右侧详情看的是什么：日志里选中的提交，或者贮藏列表里选中的一条贮藏。 */
@@ -236,8 +236,8 @@ export function WorkbenchGitDetailsPane({
                       setSelectedDiffPath(file.path)
                     }}
                   >
-                    <FileCodeIcon size={13} />
-                    <span>{file.path}</span>
+                    <WorkbenchTreeEntryIcon path={file.path} />
+                    <span className={styles.gitCommitFilePath}>{file.path}</span>
                     <small>
                       <strong>+{file.additions}</strong>
                       <em>-{file.deletions}</em>
