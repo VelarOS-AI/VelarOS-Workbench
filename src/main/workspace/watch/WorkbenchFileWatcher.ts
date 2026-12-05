@@ -19,6 +19,7 @@ import {
 } from '../WorkbenchSkippedDirectories'
 
 const WorkbenchWatchDebounceMs = 120
+const WorkbenchWatchMaxBatchDelayMs = 600
 /** 监听出错后重启的退避间隔：从 1 秒起翻倍，最长 30 秒一次，有人订阅就一直试下去。 */
 const WorkbenchWatchRestartBaseDelayMs = 1_000
 const WorkbenchWatchRestartMaxDelayMs = 30_000
@@ -27,7 +28,7 @@ const WorkbenchWatchHealthyAfterMs = 60_000
 
 type WorkbenchRecursiveWatch = (
   rootPath: string,
-  onChange: (filename: Nullable<string>) => void
+  onChange: (filename: Nullable<string>, eventType?: 'rename' | 'change') => void
 ) => FSWatcher
 
 interface RootWatch {
@@ -38,6 +39,7 @@ interface RootWatch {
   rawObservers: Set<WorkbenchRawPathObserver>
   paths: Set<string>
   timer: Nullable<ReturnType<typeof setTimeout>>
+  batchStartedAt: number
   status: WorkbenchWatchStatus
   startedAt: number
   restartAttempt: number
@@ -63,8 +65,8 @@ interface WorkbenchFileWatcherDependencies {
 }
 
 const watchRecursively: WorkbenchRecursiveWatch = (rootPath, onChange) =>
-  watch(rootPath, { persistent: true, recursive: true }, (_event, filename) => {
-    onChange(filename?.toString() ?? null)
+  watch(rootPath, { persistent: true, recursive: true }, (eventType, filename) => {
+    onChange(filename?.toString() ?? null, eventType)
   })
 
 function describeWatchError(error: unknown): string {
@@ -226,6 +228,7 @@ export class WorkbenchFileWatcher implements WorkbenchRawPathSource {
       rawObservers: new Set(),
       paths: new Set(),
       timer: null,
+      batchStartedAt: 0,
       status: { state: 'watching' },
       startedAt: this.now(),
       restartAttempt: 0,
@@ -244,7 +247,9 @@ export class WorkbenchFileWatcher implements WorkbenchRawPathSource {
   }
 
   private startWatcher(rootPath: string, rootWatch: RootWatch): void {
-    const watcher = this.createWatch(rootPath, (filename) => this.receive(rootPath, filename))
+    const watcher = this.createWatch(rootPath, (filename, eventType) =>
+      this.receive(rootPath, filename, eventType)
+    )
     rootWatch.watcher = watcher
     rootWatch.startedAt = this.now()
     watcher.on('error', (error: unknown) => {
@@ -346,7 +351,11 @@ export class WorkbenchFileWatcher implements WorkbenchRawPathSource {
     return realpath(candidate)
   }
 
-  private receive(rootPath: string, filename: Nullable<string>): void {
+  private receive(
+    rootPath: string,
+    filename: Nullable<string>,
+    eventType?: 'rename' | 'change'
+  ): void {
     const rootWatch = this.roots.get(rootPath)
     if (!rootWatch) return
 
@@ -360,12 +369,31 @@ export class WorkbenchFileWatcher implements WorkbenchRawPathSource {
     }
     // 说不清是哪个文件（平台只说「这里有变化」，事件太多时也会这样）：整个根目录按变了报。
     if (name === null) this.queueRelativePath(rootPath, WorkbenchWatchWholeRootPath)
-    else this.queuePath(rootPath, name)
+    else {
+      const path = this.queuePath(rootPath, name)
+      // Recursive watchers can report only the destination directory when a subtree moves.
+      if (
+        eventType === 'rename' &&
+        path &&
+        path === toRootRelativePath(rootPath, name) &&
+        !path.startsWith('.git/') &&
+        !path.split('/').some((segment, index) => isGeneratedProjectDirectory(segment, index === 0))
+      ) {
+        void stat(resolve(rootPath, path)).then(
+          (info) => {
+            if (info.isDirectory() && this.roots.get(rootPath) === rootWatch)
+              this.queueRelativePath(rootPath, WorkbenchWatchWholeRootPath)
+          },
+          () => undefined
+        )
+      }
+    }
   }
 
-  private queuePath(rootPath: string, filename: string): void {
+  private queuePath(rootPath: string, filename: string): Nullable<string> {
     const path = normalizeRelativePath(rootPath, filename)
     if (path) this.queueRelativePath(rootPath, path)
+    return path
   }
 
   private queueRelativePath(rootPath: string, path: string): void {
@@ -373,8 +401,11 @@ export class WorkbenchFileWatcher implements WorkbenchRawPathSource {
     if (!rootWatch) return
 
     rootWatch.paths.add(path)
+    const now = this.now()
+    if (!rootWatch.timer) rootWatch.batchStartedAt = now
     if (rootWatch.timer) clearTimeout(rootWatch.timer)
-    rootWatch.timer = setTimeout(() => this.flush(rootPath), this.debounceMs)
+    const remaining = WorkbenchWatchMaxBatchDelayMs - (now - rootWatch.batchStartedAt)
+    rootWatch.timer = setTimeout(() => this.flush(rootPath), Math.min(this.debounceMs, remaining))
   }
 
   private flush(rootPath: string): void {

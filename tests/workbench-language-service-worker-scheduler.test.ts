@@ -61,6 +61,66 @@ const languagePathResolver = {
 }
 
 void describe('language worker scheduler', () => {
+  void test('keeps a cold server isolated while other languages serve requests', async () => {
+    const cold = deferred()
+    const response = deferred()
+    const other = deferred()
+    const same = deferred()
+    const started: number[] = []
+    const scheduler = new WorkbenchLanguageServiceWorkerScheduler({
+      dispatch: async (request, _signal, yieldToInteractive) => {
+        started.push(request.id)
+        if (request.id === 1) {
+          yieldToInteractive('startup')
+          await cold.promise
+          yieldToInteractive()
+          await response.promise
+        }
+      },
+      post: ({ id }) => {
+        if (id === 2) same.resolve()
+        if (id === 3) other.resolve()
+      },
+    })
+    scheduler.receive({ ...positionRequest(1, 'getHover'), externalServiceId: 'csharp' })
+    scheduler.receive({ ...positionRequest(2, 'getCompletions'), externalServiceId: 'csharp' })
+    scheduler.receive({ ...positionRequest(3, 'getHover'), externalServiceId: 'python' })
+    try {
+      await other.promise
+      assert.deepEqual(started, [1, 3])
+      cold.resolve()
+      await same.promise
+      assert.deepEqual(started, [1, 3, 2])
+    } finally {
+      cold.resolve()
+      response.resolve()
+    }
+  })
+
+  void test('serves completion while external hover waits for the server', async () => {
+    const hover = deferred()
+    const completion = deferred()
+    const scheduler = new WorkbenchLanguageServiceWorkerScheduler({
+      dispatch: async (request, _signal, yieldToInteractive) => {
+        if (request.operation === 'getHover') {
+          yieldToInteractive()
+          await hover.promise
+        }
+      },
+      post: ({ id }) => {
+        if (id === 2) completion.resolve()
+      },
+    })
+    scheduler.receive(positionRequest(1, 'getHover'))
+    scheduler.receive(positionRequest(2, 'getCompletions'))
+    try {
+      await completion.promise
+      assert.equal(scheduler.busy, true)
+    } finally {
+      hover.resolve()
+    }
+  })
+
   void test('serves cursor hints while external semantic tokens await their response', async () => {
     const response = deferred()
     const foreground = deferred()

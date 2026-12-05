@@ -1,5 +1,5 @@
 import { totalmem } from 'node:os'
-import { resolve } from 'node:path'
+import { relative, resolve } from 'node:path'
 import { MessageChannel, type MessagePort, Worker } from 'node:worker_threads'
 
 import { type AppLocale } from '@velaros-ai/ui/conversation/contracts'
@@ -47,6 +47,7 @@ import {
 import {
   createWorkbenchLanguageServiceCancellationBuffer,
   getWorkbenchLanguageServiceRequestTimeoutMs,
+  getWorkbenchLanguageServiceWorkerPriority,
   markWorkbenchLanguageServiceRequestCancelled,
   type WorkbenchLanguageServiceProjectFilesChangedRequest,
   type WorkbenchLanguageServiceProjectRequest,
@@ -102,6 +103,8 @@ export interface WorkbenchLanguageServiceWorkerHealthOptions {
 }
 
 const GracefulWorkerShutdownTimeoutMs = 8_000
+const ProjectFilesChangedBatchMs = 40
+const MaxPendingProjectPaths = 4096
 const DefaultWorkerHealth: WorkbenchLanguageServiceWorkerHealthOptions = {
   hangTimeoutMs: 20_000,
   restartBackoffMs: 1_000,
@@ -129,6 +132,7 @@ interface LanguageServiceWorkerInstance {
 interface PendingLanguageServiceRequest {
   projectLease?: ExternalLspProjectLease
   service?: WorkbenchLanguageServiceDescriptor
+  projectRevision?: number
   tools?: ProjectToolRequest
   id: number
   operation: WorkbenchLanguageServiceWorkerOperation
@@ -145,7 +149,14 @@ interface PendingLanguageServiceRequest {
 
 interface InFlightDiagnosticsRequest {
   request: WorkbenchLanguageServiceRequest
+  revision: number
   promise: Promise<WorkbenchLanguageServiceWorkerOperationMap['getDiagnostics']['result']>
+}
+
+interface PendingProjectChanges {
+  paths: Set<string>
+  completion: PromiseWithResolvers<void>
+  timer: ReturnType<typeof setTimeout>
 }
 
 /** 跟着光标走的请求按「窗口 + 文件」互相顶替：同一处的新请求一到，旧的取消。 */
@@ -174,6 +185,7 @@ function isSameDiagnosticsRequest(
     left.projectRoot === right.projectRoot &&
     left.path === right.path &&
     left.language === right.language &&
+    left.diskModifiedAt === right.diskModifiedAt &&
     left.content === right.content &&
     isSameOpenFiles(left.openFiles, right.openFiles)
   )
@@ -237,6 +249,8 @@ export class WorkbenchLanguageServiceWorkerClient {
   private readonly pending = new Map<number, PendingLanguageServiceRequest>()
   private readonly supersedable = new Map<string, number>()
   private readonly inFlightDiagnostics: InFlightDiagnosticsRequest[] = []
+  private readonly projectRevisions = new Map<string, number>()
+  private readonly pendingProjectChanges = new Map<string, PendingProjectChanges>()
   private readonly health: WorkbenchLanguageServiceWorkerHealthOptions
   /** 界面语言换了就告诉 worker；关闭时取消。 */
   private readonly stopFollowingLocale: () => void
@@ -257,6 +271,8 @@ export class WorkbenchLanguageServiceWorkerClient {
 
   public invalidateProject(request: WorkbenchLanguageServiceProjectRequest): Promise<void> {
     const root = resolve(request.projectRoot)
+    this.projectRevisions.delete(root)
+    this.removeProjectChanges(root)?.completion.resolve()
     this.worker?.readyServices.delete(root)
     for (const pending of [...this.pending.values()])
       if (pending.projectLease?.projectRoot === root)
@@ -278,8 +294,52 @@ export class WorkbenchLanguageServiceWorkerClient {
   public projectFilesChanged(
     request: WorkbenchLanguageServiceProjectFilesChangedRequest
   ): Promise<void> {
-    if (!this.worker) return Promise.resolve()
-    return this.call('projectFilesChanged', request)
+    if (!this.worker || this.disposed || request.paths.length === 0) return Promise.resolve()
+    const root = resolve(request.projectRoot)
+    const paths = request.paths
+      .map((path) => relative(root, resolve(root, path)).replaceAll('\\', '/'))
+      .filter((path) => path !== '.git' && !path.startsWith('.git/'))
+    if (paths.length === 0) return Promise.resolve()
+
+    this.projectRevisions.set(root, (this.projectRevisions.get(root) ?? 0) + 1)
+    let batch = this.pendingProjectChanges.get(root)
+    if (!batch) {
+      batch = {
+        paths: new Set(),
+        completion: Promise.withResolvers<void>(),
+        timer: setTimeout(() => this.flushProjectChanges(root), ProjectFilesChangedBatchMs),
+      }
+      this.pendingProjectChanges.set(root, batch)
+    }
+    if (!batch.paths.has('.')) {
+      for (const path of paths) {
+        batch.paths.add(path || '.')
+        if (batch.paths.has('.') || batch.paths.size > MaxPendingProjectPaths) {
+          batch.paths = new Set(['.'])
+          break
+        }
+      }
+    }
+    return batch.completion.promise
+  }
+
+  private removeProjectChanges(root: string): PendingProjectChanges | undefined {
+    const batch = this.pendingProjectChanges.get(root)
+    if (batch) {
+      clearTimeout(batch.timer)
+      this.pendingProjectChanges.delete(root)
+    }
+    return batch
+  }
+
+  private flushProjectChanges(root: string): void {
+    const batch = this.removeProjectChanges(root)
+    if (!batch) return
+    if (batch.paths.has('.')) this.worker?.readyServices.delete(root)
+    void this.send('projectFilesChanged', { projectRoot: root, paths: [...batch.paths] }).then(
+      batch.completion.resolve,
+      batch.completion.reject
+    )
   }
 
   public requestExtension(request: WorkbenchLanguageServiceExtensionRequest) {
@@ -401,6 +461,8 @@ export class WorkbenchLanguageServiceWorkerClient {
   public dispose(): Promise<void> {
     if (this.disposal) return this.disposal
     this.disposed = true
+    for (const root of this.pendingProjectChanges.keys())
+      this.removeProjectChanges(root)?.completion.resolve()
     this.stopFollowingLocale()
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.restartTimer = null
@@ -457,16 +519,17 @@ export class WorkbenchLanguageServiceWorkerClient {
     request: WorkbenchLanguageServiceWorkerOperationMap[TOperation]['request'],
     supersedeKey?: string
   ): Promise<WorkbenchLanguageServiceWorkerOperationMap[TOperation]['result']> {
-    if (operation !== 'getDiagnostics') {
-      // 项目文件变了：还在飞的诊断是照旧文件算的，之后同样的请求不能再搭它的便车。
-      if (operation === 'projectFilesChanged' || operation === 'invalidateProject')
-        this.inFlightDiagnostics.splice(0)
+    if (getWorkbenchLanguageServiceWorkerPriority(operation) === 'lifecycle')
       return this.send(operation, request, supersedeKey)
-    }
+    const root = resolve((request as WorkbenchLanguageServiceProjectRequest).projectRoot)
+    this.flushProjectChanges(root)
+    if (operation !== 'getDiagnostics') return this.send(operation, request, supersedeKey)
 
     const diagnosticsRequest = request as WorkbenchLanguageServiceRequest
-    const current = this.inFlightDiagnostics.find((item) =>
-      isSameDiagnosticsRequest(item.request, diagnosticsRequest)
+    const revision = this.projectRevisions.get(root) ?? 0
+    const current = this.inFlightDiagnostics.find(
+      (item) =>
+        item.revision === revision && isSameDiagnosticsRequest(item.request, diagnosticsRequest)
     )
     if (current)
       return current.promise as Promise<
@@ -476,6 +539,7 @@ export class WorkbenchLanguageServiceWorkerClient {
     const promise = this.send(operation, request)
     const inFlight = {
       request: diagnosticsRequest,
+      revision,
       promise: promise as Promise<
         WorkbenchLanguageServiceWorkerOperationMap['getDiagnostics']['result']
       >,
@@ -533,17 +597,26 @@ export class WorkbenchLanguageServiceWorkerClient {
     resolvePromise: (result: unknown) => void,
     reject: (error: AppError) => void
   ): PendingLanguageServiceRequest {
+    const lifecycle = getWorkbenchLanguageServiceWorkerPriority(operation) === 'lifecycle'
+    const projectLease =
+      operation === 'shutdown' || operation === 'invalidateProject'
+        ? undefined
+        : this.processes.captureProject(
+            (request as WorkbenchLanguageServiceProjectRequest).projectRoot
+          )
     const service =
       isPlainObject(request) && isString(request.path)
-        ? resolveBuiltinWorkbenchLanguageService(getWorkbenchPathExtension(request.path))
+        ? (resolveBuiltinWorkbenchLanguageService(getWorkbenchPathExtension(request.path)) ??
+          (isString(request.language)
+            ? resolveBuiltinWorkbenchLanguageService(request.language)
+            : null))
         : undefined
     const pending: PendingLanguageServiceRequest = {
-      projectLease:
-        operation === 'shutdown' || operation === 'invalidateProject'
-          ? undefined
-          : this.processes.captureProject(
-              (request as WorkbenchLanguageServiceProjectRequest).projectRoot
-            ),
+      projectLease,
+      projectRevision:
+        !lifecycle && projectLease
+          ? (this.projectRevisions.get(projectLease.projectRoot) ?? 0)
+          : undefined,
       id: this.nextRequestId++,
       service: service ?? undefined,
       operation,
@@ -583,6 +656,11 @@ export class WorkbenchLanguageServiceWorkerClient {
         operation: pending.operation,
         request: pending.request,
         projectLease: pending.projectLease,
+        externalServiceId:
+          pending.service?.runtime === 'lsp-server' ||
+          pending.service?.runtime === 'python-language-server'
+            ? pending.service.id
+            : undefined,
       } as WorkbenchLanguageServiceWorkerMessage)
     } catch (error) {
       this.settle(pending, AppError.from(error, 'IPC'))
@@ -630,7 +708,8 @@ export class WorkbenchLanguageServiceWorkerClient {
       workbenchMainText('language.serviceRequestTimedOut', { operation: pending.operation })
     )
     // 项目释放不能因为等待超时就从 worker 队列删掉。它仍需清理旧缓存，再处理重开的请求。
-    if (pending.operation === 'invalidateProject') this.settle(pending, error)
+    if (pending.operation === 'invalidateProject' || pending.operation === 'projectFilesChanged')
+      this.settle(pending, error)
     else this.cancel(pending.id, error)
     // 请求慢不等于 worker 死了：先探活，答不上来才重启。
     if (worker && worker === this.worker) this.probe(worker)
@@ -743,6 +822,26 @@ export class WorkbenchLanguageServiceWorkerClient {
       if (worker.probe?.id === message.id) this.clearProbe(worker)
       return
     }
+    if (
+      isPlainObject(message) &&
+      message.control === 'startingExternalService' &&
+      typeof message.id === 'number'
+    ) {
+      const pending = this.pending.get(message.id)
+      if (pending?.worker === worker && pending.service && pending.deadlineAt !== null) {
+        const timeout = this.requestTimeoutMs(
+          pending.operation,
+          true,
+          pending.service.initializeTimeoutMs
+        )
+        if (Date.now() + timeout > pending.deadlineAt) {
+          clearTimeout(pending.timeout ?? undefined)
+          pending.deadlineAt = Date.now() + timeout
+          pending.timeout = setTimeout(() => this.handleRequestTimeout(pending), timeout)
+        }
+      }
+      return
+    }
     if (!isWorkerResponse(message)) return
 
     const pending = this.pending.get(message.id)
@@ -771,7 +870,22 @@ export class WorkbenchLanguageServiceWorkerClient {
     if (pending.supersedeKey && this.supersedable.get(pending.supersedeKey) === pending.id)
       this.supersedable.delete(pending.supersedeKey)
     const deliver = (): void => {
-      if (message.error) pending.reject(AppError.fromJSON(message.error))
+      if (pending.projectLease) {
+        try {
+          this.processes.assertProject(pending.projectLease)
+        } catch (error) {
+          pending.reject(AppError.from(error))
+          return
+        }
+      }
+      const root = pending.projectLease?.projectRoot
+      if (
+        root &&
+        pending.projectRevision !== undefined &&
+        pending.projectRevision !== (this.projectRevisions.get(root) ?? 0)
+      )
+        pending.reject(new AppError('CANCELLED', workbenchMainText('language.requestSuperseded')))
+      else if (message.error) pending.reject(AppError.fromJSON(message.error))
       else pending.resolve(message.result)
     }
     if (pending.tools) {
@@ -866,6 +980,8 @@ export class WorkbenchLanguageServiceWorkerClient {
   private replaceWorker(worker: LanguageServiceWorkerInstance, error: AppError): void {
     if (this.worker !== worker) return
     this.worker = null
+    for (const root of this.pendingProjectChanges.keys())
+      this.removeProjectChanges(root)?.completion.reject(error)
     this.clearProbe(worker)
     for (const pending of [...this.pending.values()])
       if (pending.worker === worker) this.settle(pending, error)

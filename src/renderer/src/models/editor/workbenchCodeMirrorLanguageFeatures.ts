@@ -643,9 +643,9 @@ export function createWorkbenchLanguageServiceHoverTooltip(
             })
             .catch(() => null)
         : Promise.resolve(null)
-      // 用静止等待的时间查询；让已测量的完整气泡直接出现，避免占位内容先贴着行尾显示。
       const [resolvedHover] = await Promise.all([
-        hoverRequest,
+        // 本地已有的诊断直接显示，语言服务器的结果到达后再补上。
+        diagnosticRange ? null : hoverRequest,
         waitForWorkbenchEditorHoverDelay(view),
       ])
       if (
@@ -661,10 +661,12 @@ export function createWorkbenchLanguageServiceHoverTooltip(
         above: false,
         create: () => {
           const diagnostics = diagnosticRange?.diagnostics ?? []
-          const render = (diagnosticActions?: readonly WorkbenchEditorHoverAction[]): HTMLElement =>
+          let hover = resolvedHover
+          let diagnosticActions: readonly WorkbenchEditorHoverAction[] | undefined
+          const render = (): HTMLElement =>
             buildWorkbenchEditorHoverDom(
               {
-                hover: resolvedHover,
+                hover,
                 diagnostics,
                 diagnosticActions,
                 definitionLabel: context.hoverDefinitionLabel,
@@ -673,26 +675,34 @@ export function createWorkbenchLanguageServiceHoverTooltip(
               classes
             )
           const dom = render()
-          let diagnosticRenderFrame: Nullable<number> = null
+          let renderFrame: Nullable<number> = null
           let destroyed = false
-          void requestActions()?.then((actions) => {
-            if (destroyed || isEmpty(actions)) return
-            diagnosticRenderFrame = window.requestAnimationFrame(() => {
-              diagnosticRenderFrame = null
+          const scheduleRender = (): void => {
+            if (destroyed || renderFrame !== null) return
+            renderFrame = window.requestAnimationFrame(() => {
+              renderFrame = null
               if (destroyed || !dom.isConnected) return
-              replaceHoverTooltipDom(dom, render(actions))
+              replaceHoverTooltipDom(dom, render())
               view.requestMeasure()
             })
+          }
+          void requestActions()?.then((actions) => {
+            if (isEmpty(actions)) return
+            diagnosticActions = actions
+            scheduleRender()
           })
+          if (diagnosticRange)
+            void hoverRequest.then((nextHover) => {
+              if (!nextHover || !isCurrentHover()) return
+              hover = nextHover
+              scheduleRender()
+            })
 
           return {
             dom,
             destroy: () => {
               destroyed = true
-              if (diagnosticRenderFrame !== null) {
-                window.cancelAnimationFrame(diagnosticRenderFrame)
-                diagnosticRenderFrame = null
-              }
+              if (renderFrame !== null) window.cancelAnimationFrame(renderFrame)
             },
           }
         },

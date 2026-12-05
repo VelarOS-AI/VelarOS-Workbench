@@ -57,7 +57,6 @@ export function useWorkbenchLayoutController(
   }))
   const shellElementRef = useRef<Nullable<HTMLElement>>(null)
   const resizeGestureRef = useRef<Nullable<{ cancel: () => void }>>(null)
-  const latest = useLatest({ layoutSizes, viewportSize, commandPanelOpen, rightToolOpen })
 
   useLayoutEffect(
     () => () => {
@@ -91,6 +90,13 @@ export function useWorkbenchLayoutController(
       }),
     [commandPanelOpen, layoutSizes, rightToolOpen, viewportSize]
   )
+  const latest = useLatest({
+    layoutSizes,
+    filePaneWidth: effectiveSizes.filePaneWidth,
+    viewportSize,
+    commandPanelOpen,
+    rightToolOpen,
+  })
 
   const style = useMemo(
     () =>
@@ -125,7 +131,9 @@ export function useWorkbenchLayoutController(
       const pointerId = event.pointerId
       const startX = event.clientX
       const startY = event.clientY
-      const startSizes = latest.current.layoutSizes
+      const { layoutSizes: savedSizes, filePaneWidth } = latest.current
+      // 窗口缩小时显示宽度可能小于保存值，从当前分隔线位置开始拖。
+      const startSizes = pane === 'file' ? { ...savedSizes, filePaneWidth } : savedSizes
       const shell = shellElementRef.current
       const body = document.body
       const previousResize = body.getAttribute('data-workbench-resizing')
@@ -138,10 +146,11 @@ export function useWorkbenchLayoutController(
       const applyDraft = (): void => {
         frame = 0
         if (resizeGestureRef.current !== gesture) return
-        draftSizes = resizeWorkbenchLayoutSizes(startSizes, pane, {
-          x: pointerX - startX,
-          y: pointerY - startY,
-        })
+        const delta = { x: pointerX - startX, y: pointerY - startY }
+        draftSizes =
+          pane === 'file' && delta.x === 0
+            ? savedSizes
+            : resizeWorkbenchLayoutSizes(startSizes, pane, delta)
         if (!shell) return
         const {
           viewportSize: viewport,

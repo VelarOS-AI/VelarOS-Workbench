@@ -20,6 +20,7 @@ import {
   type SystemWorkspaceGitLineStatsSnapshot,
   type SystemWorkspaceGitLogResult,
   type SystemWorkspaceGitOperationResult,
+  type SystemWorkspaceGitResetResult,
   type SystemWorkspaceGitStashActionResult,
   type SystemWorkspaceGitStashListResult,
   type SystemWorkspaceGitStashResult,
@@ -28,6 +29,7 @@ import {
   type WorkspaceGitDiffOptions,
   type WorkspaceGitLogOptions,
 } from '@shared/contracts/system'
+import type { WorkspaceGitResetMode } from '@shared/contracts/workspaceGit'
 import {
   type WorkbenchCancelSearchContentRequest,
   type WorkbenchCopyEntryRequest,
@@ -340,6 +342,11 @@ export interface WorkbenchWorkspaceKernelPort {
     workspaceRoot: string,
     options: WorkspaceGitHunkActionOptions
   ): Promise<Result<SystemWorkspaceGitHunkActionResult>>
+  resetWorkspaceGit(
+    workspaceRoot: string,
+    target: string,
+    mode: WorkspaceGitResetMode
+  ): Promise<Result<SystemWorkspaceGitResetResult>>
   initializeWorkspaceGitRepository(
     workspaceRoot: string
   ): Promise<Result<SystemWorkspaceGitInitializeRepositoryResult>>

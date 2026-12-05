@@ -484,7 +484,7 @@ export function StandaloneWorkbenchPagePresentation({
     ({ id, item, focusFirstChangeRequestId }) => ({
       id: `git-diff:${id}`,
       title: getWorkbenchGitChangeDisplayPath(item),
-      label: t('workbench.gitDiffTabTitle', { file: item.fileName }),
+      label: item.fileName,
       icon: <GitDiffIcon size={13} />,
       active: editorNavigation.gitDiff.activeId === id,
       kind: 'diff',
@@ -1000,6 +1000,7 @@ export function StandaloneWorkbenchPagePresentation({
                     hasUnsavedOpenTabs={workbench.hasUnsavedOpenTabs}
                     onInitialize={model.actions.initializeRepository}
                     onRefresh={model.actions.refreshProjectAndGit}
+                    onCheckoutBranch={model.actions.checkoutBranch}
                     onOpenCommitTool={openCommitTool}
                   />
                 </Suspense>

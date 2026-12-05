@@ -263,6 +263,8 @@ export interface WorkbenchLanguageServiceRequest {
   path: string
   language?: string
   content?: string
+  /** Disk version of a clean editor buffer. Dirty buffers omit this value. */
+  diskModifiedAt?: number
   openFiles?: WorkbenchLanguageServiceOpenFile[]
   format?: WorkbenchLanguageServiceEditFormat
 }

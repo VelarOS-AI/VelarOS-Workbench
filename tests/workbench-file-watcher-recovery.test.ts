@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import type { FSWatcher } from 'node:fs'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -31,9 +31,12 @@ class FakeWatcher extends EventEmitter {
 
 interface FakeWatchHarness {
   watchers: FakeWatcher[]
-  changes: Array<(filename: Nullable<string>) => void>
+  changes: Array<(filename: Nullable<string>, eventType?: 'rename' | 'change') => void>
   failWith: Nullable<Error>
-  watch: (rootPath: string, onChange: (filename: Nullable<string>) => void) => FSWatcher
+  watch: (
+    rootPath: string,
+    onChange: (filename: Nullable<string>, eventType?: 'rename' | 'change') => void
+  ) => FSWatcher
 }
 
 function createFakeWatch(): FakeWatchHarness {
@@ -69,6 +72,23 @@ async function withRoot(run: (root: string) => Promise<void>): Promise<void> {
 }
 
 void describe('Workbench file watcher recovery', () => {
+  void test('a directory rename refreshes files whose individual events were absent', async () => {
+    await withRoot(async (root) => {
+      const fake = createFakeWatch()
+      const watcher = new WorkbenchFileWatcher({ watch: fake.watch, debounceMs: 10 })
+      try {
+        const events: SystemWorkspaceFilesChangedEvent[] = []
+        await mkdir(join(root, 'moved'))
+        await watcher.subscribe(root, (event) => events.push(event))
+        fake.changes[0]?.('moved', 'rename')
+        await waitFor(() => events.some((event) => event.paths.includes('.')), 'directory refresh')
+        assert.ok(events.some((event) => event.paths.includes('moved')))
+      } finally {
+        watcher.dispose()
+      }
+    })
+  })
+
   void test('project release and window destruction both reclaim subscriptions that finish late', async () => {
     await withRoot(async (root) => {
       const handlers = new Map<string, (...args: unknown[]) => unknown>()

@@ -78,7 +78,7 @@ export function buildWorkbenchLanguageServiceOpenFiles(
   openTabs: readonly WorkbenchOpenEditorTab[]
 ): WorkbenchLanguageServiceOpenFile[] {
   return openTabs
-    .filter((tab) => tab.content !== tab.file.content)
+    .filter((tab) => tab.externalChange?.status !== 'deleted' && tab.content !== tab.file.content)
     .slice(0, MaxDirtyOpenFilesForLanguageService)
     .map((tab) => ({
       path: tab.path,
@@ -103,13 +103,18 @@ export function buildWorkbenchLanguageServiceRequestBase({
   format?: WorkbenchLanguageServiceEditFormat
 }): Pick<
   WorkbenchLanguageServicePositionRequest,
-  'projectRoot' | 'path' | 'language' | 'content' | 'openFiles' | 'format'
+  'projectRoot' | 'path' | 'language' | 'content' | 'diskModifiedAt' | 'openFiles' | 'format'
 > {
+  const matchingTab = openTabs.find((tab) => tab.path === path)
   return {
     projectRoot,
     path,
     language,
     content,
+    diskModifiedAt:
+      matchingTab && matchingTab.file.content === content && !matchingTab.file.truncated
+        ? matchingTab.file.modifiedAt
+        : undefined,
     openFiles: buildWorkbenchLanguageServiceOpenFiles(openTabs),
     format,
   }

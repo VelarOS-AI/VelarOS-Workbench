@@ -86,12 +86,13 @@ export function useWorkbenchLanguageServiceInsights({
   )
   const scheduledDiagnosticsRef = useRef({
     root: null as Nullable<string>,
+    revision: 0,
     contentByPath: new Map<string, string>(),
   })
   const pendingPathsRef = useRef(new Set<string>())
 
   // 内容变了的文件（正在编辑的那个）700ms 后重算；别的打开文件的内容没变，只是可能受它影响（导出改了）
-  // 或者工作区在外面变了（externalRevision），等手停下来再复核，旧结论在此之前继续显示、面板不闪。
+  // 或者工作区在外面变了（externalRevision），先撤下上一版诊断，再按当前文件优先复核。
   // 连续输入时不必每一波都把所有标签全算一遍：语言服务 worker 是串行的，一个大文件的类型检查就要几百毫秒。
   useEffect(() => {
     const root = contextRef.current.projectRoot
@@ -100,11 +101,19 @@ export function useWorkbenchLanguageServiceInsights({
       selectedFilePath: activePath,
       editorContent: activeContent,
     } = contextRef.current
-    const targets = currentTabs.filter((tab) => usesWorkbenchBuiltinLanguageService(tab.path))
+    const targets = currentTabs.filter(
+      (tab) =>
+        tab.externalChange?.status !== 'deleted' && usesWorkbenchBuiltinLanguageService(tab.path)
+    )
     const rootChanged = scheduledDiagnosticsRef.current.root !== root
+    const revisionChanged = scheduledDiagnosticsRef.current.revision !== externalRevision
     if (rootChanged) announcedServicesRef.current.clear()
     if (!root || isEmpty(targets)) {
-      scheduledDiagnosticsRef.current = { root, contentByPath: new Map() }
+      scheduledDiagnosticsRef.current = {
+        root,
+        revision: externalRevision,
+        contentByPath: new Map(),
+      }
       pendingPathsRef.current = new Set()
       setDiagnosticsByPath(new Map())
       setDiagnosticsPendingPaths(new Set())
@@ -120,7 +129,7 @@ export function useWorkbenchLanguageServiceInsights({
     const previousContentByPath = rootChanged
       ? new Map<string, string>()
       : scheduledDiagnosticsRef.current.contentByPath
-    scheduledDiagnosticsRef.current = { root, contentByPath }
+    scheduledDiagnosticsRef.current = { root, revision: externalRevision, contentByPath }
     const changedPaths = new Set(
       [...contentByPath]
         .filter(([path, content]) => previousContentByPath.get(path) !== content)
@@ -138,7 +147,7 @@ export function useWorkbenchLanguageServiceInsights({
     const pendingPaths = new Set(
       [...pendingPathsRef.current].filter((path) => contentByPath.has(path))
     )
-    for (const path of changedPaths) pendingPaths.add(path)
+    for (const path of revisionChanged ? contentByPath.keys() : changedPaths) pendingPaths.add(path)
     const previousPendingPaths = pendingPathsRef.current
     if (
       pendingPaths.size !== previousPendingPaths.size ||
@@ -147,7 +156,7 @@ export function useWorkbenchLanguageServiceInsights({
       pendingPathsRef.current = pendingPaths
       setDiagnosticsPendingPaths(pendingPaths)
     }
-    if (rootChanged) setDiagnosticsByPath(new Map())
+    if (rootChanged || revisionChanged) setDiagnosticsByPath(new Map())
     else if (changedPaths.size > 0)
       setDiagnosticsByPath((current) => omitWorkbenchPendingDiagnostics(current, changedPaths))
 
@@ -246,6 +255,7 @@ export function useWorkbenchLanguageServiceInsights({
   )
   const projectPassRef = useRef({
     root: null as Nullable<string>,
+    revision: 0,
     anchors: [] as string[],
     completion: null as Nullable<Promise<void>>,
   })
@@ -260,6 +270,10 @@ export function useWorkbenchLanguageServiceInsights({
     if (pass.root !== root) {
       pass.root = root
       pass.anchors = []
+      setProjectDiagnosticsByPath(new Map())
+    }
+    if (pass.revision !== externalRevision) {
+      pass.revision = externalRevision
       setProjectDiagnosticsByPath(new Map())
     }
     // 关掉所有 TypeScript 标签后仍按上次的锚点查，问题面板里已经发现的问题不因此消失。

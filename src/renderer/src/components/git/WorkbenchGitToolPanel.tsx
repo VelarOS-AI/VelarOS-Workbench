@@ -21,6 +21,10 @@ import {
   measureWorkbenchGitGraphLanes,
 } from '@renderer/models/git/workbenchGitGraph'
 import {
+  resolveWorkbenchGitBranchSwitch,
+  type WorkbenchGitCheckoutBranch,
+} from '@renderer/models/git/workbenchGitBranchMenuModel'
+import {
   resolveWorkbenchGitListedBranch,
   resolveWorkbenchGitRefBranch,
   type WorkbenchGitOperationBranch,
@@ -63,6 +67,7 @@ interface WorkbenchGitToolPanelProps {
   onInitialize: () => Promise<void>
   /** 动过工作区之后（取回贮藏、合并、变基、拣选、撤销）刷新文件树与 Git 状态。 */
   onRefresh: () => Promise<void>
+  onCheckoutBranch: WorkbenchGitCheckoutBranch
   /** 出了冲突（取回贮藏、合并、变基……）：打开提交面板，冲突文件列在「合并冲突」里。 */
   onOpenCommitTool: () => void
 }
@@ -115,6 +120,7 @@ export function WorkbenchGitToolPanel({
   hasUnsavedOpenTabs,
   onInitialize,
   onRefresh,
+  onCheckoutBranch,
   onOpenCommitTool,
 }: WorkbenchGitToolPanelProps): ReactElement {
   const { t, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
@@ -276,6 +282,63 @@ export function WorkbenchGitToolPanel({
     }
   }
 
+  function resetMenuItems(
+    target: string,
+    displayTarget: string,
+    disabled: boolean,
+    branchTarget: boolean
+  ): WorkbenchContextMenuItem[] {
+    const labels = branchTarget
+      ? ['gitResetBranchSoft', 'gitResetBranchMixed', 'gitResetBranchHard']
+      : ['gitResetSoft', 'gitResetMixed', 'gitResetHard']
+    return (['soft', 'mixed', 'hard'] as const).map((mode, index) => ({
+      id: `reset-${branchTarget ? 'branch-' : ''}${mode}`,
+      label: t(`workbench.${labels[index]}`),
+      icon: <ArrowUUpLeftIcon size={14} />,
+      separatorBefore: mode === 'soft',
+      disabled,
+      onSelect: () => {
+        if (hasUnsavedOpenTabs) {
+          messageLatest.current.warning({
+            title: tLatest.current('workbench.gitUnsavedBlockedTitle'),
+            description: tLatest.current('workbench.gitUnsavedBlockedDescription'),
+          })
+          return
+        }
+        if (
+          mode === 'hard' &&
+          !window.confirm(
+            tLatest.current('workbench.gitResetHardConfirm', { target: displayTarget })
+          )
+        )
+          return
+        void workbenchHost.kernel.workspace
+          .resetWorkspaceGit(workspaceRoot, target, mode)
+          .then(async () => {
+            await onRefresh()
+            messageLatest.current.success({
+              title: tLatest.current('workbench.gitResetSuccessTitle'),
+              description: tLatest.current('workbench.gitResetSuccessDescription', {
+                mode: tLatest.current(`workbench.gitReset${mode[0].toUpperCase()}${mode.slice(1)}`),
+                target: displayTarget,
+              }),
+            })
+          })
+          .catch(async (error) => {
+            const appError = AppError.from(error)
+            messageLatest.current.open({
+              title: tLatest.current('workbench.gitResetFailedTitle'),
+              description:
+                appError.message.trim() || tLatest.current('workbench.gitResetFailedFallback'),
+              tone: 'error',
+              showClose: true,
+            })
+            await onRefresh()
+          })
+      },
+    }))
+  }
+
   /** 在分支上点右键：把它合并到当前分支，或者把当前分支变基到它上面。对当前分支自己两样都没有意义。 */
   function openBranchMenu(
     branch: WorkbenchGitOperationBranch,
@@ -289,9 +352,34 @@ export function WorkbenchGitToolPanel({
       ariaLabel: branch.name,
       items: [
         {
+          id: 'checkout',
+          label: t('workbench.gitBranchCheckoutCreated'),
+          icon: <GitBranchIcon size={14} />,
+          disabled: operationBlocked || current,
+          onSelect: () => {
+            if (current || operationBlocked) return
+            const listed = branches.find((candidate) => candidate.name === branch.name)
+            if (!listed) return
+            const target = resolveWorkbenchGitBranchSwitch(listed, branches)
+            void onCheckoutBranch(target.branch, target.options).catch((error: unknown) => {
+              const appError = AppError.from(error)
+              messageLatest.current.open({
+                title: tLatest.current('workbench.gitBranchActionFailedTitle'),
+                description:
+                  appError.message.trim() ||
+                  tLatest.current('workbench.gitBranchActionFailedFallback'),
+                tone: 'error',
+                showClose: true,
+              })
+              void onRefresh()
+            })
+          },
+        },
+        {
           id: 'merge',
           label: t('workbench.gitMergeIntoCurrent'),
           icon: <GitMergeIcon size={14} />,
+          separatorBefore: true,
           disabled,
           onSelect: () => gitOperation.run({ action: 'merge', branch }),
         },
@@ -302,6 +390,12 @@ export function WorkbenchGitToolPanel({
           disabled,
           onSelect: () => gitOperation.run({ action: 'rebase', branch }),
         },
+        ...resetMenuItems(
+          branch.revision,
+          branch.name,
+          operationBlocked || current || !currentBranch,
+          true
+        ),
       ],
     })
   }
@@ -327,6 +421,12 @@ export function WorkbenchGitToolPanel({
           disabled: operationBlocked,
           onSelect: () => gitOperation.run({ action: 'revert', commit }),
         },
+        ...resetMenuItems(
+          commit.sha,
+          commit.shortSha,
+          operationBlocked || isWorkbenchGitHeadCommit(commit),
+          false
+        ),
       ],
     })
   }

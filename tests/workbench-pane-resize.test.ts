@@ -10,6 +10,7 @@ import {
   normalizeWorkbenchLayoutSizes,
   resizeWorkbenchLayoutSizes,
 } from '../src/renderer/src/models/layout/workbenchLayoutModel'
+import { resolveWorkbenchLayoutSizesForViewport } from '../src/renderer/src/models/layout/workbenchViewport'
 
 function readSource(relativePath: string): string {
   return readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
@@ -26,7 +27,8 @@ void describe('Workbench pane resize', () => {
       resizeWorkbenchLayoutSizes(start, 'command', { x: 0, y: -50 }).commandPanelHeight,
       260
     )
-    assert.equal(resizeWorkbenchLayoutSizes(start, 'file', { x: 5_000, y: 0 }).filePaneWidth, 380)
+    assert.equal(resizeWorkbenchLayoutSizes(start, 'file', { x: 5_000, y: 0 }).filePaneWidth, 600)
+    assert.equal(resizeWorkbenchLayoutSizes(start, 'file', { x: -5_000, y: 0 }).filePaneWidth, 160)
     assert.equal(resizeWorkbenchLayoutSizes(start, 'right', { x: 5_000, y: 0 }).rightPaneWidth, 360)
     // 只动被拖的那一栏。
     assert.deepEqual(
@@ -106,6 +108,21 @@ void describe('Workbench pane resize', () => {
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')
     assert.match(presentation, /filePanelWidth: 'var\(--workbench-file-pane-width\)'/u)
     assert.match(presentation, /ref=\{layout\.shellRef\}/u)
+  })
+
+  void test('allows a wider sidebar when the viewport has room for the editor', () => {
+    const sizes = normalizeWorkbenchLayoutSizes({ filePaneWidth: 600 })
+    const options = { commandPanelOpen: false, rightToolOpen: true }
+    assert.equal(
+      resolveWorkbenchLayoutSizesForViewport({ width: 1600, height: 900 }, sizes, options)
+        .filePaneWidth,
+      600
+    )
+    assert.equal(
+      resolveWorkbenchLayoutSizesForViewport({ width: 1040, height: 720 }, sizes, options)
+        .filePaneWidth,
+      224
+    )
   })
 
   void test('all resize handles share one hit size and one highlight thickness', () => {

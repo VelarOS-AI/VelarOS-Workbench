@@ -333,6 +333,7 @@ void describe('language worker client', () => {
       { hangTimeoutMs: 20 }
     )
     const initializing = client.getDefinition(request)
+    const superseded = assert.rejects(initializing, { code: 'CANCELLED' })
     try {
       await assert.rejects(
         client.projectFilesChanged({ projectRoot: request.projectRoot, paths: ['src/index.ts'] }),
@@ -342,7 +343,7 @@ void describe('language worker client', () => {
       assert.equal(worker.terminated, false)
       worker.reply(worker.requests[0]!)
       worker.replyToPing()
-      await initializing
+      await superseded
     } finally {
       await client.dispose()
     }

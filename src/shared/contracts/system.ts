@@ -8,6 +8,7 @@ import type {
   WorkspaceGitDiffResult,
   WorkspaceGitFileAction,
   WorkspaceGitFileActionResult,
+  WorkspaceGitResetResult,
   WorkspaceGitFileStatusEntry,
   WorkspaceGitLineStats,
   WorkspaceGitLogEntry,
@@ -134,6 +135,12 @@ export interface SystemWorkspaceGitFileActionResult {
 
 export interface SystemWorkspaceGitHunkActionResult {
   rootPath: string
+  summary: SystemWorkspaceGitSummary
+}
+
+export interface SystemWorkspaceGitResetResult {
+  rootPath: string
+  reset: WorkspaceGitResetResult
   summary: SystemWorkspaceGitSummary
 }
 

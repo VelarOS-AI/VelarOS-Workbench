@@ -51,7 +51,6 @@ import {
 } from '@renderer/models/editor/workbenchEditorTabClose'
 import {
   buildExternalChangeNoticeKey,
-  getWorkbenchEditorFilesChangedRefreshDelayMs,
   hasFileSnapshotChanged,
   isDirtyTab,
   mayAffectWorkbenchDiagnostics,
@@ -59,7 +58,6 @@ import {
   resolveExternalFileUnavailableStatus,
   resolveWorkbenchEditorRereadMaxChars,
   reuseWorkbenchOpenFileSnapshots,
-  WORKBENCH_EDITOR_FILES_CHANGED_DEBOUNCE_MS,
 } from '@renderer/models/editor/workbenchEditorTabs'
 import {
   resolveWorkbenchTabTextFormat,
@@ -86,7 +84,6 @@ import { isEmpty, Log, optionalWhenLazy, toNullable } from '@velaros-ai/velaros/
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { Result } from '@velaros-ai/velaros/core/result'
 
-import { type SystemWorkspaceFilesChangedEvent } from '@shared/contracts/system'
 import {
   type WorkbenchLanguageServiceFileEdit,
   type WorkbenchReadFileResult,
@@ -213,7 +210,7 @@ export function useWorkbenchEditorController({
   const [externalRevision, setExternalRevision] = useState(0)
   const externalChangeNoticeKeysRef = useRef(new Set<string>())
   const externalFileRefreshInFlightRef = useRef(false)
-  const externalFileRefreshQueuedRef = useRef(false)
+  const externalFileRefreshQueuedRef = useRef<Set<string> | null>(new Set())
   const openedFileSnapshotsRef = useRef<WorkbenchOpenFileSnapshot[]>([])
   const pendingFilePathRef = useRef<Nullable<string>>(null)
   const editorSessionGeneration = useRef(0)
@@ -461,22 +458,6 @@ export function useWorkbenchEditorController({
       title: tLatest.current('workbench.unsavedChangesTitle'),
       description: tLatest.current('workbench.unsavedChangesDescription'),
     })
-  }
-
-  function shouldRefreshOpenFilesForWorkspaceEvent(
-    event: SystemWorkspaceFilesChangedEvent
-  ): boolean {
-    const tabs = [...openTabsByPathLatest.current.values()]
-    if (isEmpty(tabs) || isEmpty(event.paths)) return false
-
-    return tabs.some((tab) =>
-      event.paths.some(
-        (path) =>
-          path === tab.path ||
-          isSameOrChildPath(path, tab.path) ||
-          isSameOrChildPath(tab.path, path)
-      )
-    )
   }
 
   function warnExternalFileChanged(tab: WorkbenchOpenEditorTab): void {
@@ -1017,9 +998,11 @@ export function useWorkbenchEditorController({
     }
   }
 
-  const refreshOpenFilesFromDisk = useMemoizedFn(async (): Promise<void> => {
+  const refreshOpenFilesFromDisk = useMemoizedFn(async (paths: ReadonlySet<string> | null) => {
     const project = activeProjectRef.current
-    const tabs = [...openTabsByPathLatest.current.values()]
+    const tabs = [...openTabsByPathLatest.current.values()].filter(
+      (tab) => paths === null || paths.has(tab.path)
+    )
     if (!project || isEmpty(tabs)) return
 
     const owningProjectId = project.id
@@ -1149,34 +1132,25 @@ export function useWorkbenchEditorController({
   const noteExternalWorkspaceChange = useMemoizedFn((): void => {
     setExternalRevision((revision) => revision + 1)
   })
-  const runRefreshOpenFilesFromDisk = useMemoizedFn((): void => {
+  const runRefreshOpenFilesFromDisk = useMemoizedFn((paths: readonly string[] | null): void => {
     if (document.visibilityState === 'hidden') return
-    // 正在刷新时又来了改动（Agent 连着写了第二个文件）：记下来，这一轮读完紧接着再读一轮，不能丢。
-    if (externalFileRefreshInFlightRef.current) {
-      externalFileRefreshQueuedRef.current = true
-      return
-    }
+    const project = activeProjectRef.current
+    if (!project) return
+    if (paths === null) externalFileRefreshQueuedRef.current = null
+    else for (const path of paths) externalFileRefreshQueuedRef.current?.add(path)
+    if (externalFileRefreshInFlightRef.current) return
 
+    const queued = externalFileRefreshQueuedRef.current
+    externalFileRefreshQueuedRef.current = new Set()
     externalFileRefreshInFlightRef.current = true
-    void refreshOpenFilesFromDiskLatest.current().finally(() => {
+    void refreshOpenFilesFromDiskLatest.current(queued).finally(() => {
       externalFileRefreshInFlightRef.current = false
-      if (!externalFileRefreshQueuedRef.current) return
-      externalFileRefreshQueuedRef.current = false
-      runRefreshOpenFilesFromDisk()
+      // Publish the refresh only after clean tabs have adopted their disk text.
+      if (activeProjectRef.current?.id === project.id) noteExternalWorkspaceChange()
+      const pending = externalFileRefreshQueuedRef.current
+      if (pending === null || pending.size > 0) runRefreshOpenFilesFromDisk(pending && [...pending])
     })
   })
-  const scheduleRefreshOpenFilesFromDisk = useMemo(
-    () =>
-      timers.debounce(WORKBENCH_EDITOR_FILES_CHANGED_DEBOUNCE_MS, () => {
-        runRefreshOpenFilesFromDisk()
-      }),
-    [runRefreshOpenFilesFromDisk, timers]
-  )
-
-  useEffect(
-    () => () => scheduleRefreshOpenFilesFromDisk.dispose(),
-    [scheduleRefreshOpenFilesFromDisk]
-  )
 
   const reloadOpenFileFromDisk = useMemoizedFn(async (path: string): Promise<void> => {
     const project = activeProjectRef.current
@@ -1298,8 +1272,7 @@ export function useWorkbenchEditorController({
       if (document.visibilityState === 'hidden') return
 
       // 不在前台的这段时间里磁盘上发生的改动没有重算过诊断，回来时补一次。
-      noteExternalWorkspaceChange()
-      void refreshOpenFilesFromDisk()
+      runRefreshOpenFilesFromDisk(null)
     }
     const handleVisibilityChange = (): void => {
       if (document.visibilityState === 'visible') {
@@ -1314,23 +1287,21 @@ export function useWorkbenchEditorController({
       window.removeEventListener('focus', refreshIfVisible)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [activeProject, noteExternalWorkspaceChange, refreshOpenFilesFromDisk])
+  }, [activeProject, runRefreshOpenFilesFromDisk])
 
   useWorkspaceFilesChangedRefresh({
     rootPath: activeProject?.rootPath,
     enabled: !!activeProject,
     onChanged: (event) => {
       if (document.visibilityState === 'hidden') return
-      if (mayAffectWorkbenchDiagnostics(event)) noteExternalWorkspaceChange()
-      if (!shouldRefreshOpenFilesForWorkspaceEvent(event)) return
-
-      if (getWorkbenchEditorFilesChangedRefreshDelayMs(event) <= 0) {
-        scheduleRefreshOpenFilesFromDisk.cancel()
-        runRefreshOpenFilesFromDisk()
-        return
-      }
-
-      scheduleRefreshOpenFilesFromDisk()
+      if (!mayAffectWorkbenchDiagnostics(event)) return
+      // The watcher already batches bursts. Re-read only the open tabs in this batch.
+      const affectedTabs = [...openTabsByPathLatest.current.keys()].filter((path) =>
+        event.paths.some(
+          (changed) => isSameOrChildPath(path, changed) || isSameOrChildPath(changed, path)
+        )
+      )
+      runRefreshOpenFilesFromDisk(affectedTabs)
     },
   })
 
@@ -1343,16 +1314,9 @@ export function useWorkbenchEditorController({
 
     return subscribeWorkbenchAgentProjectWrites(activeProjectRootPath, () => {
       if (document.visibilityState === 'hidden') return
-      noteExternalWorkspaceChange()
-      scheduleRefreshOpenFilesFromDisk.cancel()
-      runRefreshOpenFilesFromDisk()
+      runRefreshOpenFilesFromDisk(null)
     })
-  }, [
-    activeProjectRootPath,
-    noteExternalWorkspaceChange,
-    runRefreshOpenFilesFromDisk,
-    scheduleRefreshOpenFilesFromDisk,
-  ])
+  }, [activeProjectRootPath, runRefreshOpenFilesFromDisk])
 
   /** 同一文件的写盘排队进行；不同文件互不等待。 */
   function runSerializedSave<T>(path: string, task: () => Promise<T>): Promise<T> {

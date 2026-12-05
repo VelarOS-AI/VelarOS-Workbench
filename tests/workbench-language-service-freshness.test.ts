@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path, { join } from 'node:path'
 
@@ -29,10 +29,29 @@ import {
 } from '../src/main/workspace/language/WorkbenchLanguageWriteSync'
 import { PathResolver } from '../src/main/workspace/PathResolver'
 import { mayAffectWorkbenchDiagnostics } from '../src/renderer/src/models/editor/workbenchEditorTabs'
+import { createLanguageProject } from './helpers/languageProject'
 
 function readSource(relativePath: string): string {
   return readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
 }
+
+void test('queries reject a clean editor snapshot of a moved file while draft buffers remain valid', async () => {
+  const content = 'export const value = 1\n'
+  const fixture = await createLanguageProject({ 'main.ts': content })
+  try {
+    const request = { projectRoot: fixture.projectRoot, path: 'main.ts', content }
+    const file = join(fixture.projectRoot, request.path)
+    const diskModifiedAt = (await stat(file)).mtimeMs
+    await fixture.services.getDiagnostics({ ...request, diskModifiedAt })
+    await rename(file, join(fixture.projectRoot, 'moved.ts'))
+    await assert.rejects(fixture.services.getDiagnostics({ ...request, diskModifiedAt }), {
+      code: 'CANCELLED',
+    })
+    await fixture.services.getDiagnostics(request)
+  } finally {
+    await fixture.dispose()
+  }
+})
 
 async function createProject(): Promise<{
   projectRoot: string
@@ -277,7 +296,7 @@ class RecordingLanguageServiceWorker implements WorkbenchLanguageServiceWorkerPo
 }
 
 void describe('language worker client after project files change', () => {
-  void test('an identical diagnostics request no longer reuses the in-flight one once files changed', async () => {
+  void test('coalesces writes before analysis and discards superseded results only in their project', async () => {
     const worker = new RecordingLanguageServiceWorker()
     const client = new WorkbenchLanguageServiceWorkerClient(
       () => worker,
@@ -292,6 +311,10 @@ void describe('language worker client after project files change', () => {
 
     const first = client.getDiagnostics(request)
     const reused = client.getDiagnostics(request)
+    const stale = Promise.all([
+      assert.rejects(first, { code: 'CANCELLED' }),
+      assert.rejects(reused, { code: 'CANCELLED' }),
+    ])
     assert.equal(
       worker.messages.filter((message) => message.operation === 'getDiagnostics').length,
       1
@@ -301,18 +324,27 @@ void describe('language worker client after project files change', () => {
       projectRoot: '/project',
       paths: ['src/dependency.ts'],
     })
+    const echo = client.projectFilesChanged({
+      projectRoot: '/project',
+      paths: ['src/dependency.ts', 'src/other.ts'],
+    })
+    const isolated = client.getDiagnostics({ ...request, projectRoot: '/unrelated' })
     const fresh = client.getDiagnostics(request)
     assert.equal(
       worker.messages.filter((message) => message.operation === 'getDiagnostics').length,
-      2
+      3
     )
     assert.deepEqual(
       worker.messages.map((message) => message.operation),
-      ['getDiagnostics', 'projectFilesChanged', 'getDiagnostics']
+      ['getDiagnostics', 'getDiagnostics', 'projectFilesChanged', 'getDiagnostics']
     )
+    assert.deepEqual(worker.messages[2]?.request, {
+      projectRoot: path.resolve('/project'),
+      paths: ['src/dependency.ts', 'src/other.ts'],
+    })
 
     worker.flush()
-    await Promise.all([first, reused, changed, fresh])
+    await Promise.all([stale, changed, echo, fresh, isolated])
     await client.dispose()
   })
 })
@@ -386,7 +418,8 @@ void describe('editor re-checks diagnostics when the workspace changes outside t
       controller,
       /subscribeWorkbenchAgentProjectWrites\(activeProjectRootPath, \(\) => \{/u
     )
-    assert.match(controller, /externalFileRefreshQueuedRef\.current = true/u)
+    assert.match(controller, /externalFileRefreshQueuedRef\.current\?\.add\(path\)/u)
+    assert.match(controller, /refreshOpenFilesFromDiskLatest\.current\(queued\)\.finally/u)
     assert.doesNotMatch(controller, /refreshInFlightRef:/u)
     const watchHook = readSource('src/renderer/src/support/useWorkspaceFilesChangedRefresh.ts')
     assert.doesNotMatch(watchHook, /refreshInFlightRef/u)
@@ -398,10 +431,11 @@ void describe('editor re-checks diagnostics when the workspace changes outside t
     assert.match(editor, /effect\.is\(externalWorkspaceChange\)/u)
     assert.match(editor, /externalWorkspaceChange\.of\(externalRevision\)/u)
     const insights = readSource('src/renderer/src/hooks/useWorkbenchLanguageServiceInsights.ts')
-    // 只是工作区在外面变了：旧诊断留在面板上直到新结果回来，只有内容变了的文件先撤下。
     assert.match(
       insights,
-      /if \(changedPaths\.size > 0\)\n\s+setDiagnosticsByPath\(\(current\) => omitWorkbenchPendingDiagnostics\(current, changedPaths\)\)/u
+      /if \(rootChanged \|\| revisionChanged\) setDiagnosticsByPath\(new Map\(\)\)/u
     )
+    const panel = readSource('src/renderer/src/components/editor/EditorPanel.tsx')
+    assert.match(panel, /diagnostics=\{selectedFileDiagnostics\}/u)
   })
 })

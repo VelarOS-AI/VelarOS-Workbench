@@ -344,6 +344,8 @@ const standaloneWorkbenchHost: WorkbenchHost = {
         toHostResult(
           await window.velarosWorkbenchGit.performHunkAction({ workspaceRoot, ...options })
         ),
+      resetWorkspaceGit: async (workspaceRoot, target, mode) =>
+        toHostResult(await window.velarosWorkbenchGit.reset({ workspaceRoot, target, mode })),
       initializeWorkspaceGitRepository: async (workspaceRoot) =>
         toHostResult(await window.velarosWorkbenchGit.initialize({ workspaceRoot })),
       switchWorkspaceGitBranch: async (workspaceRoot, branch, options) =>

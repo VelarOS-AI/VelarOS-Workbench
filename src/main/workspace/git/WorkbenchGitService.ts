@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFile, realpath, rm, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { basename, delimiter, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 import { execa } from 'execa'
@@ -25,6 +25,7 @@ import {
   type SystemWorkspaceGitLineStatsSnapshot,
   type SystemWorkspaceGitLogResult,
   type SystemWorkspaceGitOperationResult,
+  type SystemWorkspaceGitResetResult,
   type SystemWorkspaceGitStashActionResult,
   type SystemWorkspaceGitStashListResult,
   type SystemWorkspaceGitStashResult,
@@ -49,6 +50,7 @@ import {
   type WorkspaceGitOperationRequest,
   type WorkspaceGitRef,
   type WorkspaceGitRemoteActionOptions,
+  type WorkspaceGitResetMode,
   type WorkspaceGitStashAction,
   type WorkspaceGitStashOptions,
 } from '@shared/contracts/workspaceGit'
@@ -117,6 +119,8 @@ const execFileAsync = promisify(execFile)
 const GitListingMaxBytes = 32 * 1024 * 1024
 /** 未跟踪文件多过这个数时按目录列（一个目录一行），面板不用逐行渲染几万个文件。 */
 const MaxExpandedUntrackedFiles = 5_000
+// Keep Git's exhaustive similarity pass bounded when an Agent rewrites a large tree.
+const WorkingRenameSimilarityLimit = 500
 /**
  * 连远端的命令（获取、拉取、推送）这么久没有任何输出就算卡住了，结束它：网络断在半路、远端不再应答时不
  * 一直挂着。只看有没有动静，不限总时长——仓库大、网络慢的传输要多久都行，git 的进度（`--progress`）就是动静。
@@ -273,6 +277,26 @@ export class WorkbenchGitService {
     return this.operations.perform(workspaceRoot, request)
   }
 
+  /** 将当前分支指针移动到指定修订。 */
+  public async reset(
+    workspaceRoot: string,
+    target: string,
+    mode: WorkspaceGitResetMode
+  ): Promise<SystemWorkspaceGitResetResult> {
+    const rootPath = await this.resolveRoot(workspaceRoot)
+    const revision = this.assertRevision(target)
+    if (mode !== 'soft' && mode !== 'mixed' && mode !== 'hard')
+      throw new AppError('VALIDATION', 'Unsupported Git reset mode.')
+    const args = ['reset', `--${mode}`, revision]
+    const result = await this.runGit(rootPath, args, { allowFailure: true })
+    if (result.failed) this.throwGitFailure(args, result)
+    return {
+      rootPath,
+      reset: { mode, target: revision },
+      summary: await this.getSummary(rootPath),
+    }
+  }
+
   public async getSummary(workspaceRoot: string): Promise<SystemWorkspaceGitSummary> {
     const rootPath = await this.resolveRoot(workspaceRoot)
     try {
@@ -334,6 +358,7 @@ export class WorkbenchGitService {
   ): Promise<SystemWorkspaceGitDiffResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
     const paths = this.normalizePathspecs(rootPath, [options.originalPath, options.path])
+    const renameDestination = paths.length === 2 ? paths[1] : undefined
     const output = options.commitSha
       ? (
           await this.runGit(rootPath, [
@@ -354,7 +379,11 @@ export class WorkbenchGitService {
             options.stashSha,
             paths.map((path) => this.toLiteralPathspec(path))
           )
-        : await this.readWorkingDiff(rootPath, options.side, paths)
+        : options.side === 'unstaged' && renameDestination
+          ? await this.withWorkingRenameIndex(rootPath, [renameDestination], (env) =>
+              this.readWorkingDiff(rootPath, options.side, paths, env)
+            )
+          : await this.readWorkingDiff(rootPath, options.side, paths)
     const maxChars = Math.min(Math.max(options.maxChars ?? DefaultDiffMaxChars, 500), MaxDiffChars)
     return {
       rootPath,
@@ -376,7 +405,8 @@ export class WorkbenchGitService {
   private async readWorkingDiff(
     rootPath: string,
     side: WorkspaceGitDiffOptions['side'],
-    paths: readonly string[]
+    paths: readonly string[],
+    env?: NodeJS.ProcessEnv
   ): Promise<string> {
     const args = [
       'diff',
@@ -386,11 +416,12 @@ export class WorkbenchGitService {
       '--find-renames',
       '--relative',
     ]
+    if (env) args.push('--ita-invisible-in-index')
     if (side === 'staged') args.push('--cached', await this.resolveDiffBase(rootPath))
     else if (side !== 'unstaged') args.push(await this.resolveDiffBase(rootPath))
     if (paths.length > 0) args.push('--', ...paths.map((path) => this.toLiteralPathspec(path)))
     // 末尾的换行留着：编辑区按块操作时拿回来的块，要跟这里重读的一模一样。
-    return (await this.runGit(rootPath, args, { keepFinalNewline: true })).stdout
+    return (await this.runGit(rootPath, args, { env, keepFinalNewline: true })).stdout
   }
 
   public async getFileAtCommit(
@@ -576,10 +607,7 @@ export class WorkbenchGitService {
     let commitMessage: Nullable<string> = userMessage || null
     if (operation) {
       // 合并提交收下暂存区里的全部内容：工作区里还没暂存的改动先暂存上。没写说明就用 git 备好的那条。
-      await this.stagePaths(
-        rootPath,
-        selection.entries.filter((entry) => entry.workTreeStatus !== ' ').map((entry) => entry.path)
-      )
+      await this.stagePaths(rootPath, this.workingStagePaths(selection.entries))
       await this.runCommit(
         rootPath,
         commitMessage ? ['commit', '-m', commitMessage] : ['commit', '--no-edit']
@@ -589,7 +617,9 @@ export class WorkbenchGitService {
       commitMessage ??= this.createCommitMessage(selection, locale)
       await this.stagePaths(
         rootPath,
-        selection.entries.filter((entry) => entry.indexStatus === '?').map((entry) => entry.path)
+        selection.entries
+          .filter((entry) => entry.indexStatus === '?' || entry.workTreeStatus === 'R')
+          .map((entry) => entry.path)
       )
       await this.runCommit(
         rootPath,
@@ -678,8 +708,11 @@ export class WorkbenchGitService {
     if (relativePaths.length === 0)
       throw new AppError('VALIDATION', workbenchMainText('git.noFilesGiven'))
     const before = await this.getStatus(repository)
-    const entries = relativePaths.flatMap(
-      (path) => before.entries.find((candidate) => candidate.path === path) ?? []
+    const selected = new Set(relativePaths)
+    const entries = before.entries.filter(
+      (entry) =>
+        selected.has(entry.path) ||
+        (entry.workTreeStatus === 'R' && !!entry.originalPath && selected.has(entry.originalPath))
     )
     const conflicts = entries.filter((entry) => isWorkspaceGitConflictEntry(entry))
     const settled = entries.filter((entry) => !isWorkspaceGitConflictEntry(entry))
@@ -697,10 +730,7 @@ export class WorkbenchGitService {
     } else if (action === 'stage') {
       // 冲突文件暂存就是标记为已解决（还有冲突标记时拒绝）。
       for (const entry of conflicts) await this.markResolved(rootPath, entry)
-      await this.stagePaths(
-        rootPath,
-        settled.filter((entry) => entry.workTreeStatus !== ' ').map((entry) => entry.path)
-      )
+      await this.stagePaths(rootPath, this.workingStagePaths(settled))
     } else if (action === 'unstage' || action === 'discard') {
       if (conflicts.length > 0)
         throw new AppError(
@@ -751,6 +781,8 @@ export class WorkbenchGitService {
       throw new AppError('VALIDATION', workbenchMainText('git.hunkConflict', { path }))
 
     const side = options.action === 'unstage' ? 'staged' : 'unstaged'
+    if (side === 'unstaged' && entry.workTreeStatus === 'R')
+      throw new AppError('VALIDATION', workbenchMainText('git.hunkWholeFileOnly', { path }))
     const diff = await this.readWorkingDiff(
       rootPath,
       side,
@@ -1224,13 +1256,142 @@ export class WorkbenchGitService {
    */
   private async getStatus(repository: GitRepository): Promise<WorkspaceGitStatusResult> {
     const expanded = await this.readStatus(repository, '--untracked-files=all')
-    if (expanded && expanded.untrackedFiles <= MaxExpandedUntrackedFiles) return expanded
+    if (expanded && expanded.untrackedFiles <= MaxExpandedUntrackedFiles)
+      return this.detectWorkingRenames(repository.rootPath, expanded)
     const collapsed = await this.readStatus(repository, '--untracked-files=normal')
     if (collapsed) return collapsed
     throw new AppError(
       'LIMIT',
       workbenchMainText('git.statusTooLarge', { size: GitListingMaxBytes / 1024 / 1024 })
     )
+  }
+
+  /** Let Git compare unstaged deletions with untracked files in a private index. */
+  private async detectWorkingRenames(
+    rootPath: string,
+    status: WorkspaceGitStatusResult
+  ): Promise<WorkspaceGitStatusResult> {
+    if (status.unstagedFiles === 0 || status.untrackedFiles === 0) return status
+    const deleted = new Set(
+      status.entries
+        .filter((entry) => entry.indexStatus === ' ' && entry.workTreeStatus === 'D')
+        .map((entry) => entry.path)
+    )
+    if (deleted.size === 0) return status
+    const untracked = status.entries
+      .filter((entry) => entry.indexStatus === '?' && entry.workTreeStatus === '?')
+      .map((entry) => entry.path)
+    const added = new Set(untracked)
+    let output: string
+    try {
+      output = await this.withWorkingRenameIndex(
+        rootPath,
+        untracked,
+        async (env) =>
+          (
+            await this.runGit(
+              rootPath,
+              [
+                '--no-optional-locks',
+                'diff',
+                '--name-status',
+                '-z',
+                '--no-ext-diff',
+                '--no-textconv',
+                '--find-renames',
+                `-l${WorkingRenameSimilarityLimit}`,
+                '--diff-filter=R',
+                '--ita-invisible-in-index',
+                '--relative',
+                '--',
+                '.',
+              ],
+              { env, maxBuffer: GitListingMaxBytes }
+            )
+          ).stdout
+      )
+    } catch {
+      // The paths or index may have changed while collecting status. Keep the ordinary status.
+      return status
+    }
+    const fields = output.split('\0')
+    const renames = new Map<string, string>()
+    const renamedSources = new Set<string>()
+    for (let index = 0; index + 2 < fields.length; index += 3) {
+      const [code, oldPath, newPath] = fields.slice(index, index + 3)
+      if (
+        code?.startsWith('R') &&
+        oldPath &&
+        newPath &&
+        deleted.has(oldPath) &&
+        added.has(newPath)
+      ) {
+        renames.set(newPath, oldPath)
+        renamedSources.add(oldPath)
+      }
+    }
+    if (renames.size === 0) return status
+    const entries = status.entries
+      .filter((entry) => !renamedSources.has(entry.path))
+      .map((entry) => {
+        const originalPath = renames.get(entry.path)
+        return originalPath
+          ? { ...entry, originalPath, indexStatus: ' ', workTreeStatus: 'R' }
+          : entry
+      })
+    return this.summarizeStatus(status, entries)
+  }
+
+  private async withWorkingRenameIndex<T>(
+    rootPath: string,
+    addedPaths: readonly string[],
+    read: (env: NodeJS.ProcessEnv) => Promise<T>
+  ): Promise<T> {
+    const [indexPath, objectsPath] = (
+      await this.runGit(rootPath, [
+        'rev-parse',
+        '--path-format=absolute',
+        '--git-path',
+        'index',
+        '--git-path',
+        'objects',
+      ])
+    ).stdout.split(/\r?\n/u)
+    if (!indexPath || !objectsPath)
+      throw new AppError('PLATFORM', workbenchMainText('git.repositoryLocationUnknown'))
+    const alternates = (await this.readBaseEnvironment())['GIT_ALTERNATE_OBJECT_DIRECTORIES']
+    const directory = await mkdtemp(join(tmpdir(), 'velaros-git-renames-'))
+    const env = {
+      GIT_INDEX_FILE: join(directory, 'index'),
+      GIT_OBJECT_DIRECTORY: join(directory, 'objects'),
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: [JSON.stringify(objectsPath), alternates]
+        .filter(Boolean)
+        .join(delimiter),
+    }
+    try {
+      await mkdir(env.GIT_OBJECT_DIRECTORY)
+      await copyFile(indexPath, env.GIT_INDEX_FILE)
+      await this.runGit(
+        rootPath,
+        [
+          '-c',
+          'core.splitIndex=false',
+          '-c',
+          'core.fsmonitor=false',
+          'add',
+          '-N',
+          '--pathspec-from-file=-',
+          '--pathspec-file-nul',
+        ],
+        {
+          env,
+          input: addedPaths.map((path) => this.toLiteralPathspec(path)).join('\0'),
+        }
+      )
+      return await read(env)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   }
 
   /** 输出超过上限时为 null。 */
@@ -1543,6 +1704,16 @@ export class WorkbenchGitService {
     })
   }
 
+  private workingStagePaths(entries: readonly WorkspaceGitFileStatusEntry[]): string[] {
+    return entries
+      .filter((entry) => entry.workTreeStatus !== ' ')
+      .flatMap((entry) =>
+        entry.workTreeStatus === 'R' && entry.originalPath
+          ? [entry.originalPath, entry.path]
+          : [entry.path]
+      )
+  }
+
   /** 跑一次 `git commit`；`paths` 从标准输入给 `--pathspec-from-file`，`env` 是临时索引之类。 */
   private async runCommit(
     rootPath: string,
@@ -1586,6 +1757,16 @@ export class WorkbenchGitService {
     const { rootPath } = repository
     const literalPath = this.toLiteralPathspec(entry.path)
     if (entry.indexStatus === '?' && entry.workTreeStatus === '?') {
+      await this.runGit(rootPath, ['clean', '-fd', '--', literalPath])
+      return
+    }
+    if (entry.workTreeStatus === 'R' && entry.originalPath) {
+      await this.runGit(rootPath, [
+        'restore',
+        '--worktree',
+        '--',
+        this.toLiteralPathspec(entry.originalPath),
+      ])
       await this.runGit(rootPath, ['clean', '-fd', '--', literalPath])
       return
     }

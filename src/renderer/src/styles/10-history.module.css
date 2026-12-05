@@ -355,7 +355,9 @@
 }
 
 .workbenchUnifiedDiffCode :global(.cm-diffGutterCell) {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   align-items: center;
 }
 
@@ -367,6 +369,7 @@
   color: var(--muted-foreground);
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .workbenchUnifiedDiffCode :global(.cm-diffGutterOld) {

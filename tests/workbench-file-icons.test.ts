@@ -43,11 +43,11 @@ void describe('Workbench file icon surface', () => {
   })
 
   void test('renders stylesheet files with the shared CSS file icon', () => {
-    for (const [fileName, variant, color] of [
-      ['styles/app.css', 'css', '--workbench-file-css'],
-      ['styles/app.less', 'less', '--workbench-file-less'],
-      ['styles/app.sass', 'sass', '--workbench-file-scss'],
-      ['styles/app.scss', 'scss', '--workbench-file-scss'],
+    for (const [fileName, variant] of [
+      ['styles/app.css', 'css'],
+      ['styles/app.less', 'less'],
+      ['styles/app.sass', 'sass'],
+      ['styles/app.scss', 'scss'],
     ] as const) {
       const markup = renderToStaticMarkup(
         createElement(WorkbenchFileTypeIcon, {
@@ -57,8 +57,7 @@ void describe('Workbench file icon surface', () => {
       )
 
       assert.match(markup, new RegExp(`data-file-icon-kind="${variant}"`, 'u'))
-      assert.match(markup, new RegExp(`var\\(${color}\\)`, 'u'))
-      assert.match(markup, /<svg\b/u)
+      assert.match(markup, /<img\b[^>]*data-tree-icon="file-css"/u)
     }
   })
 
@@ -135,17 +134,24 @@ void describe('Workbench file icon surface', () => {
       variants.add(presentation.variant)
       const markup = renderToStaticMarkup(createElement(WorkbenchFileTypeIcon, { fileName }))
       assert.match(presentation.color ?? '', /^#[\da-f]{6}$/iu)
-      assert.match(markup, /var\(--workbench-file-[a-z]+\)/u, fileName)
       assert.match(markup, new RegExp(`data-file-icon-kind="${presentation.variant}"`, 'u'))
-      if (presentation.variant === 'vue') {
-        assert.match(markup, /data-language-logo="workbench"/u)
-        assert.match(markup, /fill="var\(--workbench-file-vue\)"/u)
-        assert.equal(markup.match(/<path\b/gu)?.length, 1)
-        assert.equal(markup.match(/\sfill=/gu)?.length, 1)
-      } else if (presentation.variant !== 'sql') {
-        assert.match(markup, /data-language-logo="devicon"/u)
-      }
+      assert.match(markup, /data-tree-icon="file-[^"]+"|var\(--workbench-file-[a-z]+\)/u, fileName)
     }
     assert.equal(variants.size, paths.length)
+  })
+
+  void test('uses the same C# asset in the file tree and in the status bar', () => {
+    const tree = renderToStaticMarkup(
+      createElement(WorkbenchFileTypeIcon, { fileName: 'Block.cs', size: 15 })
+    )
+    const status = renderToStaticMarkup(
+      createElement(WorkbenchFileTypeIcon, { fileName: 'Game/Block.cs', size: 13 })
+    )
+    assert.match(tree, /data-tree-icon="file-Csharp"/u)
+    assert.match(status, /data-tree-icon="file-Csharp"/u)
+    const docker = renderToStaticMarkup(
+      createElement(WorkbenchFileTypeIcon, { fileName: 'build/Dockerfile' })
+    )
+    assert.match(docker, /data-tree-icon="file-docker"/u)
   })
 })

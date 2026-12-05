@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -26,7 +26,7 @@ function protocolClient(
   lspProcesses: ExternalLspProcessHost,
   projectRoot: string,
   mode: string,
-  onAwaitResponse?: () => void
+  onAwaitResponse?: (phase?: 'startup') => void
 ): ExternalLspClient {
   return new ExternalLspClient(
     lspProcesses,
@@ -161,7 +161,10 @@ void describe('external LSP protocol boundaries', () => {
     const lspProcesses = new ExternalLspProcessHost()
     const projectRoot = await mkdtemp(join(tmpdir(), 'workbench-lsp-diagnostic-gate-'))
     const ready = Promise.withResolvers<void>()
-    const client = protocolClient(lspProcesses, projectRoot, 'diagnostic-gate', ready.resolve)
+    let nextWait = ready
+    const client = protocolClient(lspProcesses, projectRoot, 'diagnostic-gate', (phase) => {
+      if (!phase) nextWait.resolve()
+    })
     try {
       const path = join(projectRoot, 'probe.protocol')
       const diagnostics = client.getDiagnostics(path, 'comp')
@@ -170,6 +173,20 @@ void describe('external LSP protocol boundaries', () => {
       assert.equal(items.length, 1)
       assert.deepEqual(
         (await diagnostics).map((diagnostic) => diagnostic.message),
+        ['fixture diagnostic']
+      )
+      await client.filesChanged([join(projectRoot, 'removed.protocol')])
+      nextWait = Promise.withResolvers<void>()
+      const refreshed = client.getDiagnostics(path, 'comp')
+      await Promise.race([
+        nextWait.promise,
+        refreshed.then(() => {
+          throw new Error('reused stale push diagnostics')
+        }),
+      ])
+      await client.completion(path, 'comp', { line: 0, character: 4 })
+      assert.deepEqual(
+        (await refreshed).map((diagnostic) => diagnostic.message),
         ['fixture diagnostic']
       )
     } finally {
@@ -257,16 +274,20 @@ void describe('external LSP protocol boundaries', () => {
         assert.equal(first.params.textDocument.uri.includes('spoofed'), false)
         assert.equal(first.params.version, 1)
 
-        const changedPath = join(projectRoot, 'changed.protocol')
-        await client.filesChanged([changedPath])
+        const oldPath = join(projectRoot, 'old.protocol')
+        const movedPath = join(projectRoot, 'moved.protocol')
+        await writeFile(oldPath, 'moved content')
+        await rename(oldPath, movedPath)
+        await client.filesChanged([oldPath, movedPath])
         const second = (await client.requestExtension(path, 'second', 'ownership-graph')) as {
           params: { version: number }
           fileChanges: Array<{ uri: string; type: number }>
         }
         assert.equal(second.params.version, 2)
-        assert.equal(second.fileChanges.length, 1)
-        assert.equal(second.fileChanges[0]?.uri.includes('changed.protocol'), true)
-        assert.equal(second.fileChanges[0]?.type, 2)
+        assert.deepEqual(second.fileChanges, [
+          { uri: pathToFileURL(oldPath).toString(), type: 3 },
+          { uri: pathToFileURL(movedPath).toString(), type: 2 },
+        ])
 
         const preserved = (await client.requestExtension(
           path,

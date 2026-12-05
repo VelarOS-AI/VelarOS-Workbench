@@ -298,6 +298,9 @@ function parseRequest(input: unknown): Nullable<WorkbenchLanguageServiceRequest>
     path: input['path'] as string,
     ...optionalString(input, 'language'),
     ...optionalString(input, 'content'),
+    ...(typeof input['diskModifiedAt'] === 'number' && Number.isFinite(input['diskModifiedAt'])
+      ? { diskModifiedAt: input['diskModifiedAt'] }
+      : {}),
     ...parseOpenFiles(input['openFiles']),
     format: parseEditFormat(input['format']),
   }

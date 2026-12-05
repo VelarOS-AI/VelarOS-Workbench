@@ -6,10 +6,12 @@ import { test } from 'bun:test'
 
 import {
   buildWorkbenchSymbolLocationsRequest,
+  findWorkbenchIndexedDefinition,
   groupWorkbenchSymbolLocations,
   navigateWorkbenchSymbolLocations,
   openWorkbenchSymbolLocations,
   sameWorkbenchSymbolLocation,
+  selectWorkbenchDefinitionLocations,
   workbenchSymbolLocationDisplayPath,
 } from '../src/renderer/src/models/editor/workbenchSymbolLocations'
 
@@ -17,6 +19,54 @@ const origin = { path: 'src/application.vel', line: 84, column: 14 }
 const definition = { path: 'src/application.vel', line: 84, column: 14 }
 const firstCall = { path: 'src/modules/world.vel', line: 10, column: 65 }
 const secondCall = { path: 'src/modules/world.vel', line: 25, column: 79 }
+
+void test('code definitions skip Markdown and deduplicate alternate path separators', () => {
+  const markdown = { path: 'docs/Architecture.md', line: 17, column: 4 }
+  const source = { path: 'src/Blocks.cs', line: 25, column: 14 }
+  const alternate = { ...source, path: 'src\\Blocks.cs' }
+  assert.deepEqual(
+    selectWorkbenchDefinitionLocations('src/BrickBlock.cs', [markdown, alternate, source]),
+    [source]
+  )
+  assert.deepEqual(selectWorkbenchDefinitionLocations('README.md', [markdown, source]), [
+    markdown,
+    source,
+  ])
+})
+
+void test('the text index jumps only to an unambiguous same-language declaration', () => {
+  const declaration = {
+    label: 'BrickBlock',
+    count: 1,
+    kind: 'declaration' as const,
+    path: 'src/BrickBlock.cs',
+    language: 'csharp',
+    line: 16,
+    column: 11,
+  }
+  const otherMatches = [
+    { ...declaration, path: 'docs/Architecture.md', language: 'markdown' },
+    { ...declaration, path: 'src/Blocks.ts', language: 'typescript' },
+    { ...declaration, path: 'src/Other.cs', kind: 'reference' as const },
+  ]
+  const from = 'src/Blocks.cs'
+  assert.equal(findWorkbenchIndexedDefinition(from, 'BrickBlock', otherMatches), null)
+  assert.deepEqual(
+    findWorkbenchIndexedDefinition(from, 'BrickBlock', [...otherMatches, declaration]),
+    {
+      path: declaration.path,
+      line: declaration.line,
+      column: declaration.column,
+    }
+  )
+  assert.equal(
+    findWorkbenchIndexedDefinition(from, 'BrickBlock', [
+      declaration,
+      { ...declaration, path: 'src/Other.cs' },
+    ]),
+    null
+  )
+})
 
 void test('call-site panels deduplicate the definition and keep definitions first', () => {
   const request = buildWorkbenchSymbolLocationsRequest({
@@ -126,8 +176,8 @@ void test('the list moves with the shared menu keys', () => {
   )
   // 行是按钮，方向键、Home / End 交给工作台菜单共用的那个处理；文件标题不是按钮，自然被跳过。
   assert.match(panel, /role="menu"[\s\S]{0,160}onKeyDown=\{handleWorkbenchMenuKeyDown\}/u)
-  assert.match(panel, /<button[\s\S]{0,120}role="menuitem"/u)
-  assert.match(panel, /<header className=\{styles\.editorSymbolLocationGroup\}/u)
+  assert.match(panel, /<Button[\s\S]{0,270}role="menuitem"/u)
+  assert.match(panel, /<header\s+className=\{[^\n]*styles\.editorSymbolLocationGroup/u)
 })
 
 void test('a references list takes the keyboard when it opens and gives it back after a jump', () => {

@@ -44,7 +44,7 @@ export function getWorkbenchJetBrainsFileIcon(
   fileName: string,
   variant: string | null
 ): string | null {
-  const name = fileName.toLowerCase()
+  const name = (fileName.split(/[/\\]/u).at(-1) ?? '').toLowerCase()
   const ext = name.slice(name.lastIndexOf('.') + 1)
   const icon =
     (Object.hasOwn(FileNames, name) ? FileNames[name] : undefined) ??

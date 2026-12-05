@@ -132,6 +132,10 @@ function handleClientRequest(message) {
     case 'textDocument/didOpen':
       openedDocument = message.params?.textDocument
       break
+    case 'textDocument/didChange':
+      if (openedDocument?.uri === message.params?.textDocument?.uri)
+        openedDocument.version = message.params.textDocument.version
+      break
     case 'workspace/didChangeWatchedFiles':
       observedFileChanges = message.params?.changes ?? []
       break

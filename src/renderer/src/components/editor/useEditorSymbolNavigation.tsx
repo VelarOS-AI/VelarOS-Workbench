@@ -24,6 +24,7 @@ import {
 } from '@renderer/models/editor/workbenchLanguageServiceIpc'
 import {
   buildWorkbenchSymbolLocationsRequest,
+  selectWorkbenchDefinitionLocations,
   type WorkbenchSymbolLocationsRequest,
 } from '@renderer/models/editor/workbenchSymbolLocations'
 import { fileLanguage } from '@renderer/models/shared/workbenchUtils'
@@ -172,7 +173,9 @@ export function useEditorSymbolNavigation({
       buildWorkbenchSymbolLocationsRequest({
         symbol: identifier.text,
         origin: { path: currentPath, line: position.line, column: position.column },
-        definitions: definitions?.ok ? definitions.data.locations : [],
+        definitions: definitions?.ok
+          ? selectWorkbenchDefinitionLocations(currentPath, definitions.data.locations)
+          : [],
         references: references.data.locations,
         focusList: true,
       }),

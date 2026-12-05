@@ -9,8 +9,6 @@ import type { WorkbenchOpenFileSnapshot } from '../project/workbenchProjectConte
 import { fileLanguage } from '../shared/workbenchUtils'
 import { isSameWorkbenchImagePreview } from './workbenchImagePreview'
 
-export const WORKBENCH_EDITOR_FILES_CHANGED_DEBOUNCE_MS = 800
-export const WORKBENCH_EDITOR_TRANSACTION_FILES_CHANGED_DEBOUNCE_MS = 0
 /** 打开文件时读取的字符上限：超过的截断、只读。 */
 export const WORKBENCH_EDITOR_READ_MAX_CHARS = 300_000
 
@@ -20,14 +18,6 @@ export const WORKBENCH_EDITOR_READ_MAX_CHARS = 300_000
  * 从 `useWorkbenchEditorController` 抽出与 React 无关的纯函数，
  * 聚焦「标签 / 磁盘快照 / 外部变更」三类计算，便于单测与复用。
  */
-
-export function getWorkbenchEditorFilesChangedRefreshDelayMs(
-  event: SystemWorkspaceFilesChangedEvent
-): number {
-  return event.source === 'file-change-transaction'
-    ? WORKBENCH_EDITOR_TRANSACTION_FILES_CHANGED_DEBOUNCE_MS
-    : WORKBENCH_EDITOR_FILES_CHANGED_DEBOUNCE_MS
-}
 
 /**
  * 这批文件事件会不会改变语言服务的结论（依赖文件、配置都算，不只是打开的那几个）：

@@ -63,6 +63,11 @@ export interface WorkbenchLanguageServiceDescriptor {
   projectNodePackageBin?: string
   /** Files that establish the nearest runtime root for a document inside a workspace. */
   projectRootMarkers?: readonly string[]
+  /** Toolchains that need a clean project load to pick up a change in source membership. */
+  reloadOnSourceRemoval?: boolean
+  /** Project metadata whose edits require a clean load even when the runtime root is unchanged. */
+  reloadOnProjectFileExtensions?: readonly string[]
+  ignoredWatchDirectories?: readonly string[]
   args?: string[]
   documentLanguageId?: string
   documentLanguageIds?: Readonly<Record<string, string>>
@@ -187,6 +192,9 @@ const BuiltinLanguageServices: WorkbenchLanguageServiceDescriptor[] = [
     command: 'csharp-ls',
     documentLanguageId: 'csharp',
     initializeTimeoutMs: 90_000,
+    reloadOnSourceRemoval: true,
+    reloadOnProjectFileExtensions: ['sln', 'slnx', 'csproj', 'props', 'targets'],
+    ignoredWatchDirectories: ['bin', 'obj', '.vs'],
   },
   {
     id: 'c-cpp',
@@ -366,5 +374,14 @@ export function resolveBuiltinWorkbenchLanguageService(
 
   return toNullable(
     getBuiltinWorkbenchLanguageServices().find((service) => matchesLanguageService(service, token))
+  )
+}
+
+export function isWorkbenchCodeDefinitionDestination(source: string, destination: string): boolean {
+  const sourceService = resolveBuiltinWorkbenchLanguageService(extensionFromPath(source))
+  const destinationService = resolveBuiltinWorkbenchLanguageService(extensionFromPath(destination))
+  return (
+    sourceService?.runtime === 'markdown-language-service' ||
+    destinationService?.runtime !== 'markdown-language-service'
   )
 }

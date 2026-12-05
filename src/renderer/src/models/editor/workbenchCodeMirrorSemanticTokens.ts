@@ -67,6 +67,7 @@ export function getWorkbenchSemanticTokenTheme(theme: WorkbenchThemeId): Extensi
 
 export interface WorkbenchSemanticTokensRuntime {
   request: (content: string) => Promise<Nullable<readonly WorkbenchLanguageServiceSemanticToken[]>>
+  needsRefresh?: (update: ViewUpdate) => boolean
 }
 
 function safeClassSegment(value: string): string {
@@ -164,6 +165,8 @@ export function createWorkbenchSemanticTokensExtension(
       private renderedTokens: DecorationSet = Decoration.none
       private ranges: ReturnType<typeof readWorkbenchHighlightRanges> | null = null
       private generation = 0
+      private pendingGeneration: Nullable<number> = null
+      private receivedTokens = false
       private timer: Nullable<ReturnType<typeof setTimeout>> = null
       private retryAttempt = 0
       private destroyed = false
@@ -182,11 +185,23 @@ export function createWorkbenchSemanticTokensExtension(
           this.schedule()
           return
         }
+        if (runtime.needsRefresh?.(update)) {
+          this.retryAttempt = 0
+          this.schedule()
+          return
+        }
         if (workbenchHighlightViewportChanged(update) && this.tokens.size > 0)
           this.showVisibleTokens()
-        if ((update.focusChanged && update.view.hasFocus) || update.viewportChanged) {
-          if (this.decorations === Decoration.none && this.timer === null) this.schedule()
-        }
+        // Scrolling only changes which existing tokens are painted. In particular it
+        // must not cancel a pending cold-start request while the editor is still plain.
+        if (
+          update.focusChanged &&
+          update.view.hasFocus &&
+          !this.receivedTokens &&
+          this.timer === null &&
+          this.pendingGeneration === null
+        )
+          this.schedule()
       }
 
       public destroy(): void {
@@ -214,6 +229,7 @@ export function createWorkbenchSemanticTokensExtension(
 
       private async sync(): Promise<void> {
         const generation = ++this.generation
+        this.pendingGeneration = generation
         const doc = this.view.state.doc
         const content = doc.toString()
         let tokens: Nullable<readonly WorkbenchLanguageServiceSemanticToken[]>
@@ -222,6 +238,8 @@ export function createWorkbenchSemanticTokensExtension(
         } catch {
           if (generation === this.generation) this.retry()
           return
+        } finally {
+          if (this.pendingGeneration === generation) this.pendingGeneration = null
         }
         if (generation !== this.generation || this.view.state.doc !== doc) return
         if (!tokens) {
@@ -229,6 +247,7 @@ export function createWorkbenchSemanticTokensExtension(
           return
         }
         this.retryAttempt = 0
+        this.receivedTokens = true
         this.tokens = buildWorkbenchSemanticTokenDecorations(content, tokens)
         const previous = this.decorations
         this.showVisibleTokens()

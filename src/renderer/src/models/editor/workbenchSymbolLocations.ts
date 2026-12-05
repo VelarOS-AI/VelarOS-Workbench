@@ -1,4 +1,11 @@
 import { type WorkbenchLanguageServiceLocation } from '@shared/contracts/workbench'
+import {
+  getWorkbenchPathExtension,
+  isWorkbenchCodeDefinitionDestination,
+  resolveBuiltinWorkbenchLanguageService,
+} from '@shared/workbenchLanguageServices'
+
+import type { WorkbenchProjectContextSymbol } from '../project/workbenchProjectContextIndex'
 
 export type WorkbenchSymbolLocationKind = 'definition' | 'reference'
 
@@ -26,7 +33,44 @@ export interface WorkbenchSymbolLocationsState extends WorkbenchSymbolLocationsR
 const MaximumSymbolLocations = 500
 
 function locationIdentity(location: WorkbenchLanguageServiceLocation): string {
-  return `${location.path}:${location.line}:${location.column}`
+  return `${location.path.replaceAll('\\', '/')}:${location.line}:${location.column}`
+}
+
+export function selectWorkbenchDefinitionLocations(
+  source: string,
+  locations: readonly WorkbenchLanguageServiceLocation[]
+): WorkbenchLanguageServiceLocation[] {
+  const definitions = new Map<string, WorkbenchLanguageServiceLocation>()
+  for (const location of locations)
+    if (isWorkbenchCodeDefinitionDestination(source, location.path))
+      definitions.set(locationIdentity(location), location)
+  return [...definitions.values()]
+}
+
+/** A text index can suggest a declaration only when its language and location are unambiguous. */
+export function findWorkbenchIndexedDefinition(
+  source: string,
+  word: string,
+  symbols: readonly WorkbenchProjectContextSymbol[]
+): Nullable<WorkbenchLanguageServiceLocation> {
+  const extension = getWorkbenchPathExtension(source)
+  if (!extension) return null
+  const sourceService = resolveBuiltinWorkbenchLanguageService(extension)
+  if (sourceService?.runtime === 'markdown-language-service') return null
+  const matches = symbols.filter((symbol) => {
+    if (symbol.label !== word || symbol.kind !== 'declaration') return false
+    const targetExtension = getWorkbenchPathExtension(symbol.path)
+    return (
+      targetExtension === extension ||
+      (!!sourceService &&
+        resolveBuiltinWorkbenchLanguageService(targetExtension)?.id === sourceService.id)
+    )
+  })
+  const sourcePath = source.replaceAll('\\', '/')
+  const local = matches.filter((symbol) => symbol.path.replaceAll('\\', '/') === sourcePath)
+  const candidates = local.length > 0 ? local : matches
+  const target = candidates.length === 1 ? candidates[0] : undefined
+  return target ? { path: target.path, line: target.line ?? 1, column: target.column ?? 1 } : null
 }
 
 export function sameWorkbenchSymbolLocation(

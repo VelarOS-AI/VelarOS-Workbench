@@ -32,7 +32,7 @@ import {
   indentUnit,
   language as languageFacet,
 } from '@codemirror/language'
-import { linter } from '@codemirror/lint'
+import { diagnosticCount, linter, setDiagnostics } from '@codemirror/lint'
 import {
   findNext,
   findPrevious,
@@ -132,7 +132,10 @@ import {
   workbenchDefinitionHoverExtension,
   type WorkbenchDefinitionHoverRange,
 } from '@renderer/models/editor/workbenchCodeMirrorDefinitionHover'
-import { createWorkbenchDiagnosticForegroundExtension } from '@renderer/models/editor/workbenchCodeMirrorDiagnostics'
+import {
+  createWorkbenchDiagnosticForegroundExtension,
+  mapWorkbenchDiagnosticToCodeMirror,
+} from '@renderer/models/editor/workbenchCodeMirrorDiagnostics'
 import { workbenchCodeMirrorDirectInput } from '@renderer/models/editor/workbenchCodeMirrorDirectInput'
 import {
   type WorkbenchEditorHostCommands,
@@ -264,7 +267,9 @@ import {
 import { buildWorkbenchSaveWhitespaceChanges } from '@renderer/models/editor/workbenchSaveWhitespace'
 import {
   buildWorkbenchSymbolLocationsRequest,
+  findWorkbenchIndexedDefinition,
   sameWorkbenchSymbolLocation,
+  selectWorkbenchDefinitionLocations,
   type WorkbenchSymbolLocationsRequest,
   type WorkbenchSymbolLocationsState,
 } from '@renderer/models/editor/workbenchSymbolLocations'
@@ -289,16 +294,10 @@ import {
 import { useStandaloneWorkbenchModelConfig } from '@renderer/runtime/standaloneWorkbenchModelConfig'
 import type { WorkbenchOpenEditorTab } from '@renderer/types/workbenchTypes'
 
-import {
-  isEmpty,
-  isPresent,
-  Log,
-  optionalWhen,
-  toNullable,
-  toOptional,
-} from '@velaros-ai/velaros/core'
+import { isEmpty, isPresent, Log, optionalWhen, toOptional } from '@velaros-ai/velaros/core'
 
 import {
+  type WorkbenchLanguageServiceDiagnostic,
   type WorkbenchLanguageServiceEditFormat,
   type WorkbenchLanguageServiceFileEdit,
   type WorkbenchLanguageServiceLocation,
@@ -360,7 +359,9 @@ interface CodeMirrorEditorProps {
   openTabs?: WorkbenchOpenEditorTab[]
   packageManager?: PackageManagerCommand
   workbenchTheme: WorkbenchThemeId
-  /** 工作区在编辑器之外被改动的次数（Agent 写入、磁盘监听）；变了就重新要一次诊断，当前文档没变也要。 */
+  /** Normal project editors share the Problems panel's diagnostic snapshot. */
+  diagnostics?: readonly WorkbenchLanguageServiceDiagnostic[]
+  /** 工作区在编辑器之外被改动的次数（Agent 写入、磁盘监听）。 */
   externalRevision?: number
   /** 当前文件在 HEAD 里的全文，行号旁的 Git 改动标记拿它对照；不属于当前文件时不用。 */
   gitHeadContent?: Nullable<WorkbenchGitHeadContent>
@@ -647,32 +648,6 @@ function getIdentifierAt(state: EditorState, position: number): Nullable<Workben
   }
 
   return null
-}
-
-function findWorkbenchDefinitionTarget({
-  word,
-  path,
-  projectContextIndex,
-}: {
-  word: string
-  path: Nullable<string>
-  projectContextIndex: WorkbenchProjectContextIndex
-}): Nullable<{ path: string; line: number; column: number }> {
-  const candidates = projectContextIndex.symbols.filter((symbol) => symbol.label === word)
-  const target = toNullable(
-    candidates.find((symbol) => symbol.kind === 'declaration' && symbol.path === path) ??
-      candidates.find((symbol) => symbol.kind === 'declaration' && symbol.path !== path) ??
-      candidates.find((symbol) => symbol.path === path) ??
-      candidates.find((symbol) => symbol.path !== path)
-  )
-
-  if (!target) return null
-
-  return {
-    path: target.path,
-    line: target.line ?? 1,
-    column: target.column ?? 1,
-  }
 }
 
 function buildIdentifierRenameChanges(
@@ -1193,6 +1168,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       openTabs = [],
       packageManager = 'npm',
       workbenchTheme,
+      diagnostics,
       externalRevision = 0,
       gitHeadContent = null,
       gitBlame = null,
@@ -1488,11 +1464,14 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         ? autocompletion({ override: [autocomplete] })
         : EditorState.languageData.of(() => [{ autocomplete }])
     }, [completionSource, path])
+    const usesSharedDiagnostics = diagnostics !== undefined
     const lintExtension = useMemo(
-      // linter 自身已有请求防抖，挂载扩展不会同步启动语言服务。这里必须立即挂载，
-      // 否则繁忙项目拿不到 idle 时隙时，错误下划线和悬浮提示会永久缺席。
-      () => [languageServiceLinter, lintTheme, diagnosticForegroundExtension],
-      [diagnosticForegroundExtension, languageServiceLinter, lintTheme]
+      () => [
+        usesSharedDiagnostics ? linter(null, { tooltipFilter: () => [] }) : languageServiceLinter,
+        lintTheme,
+        diagnosticForegroundExtension,
+      ],
+      [diagnosticForegroundExtension, languageServiceLinter, lintTheme, usesSharedDiagnostics]
     )
     // 缩进按切到这个文件那一刻的正文识别（不随每次输入重算）；状态栏为这个文件选过的最优先，其次 `.editorconfig`。
     const valueRef = useLatest(value)
@@ -1732,13 +1711,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     const getDefinitionTarget = (
       word: Nullable<WorkbenchIdentifierRange>
     ): Nullable<{ path: string; line: number; column: number }> => {
-      if (!word) return null
-
-      return findWorkbenchDefinitionTarget({
-        word: word.text,
-        path: pathRef.current,
-        projectContextIndex: projectContextIndexRef.current,
-      })
+      const source = pathRef.current
+      return word && source
+        ? findWorkbenchIndexedDefinition(source, word.text, projectContextIndexRef.current.symbols)
+        : null
     }
 
     const getCurrentIdentifier = (): Nullable<WorkbenchIdentifierRange> => {
@@ -1798,6 +1774,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         semanticLanguageService
           ? [
               createWorkbenchSemanticTokensExtension({
+                needsRefresh: (update) =>
+                  update.transactions.some((transaction) =>
+                    transaction.effects.some((effect) => effect.is(externalWorkspaceChange))
+                  ),
                 request: async (content) => {
                   const result = await getWorkbenchLanguageServiceSemanticTokens(
                     buildWorkbenchLanguageServiceRequestBase({
@@ -1980,12 +1960,12 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     ): Promise<void> => {
       const view = viewRef.current
       const identifier = word ?? getCurrentIdentifier()
+      const currentPath = pathRef.current
 
-      if (view && pathRef.current && identifier) {
+      if (view && currentPath && identifier) {
         const requestGeneration = ++definitionRequestGenerationRef.current
+        const sourceDocument = view.state.doc
         try {
-          const currentPath = pathRef.current
-          const sourceDocument = view.state.doc
           const position = positionLineColumnFromState(view.state, identifier.from)
           const origin = {
             path: currentPath,
@@ -2010,7 +1990,11 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
             pathRef.current !== currentPath
           )
             return
-          const definitions = definitionResult.ok ? definitionResult.data.locations : []
+          if (!definitionResult.ok && definitionResult.error.code === 'CANCELLED') return
+          const definitions = definitionResult.ok
+            ? selectWorkbenchDefinitionLocations(currentPath, definitionResult.data.locations)
+            : []
+          const chooseDefinition = definitions.length > 1
           const location = definitions[0]
           if (location) {
             setContextMenu(null)
@@ -2022,20 +2006,21 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
               buildWorkbenchSymbolLocationsRequest({
                 symbol: identifier.text,
                 origin,
-                destination: optionalWhen(!isDefinition, location),
+                destination: optionalWhen(!isDefinition && !chooseDefinition, location),
                 definitions,
                 references: [],
+                focusList: chooseDefinition || isDefinition,
               }),
-              isDefinition
+              chooseDefinition || isDefinition
             )
 
-            if (!isDefinition)
+            if (!isDefinition && !chooseDefinition)
               callbacksRef.current.onGoToDefinition(location.path, location.line, location.column)
 
             // A real jump must not launch a project-wide reference scan whose result
             // is discarded as soon as the source tab changes. Only clicking the
             // definition itself opens its usages; explicit Find References is separate.
-            if (isDefinition)
+            if (isDefinition && !chooseDefinition)
               void getWorkbenchLanguageServiceReferences(request, hostRuntime)
                 .then((referencesResult) => {
                   if (
@@ -2068,10 +2053,16 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
             return
           }
         } catch (error) {
-          if (requestGeneration !== definitionRequestGenerationRef.current) return
+          if (
+            requestGeneration !== definitionRequestGenerationRef.current ||
+            viewRef.current !== view ||
+            view.state.doc !== sourceDocument ||
+            pathRef.current !== currentPath
+          )
+            return
           log.debug('查询语言服务定义失败，回退到索引', {
             projectRoot,
-            path: pathRef.current,
+            path: currentPath,
             language,
             error,
           })
@@ -3289,6 +3280,18 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     useEffect(() => {
       reconfigureCompartment(viewRef.current, lintCompartment, lintExtension)
     }, [lintCompartment, lintExtension])
+
+    useEffect(() => {
+      const view = viewRef.current
+      if (!view || !diagnostics) return
+      if (diagnostics.length === 0 && diagnosticCount(view.state) === 0) return
+      const markers = diagnostics.flatMap((diagnostic) => {
+        if (diagnostic.path !== path) return []
+        const marker = mapWorkbenchDiagnosticToCodeMirror(view.state, diagnostic)
+        return marker ? [marker] : []
+      })
+      view.dispatch(setDiagnostics(view.state, markers))
+    }, [diagnostics, path, projectRoot])
 
     useEffect(() => {
       reconfigureCompartment(viewRef.current, indentationCompartment, indentationExtension)

@@ -25,6 +25,7 @@ import {
   type WorkbenchGitOperationRequest,
   type WorkbenchGitRemoteActionRequest,
   type WorkbenchGitRootRequest,
+  type WorkbenchGitResetRequest,
   type WorkbenchGitStashActionRequest,
   type WorkbenchGitStashRequest,
   type WorkbenchGitSwitchBranchRequest,
@@ -122,6 +123,12 @@ export function registerWorkbenchGitIpc(
     callWithEnvelope(() => {
       const { workspaceRoot, ...options } = parseHunkAction(input)
       return service.applyHunks(workspaceRoot, options)
+    })
+  )
+  ipcMain.handle(WorkbenchGitChannels.reset, (_event, input: unknown) =>
+    callWithEnvelope(() => {
+      const request = parseReset(input)
+      return service.reset(request.workspaceRoot, request.target, request.mode)
     })
   )
   ipcMain.handle(WorkbenchGitChannels.initialize, (_event, input: unknown) =>
@@ -324,6 +331,17 @@ function parseHunkAction(input: unknown): WorkbenchGitHunkActionRequest {
       header: hunk['header'] as string,
       lines: hunk['lines'] as string[],
     })),
+  }
+}
+
+function parseReset(input: unknown): WorkbenchGitResetRequest {
+  if (!hasStringFields(input, ['workspaceRoot', 'target', 'mode'])) return invalidRequest()
+  const mode = input['mode']
+  if (mode !== 'soft' && mode !== 'mixed' && mode !== 'hard') return invalidRequest()
+  return {
+    workspaceRoot: input['workspaceRoot'] as string,
+    target: input['target'] as string,
+    mode,
   }
 }
 

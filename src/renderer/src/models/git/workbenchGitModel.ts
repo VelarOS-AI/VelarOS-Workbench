@@ -89,10 +89,11 @@ function buildEntryChangeItems(entry: WorkspaceGitFileStatusEntry): WorkbenchGit
   if (entry.indexStatus.trim())
     items.push({ ...entry, fileName, group: 'staged', statusCode: entry.indexStatus })
   if (entry.workTreeStatus.trim() || items.length === 0) {
-    // 工作区这一侧对照的是暂存区里（改名之后）的路径，不再带改名前的路径。
+    // 暂存的改名只属于暂存区。工作区的改名则需要自己的新旧路径。
     const { originalPath: _originalPath, ...unstaged } = entry
     items.push({
       ...unstaged,
+      originalPath: /^[RC]$/u.test(entry.workTreeStatus) ? entry.originalPath : undefined,
       fileName,
       group: 'unstaged',
       statusCode: entry.workTreeStatus.trim() || 'M',

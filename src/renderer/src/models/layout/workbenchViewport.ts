@@ -28,7 +28,7 @@ interface WorkbenchLayoutSizeSnapshot {
 
 const WORKBENCH_PANE_SIZE_LIMITS: Record<WorkbenchResizablePane, { max: number; min: number }> = {
   command: { min: 96, max: 560 },
-  file: { min: 200, max: 380 },
+  file: { min: 160, max: 600 },
   right: { min: 360, max: 720 },
 }
 

@@ -205,6 +205,7 @@ export type WorkbenchLanguageServiceWorkerRequest = {
   [TOperation in WorkbenchLanguageServiceWorkerOperation]: {
     id: number
     projectLease?: ExternalLspProjectLease
+    externalServiceId?: string
     operation: TOperation
     request: WorkbenchLanguageServiceWorkerOperationMap[TOperation]['request']
   }

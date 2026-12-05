@@ -1230,6 +1230,7 @@ export function EditorPanel({
                         openTabs={allOpenTabs}
                         packageManager={selectedPackageManager}
                         workbenchTheme={workbenchTheme}
+                        diagnostics={selectedFileDiagnostics}
                         externalRevision={externalRevision}
                         gitHeadContent={gitHeadContent}
                         gitBlame={gitBlame}

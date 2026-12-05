@@ -1,4 +1,4 @@
-import { lstat, readdir, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 
 import * as ts from 'typescript'
@@ -61,6 +61,7 @@ import {
 } from '@shared/contracts/workbench'
 import {
   getWorkbenchPathExtension,
+  isWorkbenchCodeDefinitionDestination,
   normalizeWorkbenchLanguage,
   resolveBuiltinWorkbenchLanguageService,
   type WorkbenchLanguageServiceDescriptor,
@@ -486,7 +487,7 @@ class WorkbenchLanguageServices {
     private readonly pathResolver: WorkbenchLanguagePathResolver,
     launcher: ExternalLspLauncherGroup,
     private readonly projectTools: ProjectToolRunner,
-    onExternalResponse?: () => void
+    onExternalResponse?: (phase?: 'startup') => void
   ) {
     this.externalLsp = new ExternalLspManager(launcher, onExternalResponse)
   }
@@ -500,7 +501,7 @@ class WorkbenchLanguageServices {
   /**
    * 磁盘上这些文件变了（文件监听、Agent 的写文件工具、用户在编辑器与文件树里的写入）：内置 TypeScript 项目按
    * 磁盘内容更新，外部语言服务器收到标准的文件变更通知。ESLint / Prettier 使用每请求冷工具线程。
-   * 监听只能报告整个项目有变化时，TypeScript 项目缓存整体作废。
+   * 监听只知道整个项目有变化时，两类服务都从磁盘重建项目。
    * 路径相对项目根或绝对都收；项目之外的一律忽略，不让一个越界路径把整批通知打掉。
    */
   public async projectFilesChanged(request: {
@@ -513,8 +514,12 @@ class WorkbenchLanguageServices {
       .filter((absolutePath) => this.pathResolver.isAllowedProjectPath(projectRoot, absolutePath))
     if (paths.length === 0) return
 
-    if (paths.includes(projectRoot)) clearTypeScriptProjectCache(projectRoot)
-    else refreshTypeScriptProjectFilesFromDisk(projectRoot, paths)
+    if (paths.includes(projectRoot)) {
+      clearTypeScriptProjectCache(projectRoot)
+      await this.externalLsp.invalidate(projectRoot)
+      return
+    }
+    refreshTypeScriptProjectFilesFromDisk(projectRoot, paths)
     await this.externalLsp.filesChanged(projectRoot, paths)
   }
 
@@ -549,6 +554,12 @@ class WorkbenchLanguageServices {
     request: WorkbenchLanguageServiceRequest
   ): Promise<WorkbenchLanguageServiceResolveResult> {
     const projectRoot = await this.pathResolver.resolveProjectRoot(request.projectRoot)
+    if (request.diskModifiedAt !== undefined) {
+      const path = this.resolveAbsoluteProjectPath(projectRoot, request.path)
+      const disk = await stat(path).catch(() => null)
+      if (!disk?.isFile() || disk.mtimeMs !== request.diskModifiedAt)
+        throw new AppError('CANCELLED', workbenchMainText('language.requestSuperseded'))
+    }
     const token = this.resolveToken(request)
     const builtin = resolveBuiltinWorkbenchLanguageService(token)
 
@@ -600,7 +611,11 @@ class WorkbenchLanguageServices {
         path: request.path,
         locations: definitions
           .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
-          .filter((location): location is WorkbenchLanguageServiceLocation => isPresent(location)),
+          .filter(
+            (location): location is WorkbenchLanguageServiceLocation =>
+              isPresent(location) &&
+              isWorkbenchCodeDefinitionDestination(request.path, location.path)
+          ),
       }
     }
     if (resolved.service?.runtime === 'markdown-language-service')
@@ -633,7 +648,10 @@ class WorkbenchLanguageServices {
       .map((definition) =>
         this.locationFromTextSpan(snapshot, definition.fileName, definition.textSpan)
       )
-      .filter((location): location is WorkbenchLanguageServiceLocation => isPresent(location))
+      .filter(
+        (location): location is WorkbenchLanguageServiceLocation =>
+          isPresent(location) && isWorkbenchCodeDefinitionDestination(request.path, location.path)
+      )
 
     return {
       projectRoot: snapshot.projectRoot,
@@ -1066,7 +1084,7 @@ class WorkbenchLanguageServices {
         )
       )
         return { projectRoot: resolved.projectRoot, path: request.path, hover: null }
-      const hover = await external.client.hover(
+      const { hover, definitions } = await external.client.hoverWithDefinition(
         external.absolutePath,
         external.content,
         this.languageServicePosition(request.position),
@@ -1074,15 +1092,13 @@ class WorkbenchLanguageServices {
       )
       const result = hover ? buildExternalHoverResult(hover.contents) : null
       if (result) {
-        const definitions = await external.client.definition(
-          external.absolutePath,
-          external.content,
-          this.languageServicePosition(request.position),
-          signal
-        )
         const definition = definitions
           .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
-          .find(isPresent)
+          .find(
+            (location): location is WorkbenchLanguageServiceLocation =>
+              isPresent(location) &&
+              isWorkbenchCodeDefinitionDestination(request.path, location.path)
+          )
         if (definition) {
           result.definition = definition
           const definitionPath = resolve(resolved.projectRoot, definition.path)

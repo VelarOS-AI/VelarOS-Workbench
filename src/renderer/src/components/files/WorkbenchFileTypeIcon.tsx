@@ -1,4 +1,5 @@
 import {
+  AtomIcon,
   BracketsCurlyIcon,
   FileArchiveIcon,
   FileAudioIcon,
@@ -27,26 +28,10 @@ import {
   resolveWorkbenchFilePresentation,
   type WorkbenchBuiltinFilePresentationVariant,
 } from '@renderer/models/files/workbenchFilePresentation'
-import BashPlain from 'devicons-react/icons/BashPlain'
-import COriginal from 'devicons-react/icons/COriginal'
-import CplusplusPlain from 'devicons-react/icons/CplusplusPlain'
-import CsharpPlain from 'devicons-react/icons/CsharpPlain'
-import Css3Plain from 'devicons-react/icons/Css3Plain'
-import DartPlain from 'devicons-react/icons/DartPlain'
-import GoPlain from 'devicons-react/icons/GoPlain'
-import Html5Plain from 'devicons-react/icons/Html5Plain'
-import JavaPlain from 'devicons-react/icons/JavaPlain'
-import JavascriptPlain from 'devicons-react/icons/JavascriptPlain'
-import KotlinPlain from 'devicons-react/icons/KotlinPlain'
-import LessPlainWordmark from 'devicons-react/icons/LessPlainWordmark'
-import OpenglPlain from 'devicons-react/icons/OpenglPlain'
-import PythonPlain from 'devicons-react/icons/PythonPlain'
-import ReactOriginal from 'devicons-react/icons/ReactOriginal'
-import RustOriginal from 'devicons-react/icons/RustOriginal'
-import SassOriginal from 'devicons-react/icons/SassOriginal'
-import SwiftPlain from 'devicons-react/icons/SwiftPlain'
-import TypescriptPlain from 'devicons-react/icons/TypescriptPlain'
-import WasmOriginal from 'devicons-react/icons/WasmOriginal'
+import {
+  getWorkbenchJetBrainsFileIcon,
+  getWorkbenchJetBrainsIcon,
+} from '@renderer/models/workbenchJetBrainsIcons'
 import type { ReactElement } from 'react'
 
 import type { LooseOptional } from '@velaros-ai/ui/utility-types'
@@ -68,6 +53,8 @@ const BuiltinFileIcons: Partial<Record<WorkbenchBuiltinFilePresentationVariant, 
   gitignore: ProhibitIcon,
   image: FileImageIcon,
   json: BracketsCurlyIcon,
+  jsx: AtomIcon,
+  tsx: AtomIcon,
   less: FileCssIcon,
   lock: FileLockIcon,
   markdown: FileMdIcon,
@@ -81,34 +68,6 @@ const BuiltinFileIcons: Partial<Record<WorkbenchBuiltinFilePresentationVariant, 
   video: FileVideoIcon,
   html: FileHtmlIcon,
   sql: FileSqlIcon,
-}
-
-/** Devicon language marks, imported individually so unused logos never enter the bundle. */
-const BuiltinLanguageIcons: Partial<
-  Record<WorkbenchBuiltinFilePresentationVariant, typeof TypescriptPlain>
-> = {
-  c: COriginal,
-  cpp: CplusplusPlain,
-  csharp: CsharpPlain,
-  css: Css3Plain,
-  dart: DartPlain,
-  glsl: OpenglPlain,
-  go: GoPlain,
-  html: Html5Plain,
-  java: JavaPlain,
-  javascript: JavascriptPlain,
-  jsx: ReactOriginal,
-  kotlin: KotlinPlain,
-  less: LessPlainWordmark,
-  python: PythonPlain,
-  rust: RustOriginal,
-  sass: SassOriginal,
-  scss: SassOriginal,
-  shell: BashPlain,
-  swift: SwiftPlain,
-  tsx: ReactOriginal,
-  typescript: TypescriptPlain,
-  webassembly: WasmOriginal,
 }
 
 const BuiltinFileIconColors: Partial<Record<WorkbenchBuiltinFilePresentationVariant, string>> = {
@@ -169,87 +128,54 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
   const transform = mirrored
     ? [style?.transform, 'scaleX(-1)'].filter(Boolean).join(' ')
     : style?.transform
-  const LanguageIcon = BuiltinLanguageIcons[builtinVariant]
-
-  if (builtinVariant === 'vue' && !presentation.icon)
+  const asset = presentation.icon
+    ? null
+    : getWorkbenchJetBrainsFileIcon(fileName ?? '', presentation.variant)
+  if (asset)
     return (
-      <svg
-        {...iconProps}
-        xmlns="http://www.w3.org/2000/svg"
-        data-file-icon-kind="vue"
-        data-language-logo="workbench"
+      <img
+        className={iconProps.className}
+        src={getWorkbenchJetBrainsIcon(asset, false)}
+        data-file-icon-kind={presentation.variant}
+        data-tree-icon={asset}
         width={size}
         height={size}
-        viewBox="0 0 24 24"
-        fill={iconColor ?? 'currentColor'}
-        aria-label={iconProps['aria-label'] ?? alt}
-        aria-hidden={iconProps['aria-label'] || alt ? undefined : true}
-        data-file-icon-transformed={!!transform || undefined}
+        alt={alt ?? ''}
+        aria-label={iconProps['aria-label']}
+        aria-hidden={iconProps['aria-hidden'] ?? (!iconProps['aria-label'] && !alt)}
+        draggable={false}
         style={transform ? { ...style, transform } : style}
-      >
-        <path d="M2 4.5h5l5 8.66 5-8.66h5L12 21.82Z" />
-      </svg>
+      />
     )
 
-  // Add space inside the square marks, preserving the shared icon slot and tab gap.
-  if (
-    LanguageIcon &&
-    !presentation.icon &&
-    (builtinVariant === 'javascript' || builtinVariant === 'typescript')
-  )
+  if (!presentation.icon && (builtinVariant === 'javascript' || builtinVariant === 'typescript'))
     return (
       <svg
         {...iconProps}
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 128 128"
+        width={size}
+        height={size}
+        viewBox="0 0 16 16"
         data-file-icon-kind={presentation.variant}
-        data-language-logo="devicon"
         data-compact-language-mark="true"
         aria-label={iconProps['aria-label'] ?? alt}
         aria-hidden={iconProps['aria-label'] || alt ? undefined : true}
-        data-file-icon-transformed={!!transform || undefined}
-        style={{
-          ...style,
-          width: size,
-          height: size,
-          fill: iconColor,
-          color: iconColor,
-          transform,
-        }}
+        style={transform ? { ...style, transform } : style}
       >
-        <g data-language-mark-paint="true" transform="translate(11.52 11.52) scale(.82)">
-          <LanguageIcon size={128} color={iconColor} aria-hidden="true" focusable="false" />
+        <g data-language-mark-paint="true">
+          <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="2" fill={iconColor} />
+          <text
+            x="8"
+            y="11.25"
+            textAnchor="middle"
+            fontFamily="system-ui, sans-serif"
+            fontSize="8"
+            fontWeight="700"
+            fill="var(--workbench-bg)"
+          >
+            {builtinVariant === 'typescript' ? 'TS' : 'JS'}
+          </text>
         </g>
       </svg>
-    )
-
-  if (LanguageIcon && !presentation.icon)
-    return (
-      <LanguageIcon
-        {...iconProps}
-        data-file-icon-kind={presentation.variant}
-        data-language-logo="devicon"
-        data-monochrome={
-          builtinVariant === 'c' ||
-          builtinVariant === 'jsx' ||
-          builtinVariant === 'tsx' ||
-          builtinVariant === 'sass' ||
-          builtinVariant === 'scss'
-            ? true
-            : undefined
-        }
-        size={size}
-        color={iconColor}
-        aria-label={iconProps['aria-label'] ?? alt}
-        aria-hidden={iconProps['aria-label'] || alt ? undefined : true}
-        data-file-icon-transformed={!!transform || undefined}
-        style={{
-          ...style,
-          fill: iconColor,
-          color: iconColor,
-          transform,
-        }}
-      />
     )
 
   if (presentation.variant !== 'velarscript' && presentation.variant !== 'yaml') {

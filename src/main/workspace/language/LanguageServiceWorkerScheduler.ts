@@ -19,7 +19,7 @@ export interface WorkbenchLanguageServiceWorkerSchedulerOptions {
   dispatch: (
     request: WorkbenchLanguageServiceWorkerRequest,
     signal: AbortSignal,
-    yieldToInteractive: () => void
+    yieldToInteractive: (phase?: 'startup') => void
   ) => Promise<unknown>
   post: (
     message: WorkbenchLanguageServiceWorkerResponse | WorkbenchLanguageServiceWorkerPong
@@ -33,6 +33,8 @@ interface RunningLanguageServiceRequest {
   controller: AbortController
   cancelled: boolean
 }
+
+const MaxConcurrentExternalStartups = 2
 
 /**
  * worker 里的请求调度：同一时刻只算一个请求（TypeScript LanguageService 的 overlay 与缓存是可变状态），
@@ -50,13 +52,20 @@ export class WorkbenchLanguageServiceWorkerScheduler {
   }
   private running: Nullable<RunningLanguageServiceRequest> = null
   private readonly yieldedBackground = new Map<number, RunningLanguageServiceRequest>()
+  private readonly starting = new Map<number, RunningLanguageServiceRequest>()
+  private yieldedHover: Nullable<RunningLanguageServiceRequest> = null
   private draining = false
 
   public constructor(private readonly options: WorkbenchLanguageServiceWorkerSchedulerOptions) {}
 
   /** 正在处理请求（内存看守此时不动手）。 */
   public get busy(): boolean {
-    return this.draining || this.yieldedBackground.size > 0
+    return (
+      this.draining ||
+      this.starting.size > 0 ||
+      this.yieldedBackground.size > 0 ||
+      this.yieldedHover !== null
+    )
   }
 
   public receive(message: WorkbenchLanguageServiceWorkerMessage): void {
@@ -99,7 +108,9 @@ export class WorkbenchLanguageServiceWorkerScheduler {
     const running =
       this.running?.request.id === message.id
         ? this.running
-        : this.yieldedBackground.get(message.id)
+        : this.yieldedHover?.request.id === message.id
+          ? this.yieldedHover
+          : (this.starting.get(message.id) ?? this.yieldedBackground.get(message.id))
     if (!running) return
     running.cancelled = true
     running.controller.abort()
@@ -108,9 +119,26 @@ export class WorkbenchLanguageServiceWorkerScheduler {
   private next(): WorkbenchLanguageServiceWorkerRequest | undefined {
     return (
       this.queues.lifecycle.shift() ??
-      this.queues.interactive.shift() ??
-      (this.yieldedBackground.size === 0 ? this.queues.background.shift() : undefined)
+      this.takeReady(this.queues.interactive) ??
+      (this.yieldedBackground.size === 0 ? this.takeReady(this.queues.background) : undefined)
     )
+  }
+
+  private takeReady(queue: WorkbenchLanguageServiceWorkerRequest[]) {
+    const index = queue.findIndex((request) => {
+      if (!request.externalServiceId && request.operation !== 'getFileRenameEdits') return true
+      if (request.externalServiceId && this.starting.size >= MaxConcurrentExternalStartups)
+        return false
+      return ![...this.starting.values()].some(
+        ({ request: pending }) =>
+          'projectRoot' in pending.request &&
+          'projectRoot' in request.request &&
+          pending.request.projectRoot === request.request.projectRoot &&
+          (request.operation === 'getFileRenameEdits' ||
+            pending.externalServiceId === request.externalServiceId)
+      )
+    })
+    return index < 0 ? undefined : queue.splice(index, 1)[0]
   }
 
   private async drain(): Promise<void> {
@@ -134,17 +162,34 @@ export class WorkbenchLanguageServiceWorkerScheduler {
     const yielded = new Promise<void>((resolve) => {
       release = resolve
     })
-    const completed = this.execute(running, () => {
-      // 可变文档已同步，只剩独立工具或语言服务器的应答。保留一个后台任务，让交互先通过。
-      if (
-        this.running !== running ||
-        getWorkbenchLanguageServiceWorkerPriority(request.operation) !== 'background'
-      )
+    const completed = this.execute(running, (phase) => {
+      // While a server starts, hold requests sharing its mutable document state.
+      // A different language or workspace can already serve its requests.
+      if (phase === 'startup') {
+        if (
+          this.running === running &&
+          request.externalServiceId &&
+          this.starting.size < MaxConcurrentExternalStartups
+        ) {
+          this.starting.set(request.id, running)
+          release()
+        }
         return
-      this.yieldedBackground.set(request.id, running)
+      }
+      // 文档已同步。等待外部服务器的悬浮不必挡住补全和跳转。
+      const resumedAfterStartup = this.starting.get(request.id) === running
+      if (this.running !== running && !resumedAfterStartup) return
+      if (getWorkbenchLanguageServiceWorkerPriority(request.operation) === 'background')
+        this.yieldedBackground.set(request.id, running)
+      else if (request.operation === 'getHover' && !this.yieldedHover) this.yieldedHover = running
+      else return
+      this.starting.delete(request.id)
       release()
+      if (resumedAfterStartup && !this.draining) void this.drain()
     }).finally(() => {
+      this.starting.delete(request.id)
       this.yieldedBackground.delete(request.id)
+      if (this.yieldedHover === running) this.yieldedHover = null
       if (this.running === running) this.running = null
       if (!this.draining) void this.drain()
     })
@@ -154,7 +199,7 @@ export class WorkbenchLanguageServiceWorkerScheduler {
 
   private async execute(
     running: RunningLanguageServiceRequest,
-    yieldToInteractive: () => void
+    yieldToInteractive: (phase?: 'startup') => void
   ): Promise<void> {
     const { request } = running
     let response: WorkbenchLanguageServiceWorkerResponse

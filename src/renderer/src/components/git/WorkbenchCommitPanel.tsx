@@ -692,13 +692,15 @@ export function WorkbenchCommitPanel({
                                   const conflicted = item.group === 'conflicted'
                                   const rollbackable =
                                     item.group === 'unstaged' || item.group === 'untracked'
-                                  const conflictTitle = conflicted
+                                  const statusTitle = conflicted
                                     ? t('workbench.gitConflictStatus', {
                                         kind: t(
                                           `workbench.gitConflictKinds.${item.indexStatus}${item.workTreeStatus}`
                                         ),
                                       })
-                                    : undefined
+                                    : item.statusCode === 'R'
+                                      ? t('workbench.gitMovedFile')
+                                      : undefined
                                   return (
                                     <div
                                       key={`${itemKey}:${item.statusCode}`}
@@ -742,8 +744,8 @@ export function WorkbenchCommitPanel({
                                       </button>
                                       <span
                                         className={styles.commitFileStatus}
-                                        title={conflictTitle}
-                                        aria-label={conflictTitle}
+                                        title={statusTitle}
+                                        aria-label={statusTitle}
                                       >
                                         {conflicted ? '!' : item.statusCode}
                                       </span>

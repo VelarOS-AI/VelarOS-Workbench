@@ -14,6 +14,7 @@ import {
   type SystemWorkspaceGitLineStatsSnapshot,
   type SystemWorkspaceGitLogResult,
   type SystemWorkspaceGitOperationResult,
+  type SystemWorkspaceGitResetResult,
   type SystemWorkspaceGitStashActionResult,
   type SystemWorkspaceGitStashListResult,
   type SystemWorkspaceGitStashResult,
@@ -33,6 +34,7 @@ import {
   type WorkspaceGitRemoteActionOptions,
   type WorkspaceGitStashAction,
   type WorkspaceGitStashOptions,
+  type WorkspaceGitResetMode,
 } from '@shared/contracts/workspaceGit'
 
 import type { WorkbenchImagePreview } from './contracts/workbench'
@@ -53,6 +55,7 @@ export const WorkbenchGitChannels = {
   commit: 'workbench-app:git:commit',
   fileAction: 'workbench-app:git:file-action',
   hunkAction: 'workbench-app:git:hunk-action',
+  reset: 'workbench-app:git:reset',
   initialize: 'workbench-app:git:initialize',
   switchBranch: 'workbench-app:git:switch-branch',
   createBranch: 'workbench-app:git:create-branch',
@@ -134,6 +137,11 @@ export interface WorkbenchGitFileActionRequest extends WorkbenchGitRootRequest {
 export interface WorkbenchGitHunkActionRequest
   extends WorkbenchGitRootRequest,
     WorkspaceGitHunkActionOptions {}
+
+export interface WorkbenchGitResetRequest extends WorkbenchGitRootRequest {
+  target: string
+  mode: WorkspaceGitResetMode
+}
 
 export interface WorkbenchGitSwitchBranchRequest extends WorkbenchGitRootRequest {
   branch: string
@@ -282,6 +290,9 @@ export interface WorkbenchGitBridge {
   performHunkAction(
     request: WorkbenchGitHunkActionRequest
   ): Promise<WorkbenchFsCallResult<SystemWorkspaceGitHunkActionResult>>
+  reset(
+    request: WorkbenchGitResetRequest
+  ): Promise<WorkbenchFsCallResult<SystemWorkspaceGitResetResult>>
   initialize(
     request: WorkbenchGitRootRequest
   ): Promise<WorkbenchFsCallResult<SystemWorkspaceGitInitializeRepositoryResult>>

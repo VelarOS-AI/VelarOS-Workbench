@@ -238,8 +238,19 @@ function createDiffPaneView(options: {
   })
 
   const lineNumber = (value: Nullable<number>): string => (isNotNull(value) ? String(value) : '')
+  // 按整份差异的最大行号预留宽度，包括滚动后才会渲染的行号。
+  let maxLineNumber = 1
+  for (const row of rows)
+    maxLineNumber = Math.max(maxLineNumber, row.oldLine ?? 0, row.newLine ?? 0)
+  const spacerNumber = String(maxLineNumber)
   const diffGutter = gutter({
     class: 'cm-diffGutter',
+    initialSpacer: () =>
+      new DiffGutterMarker(
+        pane.side === 'new' ? null : spacerNumber,
+        pane.side === 'old' ? null : spacerNumber,
+        'context'
+      ),
     lineMarker: (view, line) => {
       const rowIndex = pane.rowIndexes[view.state.doc.lineAt(line.from).number - 1]
       if (rowIndex === undefined) return null

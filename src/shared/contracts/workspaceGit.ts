@@ -128,6 +128,14 @@ export type WorkspaceGitRemoteAction = 'fetch' | 'pull' | 'sync' | 'upload'
  */
 export type WorkspaceGitFileAction = 'discard' | 'stage' | 'unstage' | 'resolve'
 
+/** 把当前分支指针移到指定修订。soft 保留暂存区，mixed 重置暂存区，hard 同时覆盖工作区。 */
+export type WorkspaceGitResetMode = 'soft' | 'mixed' | 'hard'
+
+export interface WorkspaceGitResetResult {
+  mode: WorkspaceGitResetMode
+  target: string
+}
+
 export interface WorkspaceGitRemoteActionOptions {
   githubToken?: string
   privateKeyPath?: string

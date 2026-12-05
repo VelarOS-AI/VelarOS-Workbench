@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { describe, test } from 'bun:test'
@@ -29,9 +29,65 @@ import {
   isAppError,
   porcelain,
   withRepository,
+  withTempDirectory,
 } from './helpers/gitRepository'
 
 void describe('Workbench Git staging area', () => {
+  void test('shows a moved and edited file before staging and applies actions to both paths', async () => {
+    await withTempDirectory(async (root) => {
+      await git(root, ['init', '-q'])
+      await git(root, ['config', 'user.name', 't'])
+      await git(root, ['config', 'user.email', 't@t'])
+      await mkdir(join(root, 'src'))
+      const project = join(root, 'src')
+      const oldPath = 'old [file].txt'
+      const newPath = 'moved [file].txt'
+      const content = Array.from(
+        { length: 30 },
+        (_, index) => `Example content line ${index}\n`
+      ).join('')
+      await writeFile(join(project, oldPath), content)
+      await git(root, ['add', '-A'])
+      const tree = (await git(root, ['write-tree'])).trim()
+      const commit = (await git(root, ['commit-tree', tree, '-m', 'base'])).trim()
+      await git(root, ['update-ref', '--no-deref', 'HEAD', commit])
+      await rename(join(project, oldPath), join(project, newPath))
+      await writeFile(join(project, newPath), content.replace('content line 12', 'edited line 12'))
+      const service = createGitService()
+      const indexPath = join(root, '.git', 'index')
+      const previousIndex = await readFile(indexPath)
+
+      const summary = await service.getSummary(project)
+      const items = buildWorkbenchGitChangeItems(summary.status?.entries ?? [])
+      assert.equal(items.length, 1)
+      const [item] = items
+      assert.equal(item?.originalPath, oldPath)
+      assert.equal(item?.path, newPath)
+      assert.equal(item?.statusCode, 'R')
+      assert.equal(item?.group, 'unstaged')
+      const preview = await service.getDiff(project, {
+        side: 'unstaged',
+        path: newPath,
+        originalPath: oldPath,
+      })
+      assert.match(preview.diff, /rename from old \[file\]\.txt/u)
+      assert.match(preview.diff, /\+Example edited line 12/u)
+      assert.deepEqual(await readFile(indexPath), previousIndex)
+
+      const staged = await service.performFileAction(project, [newPath], 'stage')
+      assert.equal(staged.fileAction.status.entries[0]?.indexStatus, 'R')
+      const unstaged = await service.performFileAction(project, [newPath], 'unstage')
+      assert.equal(unstaged.fileAction.status.entries[0]?.workTreeStatus, 'R')
+      const discarded = await service.performFileAction(project, [newPath], 'discard')
+      assert.equal(discarded.fileAction.status.isClean, true)
+      assert.equal(existsSync(join(project, newPath)), false)
+      await rename(join(project, oldPath), join(project, newPath))
+      const committed = await service.commit(project, 'en-US', 'move file', [newPath])
+      assert.equal(committed.summary.status?.isClean, true)
+      assert.match(await git(root, ['show', '--format=', '--name-status', 'HEAD']), /^R100\t/mu)
+    })
+  }, 20_000)
+
   void test('unstages a batch longer than the Windows command line without changing files', async () => {
     await withRepository(async (root) => {
       const paths = Array.from(

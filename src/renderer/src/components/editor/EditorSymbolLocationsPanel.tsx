@@ -16,11 +16,14 @@ import {
   type WorkbenchSymbolLocationsState,
 } from '@renderer/models/editor/workbenchSymbolLocations'
 
+import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
+
 import { type WorkbenchLanguageServiceLocation } from '@shared/contracts/workbench'
 
 import styles from '../../styles/workbenchPageStyles'
-import { useLatest } from '../../support/genericHooks'
+import { useDismissOnWindowInteract } from '../../support/useDismissOnWindowInteract'
 import { handleWorkbenchMenuKeyDown } from '../chrome/WorkbenchContextMenu'
+import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
 
 interface EditorSymbolLocationsPanelProps {
   anchor: { left: number; top: number; bottom: number }
@@ -62,14 +65,13 @@ export function EditorSymbolLocationsPanel({
 
   // 「查找引用」打开的列表：键盘焦点直接放进去（眼下那一行，没有就第一行），上下键挑、回车跳过去。
   // 要等面板摆好位置显示出来：还藏着的时候接不了焦点。
-  const { focusList } = state
+  const { focusList, returnLocation } = state
   const placed = position.visibility === 'visible'
   useEffect(() => {
     if (!focusList || !placed) return
     const rows = [...(bodyRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
-    ;(rows.find((row) => row.dataset['active'] === 'true') ?? rows[0])?.focus({
-      preventScroll: true,
-    })
+    const row = rows.find((item) => item.dataset['active'] === 'true') ?? rows[0]
+    row?.focus()
   }, [focusList, placed])
 
   useLayoutEffect(() => {
@@ -82,7 +84,7 @@ export function EditorSymbolLocationsPanel({
       const gap = 6
       const boundaryWidth = boundary.clientWidth
       const boundaryHeight = boundary.clientHeight
-      const maxWidth = Math.max(280, boundaryWidth - margin * 2)
+      const maxWidth = Math.max(0, boundaryWidth - margin * 2)
       const popupWidth = Math.min(popup.offsetWidth, maxWidth)
       const left = Math.min(
         Math.max(anchor.left, margin),
@@ -91,12 +93,25 @@ export function EditorSymbolLocationsPanel({
       const belowSpace = boundaryHeight - anchor.bottom - gap - margin
       const aboveSpace = anchor.top - gap - margin
       const placeAbove = belowSpace < Math.min(popup.offsetHeight, 180) && aboveSpace > belowSpace
-      const maxHeight = Math.max(120, placeAbove ? aboveSpace : belowSpace)
-      const top = placeAbove
-        ? Math.max(margin, anchor.top - gap - Math.min(popup.offsetHeight, maxHeight))
-        : Math.min(anchor.bottom + gap, Math.max(margin, boundaryHeight - margin - 120))
+      const maxHeight = Math.min(
+        Math.max(0, boundaryHeight - margin * 2),
+        Math.max(120, placeAbove ? aboveSpace : belowSpace)
+      )
+      const height = Math.min(popup.offsetHeight, maxHeight)
+      const anchorTop = placeAbove ? anchor.top - gap - height : anchor.bottom + gap
+      const top = Math.max(margin, Math.min(anchorTop, boundaryHeight - height - margin))
 
-      setPosition({ left, top, maxWidth, maxHeight, visibility: 'visible' })
+      setPosition((current) => {
+        if (
+          current.left === left &&
+          current.top === top &&
+          current.maxWidth === maxWidth &&
+          current.maxHeight === maxHeight &&
+          current.visibility === 'visible'
+        )
+          return current
+        return { left, top, maxWidth, maxHeight, visibility: 'visible' }
+      })
     }
 
     updatePosition()
@@ -115,25 +130,13 @@ export function EditorSymbolLocationsPanel({
     onClose()
     if (hadFocus) onFocusEditor?.()
   }
-  const closeFromInsideLatest = useLatest(closeFromInside)
-
-  useEffect(() => {
-    const handleMouseDown = (event: globalThis.MouseEvent): void => {
-      if (event.target instanceof Node && popupRef.current?.contains(event.target)) return
-      onClose()
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      closeFromInsideLatest.current()
-    }
-    window.addEventListener('mousedown', handleMouseDown, true)
-    window.addEventListener('keydown', handleKeyDown, true)
-    return () => {
-      window.removeEventListener('mousedown', handleMouseDown, true)
-      window.removeEventListener('keydown', handleKeyDown, true)
-    }
-  }, [closeFromInsideLatest, onClose])
+  useDismissOnWindowInteract({
+    enabled: true,
+    scroll: false,
+    onDismiss: closeFromInside,
+    ignoreMouseDown: (event) =>
+      event.target instanceof Node && !!popupRef.current?.contains(event.target),
+  })
 
   return (
     <section
@@ -147,40 +150,43 @@ export function EditorSymbolLocationsPanel({
         <div className={styles.editorSymbolLocationsTitle}>
           <CodeIcon size={14} />
           <strong>{state.symbol}</strong>
-          <span>{t('workbench.symbolLocationsCount', { count: referenceCount })}</span>
-          {groups.length > 1 && (
-            <span>{t('workbench.symbolLocationsFileCount', { count: groups.length })}</span>
+          {referenceCount > 0 && (
+            <span>{t('workbench.symbolLocationsCount', { count: referenceCount })}</span>
           )}
           {state.truncated && <span>{t('workbench.symbolLocationsTruncated')}</span>}
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           className={styles.editorSymbolLocationsClose}
           aria-label={t('workbench.symbolLocationsClose')}
           title={t('workbench.symbolLocationsClose')}
           onClick={closeFromInside}
         >
           <XIcon size={14} />
-        </button>
+        </Button>
       </header>
 
-      {state.returnLocation && (
-        <button
+      {returnLocation && (
+        <Button
           type="button"
+          variant="ghost"
+          size="block"
           className={styles.editorSymbolLocationsReturn}
-          title={locationLabel(projectRoot, state.returnLocation)}
-          onClick={() => onNavigate(state.returnLocation!)}
+          title={locationLabel(projectRoot, returnLocation)}
+          onClick={() => onNavigate(returnLocation)}
         >
           <ArrowLeftIcon size={14} />
           <span>{t('workbench.symbolLocationsReturn')}</span>
-          <strong>{locationLabel(projectRoot, state.returnLocation)}</strong>
-        </button>
+          <strong>{locationLabel(projectRoot, returnLocation)}</strong>
+        </Button>
       )}
 
       {/* 列表里的方向键、Home / End 与工作台的菜单同一套。 */}
       <div
         ref={bodyRef}
-        className={styles.editorSymbolLocationsBody}
+        className={`${styles.quickOpenList} ${styles.editorSymbolLocationsBody}`}
         role="menu"
         aria-label={t('workbench.symbolLocationsTitle')}
         onKeyDown={handleWorkbenchMenuKeyDown}
@@ -188,36 +194,51 @@ export function EditorSymbolLocationsPanel({
         {groups.length > 0 ? (
           groups.map((group) => {
             const displayPath = workbenchSymbolLocationDisplayPath(projectRoot, group.path)
+            const tail = displayPath.lastIndexOf('/')
+            const fileName = displayPath.slice(tail + 1)
+            const folder = tail < 0 ? '' : displayPath.slice(0, tail)
             return (
-              <section key={group.path} role="group" aria-label={displayPath}>
-                <header className={styles.editorSymbolLocationGroup} title={displayPath}>
-                  <span>{displayPath}</span>
-                  <span>{group.items.length}</span>
+              <section
+                key={group.path}
+                role="group"
+                aria-label={displayPath}
+                className={styles.quickOpenSection}
+              >
+                <header
+                  className={`${styles.quickOpenSectionTitle} ${styles.editorSymbolLocationGroup}`}
+                  title={displayPath}
+                >
+                  <WorkbenchFileTypeIcon fileName={fileName} size={14} />
+                  <span className={styles.quickOpenItemName}>{fileName}</span>
+                  {folder && <span className={styles.quickOpenItemPath}>{folder}</span>}
                 </header>
                 {group.items.map((item) => {
                   const active = sameWorkbenchSymbolLocation(state.activeLocation, item.location)
                   return (
-                    <button
+                    <Button
                       key={item.id}
                       type="button"
+                      variant="ghost"
+                      size="block"
                       role="menuitem"
-                      className={styles.editorSymbolLocationRow}
+                      className={`${styles.quickOpenItem} ${styles.editorSymbolLocationRow}`}
                       data-active={active ? 'true' : undefined}
+                      aria-current={active || undefined}
                       title={locationLabel(projectRoot, item.location)}
                       onClick={() => onNavigate(item.location)}
                     >
-                      <span className={styles.editorSymbolLocationPosition}>
-                        {item.location.line}:{item.location.column}
-                      </span>
                       <span className={styles.editorSymbolLocationPreview}>
                         {item.location.preview ?? state.symbol}
                       </span>
                       {item.kind === 'definition' && (
-                        <span className={styles.editorSymbolLocationKind} data-kind={item.kind}>
+                        <span className={styles.editorSymbolLocationKind}>
                           {t('workbench.symbolLocationsDefinition')}
                         </span>
                       )}
-                    </button>
+                      <span className={styles.editorSymbolLocationPosition}>
+                        {item.location.line}:{item.location.column}
+                      </span>
+                    </Button>
                   )
                 })}
               </section>

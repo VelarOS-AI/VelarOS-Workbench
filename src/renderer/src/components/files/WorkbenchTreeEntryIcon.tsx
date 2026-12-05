@@ -7,10 +7,6 @@ import {
   isWorkbenchTestDirectoryPath,
   isWorkbenchTestFilePath,
 } from '@renderer/models/files/workbenchTestFile'
-import {
-  getWorkbenchJetBrainsFileIcon,
-  getWorkbenchJetBrainsIcon,
-} from '@renderer/models/workbenchJetBrainsIcons'
 import type { ReactElement } from 'react'
 
 import styles from '../../styles/workbenchPageStyles'
@@ -44,25 +40,13 @@ export function WorkbenchTreeEntryIcon({
 
   const variant = fileKind ?? getWorkbenchFilePresentationVariant({ fileName })
   const testFile = isWorkbenchTestFilePath(path)
-  const icon = testFile ? null : getWorkbenchJetBrainsFileIcon(fileName, variant)
   return (
     <span
       className={styles.treeFileIcon}
       data-kind={variant}
       data-test-file={testFile || undefined}
     >
-      {icon ? (
-        <img
-          src={getWorkbenchJetBrainsIcon(icon, false)}
-          data-tree-icon={icon}
-          width={15}
-          height={15}
-          alt=""
-          draggable={false}
-        />
-      ) : (
-        <WorkbenchFileTypeIcon fileName={fileName} size={15} weight="regular" />
-      )}
+      <WorkbenchFileTypeIcon fileName={fileName} size={15} weight="regular" />
       {testFile && (
         <PlayCircleIcon
           size={8}

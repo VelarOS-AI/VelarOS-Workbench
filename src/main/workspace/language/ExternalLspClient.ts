@@ -224,6 +224,7 @@ interface ExternalLspLaunch {
 
 const DiagnosticWaitTimeoutMs = 4_000
 const DefaultRequestTimeoutMs = 15_000
+const HoverDefinitionTimeoutMs = 600
 const ColdTypeScriptAnalysisTimeoutMs = 45_000
 const MaxLspHeaderBytes = 8 * 1024
 const MaxLspMessageBytes = 16 * 1024 * 1024
@@ -625,6 +626,7 @@ export class ExternalLspClient {
   private readonly documents = new Map<string, OpenDocument>()
   private readonly diagnostics = new Map<string, DiagnosticSnapshot>()
   private readonly diagnosticWaiters = new Map<string, DiagnosticWaiter[]>()
+  private readonly dirtyDiagnostics = new Set<string>()
   private hasCompletedAnalysis = false
   private serverCapabilities: Record<string, unknown> = {}
   private readonly fileOperationRegistrations = new Map<
@@ -632,6 +634,8 @@ export class ExternalLspClient {
     { method: LspFileOperationMethod; options: unknown }
   >()
   private initializePromise: Nullable<Promise<void>> = null
+  private initialized = false
+  private readonly changesDuringStartup = new Set<string>()
   private processTermination: Nullable<{
     child: ExternalLspTransport
     completed: Promise<void>
@@ -646,7 +650,7 @@ export class ExternalLspClient {
     private readonly descriptor: WorkbenchLanguageServiceDescriptor,
     private readonly requestTimeoutMs = DefaultRequestTimeoutMs,
     private readonly workspaceRoot?: string,
-    private readonly onAwaitResponse?: () => void
+    private readonly onAwaitResponse?: (phase?: 'startup') => void
   ) {}
 
   public accepts(path: string): boolean {
@@ -679,7 +683,8 @@ export class ExternalLspClient {
       return { uri, version: document.version }
     }
 
-    if (current.content === content) return { uri, version: current.version }
+    const refreshDiagnostics = this.dirtyDiagnostics.delete(uri)
+    if (current.content === content && !refreshDiagnostics) return { uri, version: current.version }
     const next = { ...current, content, version: this.nextDocumentVersion++ }
     this.documents.set(uri, next)
     this.notify('textDocument/didChange', {
@@ -710,6 +715,7 @@ export class ExternalLspClient {
     if (!uri) return
     if (!this.documents.delete(uri)) return
     this.diagnostics.delete(uri)
+    this.dirtyDiagnostics.delete(uri)
     for (const waiter of this.diagnosticWaiters.get(uri) ?? []) waiter.resolve([])
     this.diagnosticWaiters.delete(uri)
     if (!this.process || this.disposed) return
@@ -765,9 +771,26 @@ export class ExternalLspClient {
   /** Forwards the Workbench project watcher into the already-running LSP session. */
   public async filesChanged(paths: readonly string[]): Promise<void> {
     if (!this.initializePromise || paths.length === 0) return
-    await this.initialize()
+    if (!this.initialized) {
+      for (const path of paths) this.changesDuringStartup.add(path)
+      return
+    }
+    this.notifyWatchedFiles(paths)
+  }
+
+  private notifyWatchedFiles(paths: readonly string[]): void {
+    const changes = paths.map((path) => {
+      const deleted = !existsSync(path)
+      if (deleted) this.close(path)
+      return { uri: pathToFileURL(path).toString(), type: deleted ? 3 : 2 }
+    })
+    if (!this.usesPullDiagnostics()) {
+      // A dependency can change diagnostics without changing the focused file's text.
+      // Request a fresh push publication for the next analysis of that document.
+      for (const uri of this.documents.keys()) this.dirtyDiagnostics.add(uri)
+    }
     this.notify('workspace/didChangeWatchedFiles', {
-      changes: paths.map((path) => ({ uri: pathToFileURL(path).toString(), type: 2 })),
+      changes,
     })
   }
 
@@ -858,6 +881,29 @@ export class ExternalLspClient {
       signal
     )
     return objectValue(result) as Nullable<ExternalLspHover>
+  }
+
+  public async hoverWithDefinition(
+    path: string,
+    content: string,
+    position: LspPosition,
+    signal?: AbortSignal
+  ): Promise<{
+    hover: Nullable<ExternalLspHover>
+    definitions: ExternalLspLocation[]
+  }> {
+    const { uri } = await this.synchronize(path, content)
+    const params = { textDocument: { uri }, position }
+    const definition = this.serverCapabilities['definitionProvider']
+    const [hover, definitions] = await Promise.all([
+      this.request('textDocument/hover', params, signal),
+      definition
+        ? this.request('textDocument/definition', params, signal, HoverDefinitionTimeoutMs)
+            .then(normalizeLocations)
+            .catch(() => [])
+        : [],
+    ])
+    return { hover: objectValue(hover) as Nullable<ExternalLspHover>, definitions }
   }
 
   public async definition(
@@ -1039,10 +1085,7 @@ export class ExternalLspClient {
 
   public async getDiagnostics(path: string, content: string): Promise<ExternalLspDiagnostic[]> {
     const document = await this.synchronize(path, content)
-    if (
-      this.descriptor.diagnosticMode === 'pull' ||
-      (this.descriptor.diagnosticMode !== 'push' && this.serverCapabilities['diagnosticProvider'])
-    ) {
+    if (this.usesPullDiagnostics()) {
       // A cold Vue project must load dependency declarations once. Cancelling that
       // first pass at the normal interactive deadline repeatedly discards its work.
       const timeoutMs =
@@ -1079,16 +1122,32 @@ export class ExternalLspClient {
           document.uri,
           pending.filter((item) => item !== waiter)
         )
-        resolve(this.diagnostics.get(document.uri)?.diagnostics ?? [])
+        const latest = this.diagnostics.get(document.uri)
+        resolve(latest && latest.version >= document.version ? latest.diagnostics : [])
       }, DiagnosticWaitTimeoutMs)
     })
     this.onAwaitResponse?.()
     return response
   }
 
+  private usesPullDiagnostics(): boolean {
+    return (
+      this.descriptor.diagnosticMode === 'pull' ||
+      (this.descriptor.diagnosticMode !== 'push' && !!this.serverCapabilities['diagnosticProvider'])
+    )
+  }
+
   public dispose(): Promise<void> {
     if (this.disposal) return this.disposal
     this.disposed = true
+    this.rejectPendingRequests(
+      new AppError(
+        'CLOSED',
+        workbenchMainText('language.clientClosed', {
+          server: this.descriptor.label,
+        })
+      )
+    )
     this.disposal = this.disposeProcess()
     return this.disposal
   }
@@ -1100,9 +1159,11 @@ export class ExternalLspClient {
     const child = this.process ?? retiring?.child ?? opened
     if (!child) return
     if (!child.isClosed) {
-      if (!child.exited && this.process === child) {
+      if (!this.initialized) {
+        await child.terminate()
+      } else if (!child.exited && this.process === child) {
         try {
-          await this.request('shutdown', null)
+          await this.request('shutdown', null, undefined, GracefulLspExitTimeoutMs)
           this.notify('exit', null)
         } catch {
           // 握手失败仍须确认退出；保留进程所有权直到真实收束。
@@ -1128,6 +1189,7 @@ export class ExternalLspClient {
     if (this.initializePromise) return this.initializePromise
     const attempt = this.startAndInitialize()
     this.initializePromise = attempt
+    this.onAwaitResponse?.('startup')
     try {
       await attempt
     } catch (error) {
@@ -1282,6 +1344,11 @@ export class ExternalLspClient {
         )
     }
     this.notify('initialized', {})
+    this.initialized = true
+    if (this.changesDuringStartup.size > 0) {
+      this.notifyWatchedFiles([...this.changesDuringStartup])
+      this.changesDuringStartup.clear()
+    }
   }
 
   private workspaceFolder(): { uri: string; name: string } {
@@ -1634,7 +1701,8 @@ export class ExternalLspClient {
             return false
           }
         }) ?? receivedUri)
-    const openVersion = this.documents.get(uri)?.version ?? 0
+    const openVersion = this.documents.get(uri)?.version
+    if (openVersion === undefined) return
     const version = typeof params?.['version'] === 'number' ? params['version'] : openVersion
     if (version < openVersion) return
     const diagnostics = Array.isArray(params?.['diagnostics'])
@@ -1654,10 +1722,13 @@ export class ExternalLspClient {
     const child = this.process
     this.process = null
     this.initializePromise = null
+    this.initialized = false
+    this.changesDuringStartup.clear()
     this.serverCapabilities = {}
     this.fileOperationRegistrations.clear()
     this.documents.clear()
     this.diagnostics.clear()
+    this.dirtyDiagnostics.clear()
     this.inbound.length = 0
     this.inboundLength = 0
     this.pendingBodySize = null
@@ -1670,6 +1741,10 @@ export class ExternalLspClient {
         })
       )
     }
+    this.rejectPendingRequests(error)
+  }
+
+  private rejectPendingRequests(error: Error): void {
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timeout)
       pending.reject(error)
@@ -1696,21 +1771,20 @@ function normalizeLocations(value: unknown): ExternalLspLocation[] {
   })
 }
 
+interface ManagedExternalLspClient {
+  client: ExternalLspClient
+  fingerprint: string
+  workspaceRoot: string
+  runtimeRoot: string
+  descriptor: WorkbenchLanguageServiceDescriptor
+}
+
 export class ExternalLspManager {
   public constructor(
     private readonly launcher: ExternalLspLauncherGroup,
-    private readonly onAwaitResponse?: () => void
+    private readonly onAwaitResponse?: (phase?: 'startup') => void
   ) {}
-  private readonly clients = new Map<
-    string,
-    {
-      client: ExternalLspClient
-      fingerprint: string
-      workspaceRoot: string
-      runtimeRoot: string
-      descriptor: WorkbenchLanguageServiceDescriptor
-    }
-  >()
+  private readonly clients = new Map<string, ManagedExternalLspClient>()
   private readonly refreshes = new Map<
     string,
     {
@@ -1805,15 +1879,41 @@ export class ExternalLspManager {
     await this.reconcileOwnership(canonicalPath(workspaceRoot))
     const changes = new Map<ExternalLspClient, Set<string>>()
     for (const path of paths) {
-      for (const { client } of this.closestClientsForPath(workspaceRoot, path)) {
+      for (const managed of this.closestClientsForPath(workspaceRoot, path)) {
+        const { client, descriptor } = managed
+        if (!managed.fingerprint) continue
+        const parentFolders = relative(managed.runtimeRoot, path).split(/[/\\]/u).slice(0, -1)
+        if (
+          parentFolders.some((folder) =>
+            descriptor.ignoredWatchDirectories?.includes(folder.toLowerCase())
+          )
+        )
+          continue
+        const extension = path.split('.').at(-1)?.toLowerCase() ?? ''
+        if (
+          descriptor.reloadOnProjectFileExtensions?.includes(extension) ||
+          (descriptor.reloadOnSourceRemoval && client.accepts(path) && !existsSync(path))
+        ) {
+          // Existing requests finish under their old revision. The next request
+          // for this runtime will rebuild it from disk through the normal lifecycle.
+          managed.fingerprint = ''
+          changes.delete(client)
+          continue
+        }
         const clientPaths = changes.get(client) ?? new Set<string>()
         clientPaths.add(path)
         changes.set(client, clientPaths)
       }
     }
-    await Promise.all(
-      [...changes].map(([client, clientPaths]) => client.filesChanged([...clientPaths]))
-    )
+    for (const managed of this.clients.values()) {
+      const pathsToSend = changes.get(managed.client)
+      if (!pathsToSend) continue
+      try {
+        await managed.client.filesChanged([...pathsToSend])
+      } catch {
+        managed.fingerprint = ''
+      }
+    }
   }
 
   public activeFileOperationClients(workspaceRoot: string) {
@@ -1898,19 +1998,10 @@ export class ExternalLspManager {
       throw new AppError('INVARIANT', workbenchMainText('language.workspaceGone'))
   }
 
-  private closestClientsForPath(
-    workspaceRoot: string,
-    path: string
-  ): Array<{ client: ExternalLspClient; runtimeRoot: string }> {
+  private closestClientsForPath(workspaceRoot: string, path: string): ManagedExternalLspClient[] {
     const boundary = canonicalPath(workspaceRoot)
     const canonicalDocumentPath = canonicalPath(path)
-    const closest = new Map<
-      string,
-      {
-        client: ExternalLspClient
-        runtimeRoot: string
-      }
-    >()
+    const closest = new Map<string, ManagedExternalLspClient>()
     for (const managed of this.clients.values()) {
       if (
         managed.workspaceRoot !== boundary ||

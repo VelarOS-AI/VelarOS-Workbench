@@ -1057,6 +1057,7 @@ void describe('focused Workbench language surface', () => {
       )
     } finally {
       await services.dispose()
+      clearTypeScriptProjectCache(projectRoot)
       await rm(projectRoot, { recursive: true, force: true })
     }
   })
@@ -1508,7 +1509,7 @@ void describe('focused Workbench language surface', () => {
     )
     assert.match(
       hoverFeatures,
-      /Promise\.all\(\[\s*hoverRequest,\s*waitForWorkbenchEditorHoverDelay\(view\),?\s*\]\)/u
+      /Promise\.all\(\[[\s\S]{0,160}diagnosticRange \? null : hoverRequest,\s*waitForWorkbenchEditorHoverDelay\(view\),?\s*\]\)/u
     )
     // 诊断的修复另外问、回来再补按钮：不排在悬浮说明的请求前面等。
     assert.doesNotMatch(hoverFeatures, /await context\.codeActions/u)
@@ -1613,7 +1614,7 @@ void describe('focused Workbench language surface', () => {
 
     assert.match(
       editor,
-      /createWorkbenchSemanticTokensExtension\([\s\S]{0,520}openTabs:\s*openTabsLatest\.current\.filter\(\(tab\) => tab\.path !== path\)/u
+      /createWorkbenchSemanticTokensExtension\([\s\S]{0,900}openTabs:\s*openTabsLatest\.current\.filter\(\(tab\) => tab\.path !== path\)/u
     )
     assert.match(
       editor,
