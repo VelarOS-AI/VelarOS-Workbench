@@ -318,7 +318,11 @@ export interface WorkbenchWorkspaceKernelPort {
   generateWorkspaceGitCommitMessage(
     workspaceRoot: string,
     locale?: AppLocale,
-    paths?: string[]
+    paths?: string[],
+    options?: {
+      staged: boolean
+      chatModel?: { readonly provider: string; readonly model: string }
+    }
   ): Promise<Result<SystemWorkspaceGitCommitMessageResult>>
   commitWorkspaceGitChanges(
     workspaceRoot: string,

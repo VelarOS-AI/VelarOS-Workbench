@@ -96,6 +96,8 @@ const projectHubBridge: WorkbenchProjectHubBridge = {
     ipcRenderer.invoke(WorkbenchProjectHubChannels.pickNewProjectLocation),
   createProject: (locationPath, name) =>
     ipcRenderer.invoke(WorkbenchProjectHubChannels.createProject, locationPath, name),
+  renameProject: (path, name) =>
+    ipcRenderer.invoke(WorkbenchProjectHubChannels.renameProject, path, name),
   removeRecentProject: (path) =>
     ipcRenderer.invoke(WorkbenchProjectHubChannels.removeRecentProject, path),
   returnToEntry: () => ipcRenderer.invoke(WorkbenchProjectHubChannels.returnToEntry),
@@ -397,7 +399,11 @@ contextBridge.exposeInMainWorld('velarosWorkbenchSettingsWindow', settingsWindow
 contextBridge.exposeInMainWorld('velarosWorkbenchHistoryWindow', historyWindowBridge)
 
 const lightWindowBridge: WorkbenchLightWindowBridge = {
-  read: () => ipcRenderer.invoke(WorkbenchLightWindowChannels.read),
+  getState: () => ipcRenderer.invoke(WorkbenchLightWindowChannels.getState),
+  onStateChanged: (listener) => subscribe(WorkbenchLightWindowChannels.stateChanged, listener),
+  pickFiles: () => ipcRenderer.invoke(WorkbenchLightWindowChannels.pickFiles),
+  closeFiles: (ids) => ipcRenderer.invoke(WorkbenchLightWindowChannels.closeFiles, ids),
+  read: (id) => ipcRenderer.invoke(WorkbenchLightWindowChannels.read, id),
   save: (request) => ipcRenderer.invoke(WorkbenchLightWindowChannels.save, request),
 }
 contextBridge.exposeInMainWorld('velarosWorkbenchLightWindow', lightWindowBridge)

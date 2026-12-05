@@ -22,6 +22,7 @@ export const WorkbenchProjectHubChannels = {
   revealSystemPath: 'workbench-app:project-hub:reveal-system-path',
   pickNewProjectLocation: 'workbench-app:project-hub:pick-new-project-location',
   createProject: 'workbench-app:project-hub:create-project',
+  renameProject: 'workbench-app:project-hub:rename-project',
   removeRecentProject: 'workbench-app:project-hub:remove-recent-project',
   returnToEntry: 'workbench-app:project-hub:return-to-entry',
   stateChanged: 'workbench-app:project-hub:state-changed',
@@ -42,7 +43,7 @@ export interface WorkbenchProject {
 export interface WorkbenchOpenedProject {
   /** 项目根目录绝对路径。 */
   path: string
-  /** 展示名（目录名）。 */
+  /** 展示名，默认取目录名。 */
   name: string
 }
 
@@ -139,6 +140,7 @@ export interface WorkbenchProjectHubBridge {
   revealSystemPath: (path: string) => Promise<{ opened: boolean; error?: string }>
   pickNewProjectLocation: () => Promise<WorkbenchPickLocationResult>
   createProject: (locationPath: string, name: string) => Promise<WorkbenchProjectCreateResult>
+  renameProject: (path: string, name: string) => Promise<boolean>
   removeRecentProject: (path: string) => Promise<WorkbenchProjectHubState>
   /** 清理当前项目并回到起手页，不退出应用。 */
   returnToEntry: () => Promise<WorkbenchProjectHubState>

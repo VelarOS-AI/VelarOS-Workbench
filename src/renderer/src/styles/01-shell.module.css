@@ -156,7 +156,7 @@
 /* UI palettes are authored in shared/workbenchAppearance.ts. Root-only aliases
  * let shells and body portals inherit one palette without local token resets. */
 :global(:root) {
-  --workbench-git-untracked-fg: var(--status-amber);
+  --workbench-git-untracked-fg: var(--status-red);
   /* 编辑区行号旁的 Git 改动标记，与 Git 面板的新增 / 修改配色一致。 */
   --workbench-file-typescript: #3178c6;
   --workbench-file-velarscript: #1d4ed8;
@@ -417,7 +417,8 @@
   padding-left: 76px;
 }
 
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]:not([data-workbench-titlebar])
+  .leftToolRailColumn {
   padding-top: 36px;
 }
 
@@ -427,6 +428,35 @@
   .embeddedKernelRoot[data-file-panel-open="false"]
   .editorTabBar {
   padding-left: calc(76px - var(--workbench-left-rail-width));
+}
+
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+  .embeddedKernelRoot[data-project-toolbar="true"]
+  .editorTabBar,
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+  .embeddedKernelRoot[data-project-toolbar="true"]
+  .embeddedFilePane
+  .filePanelProjectHeader {
+  padding-left: 0;
+}
+
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .workspaceProjectToolbar {
+  padding-left: 76px;
+}
+
+.workbenchShell[data-workbench-titlebar="light"][data-mac-title-inset="true"] > .editorTabBar {
+  padding-left: 76px;
+  -webkit-app-region: drag;
+}
+
+.workbenchShell[data-workbench-titlebar="light"][data-mac-title-inset="true"]
+  > .editorTabBar[data-empty] {
+  display: block;
+}
+
+.workbenchShell[data-workbench-titlebar="light"][data-mac-title-inset="true"]
+  :is(.editorTabScroller, .editorTabActions) {
+  -webkit-app-region: no-drag;
 }
 
 /* Windows and Linux retain their native window frame. Workbench's own IDE toolbar stays an

@@ -1,7 +1,6 @@
 import {
   type MouseEvent,
   type ReactElement,
-  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -24,6 +23,8 @@ import {
   PencilSimpleIcon,
   PlayIcon,
   ScissorsIcon,
+  SignOutIcon,
+  TerminalWindowIcon,
   TrashIcon,
 } from '@phosphor-icons/react'
 import type { WorkbenchProjectSearchEngineOptions } from '@renderer/hooks/useWorkbenchProjectSearchEngine'
@@ -40,9 +41,19 @@ import type { WorkbenchProject } from '@renderer/models/project/workbenchProject
 import { ROOT_PATH } from '@renderer/models/shared/workbenchUtils'
 
 import { IconButton } from '@velaros-ai/ui/primitives/buttons/IconButton'
+import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
 import { Paragraph } from '@velaros-ai/ui/primitives/display/Paragraph'
 import { ScrollArea } from '@velaros-ai/ui/primitives/layout/ScrollArea'
+import { Input } from '@velaros-ai/ui/primitives/forms/Input'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@velaros-ai/ui/primitives/overlays/Dialog'
 import { currentPlatform as systemPlatformCompatibility } from '@velaros-ai/velaros/core/platform'
+import { AppError } from '@velaros-ai/velaros/core/error'
 
 import {
   type WorkbenchDirectoryEntry,
@@ -115,7 +126,9 @@ export interface WorkbenchFilePanelHandlersProps {
   ) => Promise<void>
   onSearchQueryChange: (query: string) => void
   onRefreshProject: () => void
+  onReloadProject?: () => void
   onCloseProject?: () => void
+  onOpenProjectTerminal?: () => void
   /** 打开按文件名找到的条目：单击是预览标签，双击、回车是普通标签。 */
   onOpenSearchEntry: (entry: WorkbenchDirectoryEntry, intent?: WorkbenchEditorOpenTabIntent) => void
   onSetDirectoryOpen: (path: string, open: boolean) => void
@@ -157,14 +170,16 @@ export function resolveWorkbenchEntryAbsolutePath(projectRoot: string, entryPath
 }
 
 interface FilePanelProps {
-  projectControls?: ReactNode
+  showHeader?: boolean
+  projectName?: string
   tree: WorkbenchFilePanelTreeProps
   search: WorkbenchFilePanelSearchProps
   handlers: WorkbenchFilePanelHandlersProps
 }
 
 export function FilePanel({
-  projectControls,
+  showHeader = true,
+  projectName,
   tree: {
     project,
     rootEntries,
@@ -194,6 +209,9 @@ export function FilePanel({
     onMoveEntries,
     onSearchQueryChange,
     onRefreshProject,
+    onReloadProject,
+    onCloseProject,
+    onOpenProjectTerminal,
     onOpenSearchEntry,
     onSetDirectoryOpen,
     onSelectFile,
@@ -220,19 +238,47 @@ export function FilePanel({
       }>
     >(null)
   const [treeClipboard, setTreeClipboard] = useState<Nullable<FileTreeClipboard>>(null)
+  const [renameDraft, setRenameDraft] = useState<string | null>(null)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState(false)
   useEffect(() => preloadWhenIdle([LazyProjectSearchView]), [])
   const rootTreeEntry = useMemo(
     () =>
       ({
-        name: project.name,
+        name: projectName ?? project.name,
         path: ROOT_PATH,
         type: 'directory',
         size: null,
         modifiedAt: null,
         hasChildren: true,
       }) satisfies WorkbenchDirectoryEntry,
-    [project.name]
+    [project.name, projectName]
   )
+  const treeEntries = useMemo(() => [rootTreeEntry], [rootTreeEntry])
+  const treeChildren = useMemo(
+    () =>
+      childrenByPath.get(ROOT_PATH) === rootEntries
+        ? childrenByPath
+        : new Map(childrenByPath).set(ROOT_PATH, rootEntries),
+    [childrenByPath, rootEntries]
+  )
+
+  async function renameProject(): Promise<void> {
+    if (renameDraft === null || renaming) return
+    setRenaming(true)
+    setRenameError(null)
+    try {
+      if (await window.velarosWorkbenchProjectHub.renameProject(project.rootPath, renameDraft)) {
+        setRenameDraft(null)
+      } else {
+        setRenameError(t('workbench.invalidProjectDisplayName'))
+      }
+    } catch (error) {
+      setRenameError(AppError.getMessage(error))
+    } finally {
+      setRenaming(false)
+    }
+  }
   /**
    * 右键或快捷键作用的一组项：右键点在多选里（或用快捷键）是整组，否则是右键的那一项；不含项目根，已经在选中的
    * 目录里面的子项去掉（复制目录本来就带着它们）。
@@ -388,11 +434,11 @@ export function FilePanel({
   const treeContent = (
     <>
       <FileTree
-        entries={rootEntries}
+        entries={treeEntries}
         selectedPath={selectedEntryPath}
         revealRevision={revealRevision}
         expandedPaths={expandedPaths}
-        childrenByPath={childrenByPath}
+        childrenByPath={treeChildren}
         gitDecorations={gitDecorations}
         isMutatingTree={isMutatingTree}
         onTreeApiChange={handleTreeApiChange}
@@ -405,7 +451,7 @@ export function FilePanel({
         onDeleteEntries={onDeleteEntries}
         onMoveEntries={onMoveEntries}
       />
-      {!rootEntries.length && !isLoadingTree && (
+      {!rootEntries.length && expandedPaths.has(ROOT_PATH) && !isLoadingTree && (
         <Paragraph spacing="none" tone="secondary" className={styles.panelEmpty}>
           {t('workbench.noFiles')}
         </Paragraph>
@@ -427,26 +473,26 @@ export function FilePanel({
 
   return (
     <aside ref={filePanelRef} className={styles.filePanel}>
-      <div
-        className={styles.filePanelProjectHeader}
-        title={project.rootPath}
-        onContextMenu={openRootContextMenu}
-      >
-        {projectControls ?? (
-          <span className={styles.filePanelViewTitle}>{t('workbench.projectView')}</span>
-        )}
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          className={styles.filePanelProjectAction}
-          title={t('workbench.searchFiles')}
-          label={t('workbench.searchFiles')}
-          data-active={projectSearch.isOpen || undefined}
-          onClick={projectSearch.togglePanel}
+      {showHeader && (
+        <div
+          className={styles.filePanelProjectHeader}
+          title={project.rootPath}
+          onContextMenu={openRootContextMenu}
         >
-          <MagnifyingGlassIcon size={14} />
-        </IconButton>
-      </div>
+          <span className={styles.filePanelViewTitle}>{t('workbench.projectView')}</span>
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            className={styles.filePanelProjectAction}
+            title={t('workbench.searchFiles')}
+            label={t('workbench.searchFiles')}
+            data-active={projectSearch.isOpen || undefined}
+            onClick={projectSearch.togglePanel}
+          >
+            <MagnifyingGlassIcon size={14} />
+          </IconButton>
+        </div>
+      )}
       {projectSearch.isOpen && (
         <Suspense fallback={null}>
           <LazyProjectSearchView
@@ -476,6 +522,26 @@ export function FilePanel({
           compact
           onDismiss={() => setContextMenu(null)}
           items={[
+            ...(contextMenu.entry.path === ROOT_PATH
+              ? [
+                  {
+                    id: 'rename-project',
+                    label: t('workbench.renameProject'),
+                    icon: <PencilSimpleIcon size={14} />,
+                    onSelect: () => {
+                      setRenameError(null)
+                      setRenameDraft(rootTreeEntry.name)
+                    },
+                  },
+                  {
+                    id: 'reload-project',
+                    label: t('workbench.reloadProject'),
+                    icon: <ArrowClockwiseIcon size={14} />,
+                    disabled: isLoadingTree || isMutatingTree,
+                    onSelect: onReloadProject ?? onRefreshProject,
+                  },
+                ]
+              : []),
             ...(contextMenu.chatFilePaths.length > 0
               ? [
                   {
@@ -548,13 +614,17 @@ export function FilePanel({
               separatorBefore: true,
               onSelect: () => projectSearch.openPanel(),
             },
-            {
-              id: 'refresh-project',
-              label: t('workbench.refreshFiles'),
-              icon: <ArrowClockwiseIcon size={14} />,
-              disabled: isLoadingTree || isMutatingTree,
-              onSelect: onRefreshProject,
-            },
+            ...(contextMenu.entry.path === ROOT_PATH
+              ? []
+              : [
+                  {
+                    id: 'refresh-project',
+                    label: t('workbench.refreshFiles'),
+                    icon: <ArrowClockwiseIcon size={14} />,
+                    disabled: isLoadingTree || isMutatingTree,
+                    onSelect: onRefreshProject,
+                  },
+                ]),
             ...(onCopyEntries
               ? [
                   {
@@ -609,28 +679,96 @@ export function FilePanel({
                   resolveWorkbenchEntryAbsolutePath(project.rootPath, contextMenu.entry.path)
                 ),
             },
-            {
-              id: 'rename',
-              label: t('workbench.renameEntry'),
-              icon: <PencilSimpleIcon size={14} />,
-              disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
-              separatorBefore: true,
-              onSelect: () => {
-                void treeApiRef.current?.edit(contextMenu.entry.path)
-              },
-            },
-            {
-              id: 'delete',
-              label: t('workbench.deleteEntry'),
-              icon: <TrashIcon size={14} />,
-              disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
-              onSelect: () => {
-                void treeApiRef.current?.delete([contextMenu.entry.path])
-              },
-            },
+            ...(contextMenu.entry.path === ROOT_PATH
+              ? []
+              : [
+                  {
+                    id: 'rename',
+                    label: t('workbench.renameEntry'),
+                    icon: <PencilSimpleIcon size={14} />,
+                    disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
+                    separatorBefore: true,
+                    onSelect: () => {
+                      void treeApiRef.current?.edit(contextMenu.entry.path)
+                    },
+                  },
+                  {
+                    id: 'delete',
+                    label: t('workbench.deleteEntry'),
+                    icon: <TrashIcon size={14} />,
+                    disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
+                    onSelect: () => {
+                      void treeApiRef.current?.delete([contextMenu.entry.path])
+                    },
+                  },
+                ]),
+            ...(contextMenu.entry.path === ROOT_PATH && onOpenProjectTerminal
+              ? [
+                  {
+                    id: 'open-project-terminal',
+                    label: t('workbench.openProjectTerminal'),
+                    icon: <TerminalWindowIcon size={14} />,
+                    separatorBefore: true,
+                    onSelect: onOpenProjectTerminal,
+                  },
+                ]
+              : []),
+            ...(contextMenu.entry.path === ROOT_PATH && onCloseProject
+              ? [
+                  {
+                    id: 'close-project',
+                    label: t('workbench.closeProject'),
+                    icon: <SignOutIcon size={14} />,
+                    separatorBefore: true,
+                    onSelect: onCloseProject,
+                  },
+                ]
+              : []),
           ]}
         />
       )}
+      <Dialog
+        open={renameDraft !== null}
+        onOpenChange={(open) => {
+          if (!open && !renaming) setRenameDraft(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('workbench.renameProject')}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void renameProject()
+            }}
+          >
+            <Input
+              aria-label={t('workbench.renameProject')}
+              autoFocus
+              maxLength={80}
+              value={renameDraft ?? ''}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => setRenameDraft(event.target.value)}
+              disabled={renaming}
+            />
+            {!!renameError && <p role="alert">{renameError}</p>}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={renaming}
+                onClick={() => setRenameDraft(null)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={renaming || !renameDraft?.trim()}>
+                {t('workbench.renameEntry')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </aside>
   )
 }

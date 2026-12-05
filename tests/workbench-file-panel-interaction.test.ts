@@ -23,7 +23,7 @@ test('a folder toggles on one click and opening search does not remount the file
           kernel: { project: { onWorkbenchContentSearchProgress: () => noop } },
         })
         function Harness() {
-          const [expandedPaths, setExpandedPaths] = useState(new Set())
+          const [expandedPaths, setExpandedPaths] = useState(new Set(['.']))
           const [searchQuery, setSearchQuery] = useState('')
           const projectSearch = useWorkbenchProjectSearchPanel({
             onQueryChange: setSearchQuery,
@@ -86,6 +86,12 @@ test('a folder toggles on one click and opening search does not remount the file
       <div id="app"></div>
     `)
     await page.addScriptTag({ content: bundle.outputFiles[0]!.text })
+    const project = page.locator('[data-tree-path="."]')
+    await expect(project).toContainText('Audit')
+    await project.click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'workbench.renameProject' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'workbench.reloadProject' })).toBeVisible()
+    await page.keyboard.press('Escape')
     const arrow = page.locator('[data-tree-path="src"] button[aria-expanded]')
     const file = page.locator('[data-tree-path="src/main.ts"]')
     await expect(arrow).toHaveAttribute('aria-expanded', 'false')

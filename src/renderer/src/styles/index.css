@@ -177,3 +177,8 @@ body {
   --velar-button-hover-background: var(--workbench-accent-solid-hover);
   color: var(--workbench-accent-contrast);
 }
+
+/* Devicon embeds fixed SVG fills. Use the file type color for monochrome marks. */
+svg[data-language-logo="devicon"][data-monochrome="true"] :is(path, circle, polygon) {
+  fill: currentColor;
+}

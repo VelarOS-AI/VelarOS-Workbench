@@ -170,19 +170,13 @@ export function WorkbenchGitBranchMenu({
     const view = menu?.ownerDocument.defaultView
     if (!menu || !details || !row || !panel || !view) return
 
-    const gap =
-      Number.parseFloat(
-        view.getComputedStyle(details).getPropertyValue('--git-branch-submenu-gap')
-      ) || 0
-
     const position = (): void => {
       const origin = menu.getBoundingClientRect()
-      const bounds = panel.getBoundingClientRect()
       const anchor = row.getBoundingClientRect()
       const list = row.closest(`.${styles.gitBranchMenuList}`)?.getBoundingClientRect()
       const { width, height } = details.getBoundingClientRect()
-      const right = bounds.right + gap
-      const left = bounds.left - gap - width
+      const right = anchor.right
+      const left = anchor.left - width
       const maxX = view.innerWidth - width - SubmenuViewportInset
       const x = right <= maxX || left < SubmenuViewportInset ? right : left
       const maxY = view.innerHeight - height - SubmenuViewportInset
@@ -192,7 +186,6 @@ export function WorkbenchGitBranchMenu({
         'data-visible',
         !list || (anchor.bottom > list.top && anchor.top < list.bottom)
       )
-      details.dataset.side = x === left ? 'left' : 'right'
     }
 
     position()

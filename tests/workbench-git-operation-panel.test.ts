@@ -433,7 +433,7 @@ void describe('Workbench Git operation wiring', () => {
     assert.match(toolPanel, /const disabled = operationBlocked \|\| current/u)
     assert.match(
       toolPanel,
-      /const operationBlocked = !!operation \|\| conflictCount > 0 \|\| !!gitOperation\.pending/u
+      /const operationBlocked =\s*!!operation \|\| conflictCount > 0 \|\| !!gitOperation\.pending \|\| resetPending/u
     )
     // 左侧的分支、提交行上的分支标签、提交行本身，都接着右键菜单。
     assert.match(

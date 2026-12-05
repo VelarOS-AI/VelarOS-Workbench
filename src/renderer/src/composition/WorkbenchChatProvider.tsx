@@ -93,6 +93,7 @@ export interface WorkbenchChatSessionGroup {
  */
 export interface WorkbenchChatProjectRuntime {
   readonly projectRoot: Nullable<string>
+  readonly modelSelection?: { readonly provider: string; readonly model: string }
   readonly currentSession: WorkbenchChatSessionSnapshot
   readonly sessions: readonly WorkbenchChatSessionSnapshot[]
   readonly conversationVersion: number

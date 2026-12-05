@@ -81,10 +81,34 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const [openedSessionKey, setOpenedSessionKey] = useState<Nullable<string>>(null)
   const openedSessionKeyRef = useRef<Nullable<string>>(null)
   const didStartSessionRestore = useRef(false)
+  const initialDirectoryLoad = useRef<Promise<boolean> | null>(null)
+  const [initialDirectoryFinished, setInitialDirectoryFinished] = useState(false)
+  const [sessionRestore, setSessionRestore] = useState<
+    | 'restoring'
+    | {
+        completed: number
+        total: number
+      }
+    | null
+  >(null)
   const checkoutSnapshot =
     useRef<Nullable<{ key: string; snapshot: WorkbenchProjectSessionSnapshot }>>(null)
 
   const tree = useWorkbenchTreeController({ activeProject: project })
+  const loadRootDirectory = tree.loadRootDirectory
+  useEffect(() => {
+    const controller = new AbortController()
+    const load = loadRootDirectory(project, controller.signal).catch((error: unknown) => {
+      log.debug('读取工程根目录失败', { error })
+      return false
+    })
+    initialDirectoryLoad.current = load
+    void load.finally(() => {
+      if (!controller.signal.aborted) setInitialDirectoryFinished(true)
+    })
+    return () => controller.abort()
+  }, [loadRootDirectory, project])
+
   const search = useWorkbenchSearchController({ activeProject: project })
   const command = useWorkbenchCommandController({
     activeProject: project,
@@ -380,20 +404,22 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     openedSessionKeyRef.current = null
     setOpenedSessionKey(null)
     setPendingSessionNavigation(null)
-    if (didStartSessionRestore.current) {
-      editor.resetSelectedFile()
-      tree.resetTree()
-    }
-    didStartSessionRestore.current = true
+    setSessionRestore('restoring')
     try {
+      if (!didStartSessionRestore.current) {
+        if (!(await initialDirectoryLoad.current) || signal.aborted) return
+      } else {
+        editor.resetSelectedFile()
+        tree.resetTree()
+        if (!(await tree.loadRootDirectory(project, signal)) || signal.aborted) return
+      }
+      didStartSessionRestore.current = true
       const session = restoreWorkbenchProjectSession(project.id, key)
       sessionCursorByPathRef.current = { ...session?.cursorByPath }
-      const loaded = await tree.loadRootDirectory(project, signal)
-      if (signal.aborted || !loaded) return
       if (session) {
         await Promise.all([
           tree.restoreExpandedPaths(session.expandedPaths, { quiet: true, signal }),
-          editor.restoreEditorSession(session.editorLayout, signal),
+          editor.restoreEditorSession(session.editorLayout, signal, setSessionRestore),
         ])
         if (signal.aborted) return
 
@@ -420,6 +446,8 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
         title: tLatest.current('workbench.openProjectFailed'),
         description: appError.message,
       })
+    } finally {
+      if (!signal.aborted) setSessionRestore(null)
     }
   })
 
@@ -448,6 +476,12 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
 
   const refreshLoadedDirectories = useMemoizedFn(async (): Promise<void> => {
     await tree.refreshLoadedDirectories()
+  })
+
+  const reloadProjectFromDisk = useMemoizedFn(async (): Promise<void> => {
+    editor.refreshOpenFilesFromDisk()
+    await tree.refreshLoadedDirectories()
+    void projectIndex.refreshProjectIndex()
   })
 
   const toggleDirectory = useMemoizedFn(async (path: string): Promise<void> => {
@@ -494,6 +528,9 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     canEditSelectedFile: editor.canEditSelectedFile,
     selectedFileEditMode: editor.selectedFileEditMode,
     isLoadingTree: tree.isLoadingTree,
+    isLoadingProjectDirectory: !initialDirectoryFinished || tree.isLoadingTree,
+    isResolvingProjectSession: !sessionKey && !openedSessionKey,
+    sessionRestore,
     isSavingFile: editor.isSavingFile,
     autosaveFailures: editor.autosaveFailures,
     saveRevision: editor.saveRevision,
@@ -539,6 +576,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     closeProject,
     refreshRootDirectory,
     refreshLoadedDirectories,
+    reloadProjectFromDisk,
     toggleDirectory,
     setDirectoryOpen: tree.setDirectoryOpen,
     openDirectory: tree.openDirectory,

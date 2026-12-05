@@ -58,10 +58,6 @@ export function WorkbenchAiChangesPanel({
   const { t, locale } = useWorkbenchI18n()
   const { rounds, expandedRoundKeys, revealRequest, activeTab, markRoundsSeen } = aiChanges
   const roundElementsRef = useRef(new Map<string, HTMLDivElement>())
-  const fileCount = useMemo(
-    () => rounds.reduce((total, round) => total + round.fileCount, 0),
-    [rounds]
-  )
 
   // 面板开着就算看过了：左侧图标上的新改动提示随之熄灭。
   useEffect(() => {
@@ -77,18 +73,6 @@ export function WorkbenchAiChangesPanel({
 
   return (
     <section className={styles.panel} aria-label={t('workbench.aiChangesTitle')}>
-      <header className={pageStyles.filePanelProjectHeader}>
-        <div className={styles.headerTitle}>
-          <span className={pageStyles.filePanelViewTitle} data-indent="none">
-            {t('workbench.aiChangesTitle')}
-          </span>
-          {rounds.length > 0 && (
-            <span className={pageStyles.panelSubtitle}>
-              {t('workbench.aiChangesSummary', { rounds: rounds.length, files: fileCount })}
-            </span>
-          )}
-        </div>
-      </header>
       {rounds.length === 0 ? (
         <div className={pageStyles.panelEmptyState}>
           <NotePencilIcon size={20} weight="duotone" aria-hidden="true" />

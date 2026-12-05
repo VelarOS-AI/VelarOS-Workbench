@@ -306,14 +306,31 @@ const standaloneWorkbenchHost: WorkbenchHost = {
         toHostResult(await window.velarosWorkbenchGit.getBlame({ ...options, workspaceRoot })),
       getWorkspaceGitLog: async (workspaceRoot, options) =>
         toHostResult(await window.velarosWorkbenchGit.getLog({ workspaceRoot, ...options })),
-      generateWorkspaceGitCommitMessage: async (workspaceRoot, locale, paths) =>
-        toHostResult(
+      generateWorkspaceGitCommitMessage: async (workspaceRoot, locale, paths, options) => {
+        const config = getStandaloneWorkbenchModelConfig()
+        const chatModel = options?.chatModel
+        const model = (
+          config.commitMessageModel ||
+          (chatModel?.provider === config.provider ? chatModel.model : config.model)
+        ).trim()
+        return toHostResult(
           await window.velarosWorkbenchGit.generateCommitMessage({
             workspaceRoot,
             locale,
             paths,
+            staged: options?.staged,
+            modelSelection: model
+              ? {
+                  provider: config.provider,
+                  model,
+                  apiKey: config.apiKey,
+                  baseURL: config.baseURL.trim(),
+                }
+              : undefined,
+            instructions: config.commitMessageInstructions.trim() || undefined,
           })
-        ),
+        )
+      },
       commitWorkspaceGitChanges: async (workspaceRoot, locale, message, paths) =>
         toHostResult(
           await window.velarosWorkbenchGit.commit({

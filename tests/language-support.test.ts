@@ -1748,6 +1748,34 @@ void describe('shared external LSP client', () => {
     }
   })
 
+  void test('C# sources use their nearest named project while loose files keep the solution root', async () => {
+    const workspace = await realpath(await mkdtemp(join(tmpdir(), 'workbench-csharp-roots-')))
+    const core = join(workspace, 'Game', 'Core')
+    const tools = join(workspace, 'Tools')
+    const descriptor = resolveBuiltinWorkbenchLanguageService('cs')!
+    try {
+      await mkdir(join(core, 'Blocks'), { recursive: true })
+      await mkdir(tools)
+      await writeFile(join(workspace, 'Game.sln'), '')
+      await writeFile(join(core, 'Game.Core.csproj'), '')
+      await writeFile(join(tools, 'Tool.CSPROJ'), '')
+      assert.equal(
+        resolveExternalLspRuntimeRoot(workspace, join(core, 'Blocks', 'Brick.cs'), descriptor),
+        core
+      )
+      assert.equal(
+        resolveExternalLspRuntimeRoot(workspace, join(tools, 'Utility.cs'), descriptor),
+        tools
+      )
+      assert.equal(
+        resolveExternalLspRuntimeRoot(workspace, join(workspace, 'Boot.csx'), descriptor),
+        workspace
+      )
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
+  })
+
   void test('isolates nested runtime roots and their file changes inside one workspace', async () => {
     const fixture = fileURLToPath(new URL('./fixtures/fake-lsp.cjs', import.meta.url))
     const fixtureRoot = await realpath(await mkdtemp(join(tmpdir(), 'workbench-nested-lsp-')))

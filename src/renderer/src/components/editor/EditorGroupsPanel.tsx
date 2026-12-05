@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import {
   workbenchEditorFileStateKey,
@@ -79,6 +80,7 @@ export interface WorkbenchEditorGroupsLayoutProps {
 }
 
 interface EditorGroupsPanelProps {
+  tabStrip?: HTMLElement | null
   chrome: TopToolbarProps
   showTopBar?: boolean
   workbenchTheme: WorkbenchThemeId
@@ -106,6 +108,7 @@ interface GroupReports {
 }
 
 export function EditorGroupsPanel({
+  tabStrip,
   chrome,
   showTopBar = true,
   workbenchTheme,
@@ -216,6 +219,7 @@ export function EditorGroupsPanel({
 
     const handle = event.currentTarget
     const panes = [...container.querySelectorAll<HTMLElement>(':scope > [data-editor-group]')]
+    const tabs = tabStrip?.querySelectorAll<HTMLElement>(':scope > [data-editor-tab-group]')
     const width = container.clientWidth
     const startX = event.clientX
     let nextRatio = splitRatio
@@ -231,6 +235,8 @@ export function EditorGroupsPanel({
       )
       panes[0]?.style.setProperty('flex-grow', String(nextRatio))
       panes[1]?.style.setProperty('flex-grow', String(1 - nextRatio))
+      tabs?.[0]?.style.setProperty('flex-grow', String(nextRatio))
+      tabs?.[1]?.style.setProperty('flex-grow', String(1 - nextRatio))
     }
     const end = (): void => {
       handle.removeEventListener('pointermove', move)
@@ -338,6 +344,26 @@ export function EditorGroupsPanel({
               onDragLeave={(event) => handleGroupDragLeave(index, event)}
             >
               <EditorPanel
+                renderTabBar={
+                  tabStrip === undefined
+                    ? undefined
+                    : (bar) =>
+                        tabStrip &&
+                        createPortal(
+                          <div
+                            className={styles.workspaceEditorTabGroup}
+                            data-editor-tab-group={index}
+                            data-focused={isSplit ? index === focusedGroup : undefined}
+                            style={{
+                              flexGrow: isSplit ? (index === 0 ? splitRatio : 1 - splitRatio) : 1,
+                              order: index,
+                            }}
+                          >
+                            {bar}
+                          </div>,
+                          tabStrip
+                        )
+                }
                 chrome={chrome}
                 showTopBar={showTopBar}
                 group={{

@@ -19,12 +19,9 @@ export class WorkbenchProjectRegistry {
   }
 
   public resolve(rootPath: string, legacyProjects: unknown): Promise<WorkbenchProject> {
-    const pending = this.tail.then(async () => {
-      const projects = this.projects ?? (await this.read(legacyProjects))
-      const root = resolve(rootPath)
-      const existing = projects.find((project) => resolve(project.rootPath) === root)
+    return this.update(rootPath, legacyProjects, (existing, root) => {
       const now = Date.now()
-      const project: WorkbenchProject = existing
+      return existing
         ? { ...existing, rootPath: root, lastOpenedAt: now }
         : {
             id: `project-${randomUUID()}`,
@@ -34,6 +31,26 @@ export class WorkbenchProjectRegistry {
             lastOpenedAt: now,
             pinned: false,
           }
+    })
+  }
+
+  public rename(rootPath: string, name: string): Promise<WorkbenchProject> {
+    return this.update(rootPath, [], (existing) => {
+      if (!existing) throw new AppError('NOT_FOUND', 'Workbench project is not registered')
+      return { ...existing, name }
+    })
+  }
+
+  private update(
+    rootPath: string,
+    legacyProjects: unknown,
+    updateProject: (existing: WorkbenchProject | undefined, root: string) => WorkbenchProject
+  ): Promise<WorkbenchProject> {
+    const pending = this.tail.then(async () => {
+      const projects = this.projects ?? (await this.read(legacyProjects))
+      const root = resolve(rootPath)
+      const existing = projects.find((project) => resolve(project.rootPath) === root)
+      const project = updateProject(existing, root)
       const next = existing
         ? projects.map((entry) => (entry.id === existing.id ? project : entry))
         : [...projects, project]

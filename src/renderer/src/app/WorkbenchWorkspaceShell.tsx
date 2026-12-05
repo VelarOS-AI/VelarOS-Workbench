@@ -29,6 +29,7 @@ import { standaloneWorkbenchConversationActionPort } from '../runtime/conversati
 import { standaloneWorkbenchConversationBlockHooks } from '../runtime/conversation/standaloneWorkbenchConversationBlockHooks'
 import { standaloneWorkbenchConversationRenderSlots } from '../runtime/conversation/standaloneWorkbenchConversationRenderSlots'
 import { standaloneWorkbenchChatAdapter } from '../runtime/standaloneWorkbenchChatAdapter'
+import { hydrateStandaloneWorkbenchModelApiKey } from '../runtime/standaloneWorkbenchModelConfig'
 
 import { StandaloneWorkbenchPagePresentation } from './StandaloneWorkbenchPagePresentation'
 import { WorkbenchPageModelProvider } from './WorkbenchPageModelContext'
@@ -107,6 +108,7 @@ export function WorkbenchWorkspaceShell({
   projectHubState,
 }: WorkbenchWorkspaceShellProps): ReactElement {
   const localization = useWorkbenchI18n()
+  useEffect(hydrateStandaloneWorkbenchModelApiKey, [])
   return (
     <ConversationLocalizationProvider value={localization}>
       <ConversationRenderSlotsProvider slots={standaloneWorkbenchConversationRenderSlots}>

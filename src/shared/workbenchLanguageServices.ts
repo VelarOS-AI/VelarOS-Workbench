@@ -63,6 +63,8 @@ export interface WorkbenchLanguageServiceDescriptor {
   projectNodePackageBin?: string
   /** Files that establish the nearest runtime root for a document inside a workspace. */
   projectRootMarkers?: readonly string[]
+  /** Project files whose names vary, such as MSBuild projects. */
+  projectRootFileExtensions?: readonly string[]
   /** Toolchains that need a clean project load to pick up a change in source membership. */
   reloadOnSourceRemoval?: boolean
   /** Project metadata whose edits require a clean load even when the runtime root is unchanged. */
@@ -192,8 +194,9 @@ const BuiltinLanguageServices: WorkbenchLanguageServiceDescriptor[] = [
     command: 'csharp-ls',
     documentLanguageId: 'csharp',
     initializeTimeoutMs: 90_000,
+    projectRootFileExtensions: ['csproj'],
     reloadOnSourceRemoval: true,
-    reloadOnProjectFileExtensions: ['sln', 'slnx', 'csproj', 'props', 'targets'],
+    reloadOnProjectFileExtensions: ['sln', 'slnx', 'slnf', 'csproj', 'props', 'targets'],
     ignoredWatchDirectories: ['bin', 'obj', '.vs'],
   },
   {

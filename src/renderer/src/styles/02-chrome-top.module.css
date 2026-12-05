@@ -406,8 +406,6 @@
 }
 
 .gitBranchMenuDetails {
-  --git-branch-submenu-gap: 4px;
-
   position: absolute;
   z-index: 1;
   width: max-content;
@@ -418,17 +416,6 @@
   border-radius: var(--ui-radius-control);
   background: var(--workbench-surface);
   box-shadow: var(--shadow-lg);
-}
-
-.gitBranchMenuDetails::before {
-  position: absolute;
-  inset: 0 100% 0 auto;
-  width: calc(var(--git-branch-submenu-gap) + 1px);
-  content: "";
-}
-
-.gitBranchMenuDetails[data-side="left"]::before {
-  inset-inline: 100% auto;
 }
 
 .gitBranchMenuDetails[data-visible] {

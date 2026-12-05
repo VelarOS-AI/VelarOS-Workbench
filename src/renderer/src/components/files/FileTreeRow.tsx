@@ -92,7 +92,6 @@ export const FileTreeRow = memo(function FileTreeRow({
   const inputRef = useRef<HTMLInputElement>(null)
   const entry = node.data.entry
   const canExpandDirectory = entry.type === 'directory' && entry.hasChildren
-  const showExpandDisclosure = canExpandDirectory && !isWorkbenchTreeRoot(entry)
   const expanded = canExpandDirectory && node.isOpen
   const gitDecoration = gitDecorations.get(entry.path)
   const isGitIgnored = !!entry.gitIgnored
@@ -161,7 +160,7 @@ export const FileTreeRow = memo(function FileTreeRow({
     >
       {entry.type === 'directory' ? (
         <>
-          {showExpandDisclosure ? (
+          {canExpandDirectory ? (
             <button
               type="button"
               className={styles.treeDisclosureButton}

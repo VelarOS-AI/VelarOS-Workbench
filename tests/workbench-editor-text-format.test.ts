@@ -209,9 +209,12 @@ void describe('Workbench editor text format', () => {
     // 从磁盘读来的预览标签带着格式保存；本地历史取回的正文先统一成 LF。
     assert.match(
       lightWindow,
-      /bridge\.save\(\{\s*content,\s*encoding: file\.encoding,\s*eol: file\.eol,/u
+      /bridge\.save\(\{\s*id,\s*content: requested\.content,\s*\.\.\.resolveWorkbenchTabTextFormat\(requested\),/u
     )
-    assert.match(lightWindow, /buildLightTabFromReadFile\(\{\s*\.\.\.file,\s*content\s*\}\)/u)
+    assert.match(
+      lightWindow,
+      /buildLightTabFromReadFile\(\{\s*\.\.\.file,\s*content: tab\.content\s*\}\)/u
+    )
     assert.match(
       lightEditor,
       /encoding: toOptional\(tab\.encoding\),\n\s*eol: toOptional\(tab\.eol\),/u
@@ -228,7 +231,7 @@ void describe('Workbench editor text format', () => {
     // 与 VS Code 同序：行列、缩进、编码、换行符。
     assert.match(
       statusBar,
-      /<StatusBarCursor store=\{cursorStore\} \/>\n\s*\{!!indentation && \(\n\s*<StatusBarIndentation[\s\S]*?\/>\n\s*\)\}\n\s*\{!!textFormat && <StatusBarTextFormat/u
+      /<StatusBarCursor store=\{cursorStore\} \/>\}\n\s*\{!!indentation && \(\n\s*<StatusBarIndentation[\s\S]*?\/>\n\s*\)\}\n\s*\{!!textFormat && <StatusBarTextFormat/u
     )
     assert.match(
       statusBar,

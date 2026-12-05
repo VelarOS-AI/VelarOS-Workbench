@@ -12,6 +12,7 @@ import { highlightTree, type Tag, tags } from '@lezer/highlight'
 import { expect, test } from 'bun:test'
 
 import { resolveWorkbenchOfflineCodeCompletion } from '../src/renderer/src/models/editor/workbenchCodeMirrorCompletions'
+import { isWorkbenchCodeDefinitionToken } from '../src/renderer/src/models/editor/workbenchCodeMirrorDefinitionHover'
 import { resolveWorkbenchCodeMirrorLanguage } from '../src/renderer/src/models/editor/workbenchCodeMirrorLanguage'
 import {
   getWorkbenchCodeMirrorTheme,
@@ -54,6 +55,36 @@ function expectHighlights(state: EditorState, examples: Record<string, Tag>): vo
     expect(ranges.find(({ from, to }) => from <= offset && to > offset)?.classes, text).toBe(style)
   }
 }
+
+test('modifier navigation distinguishes keywords and literals from real symbols', () => {
+  const csharp = editorState(
+    'Example.cs',
+    'class Example { string Format(string input) { var @string = "Example"; return input; } }'
+  )
+  const typescript = editorState(
+    'example.ts',
+    'const example: { string: string } = { string: "Example" }; example.string // Example'
+  )
+  const check = (state: EditorState, text: string, offset: number, expected: boolean): void => {
+    const from = state.doc.toString().indexOf(text, offset)
+    expect(from).toBeGreaterThanOrEqual(0)
+    expect(isWorkbenchCodeDefinitionToken(state, { from, to: from + text.length })).toBe(expected)
+  }
+  check(csharp, 'class', 0, false)
+  check(csharp, 'string', 0, false)
+  check(csharp, 'string', csharp.doc.toString().indexOf('@string'), true)
+  check(csharp, 'Example', csharp.doc.toString().indexOf('"Example"'), false)
+  check(csharp, 'Format', 0, true)
+  check(typescript, 'string', 0, true)
+  check(
+    typescript,
+    'string',
+    typescript.doc.toString().indexOf('string:') + 'string:'.length,
+    false
+  )
+  check(typescript, 'string', typescript.doc.toString().indexOf('example.string'), true)
+  check(typescript, 'Example', typescript.doc.toString().indexOf('//'), false)
+})
 
 test('C# syntax distinguishes classes, properties, functions, attributes and interpolation', () => {
   const state = editorState(

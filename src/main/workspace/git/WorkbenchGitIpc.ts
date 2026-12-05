@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 
 import { isBoolean, isNumber, isString, isTrue, optionalWhen } from '@velaros-ai/velaros/core'
+import type { ModelRuntimeCompositionApi } from '@velaros-ai/velaros/model'
 
 import { isWorkbenchTextEncoding, isWorkbenchTextEol } from '@shared/workbenchTextFormat'
 
@@ -30,17 +31,23 @@ import {
   type WorkbenchGitStashRequest,
   type WorkbenchGitSwitchBranchRequest,
 } from '../../../shared/workbenchGit'
+import { getWorkbenchSystemLanguage } from '../../i18n/workbenchMainLocale'
 import type { WorkbenchWindowManager } from '../../projects/WorkbenchWindowManager'
-import { callWithEnvelope, hasStringFields, invalidRequest } from '../ipcBoundary'
+import { callWithEnvelope, hasStringFields, invalidRequest, isRecord } from '../ipcBoundary'
 
 import type { WorkbenchChatRunChangeStore } from './WorkbenchChatRunChanges'
+import {
+  canGenerateWorkbenchCommitMessage,
+  generateWorkbenchCommitMessage,
+} from './WorkbenchCommitMessageGenerator'
 import type { WorkbenchGitService } from './WorkbenchGitService'
 
 export function registerWorkbenchGitIpc(
   service: WorkbenchGitService,
   runChanges: WorkbenchChatRunChangeStore,
   refreshEnvironment: () => Promise<unknown>,
-  windowManager?: Pick<WorkbenchWindowManager, 'assertProjectForWebContents'>
+  windowManager?: Pick<WorkbenchWindowManager, 'assertProjectForWebContents'>,
+  getModelComposition?: () => Promise<ModelRuntimeCompositionApi>
 ): void {
   let environmentReload: Promise<void> | undefined
   ipcMain.handle(WorkbenchGitChannels.reloadEnvironment, () =>
@@ -99,10 +106,35 @@ export function registerWorkbenchGitIpc(
       return service.getLog(workspaceRoot, options)
     })
   )
-  ipcMain.handle(WorkbenchGitChannels.generateCommitMessage, (_event, input: unknown) =>
+  ipcMain.handle(WorkbenchGitChannels.generateCommitMessage, (event, input: unknown) =>
     callWithEnvelope(() => {
       const request = parseCommitMessage(input)
-      return service.generateCommitMessage(request.workspaceRoot, request.locale, request.paths)
+      const { workspaceRoot, modelSelection, paths, staged, instructions = '' } = request
+      const systemLanguage = getWorkbenchSystemLanguage()
+      const simplifiedChinese = /^zh(?:-Hans(?:-|$)|-(?:CN|SG)$|$)/iu.test(systemLanguage)
+      const fallbackSupported = simplifiedChinese || /^en(?:-|$)/iu.test(systemLanguage)
+      const useModel =
+        modelSelection && getModelComposition && canGenerateWorkbenchCommitMessage(modelSelection)
+      if (useModel) windowManager?.assertProjectForWebContents(event.sender, workspaceRoot)
+      return service.generateCommitMessage(
+        workspaceRoot,
+        simplifiedChinese ? 'zh-CN' : 'en-US',
+        paths,
+        {
+          staged,
+          useLocalDraft: !instructions && fallbackSupported,
+          generate: useModel
+            ? (context) =>
+                generateWorkbenchCommitMessage(
+                  getModelComposition,
+                  modelSelection,
+                  systemLanguage,
+                  instructions,
+                  context
+                )
+            : undefined,
+        }
+      )
     })
   )
   ipcMain.handle(WorkbenchGitChannels.commit, (_event, input: unknown) =>
@@ -259,7 +291,9 @@ function parseLog(input: unknown): WorkbenchGitLogRequest {
   }
 }
 
-function parseCommitMessage(input: unknown): WorkbenchGitCommitMessageRequest {
+function parseCommitScope(
+  input: unknown
+): Pick<WorkbenchGitCommitRequest, 'workspaceRoot' | 'locale' | 'paths'> {
   const root = parseRoot(input)
   const record = input as Record<string, unknown>
   const locale = record['locale']
@@ -277,8 +311,42 @@ function parseCommitMessage(input: unknown): WorkbenchGitCommitMessageRequest {
   }
 }
 
+function parseCommitMessage(input: unknown): WorkbenchGitCommitMessageRequest {
+  const scope = parseCommitScope(input)
+  const record = input as Record<string, unknown>
+  const staged = record['staged']
+  const instructions = record['instructions']
+  const model = record['modelSelection']
+  if (staged !== undefined && typeof staged !== 'boolean') return invalidRequest()
+  if (staged && scope.paths !== undefined) return invalidRequest()
+  if (instructions !== undefined && typeof instructions !== 'string') return invalidRequest()
+  if (
+    model !== undefined &&
+    (!isRecord(model) ||
+      typeof model.provider !== 'string' ||
+      !model.provider.trim() ||
+      typeof model.model !== 'string' ||
+      !model.model.trim() ||
+      (model.apiKey !== undefined && typeof model.apiKey !== 'string') ||
+      (model.baseURL !== undefined && typeof model.baseURL !== 'string'))
+  )
+    return invalidRequest()
+  const modelSelection = model as WorkbenchGitCommitMessageRequest['modelSelection']
+  return {
+    ...scope,
+    staged,
+    instructions: instructions?.trim(),
+    modelSelection: modelSelection && {
+      provider: modelSelection.provider,
+      model: modelSelection.model,
+      apiKey: modelSelection.apiKey,
+      baseURL: modelSelection.baseURL,
+    },
+  }
+}
+
 function parseCommit(input: unknown): WorkbenchGitCommitRequest {
-  const request = parseCommitMessage(input)
+  const request = parseCommitScope(input)
   const record = input as Record<string, unknown>
   const message = record['message']
   const staged = record['staged']

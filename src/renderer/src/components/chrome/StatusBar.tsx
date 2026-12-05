@@ -26,9 +26,10 @@ import {
 import styles from '../../styles/workbenchPageStyles'
 import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
 import { WorkbenchUpdateProgress } from '../WorkbenchUpdateProgress'
+import { WorkbenchLoadingStatus } from './WorkbenchLoadingStatus'
 
 interface StatusBarProps {
-  projectName: string
+  projectName?: string
   selectedFilePath: Nullable<string>
   cursorStore: WorkbenchEditorCursorStore
   hasUnsavedChanges: boolean
@@ -36,7 +37,10 @@ interface StatusBarProps {
   readOnly?: boolean
   isSavingFile: boolean
   openFileCount: number
-  commandStatusLabel: string
+  commandStatusLabel?: string
+  showUpdateProgress?: boolean
+  showCursor?: boolean
+  projectLoading?: { label: string; progress?: { completed: number; total: number } }
   isIndexingProject?: boolean
   projectIndexProgress?: Nullable<WorkbenchProjectIndexProgress>
   /** 当前文本文件的编码与换行符；图片、差异、预览等标签不显示。 */
@@ -84,6 +88,9 @@ export function StatusBar({
   isSavingFile,
   openFileCount,
   commandStatusLabel,
+  showUpdateProgress = true,
+  showCursor = true,
+  projectLoading,
   isIndexingProject = false,
   projectIndexProgress = null,
   textFormat = null,
@@ -111,16 +118,23 @@ export function StatusBar({
   return (
     <footer className={styles.statusBar}>
       {selectedFilePath ? (
-        <div className={styles.statusPathTrail} title={`${projectName}/${selectedFilePath}`}>
-          <Text truncate tone="caption" className={styles.statusPathSegment}>
-            {projectName}
-          </Text>
+        <div
+          className={styles.statusPathTrail}
+          title={projectName ? `${projectName}/${selectedFilePath}` : selectedFilePath}
+        >
+          {projectName && (
+            <Text truncate tone="caption" className={styles.statusPathSegment}>
+              {projectName}
+            </Text>
+          )}
           {pathSegments.map((segment, index) => {
             const isFile = index === pathSegments.length - 1
 
             return (
               <span key={`${index}:${segment}`} className={styles.statusPathPart}>
-                <CaretRightIcon size={11} className={styles.statusPathSeparator} />
+                {(index > 0 || !!projectName) && (
+                  <CaretRightIcon size={11} className={styles.statusPathSeparator} />
+                )}
                 <Text
                   truncate
                   tone="caption"
@@ -149,7 +163,7 @@ export function StatusBar({
           {formatWorkbenchEditorVimMode(vimMode)}
         </Text>
       )}
-      <StatusBarCursor store={cursorStore} />
+      {showCursor && <StatusBarCursor store={cursorStore} />}
       {!!indentation && (
         <StatusBarIndentation
           indentation={indentation}
@@ -173,25 +187,32 @@ export function StatusBar({
         </Text>
       )}
       <span className={styles.statusBarSpacer} />
-      {isIndexingProject && (
-        <div className={styles.statusBarProjectIndex} title={indexProgressLabel}>
-          <Text tone="caption">{indexProgressLabel}</Text>
-          <progress
-            className={styles.statusBarProjectIndexTrack}
-            max={projectIndexProgress?.totalFiles ?? 1}
-            value={projectIndexProgress?.scannedFiles}
-            aria-label={indexingLabel}
-            aria-valuetext={projectIndexProgress ? indexProgressLabel : undefined}
+      {projectLoading ? (
+        <WorkbenchLoadingStatus {...projectLoading} />
+      ) : (
+        isIndexingProject && (
+          <WorkbenchLoadingStatus
+            label={indexProgressLabel}
+            progress={
+              projectIndexProgress
+                ? {
+                    completed: projectIndexProgress.scannedFiles,
+                    total: projectIndexProgress.totalFiles,
+                  }
+                : undefined
+            }
           />
-        </div>
+        )
       )}
-      <WorkbenchUpdateProgress />
+      {showUpdateProgress && <WorkbenchUpdateProgress />}
       <Text truncate tone="caption" className={styles.statusBarItem}>
         {t('workbench.openFileCount', { count: openFileCount })}
       </Text>
-      <Text truncate tone="caption" className={styles.statusBarItem}>
-        {commandStatusLabel}
-      </Text>
+      {commandStatusLabel !== undefined && (
+        <Text truncate tone="caption" className={styles.statusBarItem}>
+          {commandStatusLabel}
+        </Text>
+      )}
     </footer>
   )
 }

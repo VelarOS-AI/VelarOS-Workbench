@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -474,7 +474,24 @@ function hasProjectRootMarker(
   workspaceRoot: string,
   descriptor: WorkbenchLanguageServiceDescriptor
 ): boolean {
-  for (const marker of descriptor.projectRootMarkers ?? []) {
+  const markers = [...(descriptor.projectRootMarkers ?? [])]
+  if (descriptor.projectRootFileExtensions?.length) {
+    try {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (
+          (entry.isFile() || entry.isSymbolicLink()) &&
+          descriptor.projectRootFileExtensions.some((extension) =>
+            entry.name.toLowerCase().endsWith(`.${extension}`)
+          )
+        )
+          markers.push(entry.name)
+      }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error
+    }
+  }
+  for (const marker of markers) {
     const markerPath = join(directory, marker)
     if (!existsSync(markerPath)) continue
     if (!isExistingPathInside(workspaceRoot, markerPath))
@@ -895,15 +912,18 @@ export class ExternalLspClient {
     const { uri } = await this.synchronize(path, content)
     const params = { textDocument: { uri }, position }
     const definition = this.serverCapabilities['definitionProvider']
-    const [hover, definitions] = await Promise.all([
-      this.request('textDocument/hover', params, signal),
-      definition
-        ? this.request('textDocument/definition', params, signal, HoverDefinitionTimeoutMs)
+    const hover = objectValue(
+      await this.request('textDocument/hover', params, signal)
+    ) as Nullable<ExternalLspHover>
+    // On a cold server hover can wait for project loading. Start the short preview
+    // deadline after hover responds so that loading does not consume it.
+    const definitions =
+      hover && definition
+        ? await this.request('textDocument/definition', params, signal, HoverDefinitionTimeoutMs)
             .then(normalizeLocations)
             .catch(() => [])
-        : [],
-    ])
-    return { hover: objectValue(hover) as Nullable<ExternalLspHover>, definitions }
+        : []
+    return { hover, definitions }
   }
 
   public async definition(
@@ -1876,10 +1896,23 @@ export class ExternalLspManager {
   }
 
   public async filesChanged(workspaceRoot: string, paths: readonly string[]): Promise<void> {
-    await this.reconcileOwnership(canonicalPath(workspaceRoot))
+    const boundary = canonicalPath(workspaceRoot)
+    await this.reconcileOwnership(boundary)
     const changes = new Map<ExternalLspClient, Set<string>>()
     for (const path of paths) {
-      for (const managed of this.closestClientsForPath(workspaceRoot, path)) {
+      if (!isPathInsideRoot(boundary, canonicalPath(path))) continue
+      const extension = path.split('.').at(-1)?.toLowerCase() ?? ''
+      const destinations = new Set(this.closestClientsForPath(boundary, path))
+      // MSBuild imports and project references can sit outside the selected project's folder.
+      for (const managed of this.clients.values()) {
+        if (
+          managed.workspaceRoot === boundary &&
+          managed.descriptor.projectRootFileExtensions &&
+          managed.descriptor.reloadOnProjectFileExtensions?.includes(extension)
+        )
+          destinations.add(managed)
+      }
+      for (const managed of destinations) {
         const { client, descriptor } = managed
         if (!managed.fingerprint) continue
         const parentFolders = relative(managed.runtimeRoot, path).split(/[/\\]/u).slice(0, -1)
@@ -1889,7 +1922,6 @@ export class ExternalLspManager {
           )
         )
           continue
-        const extension = path.split('.').at(-1)?.toLowerCase() ?? ''
         if (
           descriptor.reloadOnProjectFileExtensions?.includes(extension) ||
           (descriptor.reloadOnSourceRemoval && client.accepts(path) && !existsSync(path))

@@ -1,5 +1,4 @@
 import {
-  AtomIcon,
   BracketsCurlyIcon,
   FileArchiveIcon,
   FileAudioIcon,
@@ -32,6 +31,7 @@ import {
   getWorkbenchJetBrainsFileIcon,
   getWorkbenchJetBrainsIcon,
 } from '@renderer/models/workbenchJetBrainsIcons'
+import ReactOriginal from 'devicons-react/icons/ReactOriginal'
 import type { ReactElement } from 'react'
 
 import type { LooseOptional } from '@velaros-ai/ui/utility-types'
@@ -53,8 +53,6 @@ const BuiltinFileIcons: Partial<Record<WorkbenchBuiltinFilePresentationVariant, 
   gitignore: ProhibitIcon,
   image: FileImageIcon,
   json: BracketsCurlyIcon,
-  jsx: AtomIcon,
-  tsx: AtomIcon,
   less: FileCssIcon,
   lock: FileLockIcon,
   markdown: FileMdIcon,
@@ -128,6 +126,22 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
   const transform = mirrored
     ? [style?.transform, 'scaleX(-1)'].filter(Boolean).join(' ')
     : style?.transform
+  if (!presentation.icon && (builtinVariant === 'jsx' || builtinVariant === 'tsx'))
+    return (
+      <ReactOriginal
+        {...iconProps}
+        data-file-icon-kind={builtinVariant}
+        data-language-logo="devicon"
+        data-monochrome={builtinVariant === 'tsx' || undefined}
+        data-file-icon-transformed={!!transform || undefined}
+        size={size}
+        color={iconColor}
+        aria-label={iconProps['aria-label'] ?? alt}
+        aria-hidden={iconProps['aria-hidden'] ?? (!iconProps['aria-label'] && !alt)}
+        style={{ ...style, fill: iconColor, color: iconColor, transform }}
+      />
+    )
+
   const asset = presentation.icon
     ? null
     : getWorkbenchJetBrainsFileIcon(fileName ?? '', presentation.variant)

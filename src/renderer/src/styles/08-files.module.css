@@ -41,6 +41,11 @@
   -webkit-app-region: drag;
 }
 
+.workspaceProjectToolbar {
+  padding-left: 0;
+  border-bottom: 0;
+}
+
 .filePanelViewTitle {
   flex: 1;
   padding-inline-start: calc(
@@ -48,10 +53,6 @@
     var(--file-panel-header-project-badge-size) +
     var(--file-panel-header-control-gap)
   );
-}
-
-.filePanelViewTitle[data-indent="none"] {
-  padding-inline-start: 0;
 }
 
 .filePanelViewTitle,
@@ -67,7 +68,8 @@
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  align-items: center;
+  align-self: stretch;
+  align-items: stretch;
   -webkit-app-region: no-drag;
 }
 
@@ -77,22 +79,20 @@
   flex: 0 1 auto;
 }
 
-.projectControlAnchor {
-  max-width: min(176px, 60%);
-}
-
+.projectControlAnchor,
 .gitBranchControlAnchor {
-  max-width: min(148px, 52%);
+  max-width: 100%;
 }
 
 .filePanelPickerAnchor > .filePanelPickerButton {
   width: 100%;
   min-width: 0;
-  height: 32px;
+  height: 100%;
   justify-content: flex-start;
   gap: var(--file-panel-header-control-gap);
   padding: 0 var(--file-panel-header-control-padding);
   border: 0;
+  border-radius: 0;
   color: var(--workbench-text);
   font-size: 12px;
 }
@@ -108,6 +108,7 @@
 }
 
 .filePanelPickerButton > svg {
+  flex: none;
   color: var(--workbench-text-muted);
 }
 
@@ -871,6 +872,11 @@
   padding: 4px;
 }
 
+.workbenchContextMenu[data-fit-content="true"] {
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
 .workbenchContextMenu[data-compact="true"] .workbenchContextMenuItem {
   min-height: 28px;
   padding-inline: 7px;
@@ -894,6 +900,7 @@
 }
 
 .workbenchContextMenuItem:hover,
+.workbenchContextMenuItem[aria-expanded="true"],
 .workbenchContextMenuItem:focus-visible {
   outline: none;
   background: var(--workbench-hover);

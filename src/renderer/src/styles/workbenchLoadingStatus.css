@@ -1,0 +1,52 @@
+.workbench-loading-status {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.workbench-loading-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workbench-loading-status > progress {
+  width: 60px;
+  height: 3px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 3px;
+  accent-color: var(--workbench-accent-solid, var(--primary));
+}
+
+.workbench-loading-status > progress:indeterminate::-webkit-progress-bar {
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--workbench-accent-solid, var(--primary)) 35%,
+      transparent 70%
+    )
+    0 / 200% 100% var(--border);
+  animation: workbench-loading-status-slide 1.35s linear infinite;
+}
+
+@keyframes workbench-loading-status-slide {
+  from {
+    background-position-x: 100%;
+  }
+  to {
+    background-position-x: -100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-loading-status > progress:indeterminate::-webkit-progress-bar {
+    animation: none;
+  }
+}

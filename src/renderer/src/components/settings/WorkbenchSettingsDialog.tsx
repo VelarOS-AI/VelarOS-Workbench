@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -58,6 +59,7 @@ import {
   selectStandaloneWorkbenchModel,
   selectStandaloneWorkbenchModelProvider,
   StandaloneWorkbenchCompletionDisabledOptionValue,
+  StandaloneWorkbenchFollowChatOptionValue,
   type StandaloneWorkbenchModelConfig,
   updateStandaloneWorkbenchModelConfig,
   useStandaloneWorkbenchModelConfig,
@@ -72,6 +74,7 @@ import { Title } from '@velaros-ai/ui/primitives/display/Title'
 import { Input } from '@velaros-ai/ui/primitives/forms/Input'
 import { Select } from '@velaros-ai/ui/primitives/forms/Select'
 import { Switch } from '@velaros-ai/ui/primitives/forms/Switch'
+import { Textarea } from '@velaros-ai/ui/primitives/forms/Textarea'
 import { BubbleTooltip } from '@velaros-ai/ui/primitives/overlays/Tooltip'
 import { Log } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
@@ -294,13 +297,20 @@ export function WorkbenchSettingsDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const modelOptions = createStandaloneWorkbenchProviderModelOptions(
     activeProviderModelCatalog?.models ?? [],
-    [modelConfig.model, modelConfig.completionModel],
+    [modelConfig.model, modelConfig.completionModel, modelConfig.commitMessageModel],
     !selectedManagedProvider
   )
   const completionModelOptions = [
     {
       value: StandaloneWorkbenchCompletionDisabledOptionValue,
       label: t('workbench.settingsAiCompletionModelNone'),
+    },
+    ...modelOptions,
+  ]
+  const commitMessageModelOptions = [
+    {
+      value: StandaloneWorkbenchFollowChatOptionValue,
+      label: t('workbench.settingsCommitMessageFollowChat'),
     },
     ...modelOptions,
   ]
@@ -480,10 +490,14 @@ export function WorkbenchSettingsDialog({
     if (modelConfig.completionModel && !available.has(modelConfig.completionModel)) {
       patch.completionModel = fallback
     }
+    if (modelConfig.commitMessageModel && !available.has(modelConfig.commitMessageModel)) {
+      patch.commitMessageModel = ''
+    }
     if (Object.keys(patch).length > 0) updateStandaloneWorkbenchModelConfig(patch)
   }, [
     activeProviderModelCatalog,
     modelConfig.completionModel,
+    modelConfig.commitMessageModel,
     modelConfig.model,
     modelConfig.provider,
     selectedManagedProvider,
@@ -956,6 +970,63 @@ export function WorkbenchSettingsDialog({
             }}
           />
         </SettingRow>
+        {(modelProviderPreset.baseURLConfigurable || !modelProviderPreset.apiKeyOptional) &&
+          managedSelectionVisible && (
+            <Fragment key={modelConfig.provider}>
+              {modelProviderPreset.baseURLConfigurable && (
+                <SettingRow
+                  title={t('workbench.settingsModelBaseUrl')}
+                  description={t('workbench.settingsModelBaseUrlDescription')}
+                >
+                  <Input
+                    size="sm"
+                    type="url"
+                    autoComplete="url"
+                    spellCheck={false}
+                    value={modelBaseURLDraft}
+                    placeholder={t('workbench.settingsModelBaseUrlPlaceholder')}
+                    onChange={(event) => setModelBaseURLDraft(event.currentTarget.value)}
+                    onBlur={commitModelBaseURLDraft}
+                    onKeyDown={handleModelConnectionDraftKeyDown}
+                  />
+                </SettingRow>
+              )}
+              <SettingRow
+                title={t('workbench.settingsModelApiKey')}
+                description={t('workbench.settingsModelApiKeyDescription')}
+              >
+                <div className={styles.workbenchSettingsModelKeyControl}>
+                  <Input
+                    size="sm"
+                    type="password"
+                    autoComplete="off"
+                    value={modelApiKeyDraft}
+                    disabled={isVerifyingModelKey}
+                    placeholder={t('workbench.settingsModelApiKeyPlaceholder')}
+                    onChange={(event) => setModelApiKeyDraft(event.currentTarget.value)}
+                    onBlur={commitModelApiKeyDraft}
+                    onKeyDown={handleModelConnectionDraftKeyDown}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      isVerifyingModelKey ||
+                      !modelApiKeyDraft.trim() ||
+                      (modelProviderPreset.baseURLConfigurable && !modelBaseURLDraft.trim())
+                    }
+                    onClick={() => void verifyModelApiKey()}
+                  >
+                    {t(
+                      isVerifyingModelKey
+                        ? 'workbench.settingsModelKeyVerifying'
+                        : 'workbench.settingsTavilyVerify'
+                    )}
+                  </Button>
+                </div>
+              </SettingRow>
+            </Fragment>
+          )}
         {managedCatalogError && (
           <div className={styles.workbenchSettingsModelFeedback} role="status">
             <span>
@@ -1019,70 +1090,38 @@ export function WorkbenchSettingsDialog({
                 }
               />
             </SettingRow>
+            <SettingRow title={t('workbench.settingsCommitMessageModel')}>
+              <Select
+                size="sm"
+                className={styles.workbenchSettingsSelectTrigger}
+                value={modelConfig.commitMessageModel || StandaloneWorkbenchFollowChatOptionValue}
+                options={commitMessageModelOptions}
+                disabled={selectedManagedProviderDisabled}
+                searchable={commitMessageModelOptions.length > 12}
+                searchPlaceholder={t('workbench.settingsModelSearchPlaceholder')}
+                emptyMessage={t('workbench.settingsModelSearchEmpty')}
+                onChange={(model) =>
+                  updateStandaloneWorkbenchModelConfig({
+                    commitMessageModel:
+                      model === StandaloneWorkbenchFollowChatOptionValue ? '' : model,
+                  })
+                }
+              />
+            </SettingRow>
           </>
         )}
-        {(modelProviderPreset.baseURLConfigurable || !modelProviderPreset.apiKeyOptional) &&
-          managedSelectionVisible && (
-            <SettingsDisclosure
-              key={modelConfig.provider}
-              title={t('workbench.settingsConnection')}
-              description={t('workbench.settingsConnectionDescription')}
-              defaultOpen={modelProviderPreset.baseURLConfigurable || !modelConfig.apiKey.trim()}
-            >
-              {modelProviderPreset.baseURLConfigurable && (
-                <SettingRow
-                  title={t('workbench.settingsModelBaseUrl')}
-                  description={t('workbench.settingsModelBaseUrlDescription')}
-                >
-                  <Input
-                    size="sm"
-                    type="url"
-                    autoComplete="url"
-                    spellCheck={false}
-                    value={modelBaseURLDraft}
-                    placeholder={t('workbench.settingsModelBaseUrlPlaceholder')}
-                    onChange={(event) => setModelBaseURLDraft(event.currentTarget.value)}
-                    onBlur={commitModelBaseURLDraft}
-                    onKeyDown={handleModelConnectionDraftKeyDown}
-                  />
-                </SettingRow>
-              )}
-              <SettingRow
-                title={t('workbench.settingsModelApiKey')}
-                description={t('workbench.settingsModelApiKeyDescription')}
-              >
-                <div className={styles.workbenchSettingsModelKeyControl}>
-                  <Input
-                    size="sm"
-                    type="password"
-                    autoComplete="off"
-                    value={modelApiKeyDraft}
-                    disabled={isVerifyingModelKey}
-                    placeholder={t('workbench.settingsModelApiKeyPlaceholder')}
-                    onChange={(event) => setModelApiKeyDraft(event.currentTarget.value)}
-                    onBlur={commitModelApiKeyDraft}
-                    onKeyDown={handleModelConnectionDraftKeyDown}
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                      isVerifyingModelKey ||
-                      !modelApiKeyDraft.trim() ||
-                      (modelProviderPreset.baseURLConfigurable && !modelBaseURLDraft.trim())
-                    }
-                    onClick={() => void verifyModelApiKey()}
-                  >
-                    {t(
-                      isVerifyingModelKey
-                        ? 'workbench.settingsModelKeyVerifying'
-                        : 'workbench.settingsTavilyVerify'
-                    )}
-                  </Button>
-                </div>
-              </SettingRow>
-            </SettingsDisclosure>
-          )}
+        <SettingRow title={t('workbench.settingsCommitMessageInstructions')}>
+          <Textarea
+            className={styles.workbenchSettingsCommitMessageInstructions}
+            rows={3}
+            value={modelConfig.commitMessageInstructions}
+            onChange={(event) =>
+              updateStandaloneWorkbenchModelConfig({
+                commitMessageInstructions: event.currentTarget.value,
+              })
+            }
+          />
+        </SettingRow>
       </div>
     )
   }

@@ -4,7 +4,6 @@ import {
   type FileTreeNodeData,
   isUnresolvedTreeSymlink,
 } from '@renderer/models/files/fileTree.model'
-import { isWorkbenchTreeRoot, ROOT_PATH } from '@renderer/models/shared/workbenchUtils'
 import type { NodeApi, TreeApi } from 'react-arborist'
 
 import { toNullable } from '@velaros-ai/velaros/core'
@@ -133,10 +132,6 @@ export function useFileTreeActions({
     }
 
     if (node.data.entry.type === 'directory') {
-      if (isWorkbenchTreeRoot(node.data.entry)) {
-        onSelectEntryPathLatest.current(ROOT_PATH)
-        return
-      }
       node.toggle()
       return
     }
@@ -154,16 +149,6 @@ export function useFileTreeActions({
     const tree = treeRef.current
     const node = tree?.get(id)
     if (!node || node.data.entry.type !== 'directory') return
-
-    if (id === ROOT_PATH && !node.isOpen) {
-      syncingOpenStateRef.current = true
-      try {
-        tree?.open(ROOT_PATH)
-      } finally {
-        syncingOpenStateRef.current = false
-      }
-      return
-    }
 
     onSetDirectoryOpenLatest.current(id, node.isOpen)
   })

@@ -1007,7 +1007,11 @@ function readStandaloneProjectRuntimeView(projectRoot: string): StandaloneProjec
   const key = stateKey(projectRoot)
   const active = getState(projectRoot)
   const sessions = readAllStates(projectRoot)
-  const signature = [active.sessionId, ...sessions.flatMap(readProjectRuntimeFieldIdentities)]
+  const signature = [
+    active.sessionId,
+    active.modelSelection,
+    ...sessions.flatMap(readProjectRuntimeFieldIdentities),
+  ]
   const cached = projectRuntimeViews.get(key)
   if (cached && isSameIdentityList(cached.signature, signature)) return cached.view
   const view = { active, sessions }
@@ -1093,6 +1097,7 @@ function buildStandaloneProjectRuntime(
 
   return {
     projectRoot,
+    modelSelection: state.engine ? undefined : state.modelSelection,
     currentSession: toSnapshot(state, folderId),
     sessions: allStates.map((candidate) => toSnapshot(candidate, folderId)),
     conversationVersion: state.revision,

@@ -88,7 +88,7 @@ export interface WorkbenchEditorAuxiliaryTabItem {
 
 interface EditorTabBarProps {
   /** 这条标签栏上的标签（编辑区并排两组时是这一组的）。 */
-  openTabs: WorkbenchOpenEditorTab[]
+  openTabs: Array<WorkbenchOpenEditorTab | { path: string; file?: never; externalChange?: never }>
   /** 这条标签栏属于编辑区里的哪一组（0 左，1 右），以及一共几组。 */
   groupIndex?: number
   groupCount?: number
@@ -224,7 +224,9 @@ export function EditorTabBar({
   const hasActiveAuxiliaryTab = auxiliaryTabItems.some((tab) => tab.active)
   const tabOverflowKey = [
     openTabs
-      .map((tab) => `${tab.path}:${isDirtyTab(tab)}:${tab.externalChange?.status ?? ''}`)
+      .map(
+        (tab) => `${tab.path}:${!!tab.file && isDirtyTab(tab)}:${tab.externalChange?.status ?? ''}`
+      )
       .join('\u001f'),
     // 斜体的名字宽一点、窄一点：预览标签换了要重新量。
     previewTabPath ?? '',
@@ -397,13 +399,15 @@ export function EditorTabBar({
     },
   })
 
-  if (!openTabs.length && !lightTabItem && !auxiliaryTabItems.length) return null
+  if (!openTabs.length && !lightTabItem && !auxiliaryTabItems.length) {
+    return <div className={styles.editorTabBar} data-empty aria-hidden="true" />
+  }
 
   const lightTabFileName = lightTabItem ? fileNameFromPath(lightTabItem.path) : ''
   const contextTab = tabContextMenu
     ? openTabs.find((tab) => tab.path === tabContextMenu.path)
     : undefined
-  const contextTabIsDirty = !!contextTab && isDirtyTab(contextTab)
+  const contextTabIsDirty = !!contextTab?.file && isDirtyTab(contextTab)
   const contextTabIsPinned = !!contextTab && openTabs.indexOf(contextTab) < pinnedTabCount
   // 右边还有没固定的标签才有得关（固定的不随「关闭右侧标签」关掉）。
   const contextTabHasTabsToRight =
@@ -425,7 +429,7 @@ export function EditorTabBar({
           onDrop={handleStripDrop}
         >
           {openTabs.map((tab, tabIndex) => {
-            const isDirty = isDirtyTab(tab)
+            const isDirty = !!tab.file && isDirtyTab(tab)
             const isPinned = tabIndex < pinnedTabCount
             const isActive =
               !lightTabItem && !hasActiveAuxiliaryTab && tab.path === selectedFilePath

@@ -565,12 +565,12 @@ if (dataRootDir)
       gitProxyEnvironment: workbenchSystemProxy.environmentFor,
       createBrowserWindow: createWorkbenchWindow,
       createLightWindow: (path) => {
-        const window = createAuxiliaryWindow(null, `${basename(path)} — VelarOS Light`, {
-          width: 900,
-          height: 650,
-          minWidth: 480,
-          minHeight: 320,
-        })
+        const window = createAuxiliaryWindow(
+          null,
+          `${basename(path)} — VelarOS Light`,
+          { width: 900, height: 650, minWidth: 480, minHeight: 320 },
+          'light'
+        )
         installWorkbenchEditorZoom(window)
         windowCloseGuard.install(window)
         window.once('ready-to-show', () => window.show())
@@ -615,18 +615,20 @@ if (dataRootDir)
       providers.git,
       providers.chatRunChanges,
       () => shellEnvironment.refresh(),
-      windowManager
+      windowManager,
+      getModelComposition
     )
     const createAuxiliaryWindow = (
       owner: Nullable<BrowserWindow>,
       title: string,
-      dimensions = { width: 1040, height: 720, minWidth: 640, minHeight: 480 }
+      dimensions = { width: 1040, height: 720, minWidth: 640, minHeight: 480 },
+      kind: 'standard' | 'light' = 'standard'
     ): BrowserWindow => {
       const settings = new BrowserWindow({
         ...dimensions,
         parent: owner ?? undefined,
         modal: false,
-        ...nativeAppearance!.frameOptions(process.platform, true),
+        ...nativeAppearance!.frameOptions(process.platform, kind === 'standard'),
         show: false,
         autoHideMenuBar: true,
         backgroundColor: workbenchWindowBackground(),
@@ -811,7 +813,10 @@ if (dataRootDir)
     registerWorkbenchWindowStateIpc(
       nativeAppearance,
       (sender) =>
-        !!(windowManager?.getHubForWebContents(sender) ?? windowManager?.getLightFilePath(sender))
+        !!(
+          windowManager?.getHubForWebContents(sender) ??
+          windowManager?.getLightWindowForWebContents(sender)
+        )
     )
     registerWorkbenchWindowCloseIpc(windowCloseGuard)
     app.on('before-quit', (event) => {

@@ -512,8 +512,7 @@
 }
 
 .gitIdeShell {
-  @apply flex min-h-0 flex-1 border-t;
-  border-color: var(--workbench-border);
+  @apply flex min-h-0 flex-1;
   background: var(--workbench-surface);
 }
 

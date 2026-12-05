@@ -20,11 +20,13 @@ export function setWorkbenchSystemLanguageSource(read: () => string | undefined)
   readSystemLanguage = read
 }
 
+export function getWorkbenchSystemLanguage(): string {
+  return readSystemLanguage() || 'zh-CN'
+}
+
 export function getWorkbenchMainLocale(): AppLocale {
   if (reported) return reported
-  const language = readSystemLanguage()
-  if (language === undefined) return 'zh-CN'
-  return /^zh\b/iu.test(language) ? 'zh-CN' : 'en-US'
+  return /^zh\b/iu.test(getWorkbenchSystemLanguage()) ? 'zh-CN' : 'en-US'
 }
 
 export function setWorkbenchMainLocale(locale: AppLocale): void {

@@ -771,6 +771,10 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     await gitState.refresh()
   }
 
+  async function reloadProject(): Promise<void> {
+    await Promise.all([workbench.reloadProjectFromDisk(), gitState.refresh()])
+  }
+
   // 左侧「AI 改动」面板（跟着右侧的当前会话走）与编辑区的只读对比标签组。
   const aiChanges = useWorkbenchAiChanges({
     projectRoot: toNullable(workbench.activeProject?.rootPath),
@@ -1158,6 +1162,10 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
       return
     }
 
+    openBottomTool(tool)
+  }
+
+  function openBottomTool(tool: Parameters<typeof surface.openBottomTool>[0]): void {
     surface.openBottomTool(tool)
     if (
       tool === 'terminal' &&
@@ -1367,6 +1375,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
       openSettings,
       refreshGitPanel: gitState.refresh,
       refreshProjectAndGit,
+      reloadProject,
       checkoutBranch,
       renameBranchSession,
       initializeRepository,
@@ -1387,6 +1396,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
       consumeWorkbenchChatFileReferences,
       saveEmbeddedLightTab,
       toggleBottomTool,
+      openProjectTerminal: () => openBottomTool('terminal'),
       createProjectAiRulesFile,
       exitCurrentProject,
     },

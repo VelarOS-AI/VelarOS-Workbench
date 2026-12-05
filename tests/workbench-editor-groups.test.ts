@@ -905,7 +905,7 @@ void describe('split editor wiring', () => {
     assert.match(styles, /\.editorGroup \{[^}]*flex: 1 1 0;/u)
     assert.match(
       styles,
-      /\.editorGroup\[data-focused=["']false["']\] \.editorTab\[data-active=["']true["']\]::after/u
+      /:is\(\.editorGroup, \.workspaceEditorTabGroup\)\[data-focused=["']false["']\]\s+\.editorTab\[data-active=["']true["']\]::after/u
     )
   })
 

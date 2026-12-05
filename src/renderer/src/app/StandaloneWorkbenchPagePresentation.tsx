@@ -183,6 +183,29 @@ export function StandaloneWorkbenchPagePresentation({
     selectedEditorTab && !coveringDiffItem && !coveringLightTab
       ? buildWorkbenchStatusBarTextFormat(selectedEditorTab, workbench.selectedFileEditMode)
       : null
+  const sessionProgress =
+    workbench.sessionRestore && workbench.sessionRestore !== 'restoring'
+      ? workbench.sessionRestore
+      : undefined
+  let projectLoading: { label: string; progress?: typeof sessionProgress } | undefined
+  if (workbench.isLoadingProjectDirectory)
+    projectLoading = { label: t('workbench.loadingProjectDirectory') }
+  else if (workbench.isResolvingProjectSession)
+    projectLoading = { label: t('workbench.resolvingProjectSession') }
+  else if (sessionProgress && sessionProgress.completed < sessionProgress.total)
+    projectLoading = {
+      label: t('workbench.restoringProjectTabs', sessionProgress),
+      progress: sessionProgress,
+    }
+  else if (workbench.sessionRestore)
+    projectLoading = { label: t('workbench.restoringProjectSession') }
+  else if (
+    !coveringDiffItem &&
+    !coveringLightTab &&
+    workbench.selectedFilePath &&
+    workbench.languageServiceInsights.diagnosticsPendingPaths.has(workbench.selectedFilePath)
+  )
+    projectLoading = { label: t('workbench.analyzingActiveFile') }
   const [velarManifestPaths, setVelarManifestPaths] = useState<readonly string[]>([])
   // 「编辑运行配置」对话框同样：打开过才挂着。
   const [runConfigurationsMounted, setRunConfigurationsMounted] = useState(false)
@@ -758,6 +781,7 @@ export function StandaloneWorkbenchPagePresentation({
       <div
         className={styles.workbenchShell}
         data-standalone="true"
+        data-workbench-titlebar="workspace"
         data-mac-title-inset={macTitleInset && !windowFullScreen}
         data-host-platform={hostPlatform}
         data-right-tool-open={surface.isRightToolOpen}
@@ -859,6 +883,8 @@ export function StandaloneWorkbenchPagePresentation({
           <WorkbenchEmbeddedKernel
             model={embeddedKernelModel}
             editorPaneRef={editorPaneRef}
+            projectName={projectHubState.currentProject?.name}
+            onOpenProjectSearch={() => void model.actions.navigate({ target: 'search' })}
             projectControls={
               <div className={styles.filePanelHeaderControls}>
                 <WorkbenchProjectControl
@@ -935,7 +961,6 @@ export function StandaloneWorkbenchPagePresentation({
           <aside className={styles.rightToolRail} aria-label={t('workbench.rightToolWindows')}>
             <div className={styles.rightToolStrip}>
               <div className={styles.rightToolWindowGroup}>
-                <WorkbenchSettingsAction onOpenSettings={editorChrome.onOpenSettings} />
                 <WorkbenchAgentRail
                   projectRoot={workbench.activeProject.rootPath}
                   isOpen={surface.isRightToolOpen}
@@ -943,6 +968,9 @@ export function StandaloneWorkbenchPagePresentation({
                   onToggle={() => surface.toggleRightTool('chat')}
                 />
                 <WorkbenchTopTrailing {...editorChrome} />
+              </div>
+              <div className={styles.rightToolWindowGroup} data-placement="bottom">
+                <WorkbenchSettingsAction onOpenSettings={editorChrome.onOpenSettings} />
               </div>
             </div>
           </aside>
@@ -1051,7 +1079,7 @@ export function StandaloneWorkbenchPagePresentation({
           </section>
         )}
         <StatusBar
-          projectName={workbench.activeProject.name}
+          projectName={projectHubState.currentProject?.name ?? workbench.activeProject.name}
           selectedFilePath={
             coveringDiffItem?.path ?? coveringLightTab?.path ?? workbench.selectedFilePath
           }
@@ -1068,6 +1096,7 @@ export function StandaloneWorkbenchPagePresentation({
           isSavingFile={workbench.isSavingFile}
           openFileCount={workbench.openTabs.length}
           commandStatusLabel={commandStatusLabel}
+          projectLoading={projectLoading}
           isIndexingProject={workbench.isIndexingProject}
           projectIndexProgress={workbench.projectIndexProgress}
           textFormat={selectedTextFormat}

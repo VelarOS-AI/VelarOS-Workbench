@@ -333,7 +333,6 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
 
     setSelectedEntryPath(path)
     if (!open) {
-      if (isWorkbenchTreeRoot({ path })) return
       setExpandedPaths((current) => {
         const next = new Set(current)
         next.delete(path)

@@ -1,7 +1,7 @@
 import { existsSync, realpathSync, type Stats, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 
-import { type BaseWindow, BrowserWindow, type WebContents } from 'electron'
+import { type BaseWindow, BrowserWindow, dialog, type WebContents } from 'electron'
 import { execa } from 'execa'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
@@ -18,6 +18,10 @@ import {
   type WorkbenchProjectSwitchResult,
   type WorkbenchRecentProject,
 } from '../../shared/projectHub'
+import {
+  WorkbenchLightWindowChannels,
+  type WorkbenchLightWindowState,
+} from '../../shared/workbenchLightWindow'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import type { WorkbenchProxyEnvironment } from '../model/WorkbenchSystemHttpTransport'
 
@@ -29,6 +33,13 @@ interface WorkbenchWindowRecord {
   hub: WorkbenchProjectHub
   window: BrowserWindow
   unsubscribeHub: () => void
+}
+
+interface WorkbenchLightWindowRecord {
+  window: BrowserWindow
+  paths: Map<number, string>
+  revision: number
+  reveal: WorkbenchLightWindowState['reveal']
 }
 
 interface WorkbenchWindowManagerOptions {
@@ -51,7 +62,8 @@ export class WorkbenchWindowManager {
   private readonly store: RecentProjectsStore
   private readonly records = new Map<number, WorkbenchWindowRecord>()
   private readonly auxiliaryWindows = new Map<number, { ownerId: number; window: BrowserWindow }>()
-  private readonly lightWindows = new Map<string, BrowserWindow>()
+  private light: Nullable<WorkbenchLightWindowRecord> = null
+  private nextLightFileId = 0
   private readonly listeners = new Set<WorkbenchWindowManagerListener>()
 
   constructor(
@@ -108,6 +120,11 @@ export class WorkbenchWindowManager {
     return this.getRecord(sender)?.hub ?? null
   }
 
+  public updateProjectName(sender: WebContents, path: string, name: string): void {
+    const hub = this.getHubForWebContents(sender)
+    if (hub?.updateProjectName(path, name)) this.refreshRecentProjectsExcept(hub)
+  }
+
   /** Attach a trusted application surface to the owner's existing project, without a second runtime. */
   public registerAuxiliaryWindow(owner: WebContents, window: BrowserWindow): void {
     const record = this.getRecord(owner)
@@ -147,15 +164,41 @@ export class WorkbenchWindowManager {
 
   public getFocusedWindow(): Nullable<BrowserWindow> {
     const focused = BrowserWindow.getFocusedWindow()
-    if (focused && this.getLightFilePath(focused.webContents)) return focused
-    return this.getFocusedRecord()?.window ?? this.lightWindows.values().next().value ?? null
+    if (focused && focused === this.light?.window) return focused
+    return this.getFocusedRecord()?.window ?? this.light?.window ?? null
   }
 
-  public getLightFilePath(sender: WebContents): Nullable<string> {
-    for (const [path, window] of this.lightWindows) {
-      if (!window.isDestroyed() && window.webContents === sender) return path
+  public getLightWindowForWebContents(sender: WebContents): Nullable<BrowserWindow> {
+    return this.getLightRecord(sender)?.window ?? null
+  }
+
+  public getLightFilePath(sender: WebContents, id: number): Nullable<string> {
+    return this.getLightRecord(sender)?.paths.get(id) ?? null
+  }
+
+  public getLightWindowState(sender: WebContents): Nullable<WorkbenchLightWindowState> {
+    const record = this.getLightRecord(sender)
+    return record ? this.lightWindowState(record) : null
+  }
+
+  public async pickLightFiles(sender: WebContents): Promise<void> {
+    const record = this.getLightRecord(sender)
+    if (!record) throw new AppError('PERMISSION', 'Missing Light window')
+    const result = await dialog.showOpenDialog(record.window, {
+      properties: ['openFile', 'multiSelections'],
+    })
+    if (!result.canceled && this.getLightRecord(sender) === record) {
+      this.openExternalPaths(result.filePaths, record.window)
     }
-    return null
+  }
+
+  public closeLightFiles(sender: WebContents, ids: number[]): void {
+    const record = this.getLightRecord(sender)
+    if (!record) throw new AppError('PERMISSION', 'Missing Light window')
+    for (const id of ids) record.paths.delete(id)
+    if (record.reveal && !record.paths.has(record.reveal.id)) record.reveal = null
+    record.revision += 1
+    this.publishLightWindowState(record)
   }
 
   public getFocusedState(): WorkbenchProjectHubState {
@@ -408,10 +451,7 @@ export class WorkbenchWindowManager {
       }
 
       if (stat.isFile()) {
-        if (!openedFiles.includes(realPath)) {
-          this.openLightFile(realPath)
-          openedFiles.push(realPath)
-        }
+        if (!openedFiles.includes(realPath)) openedFiles.push(realPath)
         continue
       }
 
@@ -431,21 +471,58 @@ export class WorkbenchWindowManager {
       }
     }
 
+    if (openedFiles.length > 0) this.openLightFiles(openedFiles)
     return { opened, openedFiles, rejected }
   }
 
-  private openLightFile(path: string): void {
-    const current = this.lightWindows.get(path)
-    if (current && !current.isDestroyed()) {
-      this.focusWindow(current)
-      return
+  private openLightFiles(paths: string[]): void {
+    let record = this.light
+    const existing = !!record && !record.window.isDestroyed()
+    if (!record || !existing) {
+      const window = this.options.createLightWindow(paths[0]!)
+      record = { window, paths: new Map(), revision: 0, reveal: null }
+      this.light = record
+      window.once('closed', () => {
+        if (this.light?.window !== window) return
+        this.light = null
+        this.emitChanged()
+      })
+      window.on('focus', () => this.emitChanged())
     }
 
-    const window = this.options.createLightWindow(path)
-    this.lightWindows.set(path, window)
-    window.once('closed', () => {
-      if (this.lightWindows.get(path) === window) this.lightWindows.delete(path)
-    })
+    const ids = new Map([...record.paths].map(([id, path]) => [path, id]))
+    const revision = ++record.revision
+    for (const path of paths) {
+      const id = ids.get(path) ?? ++this.nextLightFileId
+      record.paths.set(id, path)
+      record.reveal = { id, revision }
+    }
+    this.publishLightWindowState(record)
+    if (existing) this.focusWindow(record.window)
+  }
+
+  private getLightRecord(sender: WebContents): Nullable<WorkbenchLightWindowRecord> {
+    const record = this.light
+    return record && !record.window.isDestroyed() && record.window.webContents === sender
+      ? record
+      : null
+  }
+
+  private lightWindowState(record: WorkbenchLightWindowRecord): WorkbenchLightWindowState {
+    return {
+      revision: record.revision,
+      reveal: record.reveal,
+      files: [...record.paths].map(([id, path]) => ({ id, path: path.split(sep).join('/') })),
+    }
+  }
+
+  private publishLightWindowState(record: WorkbenchLightWindowRecord): void {
+    if (!record.window.webContents.isDestroyed()) {
+      record.window.webContents.send(
+        WorkbenchLightWindowChannels.stateChanged,
+        this.lightWindowState(record)
+      )
+    }
   }
 
   /** 只发给触发菜单的那个项目窗口；不是项目窗口（或已经关了）就什么也不做，不会新开窗口。 */
@@ -453,6 +530,11 @@ export class WorkbenchWindowManager {
     target: Nullable<BaseWindow>,
     command: WorkbenchProjectHubMenuCommand
   ): void {
+    const light = this.light?.window
+    if (light && target === light && !light.isDestroyed()) {
+      light.webContents.send(WorkbenchProjectHubChannels.menuCommand, command)
+      return
+    }
     const auxiliary = [...this.auxiliaryWindows.values()].find((entry) => entry.window === target)
     if (auxiliary) {
       if (command === 'close-editor' && !auxiliary.window.isDestroyed()) auxiliary.window.close()
@@ -521,7 +603,7 @@ export class WorkbenchWindowManager {
   }
 
   private quitAfterLastProjectClosed(): void {
-    if (this.lightWindows.size === 0 && this.getOpenProjectPaths().length === 0) {
+    if (!this.light && this.getOpenProjectPaths().length === 0) {
       this.options.onLastProjectClosed?.()
     }
   }

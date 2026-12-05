@@ -23,10 +23,12 @@ export function registerProjectHubIpc(
 ): void {
   ipcMain.handle(
     WorkbenchProjectHubChannels.resolveRegistration,
-    (event, legacyProjects: unknown) => {
+    async (event, legacyProjects: unknown) => {
       const project = windows.getHubForWebContents(event.sender)?.getState().currentProject
       if (!project) throw new AppError('PERMISSION', 'The window has no active project')
-      return registry.resolve(project.path, legacyProjects)
+      const registered = await registry.resolve(project.path, legacyProjects)
+      windows.updateProjectName(event.sender, project.path, registered.name)
+      return registered
     }
   )
   ipcMain.on(WorkbenchProjectHubChannels.setLocale, (_event, locale: unknown) => {
@@ -119,6 +121,18 @@ export function registerProjectHubIpc(
       typeof locationPath === 'string' && typeof name === 'string'
         ? windows.createProject(event.sender, locationPath, name)
         : { ok: false as const, reason: 'invalid-name' as const }
+  )
+  ipcMain.handle(
+    WorkbenchProjectHubChannels.renameProject,
+    async (event, path: unknown, name: unknown) => {
+      if (typeof path !== 'string' || typeof name !== 'string') return false
+      const displayName = name.trim()
+      if (!displayName || displayName.length > 80 || /\p{Cc}/u.test(displayName)) return false
+      windows.assertProjectForWebContents(event.sender, path)
+      const renamed = await registry.rename(path, displayName)
+      windows.updateProjectName(event.sender, renamed.rootPath, renamed.name)
+      return true
+    }
   )
 
   ipcMain.handle(WorkbenchProjectHubChannels.removeRecentProject, (event, path: unknown) =>

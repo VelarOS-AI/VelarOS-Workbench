@@ -270,6 +270,7 @@ export interface WorkbenchEditorPanelWorkspaceProps {
 }
 
 interface EditorPanelProps {
+  renderTabBar?: (tabBar: ReactElement) => ReactNode
   chrome: TopToolbarProps
   showTopBar?: boolean
   group: WorkbenchEditorPanelGroupProps
@@ -304,6 +305,7 @@ type PendingEditorNavigation =
  * Git 对比、只读预览、网页调试与 Agent 浏览器这些盖在编辑器上的标签只在左边那组里（`diff`）。
  */
 export function EditorPanel({
+  renderTabBar,
   chrome,
   showTopBar = true,
   group,
@@ -951,58 +953,62 @@ export function EditorPanel({
     if (closesActiveTab) closeActiveEditorTab()
   })
 
+  const tabBar = (
+    <EditorTabBar
+      openTabs={isolatedTabGroup ? [] : openTabs}
+      groupIndex={group.index}
+      groupCount={group.count}
+      onMoveTabToGroup={group.onMoveTabToGroup}
+      previewTabPath={previewTabPath}
+      pinnedTabCount={isolatedTabGroup ? 0 : pinnedTabCount}
+      selectedFilePath={isolatedTabGroup ? null : selectedFilePath}
+      selectedFile={hasEditorOverlayTab ? null : selectedFile}
+      hasUnsavedChanges={hasEditorOverlayTab ? false : hasUnsavedChanges}
+      canEditSelectedFile={hasEditorOverlayTab ? false : canEditSelectedFile}
+      selectedFileEditMode={hasEditorOverlayTab ? null : selectedFileEditMode}
+      onToggleSelectedFileEditMode={onToggleSelectedFileEditMode}
+      isSavingFile={isSavingFile}
+      dirtyTabCount={dirtyTabCount}
+      autosaveFailures={autosaveFailures}
+      gitDecorations={gitDecorations}
+      lightTabItem={isolatedTabGroup ? null : lightTab?.item || null}
+      auxiliaryTabItems={visibleAuxiliaryTabs}
+      tabContextMenu={tabContextMenu}
+      onOpenTabContextMenu={openTabContextMenu}
+      onRunTabContextAction={runTabContextAction}
+      onSelectOpenFile={onSelectOpenFile}
+      onKeepOpenFile={onKeepOpenFile}
+      onPinOpenFile={onPinOpenFile}
+      onUnpinOpenFile={onUnpinOpenFile}
+      onCloseOpenFile={onCloseOpenFile}
+      onCloseOtherOpenFiles={onCloseOtherOpenFiles}
+      onCloseAllOpenFiles={onCloseAllOpenFiles}
+      onCloseUnmodifiedOpenFiles={onCloseUnmodifiedOpenFiles}
+      onCloseOpenFilesToRight={onCloseOpenFilesToRight}
+      onRevertOpenFile={onRevertOpenFile}
+      onAddFileToChat={onAddFilesToChat ? (path) => onAddFilesToChat([path]) : undefined}
+      onReorderOpenTabs={onReorderOpenTabs}
+      onSelectLightTab={lightTab?.onSelect}
+      onCloseLightTab={lightTab?.onClose}
+      onSaveAllOpenFiles={onSaveAllOpenFiles}
+      markdownPreviewAvailable={markdownPreviewAvailable}
+      markdownPreviewActive={markdownPreviewActive}
+      onToggleMarkdownPreview={toggleMarkdownPreview}
+      ariaLabel={
+        isolatedTabGroup === 'structure'
+          ? t('workbench.logicGraphStructureView')
+          : isolatedTabGroup === 'ai-changes'
+            ? t('workbench.aiChangesTitle')
+            : undefined
+      }
+      showWorkspaceActions={!isolatedTabGroup}
+    />
+  )
+
   return (
     <section className={styles.editorPanel}>
       <div className={styles.editorMain}>
-        <EditorTabBar
-          openTabs={isolatedTabGroup ? [] : openTabs}
-          groupIndex={group.index}
-          groupCount={group.count}
-          onMoveTabToGroup={group.onMoveTabToGroup}
-          previewTabPath={previewTabPath}
-          pinnedTabCount={isolatedTabGroup ? 0 : pinnedTabCount}
-          selectedFilePath={isolatedTabGroup ? null : selectedFilePath}
-          selectedFile={hasEditorOverlayTab ? null : selectedFile}
-          hasUnsavedChanges={hasEditorOverlayTab ? false : hasUnsavedChanges}
-          canEditSelectedFile={hasEditorOverlayTab ? false : canEditSelectedFile}
-          selectedFileEditMode={hasEditorOverlayTab ? null : selectedFileEditMode}
-          onToggleSelectedFileEditMode={onToggleSelectedFileEditMode}
-          isSavingFile={isSavingFile}
-          dirtyTabCount={dirtyTabCount}
-          autosaveFailures={autosaveFailures}
-          gitDecorations={gitDecorations}
-          lightTabItem={isolatedTabGroup ? null : lightTab?.item || null}
-          auxiliaryTabItems={visibleAuxiliaryTabs}
-          tabContextMenu={tabContextMenu}
-          onOpenTabContextMenu={openTabContextMenu}
-          onRunTabContextAction={runTabContextAction}
-          onSelectOpenFile={onSelectOpenFile}
-          onKeepOpenFile={onKeepOpenFile}
-          onPinOpenFile={onPinOpenFile}
-          onUnpinOpenFile={onUnpinOpenFile}
-          onCloseOpenFile={onCloseOpenFile}
-          onCloseOtherOpenFiles={onCloseOtherOpenFiles}
-          onCloseAllOpenFiles={onCloseAllOpenFiles}
-          onCloseUnmodifiedOpenFiles={onCloseUnmodifiedOpenFiles}
-          onCloseOpenFilesToRight={onCloseOpenFilesToRight}
-          onRevertOpenFile={onRevertOpenFile}
-          onAddFileToChat={onAddFilesToChat ? (path) => onAddFilesToChat([path]) : undefined}
-          onReorderOpenTabs={onReorderOpenTabs}
-          onSelectLightTab={lightTab?.onSelect}
-          onCloseLightTab={lightTab?.onClose}
-          onSaveAllOpenFiles={onSaveAllOpenFiles}
-          markdownPreviewAvailable={markdownPreviewAvailable}
-          markdownPreviewActive={markdownPreviewActive}
-          onToggleMarkdownPreview={toggleMarkdownPreview}
-          ariaLabel={
-            isolatedTabGroup === 'structure'
-              ? t('workbench.logicGraphStructureView')
-              : isolatedTabGroup === 'ai-changes'
-                ? t('workbench.aiChangesTitle')
-                : undefined
-          }
-          showWorkspaceActions={!isolatedTabGroup}
-        />
+        {renderTabBar ? renderTabBar(tabBar) : tabBar}
         <Dialog
           open={!!shouldShowExternalConflictDialog && externalConflictDialogOpen}
           onOpenChange={setExternalConflictDialogState}

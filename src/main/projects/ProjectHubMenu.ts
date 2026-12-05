@@ -45,6 +45,8 @@ function buildDockMenu(windows: WorkbenchWindowManager): Menu {
 
 function buildApplicationMenu(windows: WorkbenchWindowManager): Menu {
   const state = windows.getFocusedState()
+  const focused = windows.getFocusedWindow()
+  const lightFocused = !!focused && !!windows.getLightWindowForWebContents(focused.webContents)
   const template: MenuItemConstructorOptions[] = []
 
   if (process.platform === 'darwin') template.push({ role: 'appMenu' })
@@ -62,7 +64,7 @@ function buildApplicationMenu(windows: WorkbenchWindowManager): Menu {
         },
         {
           label: workbenchMainText('menu.openProject'),
-          accelerator: 'CmdOrCtrl+O',
+          accelerator: lightFocused ? undefined : 'CmdOrCtrl+O',
           click: () => {
             void windows.openProjectViaDialog(windows.getFocusedWindow())
           },
@@ -76,7 +78,7 @@ function buildApplicationMenu(windows: WorkbenchWindowManager): Menu {
           // 同 VS Code：⌘W / Ctrl+W 关编辑区当前的标签，没有标签时什么也不做，不会把项目窗口关掉。
           label: workbenchMainText('menu.closeEditor'),
           accelerator: 'CmdOrCtrl+W',
-          enabled: state.currentProject !== null,
+          enabled: lightFocused || state.currentProject !== null,
           click: (_item, window) => {
             windows.sendMenuCommandToWindow(window ?? null, 'close-editor')
           },

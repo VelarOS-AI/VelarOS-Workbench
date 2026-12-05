@@ -113,6 +113,7 @@ const EXTERNAL_FILE_READ_MAX_CHARS = 300_000
 const LANGUAGE_SERVICE_EDIT_MAX_CHARS = 1_000_000
 const IMAGE_PREVIEW_MAX_BYTES = 10 * 1024 * 1024
 const EXTERNAL_FILE_REFRESH_CONCURRENCY = 4
+const SESSION_FILE_READ_CONCURRENCY = 4
 const log = Log.tag('workbench-editor-controller')
 
 interface WorkbenchExternalFileReadOutcome {
@@ -724,26 +725,38 @@ export function useWorkbenchEditorController({
    * 相邻的标签）。恢复期间用户自己点开的文件留着，并且停在它上面。
    */
   const restoreEditorSession = useMemoizedFn(
-    async (savedLayout: WorkbenchEditorGroupsLayout, signal?: AbortSignal): Promise<void> => {
-      if (!activeProject || signal?.aborted) return
+    async (
+      savedLayout: WorkbenchEditorGroupsLayout,
+      signal: AbortSignal,
+      onProgress: (progress: { completed: number; total: number }) => void
+    ): Promise<void> => {
+      if (!activeProject || signal.aborted) return
 
       const savedPaths = listWorkbenchEditorLayoutPaths(savedLayout)
       if (isEmpty(savedPaths)) return
 
       const owningProjectId = activeProject.id
       const restoredFiles = new Map<string, WorkbenchReadFileResult>()
-      for (const path of savedPaths) {
-        try {
-          const file = await readWorkbenchEditorFile(
-            activeProject.rootPath,
-            path,
-            EXTERNAL_FILE_READ_MAX_CHARS
-          )
-          if (file.path === path) restoredFiles.set(path, file)
-        } catch (error) {
-          log.debug('恢复 workbench 打开文件失败', { path, error })
-        }
-        if (signal?.aborted || activeProjectRef.current?.id !== owningProjectId) return
+      const total = savedPaths.length
+      onProgress({ completed: 0, total })
+      for (let offset = 0; offset < total; offset += SESSION_FILE_READ_CONCURRENCY) {
+        const batch = savedPaths.slice(offset, offset + SESSION_FILE_READ_CONCURRENCY)
+        await Promise.all(
+          batch.map(async (path) => {
+            try {
+              const file = await readWorkbenchEditorFile(
+                activeProject.rootPath,
+                path,
+                EXTERNAL_FILE_READ_MAX_CHARS
+              )
+              if (file.path === path) restoredFiles.set(path, file)
+            } catch (error) {
+              log.debug('恢复 workbench 打开文件失败', { path, error })
+            }
+          })
+        )
+        if (signal.aborted || activeProjectRef.current?.id !== owningProjectId) return
+        onProgress({ completed: offset + batch.length, total })
       }
 
       setOpenTabsByPath((current) => {
@@ -1759,6 +1772,7 @@ export function useWorkbenchEditorController({
     externalRevision,
     setEditorContent: updateEditorContent,
     readEditorContent,
+    refreshOpenFilesFromDisk: () => runRefreshOpenFilesFromDisk(null),
     getOpenTab,
     saveOpenTabForAgent,
     applyLanguageServiceFileChanges,

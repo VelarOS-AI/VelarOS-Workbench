@@ -64,7 +64,12 @@ export class WorkbenchProjectHub {
       return { ok: false, reason: failure }
     }
 
-    const project: WorkbenchOpenedProject = { path: projectPath, name: basename(projectPath) }
+    const project: WorkbenchOpenedProject = {
+      path: projectPath,
+      name:
+        this.store.list().find((entry) => entry.path === projectPath)?.name ??
+        basename(projectPath),
+    }
     this.store.touch({ path: project.path, name: project.name, lastOpenedAt: Date.now() })
     if (this.currentProject?.path !== projectPath) this.fileOpenRequests.length = 0
     this.currentProject = project
@@ -110,6 +115,15 @@ export class WorkbenchProjectHub {
     this.store.remove(resolve(path))
     this.emitState()
     return this.getState()
+  }
+
+  public updateProjectName(path: string, name: string): boolean {
+    if (this.currentProject?.path !== path || this.currentProject.name === name) return false
+    this.currentProject = { path, name }
+    const recent = this.store.list().find((entry) => entry.path === path)
+    this.store.touch({ path, name, lastOpenedAt: recent?.lastOpenedAt ?? Date.now() })
+    this.emitState()
+    return true
   }
 
   public closeProject(): WorkbenchProjectHubState {

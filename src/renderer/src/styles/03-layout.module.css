@@ -33,6 +33,7 @@
 
 .ideBody > .embeddedKernelRoot {
   --workbench-file-pane-width: inherit;
+  --workbench-right-pane-width: inherit;
 }
 
 .bottomToolWindowSlot {
@@ -88,6 +89,24 @@
 .workbenchShell[data-standalone="true"] .embeddedKernelRoot {
   grid-column: 2;
   grid-row: 1;
+}
+
+.workbenchShell[data-standalone="true"] .embeddedKernelRoot[data-project-toolbar="true"] {
+  grid-column: 1 / -1;
+}
+
+.workbenchShell[data-workbench-titlebar="workspace"]
+  :is(.leftToolPane, .rightToolPanel, .rightToolRail, .rightResizeHandle) {
+  position: relative;
+  z-index: 2;
+  height: auto;
+  margin-top: var(--workbench-project-toolbar-height);
+}
+
+.workbenchShell[data-workbench-titlebar="workspace"]
+  :is(.rightToolPanel, .rightToolRail, .rightResizeHandle) {
+  /* Keep the right sidebar above the bottom tool window where they overlap. */
+  z-index: 31;
 }
 
 .workbenchShell[data-standalone="true"] .rightResizeHandle {
@@ -180,11 +199,14 @@
 
 .panelEmptyState {
   display: flex;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
+  justify-content: safe center;
   gap: 8px;
   overflow-y: auto;
-  padding: 36px 20px 32px;
+  padding: 16px 20px;
   color: var(--workbench-text-muted);
   text-align: center;
   font-size: 12px;
@@ -296,6 +318,73 @@
 .embeddedKernelRoot[data-file-panel-inline="true"] > .ideMainPane {
   flex: 1 1 0;
   width: auto;
+}
+
+.embeddedKernelRoot[data-project-toolbar="true"] {
+  --workbench-toolbar-right-column: var(--workbench-right-rail-width);
+  --workbench-toolbar-project-column: min(
+    var(--workbench-embedded-file-pane-width),
+    calc((100% - var(--workbench-left-rail-width) - var(--workbench-toolbar-right-column)) * 0.65)
+  );
+  display: grid;
+  grid-template-columns:
+    var(--workbench-left-rail-width)
+    var(--workbench-toolbar-project-column)
+    minmax(0, 1fr)
+    var(--workbench-toolbar-right-column);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.ideBody[data-right-tool-open="true"] > .embeddedKernelRoot[data-project-toolbar="true"] {
+  --workbench-toolbar-right-column: calc(
+    var(--workbench-right-rail-width) +
+    var(--workbench-right-pane-width)
+  );
+}
+
+.embeddedKernelRoot[data-project-toolbar="true"] > .embeddedFilePane {
+  grid-area: 2 / 2;
+  max-width: 100%;
+  width: 100%;
+}
+
+.embeddedKernelRoot[data-project-toolbar="true"] > .ideMainPane {
+  grid-area: 2 / 3;
+}
+
+.embeddedKernelRoot[data-project-toolbar="true"][data-file-panel-open="false"] > .ideMainPane {
+  grid-column: 2 / 4;
+}
+
+.embeddedKernelRoot[data-project-toolbar="true"] > .embeddedFileResizeHandle {
+  top: var(--workbench-project-toolbar-height);
+  left: calc(var(--workbench-left-rail-width) + var(--workbench-toolbar-project-column));
+}
+
+.workbenchShell[data-workbench-titlebar="workspace"] {
+  --workbench-project-toolbar-height: var(
+    --workbench-titlebar-row-height,
+    calc(var(--workbench-tab-height) + 1px)
+  );
+}
+
+.workspaceProjectToolbar {
+  grid-area: 1 / 1 / 2 / 3;
+  height: var(--workbench-project-toolbar-height);
+}
+
+.workspaceEditorTabs {
+  grid-area: 1 / 3 / 2 / -1;
+  display: flex;
+  min-width: 0;
+  background: var(--background-panel);
+}
+
+.workspaceEditorTabGroup {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .bottomToolWindowSlot {
@@ -540,6 +629,10 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
+}
+
+.rightToolWindowGroup[data-placement="bottom"] {
+  margin-top: auto;
 }
 
 .rightToolButton {

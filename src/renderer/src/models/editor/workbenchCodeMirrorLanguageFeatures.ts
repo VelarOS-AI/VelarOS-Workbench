@@ -313,10 +313,9 @@ export function hasWorkbenchLanguageHoverDetails(
     )
     .replace(/\s+/gu, ' ')
     .trim()
-  if (!signature || signature === symbol) return false
-
   const { definition } = hover
   if (definition && (definition.path !== path || definition.line !== line.number)) return true
+  if (!signature || signature === symbol) return false
   // A signature already written on this line is redundant. Inferred types and references differ.
   return !line.text.replace(/\s+/gu, ' ').includes(signature)
 }

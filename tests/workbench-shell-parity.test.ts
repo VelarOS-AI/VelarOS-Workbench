@@ -41,8 +41,8 @@ void describe('pre-split Workbench shell parity', () => {
     assert.match(panel, /className=\{styles\.filePanelProjectHeader\}/)
     assert.match(panel, /className=\{styles\.filePanelViewTitle\}/)
     assert.match(panel, /workbench\.projectView/)
-    assert.match(panel, /entries=\{rootEntries\}/)
-    assert.match(panel, /childrenByPath=\{childrenByPath\}/)
+    assert.match(panel, /entries=\{treeEntries\}/)
+    assert.match(panel, /childrenByPath=\{treeChildren\}/)
     assert.doesNotMatch(panel, /treeRootEntries/)
     assert.doesNotMatch(row, /treeRootActionButton/)
     assert.match(
@@ -67,7 +67,7 @@ void describe('pre-split Workbench shell parity', () => {
     assert.doesNotMatch(searchForm, /searchInputClearButton|<SearchField/)
   })
 
-  void test('places the project and one Git control in the file header and actions in the right rail', () => {
+  void test('keeps the project, Git and search controls above the left tools', () => {
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')
     const toolbar = readSource('src/renderer/src/components/chrome/TopToolbar.tsx')
     const adapter = readSource(
@@ -88,8 +88,16 @@ void describe('pre-split Workbench shell parity', () => {
       presentation,
       /<WorkbenchEmbeddedKernel[\s\S]*projectControls=\{[\s\S]*<WorkbenchProjectControl/
     )
-    assert.match(embedded, /<FilePanel\s*projectControls=\{projectControls\}/)
-    assert.match(filePanel, /\{projectControls \?\? \(/)
+    assert.match(embedded, /<FilePanel\s*showHeader=\{!hasProjectToolbar\}/)
+    assert.match(
+      embedded,
+      /workspaceProjectToolbar[\s\S]*?\{projectControls\}[\s\S]*?<MagnifyingGlassIcon/
+    )
+    assert.match(
+      presentation,
+      /onOpenProjectSearch=\{\(\) => void model\.actions\.navigate\(\{ target: 'search' \}\)\}/
+    )
+    assert.doesNotMatch(filePanel, /projectControls/)
     assert.doesNotMatch(presentation, /ideUnifiedTopBar/)
     // 只有一个 Git 控件：分支、拉取、推送、同步、获取远端都在它的面板里。
     assert.equal(toolbar.match(/<WorkbenchGit\w+Control\b/g)?.length, 1)

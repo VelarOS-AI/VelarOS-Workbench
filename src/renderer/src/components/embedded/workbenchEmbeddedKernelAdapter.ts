@@ -218,7 +218,9 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
           workbench.moveTreeEntries(entries, parentEntry),
         onSearchQueryChange: workbench.setSearchQuery,
         onRefreshProject: () => void model.actions.refreshProjectAndGit(),
-        onCloseProject: undefined,
+        onReloadProject: () => void model.actions.reloadProject(),
+        onCloseProject: () => void model.actions.exitCurrentProject(),
+        onOpenProjectTerminal: model.actions.openProjectTerminal,
         onOpenSearchEntry: (entry, intent) => void workbench.openSearchEntry(entry, intent),
         onSetDirectoryOpen: (path, open) => void workbench.setDirectoryOpen(path, open),
         // 单击文件开预览标签，双击（和新建的文件）开普通标签。

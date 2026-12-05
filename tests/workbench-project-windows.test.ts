@@ -205,7 +205,7 @@ void describe('Workbench project window ownership', () => {
     }
   })
 
-  void test('opens dropped and system-selected files in Light without adopting their project', async () => {
+  void test('opens dropped and system-selected files together in one Light window', async () => {
     const lights = new Map<string, ProjectWindow>()
     let quit = false
     const f = await projectTransitionFixture(async () => {}, {
@@ -221,13 +221,21 @@ void describe('Workbench project window ownership', () => {
     })
     try {
       const selected = join(f.roots[0]!, '推导 notes.md')
+      const second = join(f.roots[1]!, '推导 notes.md')
       await writeFile(selected, '$x_1$')
+      await writeFile(second, '$x_2$')
       // Bun 的异步和同步 realpath 在 Windows 上可能返回不同的 8.3 路径形式。
       const canonical = realpathSync(selected)
+      const secondCanonical = realpathSync(second)
       const external = f.manager.openExternalPaths([selected])
       assert.deepEqual(external, { opened: [], openedFiles: [canonical], rejected: [] })
-      const dropped = f.manager.openDroppedPaths(f.sender, [selected, selected, f.roots[0]!])
-      assert.deepEqual(dropped.openedFiles, [canonical])
+      const dropped = f.manager.openDroppedPaths(f.sender, [
+        selected,
+        second,
+        selected,
+        f.roots[0]!,
+      ])
+      assert.deepEqual(dropped.openedFiles, [canonical, secondCanonical])
       assert.deepEqual(
         dropped.opened.map(({ path }) => path),
         [f.roots[0]]
@@ -235,13 +243,26 @@ void describe('Workbench project window ownership', () => {
       assert.equal(lights.size, 1)
       const light = lights.get(canonical)!
       const sender = light.webContents as unknown as WebContents
-      assert.equal(f.manager.getLightFilePath(sender), canonical)
+      const state = f.manager.getLightWindowState(sender)!
+      const [firstTab, secondTab] = state.files
+      assert.equal(state.files.length, 2)
+      assert.equal(state.reveal?.id, secondTab!.id)
+      assert.equal(f.manager.getLightFilePath(sender, firstTab!.id), canonical)
+      assert.equal(f.manager.getLightFilePath(sender, secondTab!.id), secondCanonical)
+      assert.equal(f.manager.getLightFilePath(f.sender, secondTab!.id), null)
+      f.manager.closeLightFiles(sender, [secondTab!.id])
+      assert.equal(f.manager.getLightFilePath(sender, secondTab!.id), null)
+      f.manager.openExternalPaths([second, selected])
+      const reopened = f.manager.getLightWindowState(sender)!
+      assert.equal(reopened.reveal?.id, firstTab!.id)
+      assert.notEqual(reopened.files[1]?.id, secondTab!.id)
+      assert.equal(lights.size, 1)
       assert.equal(f.manager.getHubForWebContents(sender), null)
       assert.equal(f.manager.getHubForWebContents(f.sender)?.getState().pendingFileOpen, null)
       f.window.emit('closed')
       assert.equal(quit, false)
       light.emit('closed')
-      assert.equal(f.manager.getLightFilePath(sender), null)
+      assert.equal(f.manager.getLightWindowState(sender), null)
     } finally {
       await rm(f.dataRoot, { recursive: true, force: true })
     }

@@ -1,4 +1,5 @@
 import { type AppLocale } from '@velaros-ai/ui/conversation/contracts'
+import type { ModelSelection } from '@velaros-ai/velaros/model/contracts'
 
 import {
   type SystemWorkspaceGitActionResult,
@@ -117,12 +118,18 @@ export interface WorkbenchGitBlameRequest extends WorkbenchGitRootRequest {
 
 export interface WorkbenchGitLogRequest extends WorkbenchGitRootRequest, WorkspaceGitLogOptions {}
 
-export interface WorkbenchGitCommitMessageRequest extends WorkbenchGitRootRequest {
+interface WorkbenchGitCommitScope extends WorkbenchGitRootRequest {
   locale?: AppLocale
   paths?: string[]
 }
 
-export interface WorkbenchGitCommitRequest extends WorkbenchGitCommitMessageRequest {
+export interface WorkbenchGitCommitMessageRequest extends WorkbenchGitCommitScope {
+  staged?: boolean
+  modelSelection?: ModelSelection
+  instructions?: string
+}
+
+export interface WorkbenchGitCommitRequest extends WorkbenchGitCommitScope {
   message?: string
   /** 提交暂存区里的改动（它们在暂存区里的样子），不看工作区；这时不能再给 `paths`。 */
   staged?: boolean

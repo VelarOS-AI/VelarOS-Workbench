@@ -12,6 +12,8 @@ export interface StandaloneWorkbenchModelConfig {
   provider: ChatProviderId
   model: string
   completionModel: string
+  commitMessageModel: string
+  commitMessageInstructions: string
   baseURL: string
   /** 密钥由 main 进程在应用数据目录内加密持久化，不写 localStorage。 */
   apiKey: string
@@ -25,17 +27,20 @@ interface ModelConfigSnapshot extends StandaloneWorkbenchModelConfig {
 const ModelConfigStorageKey = 'velaros-workbench-app:model-config'
 type ModelProviderProfile = Pick<
   StandaloneWorkbenchModelConfig,
-  'model' | 'completionModel' | 'baseURL'
+  'model' | 'completionModel' | 'commitMessageModel' | 'baseURL'
 >
 const modelProviderProfiles = new Map<string, ModelProviderProfile>()
 const ModelCredentialRevisionKey = 'velaros-workbench-app:model-credential-revision'
 const LegacyPreferencesStorageKey = 'velaros.workbench.preferences.v1'
 export const StandaloneWorkbenchCompletionDisabledOptionValue = 'workbench:none'
+export const StandaloneWorkbenchFollowChatOptionValue = 'workbench:follow-chat'
 const DefaultProvider = getStandaloneWorkbenchModelProviderPreset('openrouter')
 const DefaultModelConfig: ModelConfigSnapshot = {
   provider: DefaultProvider.id,
   model: DefaultProvider.defaultModel,
   completionModel: DefaultProvider.completionModel,
+  commitMessageModel: '',
+  commitMessageInstructions: '',
   baseURL: DefaultProvider.defaultBaseURL,
   apiKey: '',
   apiKeyReady: false,
@@ -88,6 +93,14 @@ function readInitialModelConfig(): StandaloneWorkbenchModelConfig {
               storedCompletionModel,
               'completion'
             ),
+      commitMessageModel:
+        storedForProvider && typeof stored.commitMessageModel === 'string'
+          ? stored.commitMessageModel
+          : '',
+      commitMessageInstructions:
+        typeof stored.commitMessageInstructions === 'string'
+          ? stored.commitMessageInstructions
+          : '',
       baseURL:
         provider.baseURLConfigurable && typeof stored.baseURL === 'string'
           ? stored.baseURL
@@ -128,6 +141,7 @@ function persistNonSecretModelConfig(config: StandaloneWorkbenchModelConfig): vo
   const profile = {
     model: config.model,
     completionModel: config.completionModel,
+    commitMessageModel: config.commitMessageModel,
     baseURL: config.baseURL,
   }
   modelProviderProfiles.set(config.provider, profile)
@@ -141,6 +155,7 @@ function persistNonSecretModelConfig(config: StandaloneWorkbenchModelConfig): vo
       JSON.stringify({
         provider: config.provider,
         ...profile,
+        commitMessageInstructions: config.commitMessageInstructions,
         profiles,
       })
     )
@@ -159,6 +174,8 @@ function readModelProviderProfile(provider: ChatProviderId): Partial<ModelProvid
       model: typeof profile?.model === 'string' ? profile.model : undefined,
       completionModel:
         typeof profile?.completionModel === 'string' ? profile.completionModel : undefined,
+      commitMessageModel:
+        typeof profile?.commitMessageModel === 'string' ? profile.commitMessageModel : undefined,
       baseURL: typeof profile?.baseURL === 'string' ? profile.baseURL : undefined,
     }
   } catch {
@@ -260,6 +277,7 @@ export function selectStandaloneWorkbenchModelProvider(
       model,
       completionModel:
         profile.completionModel ?? defaults?.completionModel ?? (model || provider.completionModel),
+      commitMessageModel: profile.commitMessageModel ?? '',
       baseURL: provider.baseURLConfigurable
         ? (profile.baseURL ?? provider.defaultBaseURL)
         : provider.defaultBaseURL,
@@ -301,6 +319,7 @@ export function selectStandaloneWorkbenchAgentModel(providerId: string, model: s
       provider: provider.id,
       model: resolveStandaloneWorkbenchProviderModel(provider.id, model, 'agent'),
       completionModel: profile.completionModel ?? provider.completionModel,
+      commitMessageModel: profile.commitMessageModel ?? '',
       baseURL: provider.baseURLConfigurable
         ? (profile.baseURL ?? provider.defaultBaseURL)
         : provider.defaultBaseURL,

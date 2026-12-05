@@ -110,6 +110,8 @@ const MaxLogLimit = 10_000
 const MaxUntrackedStatBytes = 1024 * 1024
 const MaxUntrackedStatFiles = 100
 const CommitSubjectMaxChars = 72
+const CommitMessageDiffMaxChars = 14_000
+const CommitMessageFilesMaxChars = 5_000
 const GitOutputMaxBytes = 4 * 1024 * 1024
 const execFileAsync = promisify(execFile)
 /**
@@ -406,7 +408,8 @@ export class WorkbenchGitService {
     rootPath: string,
     side: WorkspaceGitDiffOptions['side'],
     paths: readonly string[],
-    env?: NodeJS.ProcessEnv
+    env?: NodeJS.ProcessEnv,
+    maxBuffer?: number
   ): Promise<string> {
     const args = [
       'diff',
@@ -421,7 +424,14 @@ export class WorkbenchGitService {
     else if (side !== 'unstaged') args.push(await this.resolveDiffBase(rootPath))
     if (paths.length > 0) args.push('--', ...paths.map((path) => this.toLiteralPathspec(path)))
     // 末尾的换行留着：编辑区按块操作时拿回来的块，要跟这里重读的一模一样。
-    return (await this.runGit(rootPath, args, { env, keepFinalNewline: true })).stdout
+    return (
+      await this.runGit(rootPath, args, {
+        env,
+        keepFinalNewline: true,
+        maxBuffer,
+        allowTruncated: maxBuffer !== undefined,
+      })
+    ).stdout
   }
 
   public async getFileAtCommit(
@@ -561,7 +571,12 @@ export class WorkbenchGitService {
   public async generateCommitMessage(
     workspaceRoot: string,
     locale: AppLocale = 'zh-CN',
-    paths?: readonly string[]
+    paths?: readonly string[],
+    options?: {
+      staged?: boolean
+      generate?: (context: string) => Promise<string>
+      useLocalDraft?: boolean
+    }
   ): Promise<SystemWorkspaceGitCommitMessageResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
     const repository = await this.openRepository(rootPath)
@@ -569,9 +584,48 @@ export class WorkbenchGitService {
       await this.getStatus(repository),
       paths?.length ? this.normalizePathspecs(rootPath, paths) : undefined
     )
+    const scope = options?.staged
+      ? this.summarizeStatus(
+          status,
+          status.entries.filter((entry) => this.isStagedEntry(entry))
+        )
+      : status
+    if (scope.isClean) return { rootPath, message: null }
+    if (options?.generate) {
+      const diffPaths = paths?.length ? this.entryPaths(scope.entries) : []
+      const side = options.staged ? 'staged' : undefined
+      const readDiff = (env?: NodeJS.ProcessEnv) =>
+        this.readWorkingDiff(rootPath, side, diffPaths, env, CommitMessageDiffMaxChars * 4)
+      const newPaths = options.staged
+        ? []
+        : scope.entries
+            .filter((entry) => entry.indexStatus === '?' && !entry.path.endsWith('/'))
+            .slice(0, 20)
+            .map((entry) => entry.path)
+      const diff = newPaths.length
+        ? await this.withWorkingRenameIndex(rootPath, newPaths, readDiff)
+        : await readDiff()
+      const files = scope.entries
+        .map((entry) =>
+          JSON.stringify({
+            path: entry.path,
+            from: entry.originalPath,
+            status: options.staged ? entry.indexStatus : entry.indexStatus + entry.workTreeStatus,
+          })
+        )
+        .join('\n')
+      const context = [
+        `Changed files (${scope.entries.length}):`,
+        files.slice(0, CommitMessageFilesMaxChars),
+        '',
+        'Git diff (may be abbreviated):',
+        diff.slice(0, CommitMessageDiffMaxChars),
+      ].join('\n')
+      return { rootPath, message: (await options.generate(context)).trim() || null }
+    }
     return {
       rootPath,
-      message: status.isClean ? null : this.createCommitMessage(status, locale),
+      message: options?.useLocalDraft === false ? null : this.createCommitMessage(scope, locale),
     }
   }
 
@@ -1370,7 +1424,9 @@ export class WorkbenchGitService {
     }
     try {
       await mkdir(env.GIT_OBJECT_DIRECTORY)
-      await copyFile(indexPath, env.GIT_INDEX_FILE)
+      await copyFile(indexPath, env.GIT_INDEX_FILE).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+      })
       await this.runGit(
         rootPath,
         [

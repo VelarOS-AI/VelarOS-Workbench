@@ -122,10 +122,25 @@ export function registerWorkbenchFsIpc(
     })
   )
 
-  // 文件由主进程在打开 Light 窗口时绑定，渲染进程只传正文和读盘时的版本。
-  ipcMain.handle(WorkbenchLightWindowChannels.read, (event) =>
+  ipcMain.handle(WorkbenchLightWindowChannels.getState, (event) =>
+    callWithEnvelope(
+      async () => windowManager.getLightWindowState(event.sender) ?? invalidRequest()
+    )
+  )
+  ipcMain.handle(WorkbenchLightWindowChannels.pickFiles, (event) =>
+    callWithEnvelope(() => windowManager.pickLightFiles(event.sender))
+  )
+  ipcMain.handle(WorkbenchLightWindowChannels.closeFiles, (event, ids: unknown) =>
+    callWithEnvelope(async () => {
+      if (!Array.isArray(ids) || !ids.every(Number.isSafeInteger)) return invalidRequest()
+      windowManager.closeLightFiles(event.sender, ids)
+    })
+  )
+
+  // 主进程绑定文件，渲染进程只指定该窗口已打开的标签 ID。
+  ipcMain.handle(WorkbenchLightWindowChannels.read, (event, id: unknown) =>
     callWithEnvelope(() => {
-      const path = windowManager.getLightFilePath(event.sender)
+      const path = typeof id === 'number' ? windowManager.getLightFilePath(event.sender, id) : null
       if (!path) return invalidRequest()
 
       const request = { projectRoot: dirname(path), path }
@@ -137,8 +152,9 @@ export function registerWorkbenchFsIpc(
 
   ipcMain.handle(WorkbenchLightWindowChannels.save, (event, input: unknown) =>
     callWithEnvelope(() => {
-      const path = windowManager.getLightFilePath(event.sender)
-      if (!path || !isRecord(input) || resolveWorkbenchImageMediaType(path)) return invalidRequest()
+      if (!isRecord(input) || typeof input.id !== 'number') return invalidRequest()
+      const path = windowManager.getLightFilePath(event.sender, input.id)
+      if (!path || resolveWorkbenchImageMediaType(path)) return invalidRequest()
 
       const request = parseSaveFileRequest({ ...input, projectRoot: dirname(path), path })
       if (

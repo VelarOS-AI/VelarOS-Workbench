@@ -542,77 +542,16 @@
 }
 
 .lightWindowRoot {
-  @apply grid min-h-0 bg-card text-foreground;
+  @apply flex min-h-0 min-w-0 flex-col bg-card text-foreground;
   height: var(--workbench-window-height, 100dvh);
-  grid-template-rows: 38px minmax(0, 1fr);
 }
 
-.lightWindowHeader {
-  @apply flex items-center justify-between border-b;
-  padding-inline: 12px;
-  border-color: var(--workbench-border);
-  background: var(--workbench-bg);
-}
-
-.lightWindowTitleGroup {
-  @apply flex min-w-0 items-center gap-2;
-}
-
-.lightWindowTitle {
-  @apply min-w-0 truncate;
-  font-size: 13px;
-}
-
-.lightWindowTabBar {
-  @apply flex min-w-0 items-stretch overflow-x-auto border-b;
-  border-color: var(--workbench-border);
-  background: var(--background-panel);
-}
-
-.lightWindowTab {
-  @apply flex min-w-0 shrink-0 items-center border-r;
-  width: clamp(132px, 22vw, 240px);
-  border-color: var(--workbench-border);
-  color: var(--foreground-secondary);
-}
-
-.lightWindowTab[data-active="true"] {
-  color: var(--workbench-text);
-  background: var(--card);
-}
-
-.lightWindowTabMain {
-  @apply flex h-full min-w-0 flex-1 items-center justify-start gap-1.5;
-  padding-inline: 9px 4px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-}
-
-.lightWindowTabClose {
-  width: 22px;
-  height: 22px;
-  margin-right: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-}
-
-.lightWindowTabMain:hover,
-.lightWindowTabClose:hover {
-  background: var(--workbench-hover);
-  transform: none;
+.lightWindowContent {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
 }
 
 .lightWindowEmpty {
-  @apply flex min-h-0 flex-col items-center justify-center gap-2 text-center text-muted-foreground;
-}
-
-.lightWindowEmpty h5 {
-  color: var(--workbench-text);
+  @apply flex min-h-0 flex-1 flex-col items-center justify-center text-center text-muted-foreground;
 }
 
 .workbenchUnifiedDiffViewer {
@@ -663,7 +602,8 @@
 }
 
 /* 并排两组时，不是当前组的那一组：当前标签下面的线淡下去，看得出保存、查找这些动作落在哪一组。 */
-.editorGroup[data-focused="false"] .editorTab[data-active="true"]::after {
+:is(.editorGroup, .workspaceEditorTabGroup)[data-focused="false"]
+  .editorTab[data-active="true"]::after {
   background: color-mix(in srgb, var(--workbench-tab-accent-line) 35%, transparent);
 }
 
@@ -675,6 +615,70 @@
   padding: 0 6px 0 0;
   border-color: var(--workbench-border);
   background: var(--background-panel);
+}
+
+.editorTabBar[data-empty] {
+  display: none;
+}
+
+.workspaceEditorTabs .editorTabBar {
+  min-height: var(--workbench-project-toolbar-height);
+  border-bottom: 0;
+}
+
+.workspaceEditorTabs .editorTabBar[data-empty] {
+  display: block;
+  height: calc(var(--workbench-tab-height) + 1px);
+}
+
+:global(.workbench-native-window[data-full-screen="false"])
+  [data-workbench-titlebar]
+  .editorTabBar {
+  min-height: var(--workbench-titlebar-row-height);
+  -webkit-app-region: drag;
+}
+
+:global(.workbench-native-window[data-full-screen="false"])
+  [data-workbench-titlebar]
+  .editorTabBar[data-empty] {
+  display: block;
+}
+
+:global(.workbench-native-window[data-full-screen="false"])
+  [data-workbench-titlebar]
+  :is(.editorTabScroller, .editorTabActions) {
+  -webkit-app-region: no-drag;
+}
+
+:global(.workbench-native-window[data-full-screen="false"])
+  [data-workbench-titlebar="light"]
+  > .editorTabBar {
+  padding-right: calc(var(--workbench-titlebar-right-inset) + 6px);
+}
+
+:global(.workbench-native-window[data-full-screen="false"])
+  [data-workbench-titlebar="workspace"]
+  .workspaceEditorTabs {
+  padding-right: var(--workbench-titlebar-right-inset);
+  -webkit-app-region: drag;
+}
+
+/* Leave a draggable gap before the actions, keeping the actions beside the system buttons. */
+:global(.workbench-native-window[data-full-screen="false"])
+  :is(
+    [data-workbench-titlebar="light"] > .editorTabBar,
+    [data-workbench-titlebar="workspace"] .workspaceEditorTabGroup:last-child .editorTabBar
+  ) {
+  grid-template-columns: minmax(0, 1fr) var(--workbench-titlebar-drag-width) auto;
+}
+
+:global(.workbench-native-window[data-full-screen="false"])
+  :is(
+    [data-workbench-titlebar="light"] > .editorTabBar,
+    [data-workbench-titlebar="workspace"] .workspaceEditorTabGroup:last-child .editorTabBar
+  )
+  .editorTabActions {
+  grid-column: 3;
 }
 
 .editorTabScroller {

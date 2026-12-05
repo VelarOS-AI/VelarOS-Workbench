@@ -126,7 +126,7 @@ void describe('Workbench window and chat chrome details', () => {
     )
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset=["']true["']\]\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
+      /\[data-mac-title-inset=["']true["']\]:not\(\[data-workbench-titlebar\]\)\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
     )
     assert.match(
       shellStyles,
@@ -165,7 +165,7 @@ void describe('Workbench window and chat chrome details', () => {
     assert.equal(readSource('src/main/index.ts').match(/new BrowserWindow\(/gu)?.length, 2)
     assert.match(
       readSource('src/main/index.ts'),
-      /\.\.\.nativeAppearance!\.frameOptions\(process\.platform, true\)/u
+      /\.\.\.nativeAppearance!\.frameOptions\(process\.platform, kind === 'standard'\)/u
     )
     assert.match(readSource('src/main/index.ts'), /installWorkbenchWindowState\(settings\)/u)
   })
@@ -185,7 +185,7 @@ void describe('Workbench window and chat chrome details', () => {
     assert.doesNotMatch(settingsDialog, /createPortal/u)
     assert.match(
       readSource('src/main/index.ts'),
-      /\.\.\.nativeAppearance!\.frameOptions\(process\.platform, true\)/u
+      /\.\.\.nativeAppearance!\.frameOptions\(process\.platform, kind === 'standard'\)/u
     )
     assert.match(readSource('src/main/index.ts'), /registerCaptionWindow\(settings\)/u)
     assert.match(
@@ -203,6 +203,18 @@ void describe('Workbench window and chat chrome details', () => {
     )
     assert.match(historyView, /<header className=\{styles\.fileHistoryHeader\}>/u)
     assert.doesNotMatch(historyStyles, /78px|-webkit-app-region/u)
+  })
+
+  void test('shares the Light tab row with macOS title controls when windowed', () => {
+    const main = readSource('src/main/index.ts')
+    const light = readSource('src/renderer/src/app/StandaloneWorkbenchLightWindow.tsx')
+    const styles = readSource('src/renderer/src/styles/01-shell.module.css')
+    assert.match(main, /createLightWindow:[\s\S]+?createAuxiliaryWindow\([\s\S]+?,\s+'light'\s*\)/u)
+    assert.match(light, /data-mac-title-inset=\{mac && !fullScreen\}/u)
+    assert.match(
+      styles,
+      /\[data-workbench-titlebar="light"\]\[data-mac-title-inset="true"\] > \.editorTabBar \{\s+padding-left: 76px;/u
+    )
   })
 
   void test('loads the shared UI stylesheets before every app module', () => {
@@ -287,7 +299,7 @@ void describe('Workbench window and chat chrome details', () => {
     )
   })
 
-  void test('places settings first, then chat and run in the right tool rail without a top bar', () => {
+  void test('places chat and run above settings in the right tool rail without a top bar', () => {
     const topStyles = readSource('src/renderer/src/styles/02-chrome-top.module.css')
     const layoutStyles = readSource('src/renderer/src/styles/03-layout.module.css')
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')
@@ -296,7 +308,7 @@ void describe('Workbench window and chat chrome details', () => {
     assert.doesNotMatch(topStyles, /ideUnifiedTopBar/u)
     assert.match(
       presentation,
-      /className=\{styles\.rightToolWindowGroup\}>\s*<WorkbenchSettingsAction[^>]*\/>\s*<WorkbenchAgentRail[\s\S]*?<WorkbenchTopTrailing \{\.\.\.editorChrome\} \/>/u
+      /className=\{styles\.rightToolWindowGroup\}>\s*<WorkbenchAgentRail[\s\S]*?<WorkbenchTopTrailing \{\.\.\.editorChrome\} \/>[\s\S]*?data-placement="bottom">\s*<WorkbenchSettingsAction/u
     )
     // 按钮共用工具条中线和 icon-sm 尺寸；设置不显示悬停气泡。
     const toolbar = readSource('src/renderer/src/components/chrome/TopToolbar.tsx')

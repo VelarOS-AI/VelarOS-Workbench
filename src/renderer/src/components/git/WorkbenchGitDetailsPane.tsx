@@ -136,46 +136,44 @@ export function WorkbenchGitDetailsPane({
       <aside className={styles.gitCommitDetailPane}>
         <div className={styles.gitCommitDetail}>
           {target.kind === 'commit' ? (
-            <>
-              <header className={styles.gitCommitHeader}>
-                <div className={styles.gitCommitTitleRow}>
-                  <h5 className={styles.gitCommitDetailTitle}>{target.commit.subject}</h5>
-                  {!!target.commit.refs.length && (
-                    <div className={styles.gitCommitRefs}>
-                      {sortWorkbenchGitRefs(target.commit.refs).map((ref) => (
-                        <span key={`${ref.kind}:${ref.name}`} data-kind={ref.kind}>
-                          {ref.current ? `HEAD → ${ref.name}` : ref.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {actions}
-              </header>
-              <dl className={styles.gitCommitMetaGrid}>
-                <div>
+            <header className={styles.gitCommitHeader}>
+              <div className={styles.gitCommitTitleRow}>
+                <h5 className={styles.gitCommitDetailTitle}>{target.commit.subject}</h5>
+                {!!target.commit.refs.length && (
+                  <div className={styles.gitCommitRefs}>
+                    {sortWorkbenchGitRefs(target.commit.refs).map((ref) => (
+                      <span key={`${ref.kind}:${ref.name}`} data-kind={ref.kind}>
+                        {ref.current ? `HEAD → ${ref.name}` : ref.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <dl className={styles.gitCommitMetaBadges}>
+                <div className={styles.gitCommitMetaBadge} data-kind="hash">
                   <dt>
-                    <HashStraightIcon size={14} aria-hidden="true" />
-                    {t('workbench.gitCommitSha')}
+                    <HashStraightIcon size={12} aria-hidden="true" />
+                    <span>{t('workbench.gitCommitSha')}</span>
                   </dt>
                   <dd title={target.commit.shortSha}>{target.commit.shortSha}</dd>
                 </div>
-                <div>
+                <div className={styles.gitCommitMetaBadge} data-kind="author">
                   <dt>
-                    <UserCircleIcon size={14} aria-hidden="true" />
-                    {t('workbench.gitCommitAuthor')}
+                    <UserCircleIcon size={12} aria-hidden="true" />
+                    <span>{t('workbench.gitCommitAuthor')}</span>
                   </dt>
                   <dd title={target.commit.authorName}>{target.commit.authorName}</dd>
                 </div>
-                <div>
+                <div className={styles.gitCommitMetaBadge} data-kind="date">
                   <dt>
-                    <CalendarBlankIcon size={14} aria-hidden="true" />
-                    {t('workbench.gitCommitDate')}
+                    <CalendarBlankIcon size={12} aria-hidden="true" />
+                    <span>{t('workbench.gitCommitDate')}</span>
                   </dt>
                   <dd title={date}>{date}</dd>
                 </div>
               </dl>
-            </>
+              {actions}
+            </header>
           ) : (
             <>
               <header className={styles.gitCommitHeader}>

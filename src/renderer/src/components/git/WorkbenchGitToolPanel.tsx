@@ -2,11 +2,14 @@ import { type MouseEvent, type ReactElement, useEffect, useMemo, useState } from
 import {
   ArrowLineUpIcon,
   ArrowUUpLeftIcon,
+  ClockCounterClockwiseIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitForkIcon,
   GitMergeIcon,
+  ListDashesIcon,
   SpinnerGapIcon,
+  WarningIcon,
 } from '@phosphor-icons/react'
 import { useWorkbenchGitLog } from '@renderer/hooks/useWorkbenchGitLog'
 import { useWorkbenchGitOperation } from '@renderer/hooks/useWorkbenchGitOperation'
@@ -40,12 +43,14 @@ import { Result } from '@velaros-ai/velaros/core/result'
 
 import { type SystemWorkspaceGitSummary, type WorkspaceGitLogEntry } from '@shared/contracts/system'
 import {
+  type WorkspaceGitResetMode,
   type WorkspaceGitStash,
   type WorkspaceGitStashAction,
 } from '@shared/contracts/workspaceGit'
 
 import type { WorkbenchGitBranchLogRequest } from '../../models/git/workbenchGitBranchMenuModel'
 import styles from '../../styles/workbenchPageStyles'
+import { useMemoizedFn } from '../../support/genericHooks'
 import { WorkbenchContextMenu, type WorkbenchContextMenuItem } from '../chrome/WorkbenchContextMenu'
 
 import { WorkbenchGitColumnResizeHandle } from './WorkbenchGitColumnResizeHandle'
@@ -81,6 +86,29 @@ interface GitContextMenuState {
 
 /** 冲突提示挂得久一点：要照着它去解决。 */
 const ConflictNoticeDurationMs = 12_000
+const ResetModes = [
+  {
+    mode: 'soft',
+    label: 'gitResetSoft',
+    branchLabel: 'gitResetBranchSoft',
+    confirm: 'gitResetSoftConfirm',
+    Icon: GitBranchIcon,
+  },
+  {
+    mode: 'mixed',
+    label: 'gitResetMixed',
+    branchLabel: 'gitResetBranchMixed',
+    confirm: 'gitResetMixedConfirm',
+    Icon: ListDashesIcon,
+  },
+  {
+    mode: 'hard',
+    label: 'gitResetHard',
+    branchLabel: 'gitResetBranchHard',
+    confirm: 'gitResetHardConfirm',
+    Icon: WarningIcon,
+  },
+] as const
 
 const StashActions = ['apply', 'pop', 'drop'] as const satisfies readonly WorkspaceGitStashAction[]
 
@@ -154,6 +182,7 @@ export function WorkbenchGitToolPanel({
   })
   const stashList = useWorkbenchGitStashes({ workspaceRoot, enabled: isRepository, revision })
   const [contextMenu, setContextMenu] = useState<Nullable<GitContextMenuState>>(null)
+  const [resetPending, setResetPending] = useState(false)
   if (branchLogRequest !== lastLogRequest) {
     setLastLogRequest(branchLogRequest)
     setLogSelection(branchLogRequest)
@@ -173,7 +202,8 @@ export function WorkbenchGitToolPanel({
   })
   // 已经有一个操作停在半路、还有没解决的冲突、或者正有一步在跑：不再开始新的（原因在上方的提示条、
   // 提交面板的「合并冲突」里）。
-  const operationBlocked = !!operation || conflictCount > 0 || !!gitOperation.pending
+  const operationBlocked =
+    !!operation || conflictCount > 0 || !!gitOperation.pending || resetPending
 
   const { commits } = log
   const searching = !!logSearch.trim()
@@ -282,60 +312,65 @@ export function WorkbenchGitToolPanel({
     }
   }
 
+  const runReset = useMemoizedFn(
+    async (target: string, displayTarget: string, mode: WorkspaceGitResetMode): Promise<void> => {
+      if (operationBlocked) return
+      if (hasUnsavedOpenTabs) {
+        messageLatest.current.warning({
+          title: tLatest.current('workbench.gitUnsavedBlockedTitle'),
+          description: tLatest.current('workbench.gitUnsavedBlockedDescription'),
+        })
+        return
+      }
+      const options = ResetModes.find((option) => option.mode === mode)
+      if (
+        !options ||
+        !window.confirm(tLatest.current(`workbench.${options.confirm}`, { target: displayTarget }))
+      )
+        return
+
+      setResetPending(true)
+      try {
+        Result.unwrap(
+          await workbenchHost.kernel.workspace.resetWorkspaceGit(workspaceRoot, target, mode)
+        )
+        await onRefresh()
+        messageLatest.current.success({
+          title: tLatest.current('workbench.gitResetSuccessTitle'),
+          description: tLatest.current('workbench.gitResetSuccessDescription', {
+            mode: tLatest.current(`workbench.${options.label}`),
+            target: displayTarget,
+          }),
+        })
+      } catch (error) {
+        const appError = AppError.from(error)
+        messageLatest.current.open({
+          title: tLatest.current('workbench.gitResetFailedTitle'),
+          description:
+            appError.message.trim() || tLatest.current('workbench.gitResetFailedFallback'),
+          tone: 'error',
+          showClose: true,
+        })
+        await onRefresh()
+      } finally {
+        setResetPending(false)
+      }
+    }
+  )
+
   function resetMenuItems(
     target: string,
     displayTarget: string,
     disabled: boolean,
     branchTarget: boolean
-  ): WorkbenchContextMenuItem[] {
-    const labels = branchTarget
-      ? ['gitResetBranchSoft', 'gitResetBranchMixed', 'gitResetBranchHard']
-      : ['gitResetSoft', 'gitResetMixed', 'gitResetHard']
-    return (['soft', 'mixed', 'hard'] as const).map((mode, index) => ({
+  ) {
+    return ResetModes.map(({ mode, label, branchLabel, Icon }) => ({
       id: `reset-${branchTarget ? 'branch-' : ''}${mode}`,
-      label: t(`workbench.${labels[index]}`),
-      icon: <ArrowUUpLeftIcon size={14} />,
-      separatorBefore: mode === 'soft',
+      label: t(`workbench.${branchTarget ? branchLabel : label}`),
+      icon: <Icon size={14} />,
+      separatorBefore: branchTarget && mode === 'soft',
       disabled,
-      onSelect: () => {
-        if (hasUnsavedOpenTabs) {
-          messageLatest.current.warning({
-            title: tLatest.current('workbench.gitUnsavedBlockedTitle'),
-            description: tLatest.current('workbench.gitUnsavedBlockedDescription'),
-          })
-          return
-        }
-        if (
-          mode === 'hard' &&
-          !window.confirm(
-            tLatest.current('workbench.gitResetHardConfirm', { target: displayTarget })
-          )
-        )
-          return
-        void workbenchHost.kernel.workspace
-          .resetWorkspaceGit(workspaceRoot, target, mode)
-          .then(async () => {
-            await onRefresh()
-            messageLatest.current.success({
-              title: tLatest.current('workbench.gitResetSuccessTitle'),
-              description: tLatest.current('workbench.gitResetSuccessDescription', {
-                mode: tLatest.current(`workbench.gitReset${mode[0].toUpperCase()}${mode.slice(1)}`),
-                target: displayTarget,
-              }),
-            })
-          })
-          .catch(async (error) => {
-            const appError = AppError.from(error)
-            messageLatest.current.open({
-              title: tLatest.current('workbench.gitResetFailedTitle'),
-              description:
-                appError.message.trim() || tLatest.current('workbench.gitResetFailedFallback'),
-              tone: 'error',
-              showClose: true,
-            })
-            await onRefresh()
-          })
-      },
+      onSelect: () => runReset(target, displayTarget, mode),
     }))
   }
 
@@ -421,12 +456,13 @@ export function WorkbenchGitToolPanel({
           disabled: operationBlocked,
           onSelect: () => gitOperation.run({ action: 'revert', commit }),
         },
-        ...resetMenuItems(
-          commit.sha,
-          commit.shortSha,
-          operationBlocked || isWorkbenchGitHeadCommit(commit),
-          false
-        ),
+        {
+          id: 'reset',
+          label: t('workbench.gitResetCommit'),
+          icon: <ClockCounterClockwiseIcon size={14} />,
+          disabled: operationBlocked || isWorkbenchGitHeadCommit(commit),
+          submenu: resetMenuItems(commit.sha, commit.shortSha, false, false),
+        },
       ],
     })
   }
@@ -603,6 +639,7 @@ export function WorkbenchGitToolPanel({
           ariaLabel={contextMenu.ariaLabel}
           items={contextMenu.items}
           compact
+          fitContent
           onDismiss={() => setContextMenu(null)}
         />
       )}

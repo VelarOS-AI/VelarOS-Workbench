@@ -318,6 +318,10 @@
 .workbenchSettingsSelectTrigger {
   color: var(--workbench-text);
 }
+.workbenchSettingsRowControl > .workbenchSettingsCommitMessageInstructions {
+  width: min(100%, 300px);
+  resize: vertical;
+}
 .workbenchSettingsModelFeedback {
   display: flex;
   align-items: center;

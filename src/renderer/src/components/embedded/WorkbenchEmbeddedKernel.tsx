@@ -13,10 +13,13 @@ import {
   type Ref,
   Suspense,
   useEffect,
+  useState,
 } from 'react'
-import { GlobeSimpleIcon, RobotIcon } from '@phosphor-icons/react'
+import { GlobeSimpleIcon, MagnifyingGlassIcon, RobotIcon } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type { WorkbenchDensity } from '@renderer/models/workbenchPreferences'
+
+import { IconButton } from '@velaros-ai/ui/primitives/buttons/IconButton'
 
 import styles from '../../styles/workbenchPageStyles'
 import { lazyWithPreload, preloadWhenIdle } from '../../support/lazyWithPreload'
@@ -48,6 +51,8 @@ interface WorkbenchEmbeddedKernelProps {
   model: WorkbenchEmbeddedKernelModel
   leftMode: WorkbenchEmbeddedKernelLeftMode
   projectControls?: ReactNode
+  projectName?: string
+  onOpenProjectSearch?: () => void
   embeddedChrome?: WorkbenchEmbeddedKernelChrome
   editorPaneRef?: Ref<HTMLElement>
 }
@@ -71,10 +76,14 @@ export function WorkbenchEmbeddedKernel({
   model,
   leftMode,
   projectControls,
+  projectName,
+  onOpenProjectSearch,
   editorPaneRef,
 }: WorkbenchEmbeddedKernelProps): ReactElement {
   const { t } = useWorkbenchI18n()
   const { files, editor } = model
+  const hasProjectToolbar = !!embeddedChrome && !!projectControls
+  const [editorTabStrip, setEditorTabStrip] = useState<HTMLDivElement | null>(null)
   useEffect(
     () =>
       preloadWhenIdle([
@@ -172,7 +181,8 @@ export function WorkbenchEmbeddedKernel({
           <WorkbenchLogicGraphSidebar {...model.velarStructure} />
         ) : (
           <FilePanel
-            projectControls={projectControls}
+            showHeader={!hasProjectToolbar}
+            projectName={projectName}
             tree={files.tree}
             search={files.search}
             handlers={files.handlers}
@@ -184,6 +194,7 @@ export function WorkbenchEmbeddedKernel({
   const editorPanel = (
     <section ref={editorPaneRef} className={styles.ideMainPane} data-tour-id="workbench-editor">
       <EditorGroupsPanel
+        tabStrip={hasProjectToolbar ? editorTabStrip : undefined}
         chrome={editor.chrome}
         showTopBar={editor.showTopBar}
         workbenchTheme={editor.workbenchTheme}
@@ -204,6 +215,7 @@ export function WorkbenchEmbeddedKernel({
         data-tour-id="workbench-overview"
         data-file-panel-open={embeddedChrome.isFilePanelOpen}
         data-file-panel-inline={embeddedChrome.isFilePanelInline}
+        data-project-toolbar={hasProjectToolbar}
         data-workbench-theme={editor.workbenchTheme}
         data-workbench-density={embeddedChrome.density}
         style={
@@ -216,6 +228,33 @@ export function WorkbenchEmbeddedKernel({
           } as CSSProperties
         }
       >
+        {hasProjectToolbar && (
+          <>
+            <div className={`${styles.filePanelProjectHeader} ${styles.workspaceProjectToolbar}`}>
+              {projectControls}
+              <IconButton
+                variant="ghost"
+                size="icon-sm"
+                className={styles.filePanelProjectAction}
+                title={t('workbench.searchFiles')}
+                label={t('workbench.searchFiles')}
+                data-active={
+                  embeddedChrome.isFilePanelOpen &&
+                  leftMode === 'files' &&
+                  files.search.projectSearch.isOpen
+                }
+                onClick={() => {
+                  if (embeddedChrome.isFilePanelOpen && leftMode === 'files')
+                    files.search.projectSearch.togglePanel()
+                  else onOpenProjectSearch?.()
+                }}
+              >
+                <MagnifyingGlassIcon size={14} />
+              </IconButton>
+            </div>
+            <div className={styles.workspaceEditorTabs} ref={setEditorTabStrip} />
+          </>
+        )}
         <aside className={styles.embeddedFilePane} data-tour-id="workbench-file-tree">
           {leftPanel}
         </aside>

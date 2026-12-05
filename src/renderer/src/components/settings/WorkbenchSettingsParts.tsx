@@ -14,6 +14,7 @@ import { Text } from '@velaros-ai/ui/primitives/display/Text'
 import { Input } from '@velaros-ai/ui/primitives/forms/Input'
 import { Select } from '@velaros-ai/ui/primitives/forms/Select'
 import { Switch } from '@velaros-ai/ui/primitives/forms/Switch'
+import { Textarea } from '@velaros-ai/ui/primitives/forms/Textarea'
 
 import styles from '../../styles/workbenchPageStyles'
 
@@ -34,7 +35,10 @@ export function SettingRow({
   const descriptionId = description ? `${controlId}-description` : undefined
   const directControl =
     isValidElement<{ id?: string }>(children) &&
-    (children.type === Input || children.type === Select || children.type === Switch)
+    (children.type === Input ||
+      children.type === Select ||
+      children.type === Switch ||
+      children.type === Textarea)
   return (
     <div
       className={styles.workbenchSettingsRow}

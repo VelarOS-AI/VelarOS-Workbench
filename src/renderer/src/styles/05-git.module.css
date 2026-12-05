@@ -441,15 +441,22 @@
 }
 
 .gitSearchBar {
-  @apply flex shrink-0 items-center gap-2 border-b;
+  @apply flex shrink-0 items-center gap-2;
   min-height: 42px;
   padding: 6px 10px;
-  border-color: var(--workbench-border);
   background: var(--workbench-toolbar);
 }
 
 .gitSearchField {
   @apply min-w-0 flex-1;
+}
+
+.gitSearchField :global(.velar-search-field) {
+  background: var(--workbench-control-bg);
+}
+
+.gitSearchField :global(.velar-search-field:not(:focus-within)) {
+  border-color: transparent;
 }
 
 .gitLogScope,
@@ -654,9 +661,8 @@
 }
 
 .gitCommitHeader {
-  @apply flex shrink-0 flex-col gap-2 border-b;
+  @apply flex shrink-0 flex-col gap-2;
   padding: 12px;
-  border-color: var(--workbench-border);
 }
 
 .gitCommitTitleRow {
@@ -681,11 +687,46 @@
   font-size: 10px;
 }
 
+.gitCommitMetaBadges {
+  @apply m-0 flex min-w-0 items-center gap-1;
+}
+
+.gitCommitMetaBadge {
+  @apply flex min-w-0 items-center gap-1;
+  padding: 2px 6px;
+  border-radius: var(--workbench-radius);
+  color: var(--git-commit-badge-color);
+  background: color-mix(in oklab, var(--git-commit-badge-color) 12%, transparent);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.gitCommitMetaBadge[data-kind="hash"] {
+  --git-commit-badge-color: var(--status-blue-strong);
+}
+
+.gitCommitMetaBadge[data-kind="author"] {
+  --git-commit-badge-color: var(--status-violet);
+  flex-shrink: 3;
+}
+
+.gitCommitMetaBadge[data-kind="date"] {
+  --git-commit-badge-color: var(--status-teal);
+  font-variant-numeric: tabular-nums;
+}
+
+.gitCommitMetaBadge dt {
+  @apply relative flex shrink-0 items-center gap-1 whitespace-nowrap;
+}
+
+.gitCommitMetaBadge dd {
+  @apply m-0 min-w-0 truncate;
+}
+
 .gitCommitMetaGrid {
-  @apply m-0 grid shrink-0 min-w-0 gap-1.5 border-b;
+  @apply m-0 grid shrink-0 min-w-0 gap-1.5;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
   padding: 9px 12px;
-  border-color: var(--workbench-border);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -704,6 +745,10 @@
 }
 
 @container git-commit-detail (width < 310px) {
+  .gitCommitMetaBadge dt > span {
+    @apply sr-only;
+  }
+
   .gitCommitMetaGrid[data-columns],
   .gitCommitMetaGrid {
     grid-template-columns: minmax(0, 1fr);
@@ -721,10 +766,9 @@
 }
 
 .gitCommitChangesHeader {
-  @apply flex shrink-0 items-center justify-between gap-2 border-b;
+  @apply flex shrink-0 items-center justify-between gap-2;
   min-height: 34px;
   padding: 6px 10px;
-  border-color: var(--workbench-border);
   background: var(--workbench-toolbar);
   font-size: 11px;
   font-weight: 600;
@@ -789,10 +833,9 @@
 }
 
 .gitCommitPatchHeader {
-  @apply flex min-w-0 shrink-0 items-center justify-between gap-2 border-b;
+  @apply flex min-w-0 shrink-0 items-center justify-between gap-2;
   min-height: 34px;
   padding: 3px 8px 3px 10px;
-  border-color: var(--workbench-border);
   color: var(--workbench-text);
   background: var(--workbench-surface);
   font-family: var(--font-mono);

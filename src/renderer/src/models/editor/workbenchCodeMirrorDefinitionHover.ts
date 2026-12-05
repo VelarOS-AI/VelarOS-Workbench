@@ -1,4 +1,11 @@
-import { type Extension, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state'
+import { syntaxTree } from '@codemirror/language'
+import {
+  type EditorState,
+  type Extension,
+  RangeSetBuilder,
+  StateEffect,
+  StateField,
+} from '@codemirror/state'
 import {
   closeHoverTooltips,
   Decoration,
@@ -6,10 +13,46 @@ import {
   EditorView,
   hasHoverTooltips,
 } from '@codemirror/view'
+import { highlightTree, tagHighlighter, tags } from '@lezer/highlight'
 
 export interface WorkbenchDefinitionHoverRange {
   from: number
   to: number
+}
+
+const nonNavigableSyntax = tagHighlighter([
+  { tag: tags.keyword, class: 'keyword' },
+  { tag: tags.comment, class: 'comment' },
+  { tag: tags.literal, class: 'literal' },
+])
+const typeScriptPrimitiveKeywords =
+  /^(?:any|bigint|boolean|intrinsic|never|number|object|string|symbol|undefined|unknown|void)$/u
+
+export function isWorkbenchCodeDefinitionToken(
+  state: EditorState,
+  token: WorkbenchDefinitionHoverRange
+): boolean {
+  const tree = syntaxTree(state)
+  const node = tree.resolveInner(token.from, 1)
+  if (node.name === 'PredefinedType') return false
+  if (
+    node.name === 'TypeName' &&
+    (tree.type.name === 'Script' || tree.type.name === 'JSXScript') &&
+    typeScriptPrimitiveKeywords.test(state.sliceDoc(token.from, token.to))
+  )
+    return false
+
+  let navigable = true
+  highlightTree(
+    tree,
+    nonNavigableSyntax,
+    () => {
+      navigable = false
+    },
+    token.from,
+    token.to
+  )
+  return navigable
 }
 
 const workbenchDefinitionHoverMark = Decoration.mark({

@@ -13,6 +13,7 @@ import {
   SpinnerGapIcon,
   TrayArrowDownIcon,
 } from '@phosphor-icons/react'
+import { useWorkbenchChatProjectRuntime } from '@renderer/composition/WorkbenchChatProvider'
 import { useWorkbenchGitOperation } from '@renderer/hooks/useWorkbenchGitOperation'
 import {
   describeWorkbenchGitRemoteActionCancel,
@@ -105,6 +106,7 @@ export function WorkbenchCommitPanel({
   onOpenGitTool,
 }: WorkbenchCommitPanelProps): ReactElement {
   const { t, locale, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
+  const { modelSelection: chatModel } = useWorkbenchChatProjectRuntime(workspaceRoot)
   const [commitMessage, setCommitMessage] = useState('')
   const [busyAction, setBusyAction] = useState<Nullable<'commit' | 'generate' | 'stash'>>(null)
   const [stashDialogOpen, setStashDialogOpen] = useState(false)
@@ -351,17 +353,25 @@ export function WorkbenchCommitPanel({
   async function generateCommitMessage(): Promise<void> {
     if (!summary?.repository || !changeItems.length || busyAction) return
     // 暂存模式按暂存区里的文件生成；勾选模式按勾选的，一个都没勾时按全部。
-    const paths = deriveCommitPanelGitPaths(commitMode === 'staged' ? stagedItems : selectedItems)
+    const paths = deriveCommitPanelGitPaths(selectedItems)
     try {
       setBusyAction('generate')
       const result = Result.unwrap(
         await workbenchHost.kernel.workspace.generateWorkspaceGitCommitMessage(
           workspaceRoot,
           locale,
-          paths.length ? paths : undefined
+          paths.length ? paths : undefined,
+          { staged: commitMode === 'staged', chatModel }
         )
       )
-      setCommitMessage(result.message?.trim() || commitDraft)
+      if (!result.message) {
+        messageLatest.current.error({
+          title: tLatest.current('workbench.gitGenerateCommitMessageFailedTitle'),
+          description: tLatest.current('workbench.gitGenerateCommitMessageFailedFallback'),
+        })
+        return
+      }
+      setCommitMessage(result.message.trim())
     } catch (actionError) {
       showActionError(
         actionError,
@@ -602,12 +612,11 @@ export function WorkbenchCommitPanel({
 
   return (
     <>
-      <section className={styles.commitToolPanel} onKeyDown={handleKeyDown}>
-        <header className={styles.filePanelProjectHeader}>
-          <span className={styles.filePanelViewTitle} data-indent="none">
-            {t('workbench.commitToolWindow')}
-          </span>
-        </header>
+      <section
+        className={styles.commitToolPanel}
+        aria-label={t('workbench.commitToolWindow')}
+        onKeyDown={handleKeyDown}
+      >
         {!summary?.repository ? (
           <p className={styles.panelEmpty}>
             {isLoading ? t('workbench.gitLoading') : error || t('workbench.gitNoRepository')}

@@ -58,13 +58,13 @@ export class WorkbenchNativeAppearance {
 
   public frameOptions(
     platform: NodeJS.Platform,
-    settings = false
+    standardTitleBar = false
   ): BrowserWindowConstructorOptions {
     if (platform === 'win32')
       return { frame: true, titleBarStyle: 'hidden', titleBarOverlay: this.titleBarOverlay }
     return {
       frame: true,
-      titleBarStyle: platform === 'darwin' && !settings ? 'hiddenInset' : 'default',
+      titleBarStyle: platform === 'darwin' && !standardTitleBar ? 'hiddenInset' : 'default',
     }
   }
 

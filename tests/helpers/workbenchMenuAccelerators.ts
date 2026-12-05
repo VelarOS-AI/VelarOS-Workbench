@@ -102,7 +102,7 @@ export function listWorkbenchMenuRoles(): string[] {
 export function listWorkbenchMenuKeys(platform: KeymapTestPlatform): WorkbenchMenuKey[] {
   const source = menuSource()
   const keys: Array<readonly [item: string, accelerator: string]> = [
-    ...[...source.matchAll(/accelerator: '([^']+)'/gu)].map(
+    ...[...source.matchAll(/accelerator: (?:lightFocused \? undefined : )?'([^']+)'/gu)].map(
       ([, accelerator]) => [accelerator!, accelerator!] as const
     ),
     ...listWorkbenchMenuRoles().flatMap((role) => {

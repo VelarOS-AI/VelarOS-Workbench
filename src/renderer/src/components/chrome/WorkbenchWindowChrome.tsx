@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useState } from 'react'
+import { type ReactElement, type ReactNode, useEffect, useState } from 'react'
 
 import '../../styles/workbenchWindowChrome.css'
 
@@ -37,16 +37,7 @@ export function WorkbenchWindowChrome({ children }: { children: ReactNode }): Re
   }, [enabled])
   if (!enabled) return <>{children}</>
   return (
-    <div
-      className="workbench-native-window"
-      style={
-        {
-          '--workbench-window-height': fullScreen
-            ? '100dvh'
-            : 'calc(100dvh - var(--workbench-native-caption-height))',
-        } as CSSProperties
-      }
-    >
+    <div className="workbench-native-window" data-full-screen={fullScreen}>
       {!fullScreen && (
         <header className="workbench-native-caption" aria-label={title}>
           <span className="workbench-native-caption-icon" aria-hidden="true">

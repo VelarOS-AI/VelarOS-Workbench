@@ -1,4 +1,5 @@
 .workbench-native-window {
+  --workbench-window-height: calc(100dvh - var(--workbench-native-caption-height, 0px));
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -6,6 +7,27 @@
 }
 body:has(.workbench-native-caption) {
   --workbench-native-caption-height: 32px;
+}
+
+.workbench-native-window[data-full-screen="true"],
+.workbench-native-window:has([data-workbench-titlebar]) {
+  --workbench-window-height: 100dvh;
+}
+
+.workbench-native-window:has([data-workbench-titlebar]) > .workbench-native-caption {
+  display: none;
+}
+
+.workbench-native-window[data-full-screen="false"] [data-workbench-titlebar] {
+  --workbench-titlebar-row-height: max(
+    env(titlebar-area-height, 32px),
+    calc(var(--workbench-tab-height, 35px) + 1px)
+  );
+  --workbench-titlebar-right-inset: max(
+    0px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+  );
+  --workbench-titlebar-drag-width: 48px;
 }
 .workbench-native-window-content {
   position: relative;

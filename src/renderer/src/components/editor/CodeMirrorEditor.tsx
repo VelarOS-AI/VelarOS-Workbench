@@ -128,6 +128,7 @@ import {
 } from '@renderer/models/editor/workbenchCodeMirrorCompletions'
 import {
   clearWorkbenchEditorHover,
+  isWorkbenchCodeDefinitionToken,
   setWorkbenchDefinitionHoverRange,
   workbenchDefinitionHoverExtension,
   type WorkbenchDefinitionHoverRange,
@@ -638,11 +639,11 @@ function languageServiceEditToCodeMirrorChange(
 }
 
 function getIdentifierAt(state: EditorState, position: number): Nullable<WorkbenchIdentifierRange> {
-  const content = state.doc.toString()
-  const target = clampPosition(position, content.length)
+  const target = clampPosition(position, state.doc.length)
+  const line = state.doc.lineAt(target)
 
-  for (const match of content.matchAll(IDENTIFIER_PATTERN)) {
-    const from = match.index ?? 0
+  for (const match of line.text.matchAll(IDENTIFIER_PATTERN)) {
+    const from = line.from + (match.index ?? 0)
     const to = from + match[0].length
     if (target >= from && target <= to) return { text: match[0], from, to }
   }
@@ -1956,11 +1957,13 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     }
 
     const goToDefinitionForWord = async (
-      word: Nullable<WorkbenchIdentifierRange>
+      word: Nullable<WorkbenchIdentifierRange>,
+      allowIndexFallback = true
     ): Promise<void> => {
       const view = viewRef.current
       const identifier = word ?? getCurrentIdentifier()
       const currentPath = pathRef.current
+      if (view && identifier && !isWorkbenchCodeDefinitionToken(view.state, identifier)) return
 
       if (view && currentPath && identifier) {
         const requestGeneration = ++definitionRequestGenerationRef.current
@@ -2070,6 +2073,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         }
       }
 
+      if (!allowIndexFallback) return
       const target = getDefinitionTarget(identifier)
       if (!target) return
 
@@ -2426,7 +2430,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         x: Math.max(8, x),
         y: Math.max(8, y),
         word,
-        canGoToDefinition: isPresent(word) || isPresent(getDefinitionTarget(word)),
+        canGoToDefinition: !!word && isWorkbenchCodeDefinitionToken(view.state, word),
         hasSelection: selection.from !== selection.to,
       })
     }
@@ -2781,7 +2785,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           return
         }
         const word = !isPresent(position) ? null : getIdentifierAt(view.state, position)
-        setDefinitionHoverRange(view, word ? { from: word.from, to: word.to } : null)
+        setDefinitionHoverRange(
+          view,
+          word && isWorkbenchCodeDefinitionToken(view.state, word) ? word : null
+        )
       }
 
       const mouseHandlers = EditorView.domEventHandlers({
@@ -2832,11 +2839,11 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
             return true
           }
           const word = !isPresent(position) ? null : getIdentifierAt(view.state, position)
-          if (!word) return false
+          if (!word || !isWorkbenchCodeDefinitionToken(view.state, word)) return false
 
           event.preventDefault()
           resetHover(view)
-          void editorActionsRef.current.goToDefinitionForWord(word)
+          void editorActionsRef.current.goToDefinitionForWord(word, false)
           return true
         },
       })
