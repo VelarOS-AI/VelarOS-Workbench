@@ -6,6 +6,13 @@ import {
 } from '@shared/contracts/workbench'
 
 import type { WorkbenchOpenEditorTab } from '../../types/workbenchTypes'
+import type { WorkbenchTerminalSessionView } from '../commands/workbenchCommandLines'
+import { workbenchVelarCliArguments } from '../commands/workbenchVelarFileCommand'
+import {
+  parseWorkbenchTerminalCwdReport,
+  resolveWorkbenchTerminalLinkPath,
+  toWorkbenchProjectRelativePath,
+} from '../commands/workbenchTerminalFileLinks'
 
 import { isWorkbenchUnusedVariableDiagnosticCode } from './workbenchCodeMirrorDiagnostics'
 import {
@@ -43,6 +50,7 @@ export interface WorkbenchProblemFileGroup {
 
 const MAX_PROBLEM_LOCATIONS = 200
 const MAX_COMMAND_PROBLEM_LOCATIONS = 80
+const MAX_COMMAND_PROBLEM_RUNS = 8
 const COMMAND_MESSAGE_LIMIT = 220
 
 export interface WorkbenchFileDiagnosticCounts {
@@ -188,10 +196,36 @@ export function resolveWorkbenchDiagnosticNavigationIndex({
 }
 
 const COMMAND_LOCATION_PATTERNS = [
-  /^(?<path>(?:[A-Za-z]:)?[^:\n()]+?\.[A-Za-z0-9_.-]+)\((?<line>\d+),(?<column>\d+)\):\s*(?<message>.+)$/,
+  /^(?<path>(?:[A-Za-z]:)?[^:\n]+?\.[A-Za-z0-9_.-]+)\((?<line>\d+)(?:,\s*(?<column>\d+))?\):\s*(?<message>.+)$/,
+  /^\[ERROR\]\s+(?<path>(?:[A-Za-z]:)?[^:\n]+?\.[A-Za-z0-9_.-]+):\[(?<line>\d+),(?<column>\d+)\]\s+(?<message>.+)$/,
   /^(?<path>(?:[A-Za-z]:)?[^:\n]+?\.[A-Za-z0-9_.-]+):(?<line>\d+):(?<column>\d+):\s*(?<message>.+)$/,
   /^(?<path>(?:[A-Za-z]:)?[^:\n]+?\.[A-Za-z0-9_.-]+):(?<line>\d+):\s*(?<message>.+)$/,
 ]
+const KOTLIN_LOCATION_PATTERNS = [
+  /^(?<severity>[ew]):\s+(?<path>file:\/\/.*?\.kts?):(?<line>\d+):(?<column>\d+)\s+(?<message>.+)$/u,
+  /^(?<severity>[ew]):\s+(?<path>file:\/\/.*?\.kts?):\s*\((?<line>\d+),\s*(?<column>\d+)\):\s*(?<message>.+)$/u,
+]
+const PYTHON_FRAME_PATTERN = /^File "(?<path>[^"]+)", line (?<line>\d+)\b/
+const PYTHON_EXCEPTION_PATTERN =
+  /^(?:[\w.]+(?:Error|Exception)|KeyboardInterrupt|SystemExit)(?::.*)?$/
+const RUST_DIAGNOSTIC_PATTERN = /^(?:error|warning)(?:\[[\w-]+\])?:\s+.+$/
+const RUST_LOCATION_PATTERN = /^(?:-->|:::)\s+(?<path>.+):(?<line>\d+):(?<column>\d+)$/
+const RUST_PANIC_PATTERN =
+  /^thread .+? panicked at (?<path>.+):(?<line>\d+):(?<column>\d+):(?<message>.*)$/u
+const GO_TEST_RESULT_PATTERN = /^--- (PASS|FAIL|SKIP):\s+\S+/u
+const SHELL_SYNTAX_PATTERN =
+  /^(?<path>.+?):\s*(?:line )?(?<line>\d+):\s*(?<message>(?:syntax error|unexpected EOF|unterminated).*)$/iu
+const CMAKE_DIAGNOSTIC_PATTERN =
+  /^CMake (?<severity>Error|Warning)(?: \(dev\))? at (?<path>.+):(?<line>\d+)(?: \([^)]*\))?:\s*(?<message>.*)$/u
+const DART_ANALYZER_PATTERN =
+  /^(?<severity>error|warning|info)\s*[-•]\s*(?<path>.+?\.dart):(?<line>\d+):(?<column>\d+)\s*[-•]\s*(?<message>.+)$/iu
+const DART_MACHINE_DIAGNOSTIC_PATTERN =
+  /^(?<severity>ERROR|WARNING|INFO)\|[^|]+\|(?<code>[^|]+)\|(?<path>(?:\\.|[^|])+)\|(?<line>\d+)\|(?<column>\d+)\|\d+\|(?<message>.+)$/u
+const DART_TEST_PROGRESS = /^(?:\d+:)?\d+:\d+\s+\+\d+[^:]*:\s+(.+)$/u
+const DART_TEST_FRAME = /^(?!package:)(?<path>.+\.dart)\s+(?<line>\d+):(?<column>\d+)\s+/u
+const VELAR_DIAGNOSTIC_PATTERN =
+  /^(?<path>.+\.(?:vel|json)):(?<line>\d+):(?<column>\d+) (?<severity>error|warning|advisory) (?<message>VEL\d+: .+)$/u
+const VELAR_RUNTIME_FRAME = /^at .+? \((?<path>.+\.vel):(?<line>\d+):(?<column>\d+)\)$/u
 
 function fileNameFromPath(path: string): string {
   return path.split('/').findLast((value) => !!value) ?? path
@@ -272,103 +306,240 @@ function truncate(value: string, limit: number): string {
   return `${trimmed.slice(0, limit)}...`
 }
 
-function toPortablePath(path: string): string {
-  return path
-    .replace(/^file:\/\//, '')
-    .replace(/\\/g, '/')
-    .replace(/^\.\/+/, '')
+function normalizeCommandLocationPath(
+  rawPath: string,
+  projectRoot: string,
+  cwd: string
+): Nullable<string> {
+  const trimmed = rawPath.trim()
+  const path = trimmed.startsWith('file://') ? parseWorkbenchTerminalCwdReport(trimmed) : trimmed
+  if (!path || path.startsWith('<')) return null
+  const absolute = resolveWorkbenchTerminalLinkPath(cwd, path)
+  const relative = absolute ? toWorkbenchProjectRelativePath(projectRoot, absolute) : null
+  return relative?.split('/').includes('node_modules') ? null : relative
 }
 
-function normalizeCommandLocationPath(rawPath: string, projectRoot: string): Nullable<string> {
-  const path = toPortablePath(rawPath.trim())
-  const root = toPortablePath(projectRoot).replace(/\/+$/g, '')
-  const normalizedPath = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path
-
-  if (
-    !normalizedPath ||
-    normalizedPath.startsWith('/') ||
-    normalizedPath.startsWith('../') ||
-    normalizedPath.includes('/node_modules/') ||
-    normalizedPath.startsWith('node_modules/') ||
-    normalizedPath.startsWith('<')
-  )
-    return null
-
-  return normalizedPath
+function parseCommandPosition(value?: string | number): number {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1
 }
 
-function parsePositiveInteger(value: string | undefined, fallback: number): number {
-  const parsed = +(value ?? Number.NaN)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+function firstCommandMatch(patterns: readonly RegExp[], line: string) {
+  for (const pattern of patterns) {
+    const groups = pattern.exec(line)?.groups
+    if (groups) return groups
+  }
 }
 
-function commandSeverity(message: string): WorkbenchProblemLocationSeverity {
-  return /\b(error|failed|failure|exception|fatal)\b/i.test(message) ? 'error' : 'warning'
+interface CommandProblemOutput {
+  projectRoot: string
+  cwd: string
+  diagnosticCwd?: string
+  output: string
+  success: boolean
+  truncated?: boolean
+  tool?: string
+  testSummary?: import('@shared/contracts/workbench').WorkbenchTestRunSummary
 }
 
-function buildCommandProblemLocations({
-  commandResult,
-  selectedFilePath,
-}: {
-  commandResult: Nullable<WorkbenchRunCommandResult>
-  selectedFilePath: Nullable<string>
-}): WorkbenchProblemLocation[] {
-  if (!commandResult || commandResult.success) return []
-
-  const lines = [commandResult.stderr, commandResult.stdout]
-    .filter((value) => !!value)
-    .join('\n')
-    .split('\n')
-  const locations: WorkbenchProblemLocation[] = []
-  const seen = new Set<string>()
-
-  for (const line of lines) {
-    if (locations.length >= MAX_COMMAND_PROBLEM_LOCATIONS) {
-      break
-    }
-
-    const trimmedLine = line.trim()
-    if (!trimmedLine) {
-      continue
-    }
-
-    const match = COMMAND_LOCATION_PATTERNS.map((pattern) => pattern.exec(trimmedLine)).find(
-      (candidate): candidate is RegExpExecArray => !!candidate
-    )
-    const groups = match?.groups
-    if (!groups) {
-      continue
-    }
-
-    const path = normalizeCommandLocationPath(groups.path ?? '', commandResult.projectRoot)
-    if (!path) {
-      continue
-    }
-
-    const problemLine = parsePositiveInteger(groups.line, 1)
-    const column = parsePositiveInteger(groups.column, 1)
-    const excerpt = truncate(groups.message ?? trimmedLine, COMMAND_MESSAGE_LIMIT)
-    const key = `${path}:${problemLine}:${column}:${excerpt}`
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-
-    locations.push({
-      id: `command:${key}`,
-      kind: 'command',
-      severity: commandSeverity(excerpt),
-      path,
-      fileName: fileNameFromPath(path),
-      isActiveFile: path === selectedFilePath,
-      line: problemLine,
-      column,
-      excerpt,
-      source: 'command',
-    })
+function addCommandProblemLocations(
+  result: CommandProblemOutput,
+  selectedFilePath: Nullable<string>,
+  locations: Map<string, WorkbenchProblemLocation>
+): void {
+  const addLocation = (
+    groups: { path?: string; line?: string | number; column?: string | number },
+    message: string,
+    severity: WorkbenchProblemLocationSeverity,
+    cwd = result.cwd
+  ): void => {
+    if (result.success && severity !== 'warning') return
+    const path = normalizeCommandLocationPath(groups.path ?? '', result.projectRoot, cwd)
+    if (!path) return
+    const line = parseCommandPosition(groups.line)
+    const column = parseCommandPosition(groups.column)
+    const excerpt = truncate(message, COMMAND_MESSAGE_LIMIT)
+    const id = `command:${path}:${line}:${column}:${excerpt}`
+    if (!locations.has(id))
+      locations.set(id, {
+        id,
+        kind: 'command',
+        severity,
+        path,
+        fileName: fileNameFromPath(path),
+        isActiveFile: path === selectedFilePath,
+        line,
+        column,
+        excerpt,
+        source: 'command',
+      })
   }
 
-  return locations
+  for (const failure of result.testSummary?.failures ?? [])
+    addLocation(failure, failure.message, 'error')
+
+  const lines = result.output.split(/[\r\n]+/)
+  // The retained tail may start in the middle of a terminal line.
+  if (result.truncated) lines.shift()
+  let pythonFrame: RegExpExecArray['groups']
+  let rustDiagnostic = ''
+  let rustPanic: RegExpExecArray['groups']
+  let dartFailure = ''
+  let velarFailure = ''
+  const goLocations: Array<{ location: Record<string, string>; message: string }> = []
+  for (const [index, line] of lines.entries()) {
+    if (locations.size >= MAX_COMMAND_PROBLEM_LOCATIONS) break
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    if (result.tool === 'velar') {
+      const diagnostic = VELAR_DIAGNOSTIC_PATTERN.exec(trimmed)?.groups
+      if (diagnostic) {
+        addLocation(
+          diagnostic,
+          diagnostic.message ?? trimmed,
+          diagnostic.severity === 'error' ? 'error' : 'warning'
+        )
+        continue
+      }
+      if (/^✗\s/u.test(trimmed)) {
+        velarFailure = trimmed.slice(2)
+        continue
+      }
+      if (/^(?:\w*Error|\w*Exception):/u.test(trimmed)) {
+        velarFailure = trimmed
+        continue
+      }
+      const frame = velarFailure ? VELAR_RUNTIME_FRAME.exec(trimmed)?.groups : undefined
+      if (frame) {
+        addLocation(frame, velarFailure, 'error')
+        velarFailure = ''
+        continue
+      }
+    }
+    if (result.tool === 'flutter' || result.tool === 'dart') {
+      const machine = DART_MACHINE_DIAGNOSTIC_PATTERN.exec(trimmed)?.groups
+      if (machine) {
+        const unescape = (value: string) => value.replace(/\\([\\|])/gu, '$1')
+        addLocation(
+          { ...machine, path: unescape(machine.path!) },
+          `${unescape(machine.message!)} · ${machine.code!.toLowerCase()}`,
+          machine.severity === 'ERROR' ? 'error' : 'warning'
+        )
+        continue
+      }
+      const match = DART_ANALYZER_PATTERN.exec(trimmed)?.groups
+      if (match) {
+        const next = lines[index + 1]?.trim() ?? ''
+        const message = match.message ?? trimmed
+        addLocation(
+          match,
+          message.endsWith('•') && /^[\w-]+$/u.test(next) ? `${message} ${next}` : message,
+          match.severity === 'error' ? 'error' : 'warning'
+        )
+        continue
+      }
+      const progress =
+        !result.testSummary?.failures?.length && DART_TEST_PROGRESS.exec(trimmed)?.[1]
+      if (progress) {
+        dartFailure = progress.endsWith(' [E]') ? progress.slice(0, -4) : ''
+        continue
+      }
+      const frame = dartFailure ? DART_TEST_FRAME.exec(trimmed)?.groups : undefined
+      if (frame) {
+        addLocation(frame, dartFailure, 'error')
+        dartFailure = ''
+        continue
+      }
+    }
+    if (result.tool === 'cmake') {
+      const location = CMAKE_DIAGNOSTIC_PATTERN.exec(trimmed)?.groups
+      if (location) {
+        const description = lines[index + 1]?.trim()
+        addLocation(
+          location,
+          location.message || description || trimmed,
+          location.severity === 'Warning' ? 'warning' : 'error'
+        )
+        continue
+      }
+    }
+    if (result.tool === 'shell-script') {
+      const location = SHELL_SYNTAX_PATTERN.exec(trimmed)?.groups
+      if (location) {
+        addLocation(location, location.message ?? trimmed, 'error')
+        continue
+      }
+    }
+    if (rustPanic && !trimmed.startsWith('thread ')) {
+      addLocation(rustPanic, trimmed, 'error', result.diagnosticCwd)
+      rustPanic = undefined
+      continue
+    }
+    const panic = RUST_PANIC_PATTERN.exec(trimmed)?.groups
+    if (panic && result.tool === 'cargo') {
+      if (panic.message?.trim())
+        addLocation(panic, panic.message.trim(), 'error', result.diagnosticCwd)
+      else rustPanic = panic
+      continue
+    }
+    if (result.tool === 'go') {
+      const testOutcome = GO_TEST_RESULT_PATTERN.exec(trimmed)?.[1]
+      if (trimmed.startsWith('=== RUN ') && !trimmed.trimStart().slice(8).includes('/'))
+        goLocations.length = 0
+      if (testOutcome) {
+        if (testOutcome === 'FAIL')
+          for (const { location, message } of goLocations) addLocation(location, message, 'error')
+        goLocations.length = 0
+        continue
+      }
+    }
+    const kotlin = firstCommandMatch(KOTLIN_LOCATION_PATTERNS, trimmed)
+    if (kotlin) {
+      addLocation(kotlin, kotlin.message ?? trimmed, kotlin.severity === 'e' ? 'error' : 'warning')
+      continue
+    }
+    if (RUST_DIAGNOSTIC_PATTERN.test(trimmed)) {
+      rustDiagnostic = trimmed
+      continue
+    }
+    const rustLocation = RUST_LOCATION_PATTERN.exec(trimmed)?.groups
+    if (rustLocation) {
+      if (rustDiagnostic) {
+        const severity = rustDiagnostic.startsWith('error') ? 'error' : 'warning'
+        addLocation(rustLocation, rustDiagnostic, severity, result.diagnosticCwd)
+        rustDiagnostic = ''
+      }
+      continue
+    }
+    const direct = firstCommandMatch(COMMAND_LOCATION_PATTERNS, trimmed)
+    if (direct) {
+      const message = direct.message ?? trimmed
+      if (result.tool === 'go' && /^\s/u.test(line) && direct.path?.endsWith('_test.go')) {
+        if (goLocations.length < MAX_COMMAND_PROBLEM_LOCATIONS)
+          goLocations.push({ location: direct, message })
+        continue
+      }
+      const warning = /^(?:warning\b|warn:)/i.test(message)
+      if (warning || !result.success) {
+        const severity =
+          warning ||
+          !/\b(error|failed|failure|exception|fatal|\w+(?:error|exception))\b/i.test(message)
+            ? 'warning'
+            : 'error'
+        addLocation(direct, message, severity)
+      }
+      continue
+    }
+    const frame = PYTHON_FRAME_PATTERN.exec(trimmed)?.groups
+    if (frame && normalizeCommandLocationPath(frame.path ?? '', result.projectRoot, result.cwd)) {
+      pythonFrame = frame
+    } else if (trimmed.startsWith('Traceback (most recent call last):')) {
+      pythonFrame = undefined
+    } else if (pythonFrame && PYTHON_EXCEPTION_PATTERN.test(trimmed)) {
+      addLocation(pythonFrame, trimmed, 'error')
+      pythonFrame = undefined
+    }
+  }
 }
 
 function severityRank(severity: WorkbenchProblemLocationSeverity): number {
@@ -436,11 +607,13 @@ function buildLanguageServiceProblemLocations({
 
 export function buildWorkbenchProblemLocations({
   commandResult = null,
+  runSessions = [],
   openTabs,
   selectedFilePath,
   diagnosticsByPath = new Map(),
 }: {
   commandResult?: LooseOptional<WorkbenchRunCommandResult>
+  runSessions?: readonly WorkbenchTerminalSessionView[]
   openTabs: WorkbenchOpenEditorTab[]
   selectedFilePath: Nullable<string>
   diagnosticsByPath?: ReadonlyMap<string, readonly WorkbenchLanguageServiceDiagnostic[]>
@@ -459,9 +632,36 @@ export function buildWorkbenchProblemLocations({
       source: 'editor' as const,
     }))
   )
-  const commandProblems = buildCommandProblemLocations({ commandResult, selectedFilePath })
+  const commandProblems = new Map<string, WorkbenchProblemLocation>()
+  const finishedRuns = runSessions
+    .flatMap(({ exit, launch }) =>
+      exit?.runResult && !exit.interrupted && exit.exitCode !== null
+        ? [
+            {
+              ...exit.runResult,
+              success: exit.exitCode === 0 && !exit.runResult.testSummary?.failed,
+              tool: workbenchVelarCliArguments(launch?.process)
+                ? 'velar'
+                : launch?.process?.kind === 'project-tool'
+                  ? launch.process.program
+                  : launch?.debug?.target.kind === 'go-package'
+                    ? 'go'
+                    : launch?.process?.kind,
+            },
+          ]
+        : []
+    )
+    .sort((left, right) => right.finishedAt - left.finishedAt)
+    .slice(0, MAX_COMMAND_PROBLEM_RUNS)
+  for (const run of finishedRuns) addCommandProblemLocations(run, selectedFilePath, commandProblems)
+  if (commandResult && !commandResult.success)
+    addCommandProblemLocations(
+      { ...commandResult, output: `${commandResult.stderr}\n${commandResult.stdout}` },
+      selectedFilePath,
+      commandProblems
+    )
 
-  return [...commandProblems, ...languageServiceProblems, ...editorProblems]
+  return [...commandProblems.values(), ...languageServiceProblems, ...editorProblems]
     .sort((left, right) => {
       if (left.isActiveFile !== right.isActiveFile) return left.isActiveFile ? -1 : 1
 

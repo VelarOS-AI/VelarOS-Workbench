@@ -71,6 +71,7 @@ import {
   type WorkbenchLanguageServiceFileChangeFailure,
   writeWorkbenchLanguageServiceFileChange,
 } from '@renderer/models/editor/workbenchLanguageServiceFileChanges'
+import { applyWorkbenchSaveWhitespace } from '@renderer/models/editor/workbenchSaveWhitespace'
 import type { WorkbenchOpenFileSnapshot } from '@renderer/models/project/workbenchProjectContextIndex'
 import type { WorkbenchProject } from '@renderer/models/project/workbenchProjects'
 import { isSameOrChildPath } from '@renderer/models/shared/workbenchUtils'
@@ -105,6 +106,7 @@ import {
 import { useWorkspaceFilesChangedRefresh } from '../support/useWorkspaceFilesChangedRefresh'
 
 import { useWorkbenchEditorAutosave } from './useWorkbenchEditorAutosave'
+import { loadWorkbenchEditorConfig } from './useWorkbenchEditorConfig'
 import { useWorkbenchEditorTabLayout } from './useWorkbenchEditorTabLayout'
 import { useWorkbenchHistoryWindowOwner } from './useWorkbenchHistoryWindowOwner'
 
@@ -209,6 +211,7 @@ export function useWorkbenchEditorController({
   // 工作区在编辑器之外被改动的次数：Agent 写了文件、磁盘监听送到了事件、窗口回到前台重读了磁盘。
   // 编辑器与问题面板据此重算诊断——当前文档没变时也要，错误可能已经在依赖文件里修好。
   const [externalRevision, setExternalRevision] = useState(0)
+  const externalRevisionLatest = useLatest(externalRevision)
   const externalChangeNoticeKeysRef = useRef(new Set<string>())
   const externalFileRefreshInFlightRef = useRef(false)
   const externalFileRefreshQueuedRef = useRef<Set<string> | null>(new Set())
@@ -974,14 +977,16 @@ export function useWorkbenchEditorController({
   async function saveTab(
     project: WorkbenchProject,
     tab: WorkbenchOpenEditorTab,
+    content: string,
+    format: WorkbenchTextFormat,
     silent = false
   ): Promise<WorkbenchReadFileResult> {
     return Result.unwrap(
       await workbenchHost.kernel.project.saveWorkbenchFile({
         projectRoot: project.rootPath,
         path: tab.path,
-        content: tab.content,
-        ...resolveWorkbenchTabTextFormat(tab),
+        content,
+        ...format,
         expectedModifiedAt: tab.file.modifiedAt,
         expectedSize: tab.file.size,
         // 静默自动保存（用户手打）走节流，减少本地历史快照；手动保存始终留快照。
@@ -993,22 +998,21 @@ export function useWorkbenchEditorController({
   function applySavedFile(
     saved: WorkbenchReadFileResult,
     requestedTab: WorkbenchOpenEditorTab,
-    options: WorkbenchSaveEditorTabOptions = {}
+    projectEol: boolean
   ): void {
     setOpenTabsByPath((current) => {
       const currentTab = current.get(saved.path)
       if (!currentTab) return current
 
       const next = new Map(current)
-      next.set(saved.path, mergeWorkbenchEditorSavedTab(currentTab, requestedTab, saved))
+      next.set(
+        saved.path,
+        mergeWorkbenchEditorSavedTab(currentTab, requestedTab, saved, projectEol)
+      )
       return next
     })
 
     onFileMetadataSavedLatest.current(saved)
-    if (!options.silent) {
-      onFileSavedLatest.current()
-      setSaveRevision((revision) => revision + 1)
-    }
   }
 
   const refreshOpenFilesFromDisk = useMemoizedFn(async (paths: ReadonlySet<string> | null) => {
@@ -1359,6 +1363,23 @@ export function useWorkbenchEditorController({
     setSaveRevision((revision) => revision + 1)
   }
 
+  async function prepareEditorSave(project: WorkbenchProject, tab: WorkbenchOpenEditorTab) {
+    const config = await loadWorkbenchEditorConfig(
+      workbenchHost,
+      project.rootPath,
+      tab.path,
+      externalRevisionLatest.current,
+      (path) => openTabsByPathLatest.current.get(path)
+    )
+    const format = resolveWorkbenchTabTextFormat(tab)
+    const configuredEol = tab.textConversion ? undefined : config?.endOfLine
+    return {
+      content: applyWorkbenchSaveWhitespace(tab.content, config),
+      format: { ...format, eol: configuredEol ?? format.eol },
+      projectEol: configuredEol !== undefined,
+    }
+  }
+
   /**
    * 把一个标签写回磁盘，写好就把新快照落进状态（不发保存通知、不弹提示，交给调用方）。
    * 同一文件的写盘排队；静默的自动保存碰上同一文件正在写就跳过，下一轮再来。
@@ -1371,13 +1392,13 @@ export function useWorkbenchEditorController({
       if (options.silent && saveChainsRef.current.has(requestedTab.path))
         return Promise.resolve({ status: 'skipped' })
 
+      const project = activeProjectRef.current
       return runSerializedSave(requestedTab.path, async (): Promise<WorkbenchEditorSaveResult> => {
-        const project = activeProjectRef.current
+        if (!project || activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
         const trail = savedSnapshotTrailsRef.current.get(requestedTab.path) ?? []
         const tab = resolveWorkbenchEditorSaveTab(requestedTab, trail)
         // 只读只挡输入：切到只读之前已经改下的内容照样能保存。
-        if (!project || !canSaveWorkbenchTabContent(tab) || !isDirtyTab(tab))
-          return { status: 'skipped' }
+        if (!canSaveWorkbenchTabContent(tab) || !isDirtyTab(tab)) return { status: 'skipped' }
 
         const latestTab = openTabsByPathLatest.current.get(tab.path)
         // 内容里有文件编码写不出的字符：改之前不再自动保存（结果只会一样）。
@@ -1386,14 +1407,15 @@ export function useWorkbenchEditorController({
         if (externalChange) return { status: 'conflict', change: externalChange }
 
         try {
-          const saved = await saveTab(project, tab, options.silent)
+          const { content, format, projectEol } = await prepareEditorSave(project, tab)
+          if (activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
+          const saved = await saveTab(project, tab, content, format, options.silent)
+          if (activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
           savedSnapshotTrailsRef.current.set(
             tab.path,
-            appendWorkbenchEditorSavedSnapshot(trail, { base: tab.file, saved })
+            appendWorkbenchEditorSavedSnapshot(trail, { base: tab.file, saved, projectEol })
           )
-          if (activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
-
-          applySavedFile(saved, tab, { silent: true })
+          applySavedFile(saved, tab, projectEol)
           return { status: 'saved', file: saved, base: tab.file }
         } catch (error) {
           const appError = AppError.from(error)
@@ -1409,28 +1431,31 @@ export function useWorkbenchEditorController({
 
   /** 把磁盘上已经被删掉的文件按标签里的内容重新建出来（与写盘同一条队，落状态、不提示）。 */
   const restoreDeletedTab = useMemoizedFn(
-    (tab: WorkbenchOpenEditorTab): Promise<WorkbenchEditorSaveResult> =>
-      runSerializedSave(tab.path, async (): Promise<WorkbenchEditorSaveResult> => {
-        const project = activeProjectRef.current
-        if (!project) return { status: 'skipped' }
+    (tab: WorkbenchOpenEditorTab): Promise<WorkbenchEditorSaveResult> => {
+      const project = activeProjectRef.current
+      return runSerializedSave(tab.path, async (): Promise<WorkbenchEditorSaveResult> => {
+        if (!project || activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
 
         try {
+          const { content, format, projectEol } = await prepareEditorSave(project, tab)
+          if (activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
           const restoredFile = Result.unwrap(
             await workbenchHost.kernel.project.restoreMissingWorkbenchFile({
               projectRoot: project.rootPath,
               path: tab.path,
-              content: tab.content,
-              ...resolveWorkbenchTabTextFormat(tab),
+              content,
+              ...format,
             })
           )
           if (activeProjectRef.current?.id !== project.id) return { status: 'skipped' }
 
-          applySavedFile(restoredFile, tab, { silent: true })
+          applySavedFile(restoredFile, tab, projectEol)
           return { status: 'saved', file: restoredFile }
         } catch (error) {
           return { status: 'failed', error: AppError.from(error) }
         }
       })
+    }
   )
 
   /** 保存一个标签。手动保存提示冲突与失败；静默的自动保存只返回结果，由自动保存自己记账和提示。 */
@@ -1544,17 +1569,18 @@ export function useWorkbenchEditorController({
     })
   })
 
-  /**
-   * 用户明确选的格式转换（转换为 UTF-8、换换行符）：记到标签上（算未保存）并立即保存；不给路径就是
-   * 当前文件。与磁盘上的格式一样又能原样写回时只是撤掉之前没存下去的转换。
-   */
+  /** 用户选定的格式立即保存；编辑中或保存排队时也保留与旧磁盘格式相同的选择。 */
   const convertSelectedFileTextFormat = useMemoizedFn(
     async (format: WorkbenchTextFormat, targetPath?: string): Promise<void> => {
       const path = targetPath ?? selectedFilePathRef.current
       const tab = path ? openTabsByPathLatest.current.get(path) : undefined
       if (!tab || tab.file.imagePreview || tab.file.truncated) return
 
-      const textConversion = resolveWorkbenchTextConversion(tab.file, format)
+      const textConversion =
+        resolveWorkbenchTextConversion(tab.file, format) ??
+        (tab.content !== tab.file.content || saveChainsRef.current.has(tab.path)
+          ? format
+          : undefined)
       keepOpenFile(tab.path)
       setOpenTabsByPath((current) => {
         const currentTab = current.get(tab.path)

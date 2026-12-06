@@ -23,6 +23,7 @@ import styles from '../../styles/workbenchPageStyles'
 import type {
   WorkbenchCommandBundle,
   WorkbenchEditorDocumentBundle,
+  WorkbenchRunToolBundle,
   WorkbenchSelectionBundle,
 } from '../../types/workbenchSurfaceBundles'
 import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
@@ -31,6 +32,7 @@ interface CodeInsightPanelProps {
   workbenchSelection: WorkbenchSelectionBundle
   workbenchEditor: Pick<WorkbenchEditorDocumentBundle, 'openTabs'>
   workbenchCommand: Pick<WorkbenchCommandBundle, 'commandResult'>
+  runSessions: WorkbenchRunToolBundle['runSessions']
   languageServiceInsights?: LooseOptional<WorkbenchLanguageServiceInsights>
   projectRoot?: LooseOptional<string>
   hideHeader?: boolean
@@ -67,6 +69,7 @@ export function CodeInsightPanel({
   workbenchSelection: { selectedFile, selectedFilePath },
   workbenchEditor: { openTabs },
   workbenchCommand: { commandResult },
+  runSessions,
   languageServiceInsights = null,
   projectRoot = null,
   hideHeader = false,
@@ -85,11 +88,18 @@ export function CodeInsightPanel({
     () =>
       buildWorkbenchProblemLocations({
         commandResult,
+        runSessions,
         openTabs,
         selectedFilePath,
         diagnosticsByPath: languageServiceInsights?.diagnosticsByPath,
       }),
-    [commandResult, languageServiceInsights?.diagnosticsByPath, openTabs, selectedFilePath]
+    [
+      commandResult,
+      languageServiceInsights?.diagnosticsByPath,
+      openTabs,
+      runSessions,
+      selectedFilePath,
+    ]
   )
   const problemFileGroups = useMemo(
     () => groupWorkbenchProblemsByFile(problemLocations, projectRoot),
@@ -189,11 +199,7 @@ export function CodeInsightPanel({
       )}
 
       <ScrollArea className={styles.toolWindowBody}>
-        {!selectedFile ? (
-          <Paragraph tone="muted" spacing="none" className={styles.insightEmpty}>
-            {t('workbench.selectFile')}
-          </Paragraph>
-        ) : problemLocations.length ? (
+        {problemLocations.length ? (
           <div className={styles.problemTree}>
             {problemFileGroups.map((group) => {
               const isCollapsed = collapsedFilePaths.has(group.path)
@@ -250,7 +256,7 @@ export function CodeInsightPanel({
           </div>
         ) : (
           <Paragraph tone="muted" spacing="none" className={styles.insightEmpty}>
-            {t('workbench.noEditorProblems')}
+            {t(selectedFile ? 'workbench.noEditorProblems' : 'workbench.selectFile')}
           </Paragraph>
         )}
       </ScrollArea>

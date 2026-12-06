@@ -31,19 +31,24 @@ interface CwdRead {
  */
 export function useWorkbenchTerminalFileLinks(
   projectRoot: string | undefined
-): (paths: readonly string[], cwd: string, sessionId: string) => Promise<Array<Nullable<string>>> {
+): (
+  paths: readonly string[],
+  cwd: string,
+  sessionId: string,
+  diagnosticCwd?: string
+) => Promise<Array<Nullable<string>>> {
   const hostRuntime = useWorkbenchHostRuntime()
   const checksRef = useRef(new Map<string, FileCheck>())
   const cwdReadsRef = useRef(new Map<string, CwdRead>())
 
   return useCallback(
-    async (paths, knownCwd, sessionId) => {
+    async (paths, knownCwd, sessionId, diagnosticCwd) => {
       if (!projectRoot) return paths.map(() => null)
       const checks = checksRef.current
       const cwdReads = cwdReadsRef.current
       const now = Date.now()
       let cwdRead = cwdReads.get(sessionId)
-      if (!cwdRead || now - cwdRead.readAt > CwdTtlMs) {
+      if (!diagnosticCwd && (!cwdRead || now - cwdRead.readAt > CwdTtlMs)) {
         if (cwdReads.size > MaxCachedCwds) cwdReads.clear()
         cwdRead = {
           readAt: now,
@@ -54,7 +59,7 @@ export function useWorkbenchTerminalFileLinks(
         }
         cwdReads.set(sessionId, cwdRead)
       }
-      const cwd = (await cwdRead.cwd) ?? knownCwd
+      const cwd = diagnosticCwd ?? (await cwdRead?.cwd) ?? knownCwd
       const candidatesByPath = paths.map((path) =>
         listWorkbenchTerminalLinkCandidates(projectRoot, cwd, path)
       )

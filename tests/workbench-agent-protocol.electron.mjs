@@ -22,6 +22,15 @@ const greeting = 'hello world\n'
 await mkdir(project)
 await writeFile(file, greeting)
 await writeFile(join(project, 'hover.ts'), 'const count: number = "wrong"\nconsole.log(count)\n')
+const pythonTestPath = 'python module/test_behavior.py'
+const pythonDraft =
+  'import unittest\n\nclass BehaviorTest(unittest.TestCase):\n    def test_value(self):\n        self.assertEqual(2 + 2, 5)\n'
+await mkdir(join(project, 'python module'))
+await writeFile(
+  join(project, 'python module', 'pyproject.toml'),
+  '[project]\nname = "fixture"\nversion = "0.0.0"\n'
+)
+await writeFile(join(project, pythonTestPath), pythonDraft)
 const guide = Array.from({ length: 350 }, (_, index) => `Guide line ${index + 1}`).join('\n')
 await writeFile(join(project, 'guide.txt'), guide)
 const mentionPaths = [
@@ -285,10 +294,7 @@ try {
   })
   await expect(page.locator('.cm-content')).toContainText('hello world')
   const composer = page.locator('textarea').filter({ visible: true })
-  await expect(composer).toHaveAttribute(
-    'placeholder',
-    /^(用 @ 引用文件|Use @ to reference files)$/u
-  )
+  await expect(composer).toHaveAccessibleName(/^(用 @ 引用文件|Use @ to reference files)$/u)
   await composer.fill('@')
   const fileOptions = page.getByRole('listbox', { name: /Reference a file|引用文件/u })
   await expect(fileOptions.getByRole('option')).toHaveCount(2)
@@ -550,10 +556,63 @@ try {
   const resumed = unwrap(await call('watch', { after: events.next, waitMs: 1000 }))
   assert.ok(resumed.events.some(({ event }) => event.kind === 'control.resumable'))
   assert.equal(unwrap(await call('acquire')).active, true)
+  const failingTest = await action('editor.open', { path: pythonTestPath }, undefined, 'apply', {
+    show: true,
+    holdMs: 0,
+  })
+  const pythonEditor = page.locator(`[data-workbench-code-path="${pythonTestPath}"]`)
+  await pythonEditor.locator('.cm-workbenchTestRunButton').first().click()
+  let failedRun
+  await expect
+    .poll(
+      async () => {
+        const { items } = unwrap(await call('inspect', { sections: ['jobs'] }))
+        failedRun = items.find(({ attributes }) => attributes.status === 'failed')
+        return failedRun?.attributes.exitCode
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(1)
+  const failureOutput = (await action('console.output', {}, failedRun.ref, 'read')).value
+  assert.equal(failureOutput.exit.code, 1)
+  assert.equal(failureOutput.exit.interrupted, false)
+  assert.deepEqual(failureOutput.exit.tests, { passed: 0, failed: 1, skipped: 0 })
+  assert.ok(
+    failureOutput.exit.problems.some(({ path, line }) => path === pythonTestPath && line === 5)
+  )
+  const staleReplay = await call('invoke', {
+    action: 'console.run',
+    args: { failedRun: { ...failedRun.ref, revision: 'stale' } },
+  })
+  assert.equal(staleReplay.error.code, 'STALE_REFERENCE')
+  const expected = pythonDraft.indexOf('5)')
+  const fixed = await action(
+    'editor.applyEdits',
+    {
+      edits: [{ from: expected, to: expected + 1, text: '4' }],
+    },
+    failingTest.value.document,
+    'apply'
+  )
+  await action('editor.save', {}, fixed.value.document, 'apply')
+  const verification = await action('console.run', { failedRun: failedRun.ref }, undefined, 'apply')
+  let verifiedOutput
+  await expect
+    .poll(
+      async () => {
+        verifiedOutput = (await action('console.output', {}, verification.value.job, 'read')).value
+        return verifiedOutput.exit?.code
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(0)
+  assert.deepEqual(verifiedOutput.exit.tests, { passed: 1, failed: 0, skipped: 0 })
+  assert.deepEqual(verifiedOutput.exit.problems, [])
+
   assert.equal(unwrap(await call('release')).released, true)
   await expect(banner).toBeHidden()
   console.info(
-    'Workbench MCP, visible editors, code explanations, file mentions, search, settings, startup command and Esc pause passed.'
+    'Workbench MCP, visible editors, code explanations, file mentions, search, settings, startup, Python repair verification and Esc pause passed.'
   )
 } finally {
   for (const { timer } of pending.values()) clearTimeout(timer)

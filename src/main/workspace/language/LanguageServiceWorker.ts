@@ -89,6 +89,8 @@ async function dispatch(
       return languageServices.getFormat(request.request)
     case 'getDocumentSymbols':
       return languageServices.getDocumentSymbols(request.request)
+    case 'getWorkspaceSymbols':
+      return languageServices.getWorkspaceSymbols(request.request, signal)
     case 'getDocumentHighlights':
       return languageServices.getDocumentHighlights(request.request, signal)
     case 'getInlayHints':

@@ -1,3 +1,5 @@
+import { isWorkbenchTextEol, type WorkbenchTextEol } from '@shared/workbenchTextFormat'
+
 /** 一份 `.editorconfig`：`root = true` 表示不再往上找；各节按出现顺序，后面的覆盖前面的。 */
 export interface WorkbenchEditorConfigFile {
   root: boolean
@@ -15,6 +17,7 @@ export interface WorkbenchEditorConfigProperties {
   /** 一级缩进的宽度；`tab` 表示跟制表符宽度一致。 */
   indentSize?: number | 'tab'
   tabWidth?: number
+  endOfLine?: WorkbenchTextEol
   /** 保存时去掉行尾空白。 */
   trimTrailingWhitespace?: boolean
   /** 保存时保证文件以换行结尾（false 表示去掉结尾的换行）。 */
@@ -51,7 +54,7 @@ export function parseWorkbenchEditorConfig(text: string): WorkbenchEditorConfigF
       })
   }
 
-  for (const rawLine of text.split(/\r?\n/u)) {
+  for (const rawLine of text.split(/\r\n?|\n/u)) {
     const line = rawLine.trim()
     if (!line || line.startsWith('#') || line.startsWith(';')) continue
     const section = /^\[(.+)\]$/u.exec(line)
@@ -100,6 +103,8 @@ export function resolveWorkbenchEditorConfig(
   }
   const tabWidth = positiveInteger(merged.get('tab_width') ?? '')
   if (tabWidth) properties.tabWidth = tabWidth
+  const endOfLine = merged.get('end_of_line')?.toLowerCase()
+  if (isWorkbenchTextEol(endOfLine)) properties.endOfLine = endOfLine
   const trimTrailingWhitespace = booleanValue(merged.get('trim_trailing_whitespace'))
   if (trimTrailingWhitespace !== undefined)
     properties.trimTrailingWhitespace = trimTrailingWhitespace

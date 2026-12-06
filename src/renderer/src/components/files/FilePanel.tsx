@@ -63,7 +63,10 @@ import {
 import styles from '../../styles/workbenchPageStyles'
 import { useLatest } from '../../support/genericHooks'
 import { lazyWithPreload, preloadWhenIdle } from '../../support/lazyWithPreload'
-import { WorkbenchContextMenu } from '../chrome/WorkbenchContextMenu'
+import {
+  WorkbenchContextMenu,
+  type WorkbenchContextMenuAction,
+} from '../chrome/WorkbenchContextMenu'
 
 import {
   createTreeEntry,
@@ -138,6 +141,7 @@ export interface WorkbenchFilePanelHandlersProps {
   onOpenFile: (path: string) => void
   onRunFile?: (path: string) => void
   onBuildFile?: (path: string) => void
+  getProjectTaskItems?: (entry: WorkbenchDirectoryEntry) => WorkbenchContextMenuAction[]
   /** 右键「添加到聊天」：把文件作为引用挂到聊天输入框（只挂路径，一次可以挂一组多选的文件）。 */
   onAddFilesToChat?: (paths: readonly string[]) => void
   /** 复制（粘贴、创建副本）到 `parentEntry` 里，null 是项目根。 */
@@ -218,6 +222,7 @@ export function FilePanel({
     onOpenFile,
     onRunFile,
     onBuildFile,
+    getProjectTaskItems,
     onAddFilesToChat,
     onCopyEntries,
     onRevealEntry,
@@ -471,6 +476,7 @@ export function FilePanel({
     </div>
   )
 
+  const projectTaskItems = contextMenu ? (getProjectTaskItems?.(contextMenu.entry) ?? []) : []
   return (
     <aside ref={filePanelRef} className={styles.filePanel}>
       {showHeader && (
@@ -576,12 +582,24 @@ export function FilePanel({
                   },
                 ]
               : []),
+            ...(projectTaskItems.length > 0
+              ? [
+                  {
+                    id: 'project-tasks',
+                    label: t('workbench.projectToolActions'),
+                    icon: <HammerIcon size={14} />,
+                    separatorBefore: contextMenu.chatFilePaths.length > 0,
+                    submenu: projectTaskItems,
+                  },
+                ]
+              : []),
             {
               id: 'create-file',
               label: t('workbench.createFile'),
               icon: <FilePlusIcon size={14} />,
               separatorBefore:
                 contextMenu.chatFilePaths.length > 0 ||
+                projectTaskItems.length > 0 ||
                 (contextMenu.entry.type === 'file' &&
                   isWorkbenchVelarFilePath(contextMenu.entry.path)),
               disabled: isMutatingTree,

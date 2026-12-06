@@ -13,6 +13,7 @@ import {
   WorkbenchAgentSettingKeys,
 } from '@shared/workbenchAgent'
 
+import type { WorkbenchTerminalSessionView } from '../models/commands/workbenchCommandLines'
 import {
   buildWorkbenchRunConfigurationCommand,
   buildWorkbenchRunConfigurationLaunch,
@@ -21,6 +22,9 @@ import {
   readWorkbenchNamedRunConfigurations,
   type WorkbenchNamedRunConfiguration,
 } from '../models/commands/workbenchNamedRunConfigurations'
+import { readWorkbenchRunSessionExit } from '../models/commands/workbenchRunSessionBridge'
+import { readWorkbenchRunTestSummary } from '../models/commands/workbenchRunTestSummary'
+import { buildWorkbenchProblemLocations } from '../models/editor/workbenchCodeInsightModel'
 import { workbenchEditorFileStateKey } from '../models/editor/workbenchEditorFileStates'
 import type { WorkbenchEditorGroup } from '../models/editor/workbenchEditorGroups'
 import { isDirtyTab } from '../models/editor/workbenchEditorTabs'
@@ -149,9 +153,36 @@ function runConfigValue(configuration: WorkbenchNamedRunConfiguration) {
   return {
     id: configuration.id,
     name: configuration.name,
-    command: configuration.command,
+    command: buildWorkbenchRunConfigurationCommand(configuration),
     cwd: configuration.cwd,
   }
+}
+
+function failedRunReference(session: WorkbenchTerminalSessionView): AgentRef | undefined {
+  const exit = session.exit
+  if (
+    session.background ||
+    session.isRunning ||
+    !session.command ||
+    session.launch?.debug ||
+    !exit?.runResult ||
+    exit.interrupted ||
+    exit.exitCode === null ||
+    exit.exitCode === 0
+  )
+    return undefined
+
+  return { kind: 'job', id: session.id, revision: String(exit.runResult.finishedAt) }
+}
+
+function findFailedRun(
+  sessions: readonly WorkbenchTerminalSessionView[],
+  target: AgentRef | undefined
+): WorkbenchTerminalSessionView | undefined {
+  if (target?.kind !== 'job') return undefined
+  const session = sessions.find(({ id }) => id === target.id)
+  if (session && failedRunReference(session)?.revision === target.revision) return session
+  return undefined
 }
 
 export function useWorkbenchAgentActions({
@@ -285,7 +316,10 @@ export function useWorkbenchAgentActions({
         const active = workbenchLatest.current
         if (
           active.runSessions.some(({ id }) => id === previousRunId) &&
-          runs.has(active.activeRunSessionId ?? '')
+          (runs.has(active.activeRunSessionId ?? '') ||
+            active.runSessions.some(
+              (session) => session.id === active.activeRunSessionId && failedRunReference(session)
+            ))
         )
           active.setActiveRunSessionId(previousRunId)
         if (current.activeBottomTool !== 'run' || current.isCommandPanelCollapsed) return
@@ -444,6 +478,24 @@ export function useWorkbenchAgentActions({
               attributes: {
                 status: 'result' in job ? job.result.status : job.running ? 'running' : 'completed',
               },
+            })
+          }
+          const recentFailures = workbench.runSessions
+            .flatMap((session) => {
+              const ref = failedRunReference(session)
+              return ref ? [{ session, ref }] : []
+            })
+            .sort((left, right) => Number(right.ref.revision) - Number(left.ref.revision))
+            .slice(0, 8)
+          for (const { session, ref } of recentFailures) {
+            items.push({
+              ref,
+              label: session.title,
+              role: 'job',
+              enabled: true,
+              visible: !surface.isCommandPanelCollapsed && surface.activeBottomTool === 'run',
+              actions: ['console.output', 'console.run'],
+              attributes: { status: 'failed', exitCode: session.exit!.exitCode },
             })
           }
         }
@@ -841,19 +893,15 @@ export function useWorkbenchAgentActions({
           return receipt({ panel }, windowEffect(panel))
         }
         case 'runConfigurations.list': {
-          const configurations = readWorkbenchNamedRunConfigurations(project.id)
           return receipt({
-            configurations: configurations
-              .filter(({ type }) => type === 'command')
+            configurations: runConfigurations.configurations
+              .filter(({ storage }) => storage !== 'temporary')
               .map(runConfigValue),
           })
         }
         case 'runConfigurations.reveal': {
           const { id } = Actions[action].input.parse(args)
-          if (
-            id &&
-            !readWorkbenchNamedRunConfigurations(project.id).some((entry) => entry.id === id)
-          )
+          if (id && !runConfigurations.configurations.some((entry) => entry.id === id))
             fail('UNAVAILABLE', 'The named configuration is unavailable.')
           if (view?.show === false) return receipt(id ? { id } : {})
           const restore = showRunConfiguration(id)
@@ -866,7 +914,9 @@ export function useWorkbenchAgentActions({
           const configurations = readWorkbenchNamedRunConfigurations(project.id)
           if (
             input.id &&
-            !configurations.some(({ id, type }) => id === input.id && type === 'command')
+            !configurations.some(
+              ({ id, type, storage }) => id === input.id && type === 'command' && !storage
+            )
           )
             fail('UNAVAILABLE', 'The named command configuration is unavailable.')
           if (!input.id && configurations.length >= 50)
@@ -897,18 +947,13 @@ export function useWorkbenchAgentActions({
         case 'console.run': {
           if (runs.size >= JobLimit) fail('BUSY', 'Too many Workbench run jobs in this lease.')
           const input = Actions[action].input.parse(args)
-          const configurations =
-            'configurationId' in input ? readWorkbenchNamedRunConfigurations(project.id) : []
+          const configurations = 'configurationId' in input ? runConfigurations.configurations : []
           const configuration =
             'configurationId' in input
               ? configurations.find(({ id }) => id === input.configurationId)
               : undefined
           if ('configurationId' in input && !configuration)
             fail('CONFLICT', 'Refresh the Workbench run configuration.', 'refresh')
-          const command =
-            'command' in input
-              ? input.command
-              : buildWorkbenchRunConfigurationCommand(configuration!)
           if (show) showConsole(leaseId)
           if (show) await workbenchAgentPaint(signal)
           if (
@@ -917,13 +962,26 @@ export function useWorkbenchAgentActions({
               JSON.stringify(configurations)
           )
             fail('CONFLICT', 'Refresh the Workbench run configuration.', 'refresh')
+          const failedRun =
+            'failedRun' in input
+              ? findFailedRun(workbenchLatest.current.runSessions, input.failedRun)
+              : undefined
+          const command =
+            'command' in input
+              ? input.command
+              : configuration
+                ? buildWorkbenchRunConfigurationCommand(configuration)
+                : failedRun?.command
+          if (!command) fail('STALE_REFERENCE', 'Refresh the failed Workbench run.', 'refresh')
           signal.throwIfAborted()
           starting.current = true
           try {
             const id = await workbench.launchRunSession(
               command,
-              configuration?.name,
-              configuration ? buildWorkbenchRunConfigurationLaunch(configuration) : undefined,
+              configuration?.name ?? failedRun?.title,
+              configuration
+                ? buildWorkbenchRunConfigurationLaunch(configuration)
+                : failedRun?.launch,
               !show
             )
             if (!id) fail('UNAVAILABLE', 'Workbench could not start the command.')
@@ -943,31 +1001,73 @@ export function useWorkbenchAgentActions({
             earlyOutput.clear()
           }
         }
-        case 'console.output':
         case 'console.stop': {
           const job = target && runs.get(target.id)
           if (!job || job.leaseId !== leaseId || job.ref.revision !== target?.revision)
             fail('STALE_REFERENCE', 'The Workbench run job is unavailable.', 'refresh')
-          if (action === 'console.stop') {
-            const result = await window.velarosWorkbenchTerminal.stopSession({
-              sessionId: job.ref.id,
-            })
-            if (!result.ok) fail('UNAVAILABLE', 'Workbench could not stop the command.', 'lookup')
-            job.running = false
-            return receipt({ stopped: true }, [{ kind: 'process', target: job.ref.id }])
-          }
+          const result = await window.velarosWorkbenchTerminal.stopSession({
+            sessionId: job.ref.id,
+          })
+          if (!result.ok) fail('UNAVAILABLE', 'Workbench could not stop the command.', 'lookup')
+          job.running = false
+          return receipt({ stopped: true }, [{ kind: 'process', target: job.ref.id }])
+        }
+        case 'console.output': {
+          const sessions = workbenchLatest.current.runSessions
+          const storedJob = target && runs.get(target.id)
+          const job =
+            storedJob?.leaseId === leaseId && storedJob.ref.revision === target?.revision
+              ? storedJob
+              : undefined
+          const session = job
+            ? sessions.find(({ id }) => id === job.ref.id)
+            : findFailedRun(sessions, target)
+          const sessionId = job?.ref.id ?? session?.id
+          if (!sessionId)
+            fail('STALE_REFERENCE', 'The Workbench run job is unavailable.', 'refresh')
           const { limit = 50 } = Actions[action].input.parse(args)
           if (show) {
             showConsole(leaseId)
-            workbench.setActiveRunSessionId(job.ref.id)
+            workbench.setActiveRunSessionId(sessionId)
             await workbenchAgentPaint(signal)
           }
-          const lines = job.output.split(/\r?\n/u)
+          const exit = session?.exit ?? readWorkbenchRunSessionExit(sessionId)
+          const result = exit?.runResult
+          const output = result?.output ?? job?.output ?? ''
+          const lines = output.slice(-32_000).split(/\r?\n/u)
+          const finishedSession = session && exit && { ...session, exit, isRunning: false }
+          const problems = finishedSession
+            ? buildWorkbenchProblemLocations({
+                runSessions: [finishedSession],
+                openTabs: [],
+                selectedFilePath: null,
+              })
+                .slice(0, 20)
+                .map(({ path, line, column, severity, excerpt }) => ({
+                  path,
+                  line,
+                  column,
+                  severity,
+                  message: excerpt,
+                }))
+            : []
+          const tests = finishedSession && readWorkbenchRunTestSummary(finishedSession)
           return receipt(
             {
-              running: job.running,
+              running: !exit && (job?.running ?? false),
               lines: lines.slice(-limit),
-              truncated: job.truncated || lines.length > limit,
+              truncated:
+                (result?.truncated ?? job?.truncated ?? false) ||
+                output.length > 32_000 ||
+                lines.length > limit,
+              ...(exit && {
+                exit: {
+                  code: exit.exitCode,
+                  interrupted: exit.interrupted,
+                  problems,
+                  ...(tests && { tests: { ...tests } }),
+                },
+              }),
             },
             show ? windowEffect('run') : []
           )

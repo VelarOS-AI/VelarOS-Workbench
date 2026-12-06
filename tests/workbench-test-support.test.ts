@@ -42,12 +42,12 @@ void describe('Workbench test affordances', () => {
       'utf8'
     )
 
-    assert.match(shellStyles, /--workbench-git-untracked-fg:\s*var\(--status-amber\)/)
+    assert.match(shellStyles, /--workbench-git-untracked-fg:\s*var\(--status-red\)/)
     for (const theme of ['light-modern', 'dark-modern', 'warm-paper', 'midnight-blue'] as const) {
       const colors = getWorkbenchColorTokens(theme, 'green')
       assert.equal(colors['--workbench-test-fg'], colors['--status-orange'])
       assert.equal(colors['--workbench-run-fg'], colors['--status-green'])
-      assert.notEqual(colors['--workbench-test-fg'], colors['--status-amber'])
+      assert.notEqual(colors['--workbench-test-fg'], colors['--status-red'])
       assert.notEqual(colors['--workbench-run-fg'], colors['--workbench-test-fg'])
     }
     assert.match(

@@ -227,6 +227,7 @@ export class WorkbenchDebugSessionController {
         target: options.target,
         cwd: options.cwd,
         env: options.env,
+        ...(options.runtime && { runtime: options.runtime }),
         breakpoints: [...breakpoints],
         pauseOnUncaughtExceptions,
       }

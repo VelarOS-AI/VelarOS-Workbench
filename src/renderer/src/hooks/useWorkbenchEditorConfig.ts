@@ -4,11 +4,13 @@ import { Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { Result } from '@velaros-ai/velaros/core/result'
 
+import type { WorkbenchHostRuntime } from '../host/WorkbenchHost'
 import { useWorkbenchHostRuntime } from '../host/WorkbenchHostProvider'
 import {
   listWorkbenchEditorConfigPaths,
   parseWorkbenchEditorConfig,
   resolveWorkbenchEditorConfig,
+  type WorkbenchEditorConfigFile,
   type WorkbenchEditorConfigLocation,
   type WorkbenchEditorConfigProperties,
 } from '../models/editor/workbenchEditorConfig'
@@ -21,8 +23,7 @@ const log = Log.tag('workbench-editor-config')
 interface EditorConfigCache {
   projectRoot: string
   revision: number
-  /** 按配置文件路径缓存读到的正文，没有这个文件时为 null。 */
-  texts: Map<string, Promise<Nullable<string>>>
+  files: Map<string, Promise<Nullable<WorkbenchEditorConfigFile>>>
 }
 
 interface EditorConfigState {
@@ -31,7 +32,65 @@ interface EditorConfigState {
   properties: WorkbenchEditorConfigProperties
 }
 
-let cache: Nullable<EditorConfigCache> = null
+const caches = new WeakMap<WorkbenchHostRuntime, EditorConfigCache>()
+
+export async function loadWorkbenchEditorConfig(
+  host: WorkbenchHostRuntime,
+  projectRoot: string,
+  path: string,
+  revision: number,
+  getOpenConfig: (path: string) => WorkbenchOpenEditorTab | undefined
+): Promise<Nullable<WorkbenchEditorConfigProperties>> {
+  let cache = caches.get(host)
+  if (cache?.projectRoot !== projectRoot || cache.revision !== revision) {
+    cache = { projectRoot, revision, files: new Map() }
+    caches.set(host, cache)
+  }
+  const { files } = cache
+  const read = (configPath: string): Promise<Nullable<WorkbenchEditorConfigFile>> => {
+    const open = getOpenConfig(configPath)
+    if (open) {
+      files.delete(configPath)
+      return Promise.resolve(open.file.truncated ? null : parseWorkbenchEditorConfig(open.content))
+    }
+    let file = files.get(configPath)
+    if (!file) {
+      file = host.kernel.project
+        .readWorkbenchFile({ projectRoot, path: configPath, maxChars: MaxEditorConfigChars })
+        .then((result) => {
+          const snapshot = Result.unwrap(result)
+          return snapshot.truncated ? null : parseWorkbenchEditorConfig(snapshot.content)
+        })
+        .catch((error: unknown) => {
+          const appError = AppError.from(error)
+          if (appError.code === 'NOT_FOUND') return null
+
+          if (files.get(configPath) === file) files.delete(configPath)
+          throw appError
+        })
+      files.set(configPath, file)
+    }
+    return file
+  }
+
+  try {
+    const locations: WorkbenchEditorConfigLocation[] = []
+    for (const configPath of listWorkbenchEditorConfigPaths(path)) {
+      const file = await read(configPath)
+      if (!file) continue
+      locations.push({
+        directory: configPath.slice(0, Math.max(0, configPath.lastIndexOf('/'))),
+        file,
+      })
+      if (file.root) break
+    }
+    return resolveWorkbenchEditorConfig(locations, path)
+  } catch (error) {
+    const appError = AppError.from(error)
+    log.warn('读取 .editorconfig 失败', { projectRoot, path, code: appError.code, error: appError })
+    return null
+  }
+}
 
 /**
  * 当前文件生效的 `.editorconfig` 设置：从文件所在目录一路往上读到项目根，遇到 `root = true` 为止。
@@ -59,56 +118,13 @@ export function useWorkbenchEditorConfig({
   useEffect(() => {
     if (!path) return undefined
 
-    if (cache?.projectRoot !== projectRoot || cache.revision !== revision)
-      cache = { projectRoot, revision, texts: new Map() }
-    const texts = cache.texts
-    const read = (configPath: string): Promise<Nullable<string>> => {
-      const open = openConfigs.find((tab) => tab.path === configPath)
-      if (open) return Promise.resolve(open.content)
-      let text = texts.get(configPath)
-      if (!text) {
-        text = hostRuntime.kernel.project
-          .readWorkbenchFile({ projectRoot, path: configPath, maxChars: MaxEditorConfigChars })
-          .then((result) => Result.unwrap(result).content)
-          .catch((error: unknown) => {
-            const appError = AppError.from(error)
-            if (appError.code === 'NOT_FOUND') return null
-
-            if (texts.get(configPath) === text) texts.delete(configPath)
-            throw appError
-          })
-        texts.set(configPath, text)
-      }
-      return text
-    }
-
     let cancelled = false
-    const configPaths = listWorkbenchEditorConfigPaths(path)
-    void Promise.all(configPaths.map(read))
-      .then((contents) => {
-        if (cancelled) return
-        const locations: WorkbenchEditorConfigLocation[] = []
-        contents.forEach((content, index) => {
-          if (content === null) return
-          const configPath = configPaths[index]!
-          locations.push({
-            directory: configPath.slice(0, Math.max(0, configPath.lastIndexOf('/'))),
-            file: parseWorkbenchEditorConfig(content),
-          })
-        })
-        setState({ projectRoot, path, properties: resolveWorkbenchEditorConfig(locations, path) })
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return
-        const appError = AppError.from(error)
-        log.warn('读取 .editorconfig 失败', {
-          projectRoot,
-          path,
-          code: appError.code,
-          error: appError,
-        })
-        setState(null)
-      })
+    void loadWorkbenchEditorConfig(hostRuntime, projectRoot, path, revision, (configPath) =>
+      openConfigs.find((tab) => tab.path === configPath)
+    ).then((properties) => {
+      if (cancelled) return
+      setState(properties ? { projectRoot, path, properties } : null)
+    })
     return () => {
       cancelled = true
     }

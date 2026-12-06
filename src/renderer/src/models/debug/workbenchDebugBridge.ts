@@ -10,6 +10,7 @@ import type {
   WorkbenchDebuggerLaunchTarget,
   WorkbenchDebuggerStartResult,
 } from '@shared/workbenchDebugger'
+import type { WorkbenchRuntimeSelection } from '@shared/workbenchToolchains'
 
 /** `idle` 没有在调试；`running` 程序在跑（含正在起、还没连上）；`paused` 停着。 */
 export type WorkbenchDebugStatus = 'idle' | 'paused' | 'running'
@@ -29,6 +30,7 @@ export interface WorkbenchDebugStartOptions {
   /** 工作目录：项目里的相对路径；不给是项目根。 */
   cwd?: string
   env?: Record<string, string>
+  runtime?: WorkbenchRuntimeSelection
   cols?: number
 }
 

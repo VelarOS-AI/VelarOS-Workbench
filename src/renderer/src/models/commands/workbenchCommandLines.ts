@@ -7,8 +7,13 @@ import {
   type WorkbenchRunCommandOutputEvent,
 } from '@shared/contracts/workbench'
 import type { WorkbenchDebuggerLaunchTarget } from '@shared/workbenchDebugger'
-import { readWorkbenchProjectToolTarget } from '@shared/workbenchProjectTool'
+import {
+  readWorkbenchProjectToolTarget,
+  readWorkbenchShellScriptTarget,
+} from '@shared/workbenchProjectTool'
 import { readWorkbenchRunEnvironment } from '@shared/workbenchRunEnvironment'
+
+import type { WorkbenchRunSessionExit } from './workbenchRunSessionBridge'
 
 /** 显示文本和真实启动条件一起传递；生成的显示文本不能再当 shell 源码执行。 */
 export interface WorkbenchRunCommand {
@@ -29,6 +34,7 @@ export interface WorkbenchTerminalSessionView {
   command?: string
   /** 运行卡才有：命令之外的启动条件（工作目录、环境变量、出自哪份运行配置），「重启」时照旧。 */
   launch?: WorkbenchRunSessionLaunchOptions
+  exit?: WorkbenchRunSessionExit
 }
 
 /** 运行卡的启动目标与条件；不给 process 时 command 是用户的 shell 原文。 */
@@ -57,14 +63,31 @@ export function describeWorkbenchProcessTarget(process: WorkbenchProcessTarget):
   if (process.kind === 'package-manager' || process.kind === 'project-tool')
     return [process.program, ...process.argv.map(displayArgument)].join(' ')
 
-  if (process.kind === 'python-script')
-    return ['python3', displayArgument(process.script), ...process.argv.map(displayArgument)].join(
-      ' '
-    )
+  if (process.kind === 'python-script' || process.kind === 'python-test') {
+    const entry =
+      process.kind === 'python-script' ? [displayArgument(process.script)] : ['-m', process.runner]
+    return ['python3', ...entry, ...process.argv.map(displayArgument)].join(' ')
+  }
+
+  if (process.kind === 'shell-script') {
+    const option =
+      process.interpreter === 'pwsh'
+        ? process.action === 'check'
+          ? ' -Command'
+          : ' -File'
+        : process.action === 'check'
+          ? ' -n'
+          : ''
+    return `${process.interpreter}${option} ${displayArgument(process.script)}`
+  }
 
   const script =
     process.kind === 'node-package-bin' ? (process.binName ?? process.packageName) : process.script
-  const prefix = `node ${displayArgument(script)}`
+  const testOption =
+    process.kind === 'node-script' && process.testPattern
+      ? ' ' + displayArgument('--test-name-pattern=' + process.testPattern)
+      : ''
+  const prefix = `node${testOption} ${displayArgument(script)}`
   if (process.argv) return [prefix, ...process.argv.map(displayArgument)].join(' ')
   return process.args ? `${prefix} ${process.args}` : prefix
 }
@@ -82,11 +105,23 @@ export function buildWorkbenchProcessRunCommand(
 
 function processIdentity(process: WorkbenchProcessTarget): unknown[] {
   if (process.kind === 'package-manager' || process.kind === 'project-tool')
-    return [process.kind, process.program, process.argv]
+    return [
+      process.kind,
+      process.program,
+      process.argv,
+      ...(process.kind === 'project-tool' && process.runExecutable ? [true] : []),
+    ]
   if (process.kind === 'python-script') return [process.kind, process.script, process.argv]
+  if (process.kind === 'python-test') return [process.kind, process.runner, process.argv]
+  if (process.kind === 'shell-script')
+    return [process.kind, process.interpreter, process.action, process.script]
   const entry =
     process.kind === 'node-script'
-      ? [process.kind, process.script]
+      ? [
+          process.kind,
+          process.script,
+          ...(process.testPattern === undefined ? [] : [process.testPattern]),
+        ]
       : [process.kind, process.packageName, process.binName ?? null]
   return [...entry, process.argv ? ['argv', process.argv] : ['args', process.args]]
 }
@@ -97,14 +132,11 @@ export function workbenchRunCommandKey(
   launch?: WorkbenchRunSessionLaunchOptions
 ): string {
   const target = launch?.debug?.target
+  // 复合启动器里的 process 单独归一化，其余调试目标都只含标量和参数数组。
   const debug =
     target?.kind === 'inspect-process'
       ? [target.kind, processIdentity(target.process)]
-      : target?.kind === 'inspect-command'
-        ? [target.kind, target.command]
-        : target
-          ? processIdentity(target)
-          : null
+      : target && JSON.stringify(target, Object.keys(target).sort())
   return JSON.stringify([
     launch?.configurationId ?? null,
     debug ?? (launch?.process ? processIdentity(launch.process) : ['shell', command]),
@@ -140,9 +172,16 @@ export function readWorkbenchGeneratedRunLaunch(
     const tool = readWorkbenchProjectToolTarget(input)
     if (!tool) return null
     process = tool
+  } else if (input.kind === 'shell-script') {
+    const script = readWorkbenchShellScriptTarget(input)
+    if (!script) return null
+    process = script
   } else if (input.kind === 'python-script') {
     if (typeof input.script !== 'string' || !input.script || !argv) return null
     process = { kind: input.kind, script: input.script, argv }
+  } else if (input.kind === 'python-test') {
+    if ((input.runner !== 'pytest' && input.runner !== 'unittest') || !argv) return null
+    process = { kind: input.kind, runner: input.runner, argv }
   } else if (input.kind === 'node-script' || input.kind === 'node-package-bin') {
     const arguments_: Nullable<WorkbenchNodeArguments> =
       argv && input.args === undefined
@@ -153,7 +192,13 @@ export function readWorkbenchGeneratedRunLaunch(
     if (!arguments_) return null
     if (input.kind === 'node-script') {
       if (typeof input.script !== 'string' || !input.script) return null
-      process = { kind: input.kind, script: input.script, ...arguments_ }
+      if (input.testPattern !== undefined && typeof input.testPattern !== 'string') return null
+      process = {
+        kind: input.kind,
+        script: input.script,
+        ...arguments_,
+        ...(typeof input.testPattern === 'string' && { testPattern: input.testPattern }),
+      }
     } else {
       if (typeof input.packageName !== 'string' || !input.packageName) return null
       if (input.binName !== undefined && typeof input.binName !== 'string') return null

@@ -24,6 +24,7 @@ import {
   type WorkbenchSearchEntriesRequest,
   type WorkbenchSearchEntriesResult,
 } from '@shared/contracts/workbench'
+import { isWorkbenchProjectManifest } from '@shared/workbenchProjectManifests'
 import {
   compileWorkbenchSearchPathFilter,
   isWorkbenchSearchPathIncluded,
@@ -51,7 +52,7 @@ const DEFAULT_SEARCH_LIMIT = 50
 const MAX_SEARCH_LIMIT = 200
 const DEFAULT_SEARCH_MAX_DEPTH = 8
 const MAX_SEARCH_MAX_DEPTH = 12
-
+const PROJECT_MANIFEST_SEARCH_MAX_DIRECTORIES = 2048
 const DEFAULT_PROJECT_FILE_LIST_LIMIT = 50_000
 const MAX_PROJECT_FILE_LIST_LIMIT = 100_000
 /** 只有普通目录会往下走（链接到的目录不跟），不会绕圈；层数上限只是兜底。 */
@@ -103,7 +104,8 @@ class SearchIndex {
     }
 
     const query = this.normalizeSearchQuery(request.query)
-    if (!query)
+    const projectManifests = request.projectManifests === true
+    if (!query && !projectManifests)
       return {
         projectRoot,
         query: '',
@@ -123,6 +125,7 @@ class SearchIndex {
       includeHidden: !!request.includeHidden,
       query,
       queryTokens: query.toLowerCase().split(/\s+/).filter(Boolean),
+      projectManifests,
       limit: this.normalizeSearchLimit(request.limit),
       maxDepth: this.normalizeSearchDepth(request.maxDepth),
       depth: 0,
@@ -365,13 +368,18 @@ class SearchIndex {
     includeHidden: boolean
     query: string
     queryTokens: string[]
+    projectManifests: boolean
     limit: number
     maxDepth: number
     depth: number
     candidates: WorkbenchSearchCandidate[]
     state: { truncated: boolean; visitedRealPaths: Set<string> }
   }): Promise<void> {
-    if (options.candidates.length > options.limit * 4) {
+    if (
+      options.candidates.length > options.limit * 4 ||
+      (options.projectManifests &&
+        options.state.visitedRealPaths.size >= PROJECT_MANIFEST_SEARCH_MAX_DIRECTORIES)
+    ) {
       options.state.truncated = true
       return
     }
@@ -382,11 +390,14 @@ class SearchIndex {
     const entries = await readdir(options.realPath, { withFileTypes: true }).catch(() => [])
     const atProjectRoot = options.requestedPath === options.projectRoot
     for (const entry of entries) {
+      const manifest =
+        options.projectManifests && entry.isFile() && isWorkbenchProjectManifest(entry.name)
+      const includeHidden = options.includeHidden || manifest
       if (
         !this.entryHelper.shouldIncludeEntry(
           entry.name,
           entry.isDirectory(),
-          options.includeHidden,
+          includeHidden,
           atProjectRoot
         )
       ) {
@@ -394,11 +405,16 @@ class SearchIndex {
       }
 
       const requestedEntryPath = resolve(options.requestedPath, entry.name)
-      const searchablePath = this.pathResolver
-        .toProjectRelativePath(options.projectRoot, requestedEntryPath)
-        .toLowerCase()
-      const matches = options.queryTokens.every((token) => searchablePath.includes(token))
-      const mayHaveChildren = entry.isDirectory() || entry.isSymbolicLink()
+      const searchablePath = options.projectManifests
+        ? ''
+        : this.pathResolver
+            .toProjectRelativePath(options.projectRoot, requestedEntryPath)
+            .toLowerCase()
+      const matches = options.projectManifests
+        ? manifest
+        : options.queryTokens.every((token) => searchablePath.includes(token))
+      const mayHaveChildren =
+        entry.isDirectory() || (!options.projectManifests && entry.isSymbolicLink())
       if (!matches && (!mayHaveChildren || options.depth >= options.maxDepth)) continue
 
       const realEntryPath = await realpath(requestedEntryPath).catch(() => null)
@@ -423,7 +439,7 @@ class SearchIndex {
         const directoryEntry = await this.entryHelper.toDirectoryEntry(
           options.projectRoot,
           requestedEntryPath,
-          options.includeHidden
+          includeHidden
         )
         options.candidates.push({
           entry: directoryEntry,

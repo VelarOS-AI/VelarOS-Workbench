@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { javascript } from '@codemirror/lang-javascript'
+import { rust } from '@codemirror/lang-rust'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, test } from 'bun:test'
@@ -20,6 +21,7 @@ import {
   runWorkbenchEditorAction,
   subscribeWorkbenchEditorActions,
 } from '../src/renderer/src/models/editor/workbenchEditorActions'
+import { collectWorkbenchRustTestBlocks } from '../src/renderer/src/models/editor/workbenchRustTestBlocks'
 import { buildWorkbenchTestRunGutterLines } from '../src/renderer/src/models/editor/workbenchTestRunGutter'
 import {
   readWorkbenchTestRunStatus,
@@ -38,6 +40,38 @@ function parse(source: string): EditorState {
   // ensureSyntaxTree 推进解析上下文，空事务把完整语法树同步到不可变的编辑器状态。
   return state.update({}).state
 }
+
+void test('keeps Rust test markers scoped to the exact free function and module', () => {
+  const source = [
+    'mod units {',
+    '    #[test]',
+    '    #[ignore]',
+    '    fn same_name() {}',
+    '    mod nested {',
+    '        #[tokio::test]',
+    '        async fn same_name() {}',
+    '    }',
+    '    fn ordinary() {}',
+    '}',
+    'struct Example;',
+    'impl Example {',
+    '    #[test] fn method() {}',
+    '}',
+    '// #[test]',
+    'fn unrelated() {}',
+  ].join('\n')
+  const state = EditorState.create({ doc: source, extensions: [rust()] })
+  const tree = ensureSyntaxTree(state, source.length, 5000)
+  assert.ok(tree)
+  const tests = collectWorkbenchRustTestBlocks(state, 0, source.length, tree)
+  assert.deepEqual(
+    tests.map(({ pattern, from }) => [pattern, state.doc.lineAt(from).number]),
+    [
+      ['units::same_name', 4],
+      ['units::nested::same_name', 7],
+    ]
+  )
+})
 
 void describe('run markers of a test file', () => {
   const source = [
@@ -90,6 +124,15 @@ void describe('run markers of a test file', () => {
 })
 
 void describe('results of tests run from the editor', () => {
+  void test('keeps the outcome when a test exits before the run card is registered', () => {
+    const key = workbenchTestRunResultKey('/project', 'api/test_fast.py', 'test_fast')
+    publishWorkbenchRunSessionExit({ sessionId: 'fast-test', exitCode: 1, interrupted: false })
+    trackWorkbenchTestRun(key, 'fast-test')
+    assert.equal(readWorkbenchTestRunStatus(key), 'failed')
+    publishWorkbenchRunSessionExit({ sessionId: 'fast-retry', exitCode: 0, interrupted: false })
+    publishWorkbenchRunSessionRestart('fast-test', 'fast-retry')
+    assert.equal(readWorkbenchTestRunStatus(key), 'passed')
+  })
   void test('a debugged run gives no verdict: only a normal run is followed', () => {
     // 在断点上停久了 Vitest 会报 worker 调用超时，测试过了退出码也是 1：调试的那张卡不记到标记上。
     const hook = readSource('src/renderer/src/hooks/useWorkbenchEditorRunDebug.ts')
@@ -263,7 +306,7 @@ void describe('wiring of the test markers', () => {
     // 运行卡怎么结束的、被重启成了哪个会话，都报给结果表。
     assert.match(
       readSource('src/renderer/src/hooks/workbenchCommand/useWorkbenchCommandIpcSubscriptions.ts'),
-      /publishWorkbenchRunSessionExit\(\{\s+sessionId: event\.sessionId,\s+exitCode: event\.exitCode \?\? null,\s+interrupted: !!event\.signal && event\.signal !== '0',/u
+      /const exit: WorkbenchRunSessionExit = \{\s+sessionId: event\.sessionId,\s+exitCode: event\.exitCode \?\? null,\s+interrupted: !!event\.signal && event\.signal !== '0',[\s\S]*?publishWorkbenchRunSessionExit\(exit\)/u
     )
     assert.match(
       readSource('src/renderer/src/hooks/useWorkbenchCommandController.ts'),

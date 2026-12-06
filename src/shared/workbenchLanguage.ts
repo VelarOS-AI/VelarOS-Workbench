@@ -28,6 +28,8 @@ import {
   type WorkbenchLanguageServiceDiagnosticsResult,
   type WorkbenchLanguageServiceDocumentHighlightsResult,
   type WorkbenchLanguageServiceDocumentSymbolsResult,
+  type WorkbenchLanguageServiceWorkspaceSymbol,
+  type WorkbenchLanguageServiceWorkspaceSymbolsRequest,
   type WorkbenchLanguageServiceExtensionRequest,
   type WorkbenchLanguageServiceExtensionResult,
   type WorkbenchLanguageServiceFileRenameEditsRequest,
@@ -62,6 +64,7 @@ export const WorkbenchLanguageChannels = {
   signatureHelp: 'workbench-app:ls:signature-help',
   format: 'workbench-app:ls:format',
   documentSymbols: 'workbench-app:ls:document-symbols',
+  workspaceSymbols: 'workbench-app:ls:workspace-symbols',
   documentHighlights: 'workbench-app:ls:document-highlights',
   inlayHints: 'workbench-app:ls:inlay-hints',
   semanticTokens: 'workbench-app:ls:semantic-tokens',
@@ -113,6 +116,9 @@ export interface WorkbenchLanguageBridge {
   getDocumentSymbols: (
     request: WorkbenchLanguageServiceRequest
   ) => Promise<WorkbenchFsCallResult<WorkbenchLanguageServiceDocumentSymbolsResult>>
+  getWorkspaceSymbols: (
+    request: WorkbenchLanguageServiceWorkspaceSymbolsRequest
+  ) => Promise<WorkbenchFsCallResult<WorkbenchLanguageServiceWorkspaceSymbol[]>>
   getDocumentHighlights: (
     request: WorkbenchLanguageServicePositionRequest
   ) => Promise<WorkbenchFsCallResult<WorkbenchLanguageServiceDocumentHighlightsResult>>

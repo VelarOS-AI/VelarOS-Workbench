@@ -11,10 +11,14 @@ import {
 } from '@shared/workbenchRunEnvironment'
 
 import {
+  isWorkbenchAttachConfiguration,
   normalizeWorkbenchNamedRunConfiguration,
   normalizeWorkbenchRunConfigurationCwd,
+  parseWorkbenchPythonArguments,
+  readWorkbenchAttachPort,
   type WorkbenchNamedRunConfiguration,
   WorkbenchRunConfigurationNameMaxLength,
+  type WorkbenchRunConfigurationStorage,
   type WorkbenchRunConfigurationType,
 } from './workbenchNamedRunConfigurations'
 
@@ -29,6 +33,8 @@ export interface WorkbenchRunConfigurationDraft {
   args: string
   cwd: string
   envText: string
+  storage?: WorkbenchRunConfigurationStorage
+  process?: WorkbenchNamedRunConfiguration['process']
 }
 
 /** 「KEY=VALUE，一行一个」里没读懂的一行。 */
@@ -41,9 +47,10 @@ export interface WorkbenchRunEnvironmentTextIssue {
 
 export interface WorkbenchRunConfigurationDraftIssues {
   name?: 'required'
-  command?: 'required'
+  command?: 'required' | 'invalid-port'
   /** Node 程序的脚本：没填，或者写成了绝对路径、带着 `..` 要往项目外面走。 */
   script?: 'required' | 'outside-project'
+  args?: 'invalid-python-arguments'
   /** 工作目录写成了绝对路径，或者带着 `..` 要往项目外面走。 */
   cwd?: 'outside-project'
   env?: WorkbenchRunEnvironmentTextIssue[]
@@ -132,6 +139,8 @@ export function toWorkbenchRunConfigurationDraft(
     args: configuration.args,
     cwd: configuration.cwd,
     envText: formatWorkbenchRunEnvironmentText(configuration.env),
+    ...(configuration.storage && { storage: configuration.storage }),
+    ...(configuration.process && { process: configuration.process }),
   }
 }
 
@@ -153,7 +162,8 @@ export function duplicateWorkbenchRunConfigurationDraft(
   draft: WorkbenchRunConfigurationDraft,
   name: string
 ): WorkbenchRunConfigurationDraft {
-  return { ...draft, id: createWorkbenchRunConfigurationId(), name }
+  const { storage: _storage, ...configuration } = draft
+  return { ...configuration, id: createWorkbenchRunConfigurationId(), name }
 }
 
 /** 这份草稿哪里还不能存；都没问题返回 null。 */
@@ -162,11 +172,15 @@ export function validateWorkbenchRunConfigurationDraft(
 ): Nullable<WorkbenchRunConfigurationDraftIssues> {
   const issues: WorkbenchRunConfigurationDraftIssues = {}
   if (!draft.name.trim()) issues.name = 'required'
-  if (draft.type === 'node') {
+  if (draft.type === 'node' || draft.type === 'python') {
     const script = normalizeWorkbenchRunConfigurationCwd(draft.script)
     if (script === null) issues.script = 'outside-project'
     else if (!script) issues.script = 'required'
-  } else if (!draft.command.trim()) issues.command = 'required'
+    if (draft.type === 'python' && parseWorkbenchPythonArguments(draft.args) === null)
+      issues.args = 'invalid-python-arguments'
+  } else if (draft.type === 'command' && !draft.command.trim()) issues.command = 'required'
+  else if (isWorkbenchAttachConfiguration(draft.type) && !readWorkbenchAttachPort(draft.command))
+    issues.command = 'invalid-port'
   if (normalizeWorkbenchRunConfigurationCwd(draft.cwd) === null) issues.cwd = 'outside-project'
   const environment = parseWorkbenchRunEnvironmentText(draft.envText)
   if (environment.issues.length > 0) issues.env = environment.issues
@@ -184,10 +198,12 @@ export function buildWorkbenchRunConfigurationFromDraft(
     id: draft.id,
     name: draft.name.trim().slice(0, WorkbenchRunConfigurationNameMaxLength),
     type: draft.type,
-    command: draft.command,
+    command: draft.type === 'python' ? '' : draft.command,
     script: draft.script,
     args: draft.args,
     cwd: draft.cwd,
     env: parseWorkbenchRunEnvironmentText(draft.envText).environment,
+    storage: draft.storage,
+    process: draft.process,
   })
 }

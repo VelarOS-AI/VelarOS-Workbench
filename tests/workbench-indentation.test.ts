@@ -97,6 +97,16 @@ describe('.editorconfig', () => {
     )
     expect(resolveWorkbenchEditorConfig([config], 'a.md')).toEqual({ indentStyle: 'space' })
   })
+
+  test('applies line endings by language and child project', () => {
+    const root = at('', 'root = true\r\n[*]\r\nend_of_line = LF\r\n[*.ps1]\r\nend_of_line = crlf')
+    const child = at('tools', '[*.ps1]\rend_of_line = unset\r[*.txt]\rend_of_line = cr')
+    const resolve = (path: string) => resolveWorkbenchEditorConfig([child, root], path)
+    expect(resolve('tools/run.py').endOfLine).toBe('lf')
+    expect(resolve('tools/run.ps1').endOfLine).toBeUndefined()
+    expect(resolve('tools/fixture.txt').endOfLine).toBe('cr')
+    expect(resolveWorkbenchEditorConfig([root], 'scripts/build.ps1').endOfLine).toBe('crlf')
+  })
 })
 
 describe('indentation detection', () => {

@@ -10,15 +10,23 @@ import { findLastRunningWorkbenchRunSession } from '../src/renderer/src/hooks/us
 import {
   buildWorkbenchRunConfigurationCommand,
   buildWorkbenchRunConfigurationLaunch,
+  canDebugWorkbenchRunConfiguration,
   describeWorkbenchRunConfiguration,
   normalizeWorkbenchNamedRunConfiguration,
   normalizeWorkbenchRunConfigurationCwd,
   readWorkbenchNamedRunConfigurations,
+  rememberWorkbenchTemporaryRun,
   RUN_CONFIGURATIONS_STORAGE_KEY,
   saveWorkbenchNamedRunConfigurations,
   type WorkbenchNamedRunConfiguration,
+  workbenchProjectDebugTarget,
 } from '../src/renderer/src/models/commands/workbenchNamedRunConfigurations'
 import { buildWorkbenchPackageScriptRunCommand } from '../src/renderer/src/models/commands/workbenchPackageScriptCommand'
+import {
+  mergeWorkbenchRunConfigurationScopes,
+  parseWorkbenchSharedRunConfigurations,
+  serializeWorkbenchSharedRunConfigurations,
+} from '../src/renderer/src/models/commands/workbenchSharedRunConfigurations'
 import {
   buildWorkbenchRunConfigurationFromDraft,
   createWorkbenchRunConfigurationDraft,
@@ -38,6 +46,177 @@ import {
 } from '../src/renderer/src/models/workbenchPreferences'
 import type { StorageLike } from '../src/renderer/src/support/localStorageJsonStore'
 import { readWorkbenchRunEnvironment } from '../src/shared/workbenchRunEnvironment'
+
+void test('local attach configurations persist a loopback port and always open the debugger', () => {
+  const draft = {
+    ...createWorkbenchRunConfigurationDraft('Attach'),
+    type: 'attach-jvm' as const,
+    command: '5005',
+  }
+  const configuration = buildWorkbenchRunConfigurationFromDraft(draft)
+  assert.ok(configuration)
+  assert.ok(canDebugWorkbenchRunConfiguration(configuration))
+  assert.equal(buildWorkbenchRunConfigurationCommand(configuration), 'jvm 127.0.0.1:5005')
+  assert.deepEqual(buildWorkbenchRunConfigurationLaunch(configuration).debug?.target, {
+    kind: 'local-attach',
+    protocol: 'jvm',
+    port: 5005,
+  })
+  assert.equal(
+    parseWorkbenchSharedRunConfigurations(
+      serializeWorkbenchSharedRunConfigurations([configuration])
+    )?.[0]?.command,
+    '5005'
+  )
+  assert.equal(buildWorkbenchRunConfigurationFromDraft({ ...draft, command: '65536' }), null)
+  assert.equal(
+    buildWorkbenchRunConfigurationFromDraft({ ...draft, command: 'external:5005' }),
+    null
+  )
+})
+
+void test('compiled project debugging uses structured run targets and preserves arguments', () => {
+  const task = { kind: 'project-tool', program: 'go' } as const
+  assert.deepEqual(workbenchProjectDebugTarget({ ...task, argv: ['run', '.', 'two words'] }), {
+    kind: 'go-package',
+    mode: 'debug',
+    args: ['two words'],
+  })
+  assert.deepEqual(
+    workbenchProjectDebugTarget({ ...task, argv: ['test', '-v', '-fullpath', '.'] }),
+    {
+      kind: 'go-package',
+      mode: 'test',
+      args: ['-test.v', '-test.fullpath'],
+    }
+  )
+  assert.deepEqual(
+    workbenchProjectDebugTarget({
+      ...task,
+      argv: ['test', '-v', '-fullpath', '-run', '^(TestSelected)$', '.'],
+    }),
+    {
+      kind: 'go-package',
+      mode: 'test',
+      args: ['-test.v', '-test.fullpath', '-test.run', '^(TestSelected)$'],
+    }
+  )
+  assert.equal(workbenchProjectDebugTarget({ ...task, argv: ['test', '-v', './...'] }), undefined)
+  assert.equal(workbenchProjectDebugTarget({ ...task, argv: ['build', '.'] }), undefined)
+  const dotnet = { kind: 'project-tool', program: 'dotnet' } as const
+  assert.deepEqual(
+    workbenchProjectDebugTarget({
+      ...dotnet,
+      argv: ['run', '--project', './Console Tools.csproj', '--', 'two words'],
+    }),
+    {
+      kind: 'dotnet-project',
+      project: './Console Tools.csproj',
+      args: ['two words'],
+    }
+  )
+  assert.deepEqual(
+    workbenchProjectDebugTarget({
+      ...dotnet,
+      argv: [
+        'test',
+        './Sample Tests.csproj',
+        '--framework',
+        'net10.0',
+        '--filter',
+        'FullyQualifiedName=Demo.Selected',
+      ],
+    }),
+    {
+      kind: 'dotnet-test',
+      project: './Sample Tests.csproj',
+      framework: 'net10.0',
+      filter: 'FullyQualifiedName=Demo.Selected',
+    }
+  )
+  assert.equal(workbenchProjectDebugTarget({ ...dotnet, argv: ['test', './All.sln'] }), undefined)
+  assert.deepEqual(
+    workbenchProjectDebugTarget({
+      kind: 'project-tool',
+      program: 'cargo',
+      argv: ['run', '--bin', 'example-app', '--', 'two words', ''],
+    }),
+    {
+      kind: 'cargo-binary',
+      binary: 'example-app',
+      args: ['two words', ''],
+    }
+  )
+  const cmake = { kind: 'project-tool', program: 'cmake' } as const
+  assert.deepEqual(
+    workbenchProjectDebugTarget({
+      ...cmake,
+      argv: ['--build', 'out/build', '--config', 'Debug', '--target', 'example'],
+    }),
+    {
+      kind: 'cmake-executable',
+      buildDirectory: 'out/build',
+      configuration: 'Debug',
+      target: 'example',
+    }
+  )
+  assert.equal(workbenchProjectDebugTarget({ ...cmake, argv: ['--build', 'build'] }), undefined)
+})
+
+void test('reuses discovered Dart script and test targets for debugging', () => {
+  const task = { kind: 'project-tool', program: 'dart' } as const
+  assert.deepEqual(
+    workbenchProjectDebugTarget({ ...task, argv: ['run', './bin/main.dart', 'two words'] }),
+    {
+      kind: 'dart-debug',
+      program: 'dart',
+      script: './bin/main.dart',
+      args: ['two words'],
+      test: false,
+    }
+  )
+  const testCommand = ['test', '--reporter', 'expanded']
+  assert.deepEqual(workbenchProjectDebugTarget({ ...task, argv: testCommand }), {
+    kind: 'dart-debug',
+    program: 'dart',
+    script: 'test',
+    args: [],
+    test: true,
+  })
+  assert.deepEqual(
+    workbenchProjectDebugTarget({ ...task, argv: [...testCommand, './test/a b_test.dart'] }),
+    { kind: 'dart-debug', program: 'dart', script: './test/a b_test.dart', args: [], test: true }
+  )
+  assert.equal(workbenchProjectDebugTarget({ ...task, argv: ['analyze'] }), undefined)
+  const flutter = { ...task, program: 'flutter' } as const
+  assert.deepEqual(workbenchProjectDebugTarget({ ...flutter, argv: testCommand }), {
+    kind: 'dart-debug',
+    program: 'flutter',
+    script: 'test',
+    args: [],
+    test: true,
+  })
+  assert.deepEqual(
+    workbenchProjectDebugTarget({ ...flutter, argv: ['run', '-d', 'chrome', './lib/main.dart'] }),
+    {
+      kind: 'dart-debug',
+      program: 'flutter',
+      script: './lib/main.dart',
+      args: [],
+      test: false,
+      device: 'chrome',
+    }
+  )
+})
+
+void test('passes Swift executable products and arguments to the debugger', () => {
+  const task = { kind: 'project-tool', program: 'swift' } as const
+  assert.deepEqual(
+    workbenchProjectDebugTarget({ ...task, argv: ['run', 'Example.Tool', '--label', 'two words'] }),
+    { kind: 'swift-package', product: 'Example.Tool', args: ['--label', 'two words'] }
+  )
+  assert.equal(workbenchProjectDebugTarget({ ...task, argv: ['run', '--release'] }), undefined)
+})
 
 function readSource(relativePath: string): string {
   return readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
@@ -77,6 +256,78 @@ const Server: WorkbenchNamedRunConfiguration = {
   cwd: 'packages/api',
   env: { NODE_ENV: 'development' },
 }
+
+void test('a shared Python configuration preserves its script and literal arguments for debugging', () => {
+  const draft = {
+    ...createWorkbenchRunConfigurationDraft('Task'),
+    type: 'python' as const,
+    cwd: 'services/api',
+    script: 'services/api/path with spaces.py',
+    args: '["", "two words", "$HOME; literal"]',
+  }
+  assert.equal(
+    validateWorkbenchRunConfigurationDraft({ ...draft, args: '--port 3000' })?.args,
+    'invalid-python-arguments'
+  )
+  const configuration = buildWorkbenchRunConfigurationFromDraft(draft)
+  assert.ok(configuration)
+  const reopened = parseWorkbenchSharedRunConfigurations(
+    serializeWorkbenchSharedRunConfigurations([configuration])
+  )?.[0]
+  assert.ok(reopened)
+  const target = {
+    kind: 'python-script',
+    script: 'services/api/path with spaces.py',
+    argv: ['', 'two words', '$HOME; literal'],
+  }
+  assert.deepEqual(buildWorkbenchRunConfigurationLaunch(reopened).process, target)
+  assert.deepEqual(buildWorkbenchRunConfigurationLaunch(reopened, true).debug?.target, target)
+})
+
+void test('a detected temporary run promotes without reinterpreting its arguments', () => {
+  const launch = {
+    cwd: 'services/backend',
+    env: { API_TOKEN: 'local-fixture' },
+    process: {
+      kind: 'python-script' as const,
+      script: 'services/backend/main.py',
+      argv: ['two words', '$literal'],
+    },
+  }
+  const run = { command: 'python main.py', label: 'Run main.py', launch }
+  const temporary = rememberWorkbenchTemporaryRun([], run)
+  assert.equal(rememberWorkbenchTemporaryRun(temporary, run), temporary)
+  const original = temporary[0]!
+  assert.equal(original.storage, 'temporary')
+  const promoted = buildWorkbenchRunConfigurationFromDraft({
+    ...toWorkbenchRunConfigurationDraft(original),
+    name: 'Backend',
+    storage: 'project',
+  })!
+  const disk = serializeWorkbenchSharedRunConfigurations([promoted])
+  assert.ok(!disk.includes('API_TOKEN'))
+  assert.ok(!disk.includes('local-fixture'))
+  const shared = parseWorkbenchSharedRunConfigurations(disk)!
+  assert.deepEqual(
+    mergeWorkbenchRunConfigurationScopes([], shared, []).map(({ env }) => env),
+    [{}]
+  )
+  const [merged] = mergeWorkbenchRunConfigurationScopes([promoted], shared, [])
+  assert.deepEqual(buildWorkbenchRunConfigurationLaunch(merged!), {
+    configurationId: original.id,
+    ...launch,
+  })
+})
+
+void test('a deleted shared definition does not reappear from its local environment record', () => {
+  const saved = { ...Dev, storage: 'project' as const }
+  assert.deepEqual(mergeWorkbenchRunConfigurationScopes([Server, saved], [], []), [Server])
+  assert.equal(parseWorkbenchSharedRunConfigurations('{"version":2,"configurations":[]}'), null)
+  assert.equal(
+    serializeWorkbenchSharedRunConfigurations([]),
+    '{\n  "version": 1,\n  "configurations": []\n}\n'
+  )
+})
 
 void describe('run configuration environment variables', () => {
   void test('reads KEY=VALUE lines, keeps values verbatim and reports the lines it cannot read', () => {
@@ -718,7 +969,12 @@ void describe('named run configurations', () => {
     )
     assert.deepEqual(
       buttons
-        .filter((button) => !/role="menuitem(?:radio)?"/u.test(button))
+        .filter(
+          (button) =>
+            !/role=(?:"menuitem(?:radio)?"|\{temporary \? 'menuitem' : 'menuitemradio'\})/u.test(
+              button
+            )
+        )
         .map((button) => /type="(\w+)"/u.exec(button)?.[1]),
       ['submit']
     )

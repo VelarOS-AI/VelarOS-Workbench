@@ -222,11 +222,48 @@ void describe('Workbench debugger IPC', () => {
 
     // 另外两种起法；没给的可选项就是没有。
     ipc.calls.length = 0
-    for (const target of [
+    const targets = [
       { kind: 'node-package-bin', packageName: 'jest', binName: 'jest', args: '--runInBand' },
       { kind: 'node-package-bin', packageName: 'jest', argv: [] },
       { kind: 'node-script', script: 'src/main.js', argv: ['', 'two words', '$HOME; literal'] },
       { kind: 'node-script', script: 'src/main.js', args: '  --name "$LABEL"  ' },
+      { kind: 'python-script', script: 'src/main.py', argv: ['', 'two words', '$HOME; literal'] },
+      { kind: 'python-test', runner: 'pytest', argv: ['--', './tests/file name.py::test_run'] },
+      { kind: 'go-package', mode: 'debug', args: ['two words', ''] },
+      { kind: 'go-package', mode: 'test', args: ['-test.v', '-test.fullpath'] },
+      {
+        kind: 'dart-debug',
+        program: 'dart',
+        script: './bin/tools.dart',
+        test: false,
+        args: ['two words'],
+      },
+      { kind: 'dart-debug', program: 'flutter', script: 'test', test: true, args: [] },
+      {
+        kind: 'dart-debug',
+        program: 'flutter',
+        script: './lib/main.dart',
+        test: false,
+        args: [],
+        device: 'emulator-5554',
+      },
+      { kind: 'dotnet-project', project: './Console Tools.csproj', args: ['two words', ''] },
+      { kind: 'cargo-binary', binary: 'example-app', args: ['--value', 'two words'] },
+      { kind: 'cargo-test', select: '--test', name: 'integration', args: ['works', '--exact'] },
+      { kind: 'cargo-test', select: '--lib', args: [] },
+      { kind: 'swift-package', product: 'Tool.Core', args: ['two words'] },
+      {
+        kind: 'cmake-executable',
+        buildDirectory: 'build with spaces',
+        configuration: 'Debug',
+        target: 'example',
+      },
+      {
+        kind: 'dotnet-test',
+        project: './Sample Tests.csproj',
+        framework: 'net10.0',
+        filter: 'Name=Selected',
+      },
       {
         kind: 'inspect-process',
         process: {
@@ -236,7 +273,8 @@ void describe('Workbench debugger IPC', () => {
         },
       },
       { kind: 'inspect-command', command: 'npx vitest run a.test.ts' },
-    ]) {
+    ]
+    for (const target of targets) {
       assert.equal(
         (await ipc.invoke(Channels.start, { projectRoot: '/p', target, breakpoints: [] }, 9)).ok,
         true
@@ -244,21 +282,7 @@ void describe('Workbench debugger IPC', () => {
     }
     assert.deepEqual(
       ipc.calls.map((call) => [call.ownerId, call.request]),
-      [
-        { kind: 'node-package-bin', packageName: 'jest', binName: 'jest', args: '--runInBand' },
-        { kind: 'node-package-bin', packageName: 'jest', argv: [] },
-        { kind: 'node-script', script: 'src/main.js', argv: ['', 'two words', '$HOME; literal'] },
-        { kind: 'node-script', script: 'src/main.js', args: '  --name "$LABEL"  ' },
-        {
-          kind: 'inspect-process',
-          process: {
-            kind: 'package-manager',
-            program: 'pnpm',
-            argv: ['exec', 'vitest', 'run', 'a b.test.ts'],
-          },
-        },
-        { kind: 'inspect-command', command: 'npx vitest run a.test.ts' },
-      ].map((target) => [
+      targets.map((target) => [
         9,
         { projectRoot: '/p', target, breakpoints: [], pauseOnUncaughtExceptions: false },
       ])
@@ -279,6 +303,49 @@ void describe('Workbench debugger IPC', () => {
       { ...valid, projectRoot: 7 },
       { ...valid, target: undefined },
       { ...valid, target: { kind: 'python-script', script: 'main.py' } },
+      { ...valid, target: { kind: 'go-package', mode: 'exec', args: [] } },
+      { ...valid, target: { kind: 'go-package', mode: 'test', args: ['bad\0argument'] } },
+      {
+        ...valid,
+        target: {
+          kind: 'dart-debug',
+          program: 'dart',
+          script: '--uri.dart',
+          test: false,
+          args: [],
+        },
+      },
+      {
+        ...valid,
+        target: { kind: 'dart-debug', program: 'dart', script: 'test', test: false, args: [] },
+      },
+      {
+        ...valid,
+        target: {
+          kind: 'dart-debug',
+          program: 'flutter',
+          script: './lib/main.dart',
+          test: false,
+          args: [],
+          device: '--all',
+        },
+      },
+      { ...valid, target: { kind: 'dotnet-project', project: './bin/Example.dll', args: [] } },
+      { ...valid, target: { kind: 'dotnet-test', project: './All.sln' } },
+      { ...valid, target: { kind: 'cargo-binary', binary: '../example', args: [] } },
+      { ...valid, target: { kind: 'cargo-test', select: '--test', name: '--workspace', args: [] } },
+      { ...valid, target: { kind: 'cargo-test', select: '--lib', name: 'extra', args: [] } },
+      { ...valid, target: { kind: 'swift-package', product: '../example', args: [] } },
+      {
+        ...valid,
+        target: {
+          kind: 'cmake-executable',
+          buildDirectory: 'build',
+          configuration: 'Debug',
+          target: '-danger',
+        },
+      },
+      { ...valid, target: { kind: 'dotnet-test', project: './Core.Tests.csproj', filter: '\0' } },
       { ...valid, target: { kind: 'node-script' } },
       { ...valid, target: { kind: 'node-script', script: 'main.js' } },
       { ...valid, target: { kind: 'node-script', script: 'main.js', argv: [], extra: 'rejected' } },

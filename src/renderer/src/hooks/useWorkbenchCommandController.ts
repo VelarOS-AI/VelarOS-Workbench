@@ -8,6 +8,7 @@ import {
   type WorkbenchCommandHistoryItem,
 } from '@renderer/models/commands/workbenchCommandHistory'
 import {
+  buildWorkbenchProcessRunCommand,
   createRunOutputLine,
   formatRunDuration,
   type WorkbenchRunCommand,
@@ -17,7 +18,11 @@ import {
 } from '@renderer/models/commands/workbenchCommandLines'
 import type { WorkbenchCommandSuggestion } from '@renderer/models/commands/workbenchCommandSuggestions'
 import { buildWorkbenchRunConfigurations } from '@renderer/models/commands/workbenchRunConfigurations'
-import { publishWorkbenchRunSessionRestart } from '@renderer/models/commands/workbenchRunSessionBridge'
+import { resolveWorkbenchRunToolchain } from '@renderer/models/commands/workbenchToolchainLaunch'
+import {
+  publishWorkbenchRunSessionRestart,
+  readWorkbenchRunSessionExit,
+} from '@renderer/models/commands/workbenchRunSessionBridge'
 import { discardWorkbenchTerminalOutput } from '@renderer/models/commands/workbenchTerminalOutputBus'
 import {
   buildWorkbenchTerminalSessionTitle,
@@ -25,8 +30,12 @@ import {
   pickWorkbenchTerminalTitle,
   WorkbenchRunConsoleColumns,
 } from '@renderer/models/commands/workbenchTerminalPresentation'
-import { startWorkbenchDebugRunSession } from '@renderer/models/debug/workbenchDebugBridge'
+import {
+  openWorkbenchDebugPanel,
+  startWorkbenchDebugRunSession,
+} from '@renderer/models/debug/workbenchDebugBridge'
 import type { WorkbenchProject } from '@renderer/models/project/workbenchProjects'
+import { readWorkbenchProjectRunSettings } from '@renderer/models/workbenchPreferences'
 
 import { isPresent, Log, toNullable } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
@@ -49,6 +58,7 @@ export type {
 interface UseWorkbenchCommandControllerOptions {
   activeProject: Nullable<WorkbenchProject>
   rootEntries: WorkbenchDirectoryEntry[]
+  directories: ReadonlyMap<string, readonly WorkbenchDirectoryEntry[]>
 }
 
 interface WorkbenchCommandResourceOwner {
@@ -82,6 +92,7 @@ async function releaseCommandSession(
 export function useWorkbenchCommandController({
   activeProject,
   rootEntries,
+  directories,
 }: UseWorkbenchCommandControllerOptions) {
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const [commandInput, setCommandInput] = useState('')
@@ -116,7 +127,7 @@ export function useWorkbenchCommandController({
     .filter(
       (entry) =>
         entry.type === 'file' &&
-        /^(?:package\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?)$|\.(?:csproj|slnx?)$/iu.test(
+        /^(?:package\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|package-lock\.json|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|go\.(?:mod|work)|Cargo\.toml|CMakeLists\.txt|CMake(?:User)?Presets\.json|(?:GNU)?makefile|pubspec\.yaml|Package\.swift|velar\.json)$|\.(?:csproj|slnx?|sh|bash|ps1|dart|swift|vel|java)$/iu.test(
           entry.name
         )
     )
@@ -250,9 +261,10 @@ export function useWorkbenchCommandController({
     setIsValidationStale,
   })
 
-  useWorkbenchCommandSuggestions({
+  const refreshSuggestions = useWorkbenchCommandSuggestions({
     activeProject,
     rootEntries,
+    directories,
     rootEntrySignature,
     activeProjectRef,
     setCommandSuggestions,
@@ -392,27 +404,48 @@ export function useWorkbenchCommandController({
   const startRunSessionProcess = async (
     project: WorkbenchProject,
     command: string,
-    launch: LooseOptional<WorkbenchRunSessionLaunchOptions>
-  ): Promise<{ sessionId: string; shell: string; cwd: string }> => {
+    originalLaunch: LooseOptional<WorkbenchRunSessionLaunchOptions>
+  ): Promise<{
+    sessionId: string
+    shell: string
+    cwd: string
+    command: string
+    launch?: WorkbenchRunSessionLaunchOptions
+  }> => {
+    const toolchains = readWorkbenchProjectRunSettings(project.rootPath).toolchains ?? []
+    const { run, runtime } = resolveWorkbenchRunToolchain(
+      { command, launch: originalLaunch ?? undefined },
+      toolchains
+    )
+    const { launch } = run
+    const resolvedRun = { command: run.command, launch }
     if (launch?.debug) {
       const started = await startWorkbenchDebugRunSession({
         projectRoot: project.rootPath,
         target: launch.debug.target,
         cwd: launch.cwd,
         env: launch.env,
+        runtime,
         cols: WorkbenchRunConsoleColumns,
       })
-      return { sessionId: started.terminalSessionId, shell: started.shell, cwd: started.cwd }
+      return {
+        sessionId: started.terminalSessionId,
+        shell: started.shell,
+        cwd: started.cwd,
+        ...resolvedRun,
+      }
     }
-    return Result.unwrap(
+    const started = Result.unwrap(
       await workbenchHost.kernel.project.startWorkbenchTerminalSession({
         projectRoot: project.rootPath,
         ...(launch?.process ? { initialProcess: launch.process } : { initialCommand: command }),
         cwd: launch?.cwd,
         env: launch?.env,
+        runtime,
         cols: WorkbenchRunConsoleColumns,
       })
     )
+    return { ...started, ...resolvedRun }
   }
 
   /** 启动一张运行卡；返回会话 id（期间切走了项目时为 null，进程随即停掉）。 */
@@ -434,14 +467,16 @@ export function useWorkbenchCommandController({
         return null
       }
 
+      const exit = readWorkbenchRunSessionExit(result.sessionId)
       const session: WorkbenchTerminalSessionView = {
         id: result.sessionId,
-        title: label || command,
+        title: label === command ? result.command : label,
         shell: result.shell,
         cwd: result.cwd,
-        isRunning: true,
-        command,
-        launch,
+        isRunning: !exit,
+        ...(exit && { exit }),
+        command: result.command,
+        launch: result.launch,
         background,
       }
       setRunSessions((current) => [...current, session])
@@ -476,17 +511,28 @@ export function useWorkbenchCommandController({
       // 记住最近一次运行的命令：侧边栏 ▶ 默认指向它，并进入右键切换列表。运行配置起的不算——同一条命令换了
       // 目录、变量就是另一回事，它们在菜单里有自己的一行。调试也不算：▶ 是运行。
       const launch = launchInput ? structuredClone(launchInput) : undefined
-      if (!background && !launch?.configurationId && !launch?.debug)
-        setLastLaunchedRun({ projectId: project.id, command, label, launch })
-
       try {
-        return await startRunSessionForProject(
+        if (launch?.debug?.target.kind === 'local-attach') {
+          const started = await startWorkbenchDebugRunSession({
+            projectRoot: project.rootPath,
+            target: launch.debug.target,
+            cwd: launch.cwd,
+            env: launch.env,
+          })
+          if (ownsCurrentProject(owner)) openWorkbenchDebugPanel()
+          else await window.velarosWorkbenchDebugger.stop({ sessionId: started.sessionId })
+          return null
+        }
+        const sessionId = await startRunSessionForProject(
           project,
           command,
           label?.trim() || command,
           launch,
           background
         )
+        if (sessionId && !background && !launch?.configurationId && !launch?.debug)
+          setLastLaunchedRun({ projectId: project.id, command, label, launch })
+        return sessionId
       } catch (error) {
         if (!ownsCurrentProject(owner)) return null
         const appError = AppError.from(error)
@@ -516,74 +562,88 @@ export function useWorkbenchCommandController({
     }
   })
 
-  const restartRunSession = useMemoizedFn(async (sessionId: string): Promise<void> => {
-    const session = runSessionsRef.current.find((candidate) => candidate.id === sessionId)
-    const project = activeProjectRef.current
-    const owner = resourceOwnerRef.current
-    if (
-      !session?.command ||
-      !project ||
-      !owner ||
-      owner.projectId !== project.id ||
-      !ownsCurrentProject(owner)
-    )
-      return
-    if (owner.restarts.has(sessionId)) return
-
-    const restart = new AbortController()
-    owner.restarts.set(sessionId, restart)
-    const canRestart = (): boolean =>
-      ownsCurrentProject(owner) &&
-      !restart.signal.aborted &&
-      runSessionsRef.current.some((candidate) => candidate.id === sessionId)
-
-    const command = session.command
-    const label = session.title
-    const launch = session.launch
-    try {
-      // 停止失败时保留旧卡和输出；只有真实退出成功才启动新进程。
-      Result.unwrap(
-        await workbenchHost.kernel.project.stopWorkbenchTerminalSession({
-          sessionId,
-          waitForExit: true,
-        })
+  const restartRunSession = useMemoizedFn(
+    async (sessionId: string, failedOnly = false): Promise<void> => {
+      const session = runSessionsRef.current.find((candidate) => candidate.id === sessionId)
+      const project = activeProjectRef.current
+      const owner = resourceOwnerRef.current
+      if (
+        !session?.command ||
+        !project ||
+        !owner ||
+        owner.projectId !== project.id ||
+        !ownsCurrentProject(owner)
       )
-      owner.sessionIds.delete(sessionId)
-      discardWorkbenchTerminalOutput(sessionId)
-      if (!canRestart()) return
-      const result = await startRunSessionProcess(project, command, launch)
-      owner.sessionIds.add(result.sessionId)
-      if (!canRestart()) {
-        await releaseCommandSession(owner, result.sessionId)
         return
+      if (owner.restarts.has(sessionId)) return
+      const retryProcess = session.exit?.runResult?.testSummary?.retryProcess
+      if (failedOnly && (session.isRunning || session.exit?.interrupted || !retryProcess)) return
+
+      const restart = new AbortController()
+      owner.restarts.set(sessionId, restart)
+      const canRestart = (): boolean =>
+        ownsCurrentProject(owner) &&
+        !restart.signal.aborted &&
+        runSessionsRef.current.some((candidate) => candidate.id === sessionId)
+
+      const command = session.command
+      const label = session.title
+      const launch = session.launch
+      try {
+        if (failedOnly && retryProcess) {
+          const retry = buildWorkbenchProcessRunCommand(retryProcess, {
+            cwd: launch?.cwd,
+            env: launch?.env,
+          })
+          await startRunSessionForProject(project, retry.command, retry.command, retry.launch)
+          return
+        }
+        // 停止失败时保留旧卡和输出；只有真实退出成功才启动新进程。
+        Result.unwrap(
+          await workbenchHost.kernel.project.stopWorkbenchTerminalSession({
+            sessionId,
+            waitForExit: true,
+          })
+        )
+        owner.sessionIds.delete(sessionId)
+        discardWorkbenchTerminalOutput(sessionId)
+        if (!canRestart()) return
+        const result = await startRunSessionProcess(project, command, launch)
+        owner.sessionIds.add(result.sessionId)
+        if (!canRestart()) {
+          await releaseCommandSession(owner, result.sessionId)
+          return
+        }
+        const exit = readWorkbenchRunSessionExit(result.sessionId)
+        const fresh: WorkbenchTerminalSessionView = {
+          id: result.sessionId,
+          title: label === command ? result.command : label,
+          shell: result.shell,
+          cwd: result.cwd,
+          isRunning: !exit,
+          ...(exit && { exit }),
+          command: result.command,
+          launch: result.launch,
+        }
+        // 就地替换该卡（保持标签位置），旧 sessionId 的收口事件因 id 已不在集合而自然忽略。
+        setRunSessions((current) => current.map((item) => (item.id === sessionId ? fresh : item)))
+        setActiveRunSessionId(result.sessionId)
+        publishWorkbenchRunSessionRestart(sessionId, result.sessionId)
+      } catch (error) {
+        if (!canRestart()) {
+          log.warn('重启运行会话失败', { sessionId, error: AppError.getMessage(error) })
+          return
+        }
+        const appError = AppError.from(error)
+        messageLatest.current.error({
+          title: tLatest.current('workbench.commandFailed'),
+          description: appError.message,
+        })
+      } finally {
+        owner.restarts.delete(sessionId)
       }
-      const fresh: WorkbenchTerminalSessionView = {
-        id: result.sessionId,
-        title: label,
-        shell: result.shell,
-        cwd: result.cwd,
-        isRunning: true,
-        command,
-        launch,
-      }
-      // 就地替换该卡（保持标签位置），旧 sessionId 的收口事件因 id 已不在集合而自然忽略。
-      setRunSessions((current) => current.map((item) => (item.id === sessionId ? fresh : item)))
-      setActiveRunSessionId(result.sessionId)
-      publishWorkbenchRunSessionRestart(sessionId, result.sessionId)
-    } catch (error) {
-      if (!canRestart()) {
-        log.warn('重启运行会话失败', { sessionId, error: AppError.getMessage(error) })
-        return
-      }
-      const appError = AppError.from(error)
-      messageLatest.current.error({
-        title: tLatest.current('workbench.commandFailed'),
-        description: appError.message,
-      })
-    } finally {
-      owner.restarts.delete(sessionId)
     }
-  })
+  )
 
   const closeRunSession = useMemoizedFn((sessionId: string): void => {
     const owner = resourceOwnerRef.current
@@ -626,6 +686,7 @@ export function useWorkbenchCommandController({
     actions: {
       command: {
         setCommandInput,
+        refreshSuggestions,
         markValidationStale,
         clearCommandResult,
         runCommand,

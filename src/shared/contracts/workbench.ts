@@ -262,6 +262,7 @@ export interface WorkbenchLanguageServiceRequest {
   projectRoot: string
   path: string
   language?: string
+  pythonToolchains?: import('../workbenchToolchains').WorkbenchPythonToolchain[]
   content?: string
   /** Disk version of a clean editor buffer. Dirty buffers omit this value. */
   diskModifiedAt?: number
@@ -604,6 +605,20 @@ export interface WorkbenchLanguageServiceDocumentSymbolsResult {
   symbols: WorkbenchLanguageServiceDocumentSymbol[]
 }
 
+export interface WorkbenchLanguageServiceWorkspaceSymbolsRequest {
+  projectRoot: string
+  query: string
+  anchorPaths: string[]
+  openFiles?: WorkbenchLanguageServiceOpenFile[]
+  pythonToolchains?: WorkbenchLanguageServiceRequest['pythonToolchains']
+}
+
+export interface WorkbenchLanguageServiceWorkspaceSymbol
+  extends WorkbenchLanguageServiceDocumentSymbol {
+  path: string
+  container?: string
+}
+
 export interface WorkbenchLanguageServiceDocumentHighlight {
   range: WorkbenchLanguageServiceRange
   kind: 'read' | 'write'
@@ -914,6 +929,7 @@ export interface WorkbenchMoveEntryResult extends WorkbenchEntryMutationResult {
 export interface WorkbenchSearchEntriesRequest {
   projectRoot: string
   query: string
+  projectManifests?: boolean
   path?: string
   includeHidden?: boolean
   limit?: number
@@ -1106,6 +1122,8 @@ export type WorkbenchNodeScriptTarget = {
   kind: 'node-script'
   /** 相对项目根的脚本路径；工作目录另由请求声明。 */
   script: string
+  /** 内置测试运行器的用例筛选模式，空字符串代表运行整个文件。 */
+  testPattern?: string
 } & WorkbenchNodeArguments
 
 export type WorkbenchNodePackageBinTarget = {
@@ -1123,8 +1141,29 @@ export interface WorkbenchPackageManagerTarget {
 
 export interface WorkbenchProjectToolTarget {
   kind: 'project-tool'
-  program: 'dotnet' | 'mvn' | 'gradle'
+  program:
+    | 'cargo'
+    | 'clang-check'
+    | 'cmake'
+    | 'ctest'
+    | 'dart'
+    | 'dotnet'
+    | 'flutter'
+    | 'go'
+    | 'java'
+    | 'gradle'
+    | 'make'
+    | 'mvn'
+    | 'swift'
   argv: string[]
+  runExecutable?: true
+}
+
+export interface WorkbenchShellScriptTarget {
+  kind: 'shell-script'
+  interpreter: 'bash' | 'sh' | 'pwsh'
+  script: string
+  action: 'run' | 'check'
 }
 
 export type WorkbenchProcessTarget =
@@ -1132,7 +1171,9 @@ export type WorkbenchProcessTarget =
   | WorkbenchNodePackageBinTarget
   | WorkbenchPackageManagerTarget
   | WorkbenchProjectToolTarget
+  | WorkbenchShellScriptTarget
   | { kind: 'python-script'; script: string; argv: string[] }
+  | { kind: 'python-test'; runner: 'pytest' | 'unittest'; argv: string[] }
 
 export interface WorkbenchTerminalStartRequest {
   projectRoot: string
@@ -1141,6 +1182,7 @@ export interface WorkbenchTerminalStartRequest {
   initialCommand?: string
   /** 明确的程序目标；与 initialCommand 互斥。生成参数不经过 shell 字符串重建。 */
   initialProcess?: WorkbenchProcessTarget
+  runtime?: import('../workbenchToolchains').WorkbenchRuntimeSelection
   /**
    * 额外的环境变量（运行配置里写的）：盖在终端环境之上，同名的以这里为准。名字与值的规则见
    * `workbenchRunEnvironment.ts`；不合规的整份请求按无效处理。
@@ -1203,6 +1245,26 @@ export interface WorkbenchTerminalOutputEvent {
   closed?: boolean
   exitCode?: LooseOptional<number>
   signal?: LooseOptional<string>
+  runResult?: WorkbenchTerminalRunResult
+}
+
+export interface WorkbenchTerminalRunResult {
+  projectRoot: string
+  cwd: string
+  diagnosticCwd?: string
+  output: string
+  truncated: boolean
+  startedAt: number
+  finishedAt: number
+  testSummary?: WorkbenchTestRunSummary
+}
+
+export interface WorkbenchTestRunSummary {
+  passed: number
+  failed: number
+  skipped: number
+  failures?: Array<{ path: string; line: number; column?: number; message: string }>
+  retryProcess?: WorkbenchProcessTarget
 }
 
 /** Renderer → main：请求编辑器 Tab 内联补全（Cursor 式 ghost text）。 */

@@ -25,7 +25,7 @@ interface WorkbenchContextMenuEntry {
   shortcut?: string
 }
 
-type WorkbenchContextMenuAction = WorkbenchContextMenuEntry & {
+export type WorkbenchContextMenuAction = WorkbenchContextMenuEntry & {
   onSelect: () => void | Promise<void>
   submenu?: never
 }

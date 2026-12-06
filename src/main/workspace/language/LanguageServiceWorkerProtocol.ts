@@ -33,6 +33,8 @@ import {
   type WorkbenchLanguageServiceRequest,
   type WorkbenchLanguageServiceSemanticTokensResult,
   type WorkbenchLanguageServiceSignatureHelpQueryResult,
+  type WorkbenchLanguageServiceWorkspaceSymbol,
+  type WorkbenchLanguageServiceWorkspaceSymbolsRequest,
 } from '@shared/contracts/workbench'
 
 import type { ExternalLspProjectLease } from './ExternalLspTransport'
@@ -107,6 +109,10 @@ export interface WorkbenchLanguageServiceWorkerOperationMap {
     request: WorkbenchLanguageServiceRequest
     result: WorkbenchLanguageServiceDocumentSymbolsResult
   }
+  getWorkspaceSymbols: {
+    request: WorkbenchLanguageServiceWorkspaceSymbolsRequest
+    result: WorkbenchLanguageServiceWorkspaceSymbol[]
+  }
   getDocumentHighlights: {
     request: WorkbenchLanguageServicePositionRequest
     result: WorkbenchLanguageServiceDocumentHighlightsResult
@@ -160,6 +166,7 @@ const BackgroundLanguageServiceOperations = new Set<WorkbenchLanguageServiceWork
  * 正在算的尽快放弃（TypeScript 在检查点抛出取消，外部语言服务器收到 `$/cancelRequest`）。
  */
 const SupersededLanguageServiceOperations = new Set<WorkbenchLanguageServiceWorkerOperation>([
+  'getWorkspaceSymbols',
   'getCompletions',
   'getHover',
   'getSignatureHelp',

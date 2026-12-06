@@ -141,6 +141,8 @@ const BuiltinLanguageServices: WorkbenchLanguageServiceDescriptor[] = [
     args: ['--stdio'],
     extensions: ['py', 'pyi'],
     languages: ['python'],
+    projectRootMarkers: ['pyrightconfig.json', 'pyproject.toml', 'setup.py', 'setup.cfg'],
+    ignoredWatchDirectories: ['.venv', '__pycache__'],
   },
   {
     id: 'web-html',
@@ -210,7 +212,13 @@ const BuiltinLanguageServices: WorkbenchLanguageServiceDescriptor[] = [
     args: ['--background-index', '--log=error'],
     documentLanguageId: 'cpp',
     documentLanguageIds: { c: 'c' },
-    projectRootMarkers: ['compile_commands.json', 'compile_flags.txt', '.clangd'],
+    projectRootMarkers: [
+      'compile_commands.json',
+      'compile_flags.txt',
+      '.clangd',
+      'CMakePresets.json',
+      'CMakeUserPresets.json',
+    ],
   },
   {
     id: 'go',
@@ -319,6 +327,15 @@ function normalizeToken(token: string): string {
 
 function extensionFromPath(path: Nullable<string>): string {
   return path?.split('.').at(-1)?.toLowerCase() ?? ''
+}
+
+export function isWorkbenchCppFilePath(path: string): boolean {
+  const extension = extensionFromPath(path)
+  return extension === 'c' || WorkbenchCppFileExtensions.includes(extension)
+}
+
+export function isWorkbenchCppTranslationUnit(path: string): boolean {
+  return isWorkbenchCppFilePath(path) && !/\.(?:h|hh|hpp|hxx|h\+\+|inl|ipp|tpp)$/iu.test(path)
 }
 
 export function getWorkbenchLanguageServiceDocumentId(

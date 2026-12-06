@@ -33,32 +33,37 @@ export type WorkbenchEditorSaveResult =
 export interface WorkbenchEditorSavedSnapshot {
   base: WorkbenchReadFileResult
   saved: WorkbenchReadFileResult
+  projectEol?: boolean
 }
 
 /** 写盘只确认这次保存的正文与格式；等待期间的新草稿仍归当前标签持有。 */
 export function mergeWorkbenchEditorSavedTab(
   currentTab: WorkbenchOpenEditorTab,
   requestedTab: WorkbenchOpenEditorTab,
-  saved: WorkbenchReadFileResult
+  saved: WorkbenchReadFileResult,
+  projectEol = false
 ): WorkbenchOpenEditorTab {
   const currentFormat = resolveWorkbenchTabTextFormat(currentTab)
   const requestedFormat = resolveWorkbenchTabTextFormat(requestedTab)
-  const unchanged =
-    currentTab.content === requestedTab.content &&
-    currentFormat.encoding === requestedFormat.encoding &&
-    currentFormat.eol === requestedFormat.eol
+  const sameFormat =
+    currentFormat.encoding === requestedFormat.encoding && currentFormat.eol === requestedFormat.eol
+  const sameContent = currentTab.content === requestedTab.content
+  const format =
+    projectEol && sameFormat && !currentTab.textConversion
+      ? { ...currentFormat, eol: saved.eol }
+      : currentFormat
 
   return {
     ...currentTab,
     savedModificationBase: currentTab.savedModificationBase ?? requestedTab.file,
     file: saved,
-    content: currentTab.content === requestedTab.content ? saved.content : currentTab.content,
-    textConversion: resolveWorkbenchTextConversion(saved, currentFormat),
+    content: sameContent ? saved.content : currentTab.content,
+    textConversion: resolveWorkbenchTextConversion(saved, format),
     externalChange:
       currentTab.externalChange === requestedTab.externalChange
         ? undefined
         : currentTab.externalChange,
-    unencodableSaveError: unchanged ? undefined : currentTab.unencodableSaveError,
+    unencodableSaveError: sameContent && sameFormat ? undefined : currentTab.unencodableSaveError,
   }
 }
 
@@ -76,9 +81,14 @@ export function resolveWorkbenchEditorSaveTab(
   trail: readonly WorkbenchEditorSavedSnapshot[]
 ): WorkbenchOpenEditorTab {
   let current = tab.file
+  const format = { ...resolveWorkbenchTabTextFormat(tab) }
   for (let hop = 0; hop < trail.length; hop += 1) {
     const next = trail.find((entry) => entry.base === current)
     if (!next) break
+    // 继承项目保存时应用的换行符，同时保留排队时已明确选定的转换。
+    if (next.projectEol && !tab.textConversion && format.eol === current.eol) {
+      format.eol = next.saved.eol
+    }
     current = next.saved
   }
   return current === tab.file
@@ -86,7 +96,7 @@ export function resolveWorkbenchEditorSaveTab(
     : {
         ...tab,
         file: current,
-        textConversion: resolveWorkbenchTextConversion(current, resolveWorkbenchTabTextFormat(tab)),
+        textConversion: resolveWorkbenchTextConversion(current, format),
       }
 }
 

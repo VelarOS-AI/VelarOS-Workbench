@@ -373,10 +373,7 @@ void describe('wiring of the debugger into the workspace', () => {
     )
     assert.match(pageModel, /openPanel: \(\) => openBottomToolLatest\.current\('debug'\)/u)
     // 调试之前先存盘：断点的行号要与磁盘上的文件对得上。
-    assert.match(
-      pageModel,
-      /launch\?\.debug \? launchRunSessionFromEditor : workbench\.launchRunSession/u
-    )
+    assert.match(pageModel, /onLaunchCommand:.*?=>\s*void launchRunSessionFromEditor\(/su)
 
     // 捕获阶段：停着的时候 F8 先归调试器，轮不到编辑器里的「下一个问题」。
     assert.match(

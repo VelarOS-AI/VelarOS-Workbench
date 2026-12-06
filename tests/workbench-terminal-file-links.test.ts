@@ -35,6 +35,18 @@ describe('file paths in terminal output', () => {
     expect(describeLinks('  --> src/main.rs:2:5')).toEqual([
       { text: 'src/main.rs:2:5', path: 'src/main.rs', line: 2, column: 5 },
     ])
+    expect(
+      describeLinks(
+        String.raw`thread 'test_value' (42) panicked at nested crate\tests\integration.rs:5:8:`
+      )
+    ).toEqual([
+      {
+        text: String.raw`nested crate\tests\integration.rs:5:8`,
+        path: String.raw`nested crate\tests\integration.rs`,
+        line: 5,
+        column: 8,
+      },
+    ])
     expect(describeLinks('./main.go:7: undefined: x')).toEqual([
       { text: './main.go:7', path: './main.go', line: 7 },
     ])

@@ -42,6 +42,7 @@ export interface WorkbenchPtySpawnOptions {
   /** 终端类型名（`TERM`）。 */
   name: string
   windowsVerbatimArguments?: boolean
+  useConptyDll?: boolean
 }
 
 /** 伪终端上的整棵进程树：列出来、发信号（真实实现走系统进程表）。 */
@@ -104,6 +105,7 @@ export const nodePtyFactory: WorkbenchPtyFactory = {
         rows: options.rows,
         cwd: options.cwd,
         env,
+        ...(options.useConptyDll && { useConptyDll: true }),
       }
     )
     return {

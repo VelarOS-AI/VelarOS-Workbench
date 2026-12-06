@@ -1,21 +1,24 @@
 /**
- * 从编辑器里跑测试：认出项目用的是 Vitest 还是 Jest，拼出「只跑这个文件里的这个测试」的命令。
- *
- * 只认 JS / TS 的测试文件和这两个运行器；认的依据是离测试文件最近的 `package.json`（依赖、脚本、`jest` 配置段）
- * 和它旁边的配置文件，不执行项目里的任何代码。
+ * 根据 JS / TS 测试文件使用的运行器和最近的项目配置，生成针对文件或用例的一次性运行命令。
  */
 import { tsxLanguage } from '@codemirror/lang-javascript'
 import type { SyntaxNode } from '@lezer/common'
 
 import { isPlainObject, isString } from '@velaros-ai/velaros/core'
 
-import type { WorkbenchPackageManagerTarget } from '@shared/contracts/workbench'
+import type { WorkbenchNodeScriptTarget } from '@shared/contracts/workbench'
 import type { WorkbenchDebuggerLaunchTarget } from '@shared/workbenchDebugger'
+import { escapePatternText } from '../editor/workbenchTestBlocks'
 
 import { buildWorkbenchProcessRunCommand, type WorkbenchRunCommand } from './workbenchCommandLines'
-import type { PackageManagerCommand } from './workbenchPackageScriptCommand'
+import {
+  type PackageManagerCommand,
+  resolveWorkbenchPackageManager,
+  WorkbenchPackageManagerLockFiles,
+} from './workbenchPackageScriptCommand'
+import { getWorkbenchTestRunnerExecutable } from './workbenchToolchainLaunch'
 
-export type WorkbenchTestRunnerKind = 'vitest' | 'jest'
+export type WorkbenchTestRunnerKind = 'vitest' | 'jest' | 'node' | 'bun' | 'playwright'
 
 /** 一个测试文件归哪个运行器跑、在哪个目录跑、用哪个包管理器起。 */
 export interface WorkbenchTestRunnerProject {
@@ -54,7 +57,11 @@ const JavaScriptTestExtensions = new Set(['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs'
 const TestFileNamePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/iu
 
 const ConfigFileExtensions = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs']
-const RunnerConfigFileNames: Record<WorkbenchTestRunnerKind, readonly string[]> = {
+const PlaywrightConfigFiles = ConfigFileExtensions.map(
+  (extension) => 'playwright.config.' + extension
+)
+type PackageTestRunner = Extract<WorkbenchTestRunnerKind, 'vitest' | 'jest'>
+const RunnerConfigFileNames: Record<PackageTestRunner, readonly string[]> = {
   vitest: [
     ...ConfigFileExtensions.map((extension) => `vitest.config.${extension}`),
     ...ConfigFileExtensions.map((extension) => `vitest.workspace.${extension}`),
@@ -65,18 +72,10 @@ const RunnerConfigFileNames: Record<WorkbenchTestRunnerKind, readonly string[]> 
     'jest.config.json',
   ],
 }
-const RunnerDependencyNames: Record<WorkbenchTestRunnerKind, readonly string[]> = {
+const RunnerDependencyNames: Record<PackageTestRunner, readonly string[]> = {
   vitest: ['vitest'],
   jest: ['jest', 'jest-cli', '@jest/core', 'ts-jest', 'babel-jest'],
 }
-const LockFilePackageManagers: ReadonlyArray<readonly [string, PackageManagerCommand]> = [
-  ['bun.lock', 'bun'],
-  ['bun.lockb', 'bun'],
-  ['pnpm-lock.yaml', 'pnpm'],
-  ['yarn.lock', 'yarn'],
-  ['package-lock.json', 'npm'],
-]
-const PackageManagers = new Set<PackageManagerCommand>(['bun', 'npm', 'pnpm', 'yarn'])
 
 function normalizePath(path: string): string {
   return path.replace(/\\/gu, '/').replace(/^\.\/+/u, '')
@@ -113,7 +112,8 @@ export function listWorkbenchTestRunnerProbePaths(directory: string): string[] {
     'package.json',
     ...RunnerConfigFileNames.vitest,
     ...RunnerConfigFileNames.jest,
-    ...LockFilePackageManagers.map(([name]) => name),
+    ...PlaywrightConfigFiles,
+    ...WorkbenchPackageManagerLockFiles.map(([name]) => name),
   ].map((name) => joinWorkbenchProjectPath(directory, name))
 }
 
@@ -176,8 +176,12 @@ export function pickWorkbenchTestRunner(
 ): Nullable<WorkbenchTestRunnerKind> {
   const vitest = evidence.vitest ?? 0
   const jest = evidence.jest ?? 0
-  if (!vitest && !jest) return null
   if (imported && evidence[imported]) return imported
+  if (!vitest && !jest) {
+    if (evidence.node) return 'node'
+    if (evidence.bun) return 'bun'
+    return evidence.playwright ? 'playwright' : null
+  }
   return jest > vitest ? 'jest' : 'vitest'
 }
 
@@ -209,13 +213,19 @@ export function readWorkbenchTestRunnerImport(source: string): Nullable<Workbenc
           specifier = specifier.nextSibling
       }
       if (specifier?.name !== 'String') return
-      const literal = head.slice(specifier.from, specifier.to)
+      const name = head.slice(specifier.from + 1, specifier.to - 1)
       const runner =
-        literal === "'vitest'" || literal === '"vitest"'
-          ? 'vitest'
-          : literal === "'@jest/globals'" || literal === '"@jest/globals"'
+        name === 'vitest'
+          ? name
+          : name === '@jest/globals'
             ? 'jest'
-            : null
+            : name === 'node:test'
+              ? 'node'
+              : name === 'bun:test'
+                ? 'bun'
+                : name === '@playwright/test' || name === 'playwright/test'
+                  ? 'playwright'
+                  : null
       if (!runner || hasTestRunnerImportSyntaxError(node)) return
       // 两种运行器都被实际引入时保留既有 Vitest 优先级。
       if (runner === 'vitest' || imported === null) imported = runner
@@ -229,14 +239,7 @@ export function readWorkbenchTestPackageManager(
   fileNames: readonly string[],
   manifestContent: Nullable<string>
 ): Nullable<PackageManagerCommand> {
-  const declared = readManifest(manifestContent)?.packageManager
-  if (isString(declared)) {
-    const name = declared.split('@')[0] as PackageManagerCommand
-    if (PackageManagers.has(name)) return name
-  }
-
-  const present = new Set(fileNames)
-  return LockFilePackageManagers.find(([name]) => present.has(name))?.[1] ?? null
+  return resolveWorkbenchPackageManager(fileNames, readManifest(manifestContent)?.packageManager)
 }
 
 /**
@@ -245,9 +248,13 @@ export function readWorkbenchTestPackageManager(
  */
 export async function detectWorkbenchTestRunner(
   filePath: string,
-  probe: WorkbenchTestRunnerProbe
+  probe: WorkbenchTestRunnerProbe,
+  source: Nullable<string> = null
 ): Promise<Nullable<WorkbenchTestRunnerDetection>> {
+  const imported = source && readWorkbenchTestRunnerImport(source)
+  const direct = imported && imported !== 'vitest' && imported !== 'jest' ? imported : null
   let found: Nullable<Pick<WorkbenchTestRunnerDetection, 'evidence' | 'packageDir'>> = null
+  let nearestPackage: string | undefined
   let packageManager: Nullable<PackageManagerCommand> = null
 
   for (const directory of listWorkbenchTestRunnerLookupDirectories(filePath)) {
@@ -255,38 +262,34 @@ export async function detectWorkbenchTestRunner(
     const fileNames = (
       await probe.findExistingFiles(listWorkbenchTestRunnerProbePaths(directory))
     ).map((path) => normalizePath(path).slice(prefixLength))
-    const manifestContent = fileNames.includes('package.json')
+    const hasPackage = fileNames.includes('package.json')
+    if (hasPackage) nearestPackage ??= directory
+    const manifestContent = hasPackage
       ? await probe.readFile(joinWorkbenchProjectPath(directory, 'package.json'))
       : null
 
     packageManager ??= readWorkbenchTestPackageManager(fileNames, manifestContent)
     if (!found) {
-      const evidence = readWorkbenchTestRunnerEvidence(fileNames, manifestContent)
+      const evidence = direct
+        ? (
+            direct === 'playwright'
+              ? PlaywrightConfigFiles.some((file) => fileNames.includes(file))
+              : hasPackage || !directory
+          )
+          ? { [direct]: 3 as const }
+          : {}
+        : readWorkbenchTestRunnerEvidence(fileNames, manifestContent)
       if (pickWorkbenchTestRunner(evidence)) found = { evidence, packageDir: directory }
     }
     if (found && packageManager) break
   }
 
+  if (!found && direct === 'playwright')
+    found = { evidence: { playwright: 3 }, packageDir: nearestPackage ?? '' }
   return found ? { ...found, packageManager: packageManager ?? 'npm' } : null
 }
 
 /** 各包管理器怎么起项目里装的可执行文件（不去网上装）。 */
-export function getWorkbenchTestRunnerExecutable(
-  runner: WorkbenchTestRunnerKind,
-  packageManager: PackageManagerCommand
-): WorkbenchPackageManagerTarget {
-  switch (packageManager) {
-    case 'bun':
-      return { kind: 'package-manager', program: 'bunx', argv: ['--no-install', runner] }
-    case 'pnpm':
-      return { kind: 'package-manager', program: 'pnpm', argv: ['exec', runner] }
-    case 'yarn':
-      // `yarn run <可执行文件>` 在 Yarn 1 和新版里都把后面的参数原样交过去；`yarn exec` 在 Yarn 1 里会自己吃掉选项。
-      return { kind: 'package-manager', program: 'yarn', argv: ['run', runner] }
-    case 'npm':
-      return { kind: 'package-manager', program: 'npx', argv: ['--no-install', runner] }
-  }
-}
 
 /** `file` 相对 `directory` 的路径（都是项目里的相对路径）。 */
 export function relativeWorkbenchTestFilePath(filePath: string, directory: string): string {
@@ -302,6 +305,15 @@ export interface WorkbenchTestRunCommandOptions {
   filePath: string
   /** 只跑全名匹配这个正则的测试；不给跑整个文件。 */
   pattern?: Nullable<string>
+  /** Playwright 通过文件和行选取测试。 */
+  line?: number
+}
+
+function nodeTestTarget(
+  filePath: string,
+  pattern: WorkbenchTestRunCommandOptions['pattern']
+): WorkbenchNodeScriptTarget {
+  return { kind: 'node-script', script: filePath, argv: [], testPattern: pattern ?? '' }
 }
 
 /**
@@ -312,9 +324,30 @@ export function buildWorkbenchTestRunCommand({
   project,
   filePath,
   pattern,
+  line,
 }: WorkbenchTestRunCommandOptions): WorkbenchRunCommand {
-  const process = getWorkbenchTestRunnerExecutable(project.runner, project.packageManager)
+  const launch = project.packageDir ? { cwd: project.packageDir } : {}
+  if (project.runner === 'node')
+    return buildWorkbenchProcessRunCommand(nodeTestTarget(filePath, pattern), launch)
   const file = relativeWorkbenchTestFilePath(filePath, project.packageDir)
+  if (project.runner === 'bun')
+    return buildWorkbenchProcessRunCommand(
+      {
+        kind: 'package-manager',
+        program: 'bun',
+        argv: ['test', ...(pattern ? ['--test-name-pattern=' + pattern] : []), './' + file],
+      },
+      launch
+    )
+  const process = getWorkbenchTestRunnerExecutable(project.runner, project.packageManager)
+  if (project.runner === 'playwright') {
+    const path = '[/\\\\]' + file.split('/').map(escapePatternText).join('[/\\\\]') + '$'
+    const selector = line ? path + ':' + line : path
+    return buildWorkbenchProcessRunCommand(
+      { ...process, argv: [...process.argv, 'test', '--reporter=list', selector] },
+      launch
+    )
+  }
   return buildWorkbenchProcessRunCommand(
     {
       ...process,
@@ -325,7 +358,7 @@ export function buildWorkbenchTestRunCommand({
         ...(pattern ? ['-t', pattern] : []),
       ],
     },
-    project.packageDir ? { cwd: project.packageDir } : {}
+    launch
   )
 }
 
@@ -340,7 +373,9 @@ export function buildWorkbenchTestDebugTarget({
   project,
   filePath,
   pattern,
-}: WorkbenchTestRunCommandOptions): WorkbenchDebuggerLaunchTarget {
+}: WorkbenchTestRunCommandOptions): Nullable<WorkbenchDebuggerLaunchTarget> {
+  if (project.runner === 'bun' || project.runner === 'playwright') return null
+  if (project.runner === 'node') return nodeTestTarget(filePath, pattern)
   const file = relativeWorkbenchTestFilePath(filePath, project.packageDir)
   const filter = pattern ? ['-t', pattern] : []
   if (project.runner === 'vitest') {

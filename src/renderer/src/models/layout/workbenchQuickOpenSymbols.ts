@@ -42,9 +42,12 @@ const DefaultSymbolResultLimit = 2000
 const NameMatchScore = 1 << 16
 
 /** 每个符号外层的名字。符号按文件里的先后排，一个符号的外层是它前面最近的、`depth` 少一的那个。 */
-function resolveContainers(symbols: readonly WorkbenchLanguageServiceDocumentSymbol[]): string[] {
+type SymbolWithContainer = WorkbenchLanguageServiceDocumentSymbol & { container?: string }
+
+function resolveContainers(symbols: readonly SymbolWithContainer[]): string[] {
   const ancestors: string[] = []
   return symbols.map((symbol) => {
+    if (symbol.container) return symbol.container
     ancestors.length = Math.min(ancestors.length, Math.max(0, symbol.depth))
     const container = ancestors.join(WorkbenchQuickOpenSymbolContainerSeparator)
     ancestors[Math.max(0, symbol.depth)] = symbol.name
@@ -57,7 +60,7 @@ export function buildWorkbenchQuickOpenSymbolItems({
   query,
   limit = DefaultSymbolResultLimit,
 }: {
-  symbols: readonly WorkbenchLanguageServiceDocumentSymbol[]
+  symbols: readonly SymbolWithContainer[]
   /** `@` 后面的输入。 */
   query: string
   limit?: number

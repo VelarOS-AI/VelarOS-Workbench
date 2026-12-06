@@ -56,6 +56,15 @@ void describe('Workbench skipped directories', () => {
         'dist/bundle.js': 'const needle = 3\n',
         'packages/app/node_modules/lib/index.js': 'const needle = 4\n',
         'packages/app/dist/index.js': 'const needle = 5\n',
+        'moved/api/go.mod': 'module sample.test/api\n',
+        'moved/api/go.mod.backup': '',
+        'services/rust/Cargo.toml': '',
+        'services/client/package.json': '{}',
+        'services/client/pnpm-lock.yaml': '',
+        'services/python/.pytest.toml': '',
+        'services/dotnet/Server.csproj': '',
+        'packages/app/node_modules/lib/Cargo.toml': '',
+        'dist/go.mod': '',
       },
       async (projectRoot) => {
         const parts = createWorkbenchAppParts(`${projectRoot}-data`, {
@@ -79,6 +88,19 @@ void describe('Workbench skipped directories', () => {
             build.entries.map((entry) => entry.path),
             ['src/build/compile.ts']
           )
+          const manifests = await parts.search.searchEntries({
+            projectRoot,
+            query: '',
+            projectManifests: true,
+          })
+          assert.deepEqual(manifests.entries.map(({ path }) => path).sort(), [
+            'moved/api/go.mod',
+            'services/client/package.json',
+            'services/client/pnpm-lock.yaml',
+            'services/dotnet/Server.csproj',
+            'services/python/.pytest.toml',
+            'services/rust/Cargo.toml',
+          ])
 
           // 只搜一个子目录时，那里的 `dist` 也不是工程根目录下的构建产物。
           const scoped = await parts.search.searchContent({

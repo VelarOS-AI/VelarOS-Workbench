@@ -188,14 +188,22 @@ void describe('Workbench editor text format', () => {
     const lightWindow = readSource('src/renderer/src/app/StandaloneWorkbenchLightWindow.tsx')
     const historyOwner = readSource('src/renderer/src/hooks/useWorkbenchHistoryWindowOwner.ts')
 
-    // 保存 / 全部保存 / 自动保存（saveTab）、恢复被删的文件、窗口关闭前的同步保存。
+    // 保存和恢复使用同一套编码和换行规则，显式转换优先于项目配置。
     assert.match(
       controller,
-      /saveWorkbenchFile\(\{[\s\S]*?content: tab\.content,\n\s*\.\.\.resolveWorkbenchTabTextFormat\(tab\),/u
+      /const format = resolveWorkbenchTabTextFormat\(tab\)\s+const configuredEol = tab\.textConversion \? undefined : config\?\.endOfLine/u
     )
     assert.match(
       controller,
-      /restoreMissingWorkbenchFile\(\{[\s\S]*?content: tab\.content,\n\s*\.\.\.resolveWorkbenchTabTextFormat\(tab\),/u
+      /prepareEditorSave\(project, tab\)[\s\S]*?saveTab\(project, tab, content, format, options\.silent\)/u
+    )
+    assert.match(
+      controller,
+      /saveWorkbenchFile\(\{\s*projectRoot: project\.rootPath,\s*path: tab\.path,\s*content,\s*\.\.\.format,/u
+    )
+    assert.match(
+      controller,
+      /const restoreDeletedTab =[\s\S]*?prepareEditorSave\(project, tab\)[\s\S]*?restoreMissingWorkbenchFile\(\{\s*projectRoot: project\.rootPath,\s*path: tab\.path,\s*content,\s*\.\.\.format,/u
     )
     assert.match(
       autosave,
@@ -204,7 +212,7 @@ void describe('Workbench editor text format', () => {
     // 手动保存当前文件时带上标签上选过的转换。
     assert.match(
       controller,
-      /const saveSelectedFile = [\s\S]*?const tab = targetPath \? openTabsByPathLatest\.current\.get\(targetPath\) : undefined[\s\S]*?textConversion: tab\.textConversion,/u
+      /const saveSelectedFile = [\s\S]*?const tab = targetPath \? openTabsByPathLatest\.current\.get\(targetPath\) : undefined[\s\S]*?textConversion: tab\.textConversion\s*\}/u
     )
     // 从磁盘读来的预览标签带着格式保存；本地历史取回的正文先统一成 LF。
     assert.match(

@@ -17,7 +17,10 @@ import {
   SpinnerGapIcon,
 } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
-import { describeWorkbenchRunConfiguration } from '@renderer/models/commands/workbenchNamedRunConfigurations'
+import {
+  canDebugWorkbenchRunConfiguration,
+  describeWorkbenchRunConfiguration,
+} from '@renderer/models/commands/workbenchNamedRunConfigurations'
 import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import { hasWorkbenchGitHead } from '@renderer/models/git/workbenchGitTopBarModel'
 
@@ -131,11 +134,9 @@ export function WorkbenchTopTrailing({
 }: Pick<TopToolbarProps, 'topRun' | 'isRunningCommand' | 'hasActiveRunCommand'>): ReactElement {
   const { t } = useWorkbenchI18n()
   const runCommandLabel = t('workbench.runCommand')
-  // ▶ 指着一个 Node 程序时旁边多一个「调试」。
-  const debugLabel =
-    topRun.canDebugActiveConfiguration && topRun.activeConfiguration
-      ? t('workbench.debuggerDebugConfiguration', { name: topRun.activeConfiguration.name })
-      : null
+  const debugLabel = topRun.activeDebugName
+    ? t('workbench.debuggerDebugConfiguration', { name: topRun.activeDebugName })
+    : null
 
   return (
     <>
@@ -382,16 +383,21 @@ function WorkbenchRunAction({
           {topRun.namedConfigurations.map((configuration) => {
             const active = configuration.id === activeConfiguration?.id
             const description = describeWorkbenchRunConfiguration(configuration)
+            const temporary = configuration.storage === 'temporary'
             return (
               <div key={configuration.id} className={styles.runActionNamedRow}>
                 <button
                   type="button"
                   className={`${styles.runActionOption} ${active ? styles.runActionOptionActive : ''}`}
                   data-active={active}
-                  role="menuitemradio"
-                  aria-checked={active}
+                  role={temporary ? 'menuitem' : 'menuitemradio'}
+                  aria-checked={temporary ? undefined : active}
                   title={description}
-                  onClick={() => handlePickConfiguration(configuration.id)}
+                  onClick={() =>
+                    temporary
+                      ? handleRunConfiguration(configuration.id)
+                      : handlePickConfiguration(configuration.id)
+                  }
                 >
                   <span className={styles.runActionOptionMeta}>
                     <span className={styles.runActionOptionLabel}>{configuration.name}</span>
@@ -411,7 +417,7 @@ function WorkbenchRunAction({
                 >
                   <PlayIcon size={12} weight="fill" />
                 </button>
-                {configuration.type === 'node' && (
+                {canDebugWorkbenchRunConfiguration(configuration) && (
                   <button
                     type="button"
                     role="menuitem"
@@ -433,6 +439,17 @@ function WorkbenchRunAction({
             onClick={handleEditConfigurations}
           >
             {t('workbench.runConfigurationsEdit')}
+          </button>
+          <button
+            type="button"
+            className={styles.runActionEdit}
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false)
+              topRun.editToolchains()
+            }}
+          >
+            {t('workbench.runToolchains')}…
           </button>
           <form className={styles.runActionConfig} onSubmit={handleConfigSubmit}>
             <span className={styles.runActionConfigLabel}>

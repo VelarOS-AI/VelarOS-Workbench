@@ -465,6 +465,41 @@ void describe('terminal sessions on a pseudo-terminal', () => {
     }
   })
 
+  void test('only command sessions attach bounded plain output to the close event', async () => {
+    const projectRoot = await realpath(await mkdtemp(join(tmpdir(), 'workbench-terminal-result-')))
+    await mkdir(join(projectRoot, 'api'))
+    const { factory, spawned } = createFakeFactory()
+    const terminal = new TerminalSessions(new PathResolver(), new CommandHelper(), factory)
+    const events: WorkbenchTerminalOutputEvent[] = []
+    try {
+      const run = await terminal.startTerminalSession(
+        { projectRoot, cwd: 'api', initialCommand: 'npm run build' },
+        (event) => events.push(event)
+      )
+      const raw = '\x1b]0;npm\x07\x1b[31m./main.js:2:3: error: invalid value\x1b[60X\x1b[0m\r\n'
+      spawned[0]!.emit(`${'x'.repeat(100_000)}\r\n`)
+      spawned[0]!.emit(raw)
+      spawned[0]!.exit(1)
+      assert.equal(events.at(-2)?.chunk, raw)
+      const result = events.at(-1)?.runResult
+      assert.ok(result)
+      assert.equal(result.startedAt, run.startedAt)
+      assert.equal(result.cwd, join(projectRoot, 'api'))
+      assert.equal(result.truncated, true)
+      assert.ok(result.output.length <= 96 * 1024)
+      assert.ok(result.output.endsWith('./main.js:2:3: error: invalid value\r\n'))
+      assert.ok(!result.output.includes('\x1b'))
+
+      await terminal.startTerminalSession({ projectRoot }, (event) => events.push(event))
+      spawned[1]!.exit(0)
+      assert.equal(events.at(-1)?.runResult, undefined)
+    } finally {
+      for (const pty of spawned) pty.exit(0)
+      await terminal.closeAllSessions()
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  })
+
   void test('stops the whole process tree and can wait until the process has exited', async () => {
     const projectRoot = await realpath(await mkdtemp(join(tmpdir(), 'workbench-terminal-tree-')))
     const signalled: string[] = []

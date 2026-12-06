@@ -13,7 +13,14 @@ import { TextDocument } from 'vscode-languageserver-textdocument'
 import { DiagnosticLevel, IncludeWorkspaceHeaderCompletions } from 'vscode-markdown-languageservice'
 import { URI } from 'vscode-uri'
 
-import { isNumber, isPresent, optionalWhen, toNullable, toOptional } from '@velaros-ai/velaros/core'
+import {
+  isNumber,
+  isPresent,
+  Log,
+  optionalWhen,
+  toNullable,
+  toOptional,
+} from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
 import {
@@ -58,6 +65,8 @@ import {
   type WorkbenchLanguageServiceResolveResult,
   type WorkbenchLanguageServiceSemanticTokensResult,
   type WorkbenchLanguageServiceSignatureHelpResult,
+  type WorkbenchLanguageServiceWorkspaceSymbol,
+  type WorkbenchLanguageServiceWorkspaceSymbolsRequest,
 } from '@shared/contracts/workbench'
 import {
   getWorkbenchPathExtension,
@@ -85,7 +94,6 @@ import {
   type ExternalLspSignatureHelp,
   type ExternalLspSymbolInformation,
   type ExternalLspWorkspaceEdit,
-  resolveExternalLspRuntimeRoot,
 } from './ExternalLspClient'
 import type { ExternalLspLauncherGroup } from './ExternalLspTransport'
 import {
@@ -101,6 +109,7 @@ import {
   type WorkbenchMarkdownLanguageServiceContext,
 } from './MarkdownLanguageService'
 import type { ProjectToolOperations, ProjectToolRunner } from './ProjectToolWorkerHost'
+import type { WorkbenchNativeFormatter } from './WorkbenchNativeFormatter'
 import { buildTypeScriptCallHierarchy } from './TypeScriptCallHierarchy'
 import {
   buildTypeScriptOrganizeImportsEdits,
@@ -129,6 +138,7 @@ import {
   buildTypeScriptSignatureHelp,
   isTypeScriptDeprecatedDiagnostic,
   isTypeScriptVueImportFalsePositive,
+  mapTypeScriptSymbolKind,
   rangeFromTextSpanInContent,
 } from './TypeScriptLanguageFeatures'
 import {
@@ -163,6 +173,13 @@ export interface WorkbenchLanguagePathResolver {
 
 /** 引用列表里一行预览最多这么长：再长的行（压缩过的代码）只看开头。 */
 const MaxLocationPreviewLength = 200
+const nativeFormatters: Partial<Record<string, WorkbenchNativeFormatter>> = {
+  go: 'gofmt',
+  rust: 'rustfmt',
+  'c-cpp': 'clang-format',
+  bash: 'shfmt',
+  sh: 'shfmt',
+}
 
 // A complete Look property roster currently contains 225 entries. Keep the
 // external-language boundary bounded without dropping valid contextual
@@ -887,18 +904,38 @@ class WorkbenchLanguageServices {
     tools: ProjectToolOperations
   ): Promise<WorkbenchLanguageServiceDiagnosticsResult> {
     const resolved = await this.resolveLanguageService(request)
+    if (/\.(?:ba)?sh$/iu.test(request.path)) {
+      const absolutePath = this.resolveAbsoluteProjectPath(resolved.projectRoot, request.path)
+      const diagnostics = await tools.lint({
+        projectRoot: resolved.projectRoot,
+        absolutePath,
+        relativePath: request.path,
+        content: request.content ?? safeReadFile(absolutePath) ?? '',
+        shellCheck: true,
+      })
+      return { projectRoot: resolved.projectRoot, path: request.path, diagnostics }
+    }
     if (this.isExternalRuntime(resolved.service?.runtime)) {
       const external = await this.prepareExternal(request, resolved.projectRoot)
-      const diagnostics = await external.client.getDiagnostics(
-        external.absolutePath,
-        external.content
-      )
+      const [diagnostics, lint] = await Promise.all([
+        external.client.getDiagnostics(external.absolutePath, external.content),
+        resolved.service?.runtime === 'python-language-server'
+          ? tools.lint({
+              projectRoot: resolved.projectRoot,
+              absolutePath: external.absolutePath,
+              relativePath: request.path,
+              content: external.content,
+              pythonToolchains: request.pythonToolchains ?? [],
+            })
+          : [],
+      ])
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        diagnostics: diagnostics.map((diagnostic) =>
-          this.mapExternalDiagnostic(request.path, diagnostic)
-        ),
+        diagnostics: [
+          ...diagnostics.map((diagnostic) => this.mapExternalDiagnostic(request.path, diagnostic)),
+          ...lint,
+        ],
       }
     }
     if (resolved.service?.runtime === 'markdown-language-service')
@@ -1347,9 +1384,20 @@ class WorkbenchLanguageServices {
             ],
           }
 
+    const extension = getWorkbenchPathExtension(request.path)
+    const nativeFormatter = nativeFormatters[resolved.service?.id ?? extension]
+    if (nativeFormatter) {
+      const formatted = await tools.format({ projectRoot, absolutePath, content, nativeFormatter })
+      if (isPresent(formatted)) return wholeDocumentResult(formatted)
+    }
+
     if (resolved.service?.runtime === 'lsp-server') {
       const external = await this.prepareExternal(request, projectRoot)
-      const edits = await external.client.format(external.absolutePath, external.content)
+      const edits = await external.client.format(
+        external.absolutePath,
+        external.content,
+        request.format
+      )
       return {
         projectRoot,
         path: request.path,
@@ -1372,6 +1420,9 @@ class WorkbenchLanguageServices {
       projectRoot,
       absolutePath,
       content,
+      ...(resolved.service?.runtime === 'python-language-server' && {
+        pythonToolchains: request.pythonToolchains ?? [],
+      }),
     })
     if (isPresent(prettierFormatted)) return wholeDocumentResult(prettierFormatted)
 
@@ -1394,7 +1445,7 @@ class WorkbenchLanguageServices {
 
     // 3) 内置通用：JSON 美化 / 去行尾空白 + 补结尾换行。
     const builtinFormatted = formatWorkbenchDocumentBuiltin({
-      extension: getWorkbenchPathExtension(request.path),
+      extension,
       content,
       format: request.format,
     })
@@ -1456,6 +1507,105 @@ class WorkbenchLanguageServices {
         content,
       }),
     }
+  }
+
+  public async getWorkspaceSymbols(
+    request: WorkbenchLanguageServiceWorkspaceSymbolsRequest,
+    signal?: AbortSignal
+  ): Promise<WorkbenchLanguageServiceWorkspaceSymbol[]> {
+    const projectRoot = await this.pathResolver.resolveProjectRoot(request.projectRoot)
+    const projects = new Set<string>()
+    const searches: Promise<WorkbenchLanguageServiceWorkspaceSymbol[]>[] = []
+    for (const path of request.anchorPaths) {
+      signal?.throwIfAborted()
+      if (projects.size >= 8) break
+      const absolutePath = resolve(projectRoot, path)
+      if (!this.pathResolver.isAllowedProjectPath(projectRoot, absolutePath)) continue
+      const descriptor = resolveBuiltinWorkbenchLanguageService(getWorkbenchPathExtension(path))
+      if (!descriptor) continue
+
+      const useTypeScript = descriptor.runtime === 'typescript-language-service'
+      if (!useTypeScript && !this.isExternalRuntime(descriptor.runtime)) continue
+      const runtimeRoot = useTypeScript
+        ? resolveTypeScriptProjectKey(projectRoot, absolutePath)
+        : this.externalLsp.documentRuntimeRoot(
+            projectRoot,
+            absolutePath,
+            descriptor,
+            request.pythonToolchains
+          )
+      const key = JSON.stringify([descriptor.id, runtimeRoot])
+      if (projects.has(key)) continue
+      projects.add(key)
+
+      const anchor = {
+        projectRoot,
+        path,
+        content: request.openFiles?.find((file) => file.path === path)?.content,
+        openFiles: request.openFiles,
+        pythonToolchains: request.pythonToolchains,
+      }
+      searches.push(
+        (async (): Promise<WorkbenchLanguageServiceWorkspaceSymbol[]> => {
+          if (useTypeScript) {
+            const snapshot = await this.createTypeScriptProjectSnapshot(anchor)
+            signal?.throwIfAborted()
+            return snapshot.service
+              .getNavigateToItems(request.query, 100, undefined, false, true)
+              .flatMap((symbol) => {
+                const location = this.locationFromTextSpan(
+                  snapshot,
+                  symbol.fileName,
+                  symbol.textSpan
+                )
+                if (!location?.range || /(?:^|\/)node_modules\//u.test(location.path)) return []
+                return [
+                  {
+                    ...location,
+                    range: location.range,
+                    name: symbol.name,
+                    kind: mapTypeScriptSymbolKind(symbol.kind),
+                    depth: 0,
+                    container: [symbol.containerName, location.path].filter(Boolean).join(' · '),
+                  },
+                ]
+              })
+          }
+          const { client, absolutePath, content } = await this.prepareExternal(anchor, projectRoot)
+          const symbols = await client.workspaceSymbols(
+            request.query,
+            absolutePath,
+            content,
+            signal
+          )
+          return symbols.flatMap((symbol) => {
+            if (!symbol.location.uri.startsWith('file:')) return []
+            const location = this.mapExternalLocation(projectRoot, symbol.location)
+            if (!location?.range) return []
+            return [
+              {
+                ...location,
+                range: location.range,
+                name: symbol.name,
+                kind: mapExternalDocumentSymbolKind(symbol.kind),
+                depth: 0,
+                container: [symbol.containerName, location.path].filter(Boolean).join(' · '),
+              },
+            ]
+          })
+        })().catch((error: unknown) => {
+          signal?.throwIfAborted()
+          Log.tag('language-services').debug('Workspace symbol provider failed', { path, error })
+          return []
+        })
+      )
+    }
+
+    const output = new Map<string, WorkbenchLanguageServiceWorkspaceSymbol>()
+    for (const symbol of (await Promise.all(searches)).flat()) {
+      output.set(JSON.stringify([symbol.path, symbol.line, symbol.column, symbol.name]), symbol)
+    }
+    return [...output.values()]
   }
 
   public async getDocumentHighlights(
@@ -1856,7 +2006,7 @@ class WorkbenchLanguageServices {
     const consider = (path: string): void => {
       const descriptor = resolveBuiltinWorkbenchLanguageService(getWorkbenchPathExtension(path))
       if (!descriptor || !this.isExternalRuntime(descriptor.runtime)) return
-      const root = resolveExternalLspRuntimeRoot(projectRoot, path, descriptor)
+      const root = this.externalLsp.documentRuntimeRoot(projectRoot, path, descriptor)
       const key = JSON.stringify([descriptor.id, root])
       if (!candidates.has(key)) candidates.set(key, { descriptor, path })
     }
@@ -1887,7 +2037,7 @@ class WorkbenchLanguageServices {
     await Promise.allSettled(
       [...candidates.values()].map(async ({ descriptor, path }) => {
         const client = await this.externalLsp.client(projectRoot, descriptor, path)
-        clients.set(client, resolveExternalLspRuntimeRoot(projectRoot, path, descriptor))
+        clients.set(client, this.externalLsp.documentRuntimeRoot(projectRoot, path, descriptor))
       })
     )
     const responses = await Promise.allSettled(
@@ -2151,13 +2301,21 @@ class WorkbenchLanguageServices {
     if (!descriptor || !this.isExternalRuntime(descriptor.runtime))
       throw new Error(`Unsupported external language service for ${request.path}`)
     const absolutePath = this.resolveAbsoluteProjectPath(projectRoot, request.path)
-    const runtimeRoot = resolveExternalLspRuntimeRoot(projectRoot, absolutePath, descriptor)
-    const client = await this.externalLsp.client(projectRoot, descriptor, absolutePath)
+    const client = await this.externalLsp.client(
+      projectRoot,
+      descriptor,
+      absolutePath,
+      request.pythonToolchains
+    )
+    const runtimeRoot = this.externalLsp.documentRuntimeRoot(projectRoot, absolutePath, descriptor)
     const documents = new Map<string, string>()
     for (const openFile of request.openFiles ?? []) {
       const absoluteOpenPath = this.resolveAbsoluteProjectPath(projectRoot, openFile.path)
       if (!client.accepts(absoluteOpenPath)) continue
-      if (resolveExternalLspRuntimeRoot(projectRoot, absoluteOpenPath, descriptor) !== runtimeRoot)
+      if (
+        this.externalLsp.documentRuntimeRoot(projectRoot, absoluteOpenPath, descriptor) !==
+        runtimeRoot
+      )
         continue
       documents.set(absoluteOpenPath, openFile.content)
     }

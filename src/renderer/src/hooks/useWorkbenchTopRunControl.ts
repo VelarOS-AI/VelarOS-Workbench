@@ -8,9 +8,15 @@ import {
 import {
   buildWorkbenchRunConfigurationCommand,
   buildWorkbenchRunConfigurationLaunch,
+  canDebugWorkbenchRunConfiguration,
+  workbenchProjectDebugTarget,
   type WorkbenchNamedRunConfiguration,
 } from '@renderer/models/commands/workbenchNamedRunConfigurations'
-import type { WorkbenchRunConfiguration } from '@renderer/models/commands/workbenchRunConfigurations'
+import {
+  chooseWorkbenchAutomaticRun,
+  type WorkbenchRunConfiguration,
+} from '@renderer/models/commands/workbenchRunConfigurations'
+import { workbenchVelarCliArguments } from '@renderer/models/commands/workbenchVelarFileCommand'
 
 import { type SelectOption } from '@velaros-ai/ui/primitives/forms/Select'
 import { toNullable } from '@velaros-ai/velaros/core'
@@ -20,6 +26,7 @@ import { useLatest } from '../support/genericHooks'
 interface WorkbenchRunConfigurationLike extends WorkbenchRunCommand {
   label: string
   kind?: WorkbenchRunConfiguration['kind']
+  source?: string
 }
 
 interface WorkbenchRunOption extends SelectOption<string> {
@@ -43,12 +50,15 @@ interface UseWorkbenchTopRunControlOptions {
   /** 用户建的运行配置：菜单里排在最前面。 */
   namedConfigurations: readonly WorkbenchNamedRunConfiguration[]
   runningSessions: WorkbenchRunSessionLike[]
+  activePackageDirectory?: string
+  activeFilePath?: string
+  activeProjectTaskSources?: ReadonlySet<string>
   /** 用户为当前项目手动配置的启动命令；为空则回退到自动探测。 */
   configuredCommand: string
   configuredLaunch?: WorkbenchRunSessionLaunchOptions
   /** ▶ 指着的运行配置的 id；没指着、或那份配置已经删了，就看启动命令。 */
   configuredConfigurationId: string
-  /** 最近一次运行过的命令（含从编辑器 gutter ▶ 触发的）；进入列表并作为默认项。 */
+  /** 最近一次运行命令，供历史项和当前包的默认启动选择使用。 */
   lastLaunchedRun: Nullable<WorkbenchRunCommand>
   /** 启动一张新运行卡（WebStorm 式，每次新开）。 */
   onLaunchCommand: (
@@ -65,6 +75,7 @@ interface UseWorkbenchTopRunControlOptions {
   onSelectConfiguration: (configurationId: string) => boolean
   /** 打开「编辑运行配置」对话框。 */
   onEditConfigurations: () => void
+  onEditToolchains: () => void
 }
 
 export interface WorkbenchTopRunControl {
@@ -94,17 +105,14 @@ export interface WorkbenchTopRunControl {
   runConfiguration: (configurationId: string) => void
   /** ▶ 指着的是一个 Node 程序：旁边多一个「调试」。 */
   canDebugActiveConfiguration: boolean
+  activeDebugName: Nullable<string>
   /** 调试 ▶ 指着的那份配置；它已经有一张调试卡在跑，就地重新开始。 */
   debug: () => void
   /** 调试一份运行配置（Node 程序），▶ 指着什么不变。 */
   debugConfiguration: (configurationId: string) => void
   /** 打开「编辑运行配置」对话框。 */
   editConfigurations: () => void
-}
-
-/** 判断命令是否像“启动/运行”命令（dev/serve/start），用于未配置时挑默认项。 */
-function isLaunchCommand(text: string): boolean {
-  return /\b(dev|serve|start)\b/i.test(text)
+  editToolchains: () => void
 }
 
 /**
@@ -138,6 +146,9 @@ export function useWorkbenchTopRunControl({
   runConfigurations,
   namedConfigurations,
   runningSessions,
+  activePackageDirectory,
+  activeFilePath,
+  activeProjectTaskSources,
   configuredCommand,
   configuredLaunch,
   configuredConfigurationId,
@@ -148,6 +159,7 @@ export function useWorkbenchTopRunControl({
   onSelectRunCommand,
   onSelectConfiguration,
   onEditConfigurations,
+  onEditToolchains,
 }: UseWorkbenchTopRunControlOptions): WorkbenchTopRunControl {
   const { t } = useWorkbenchI18n()
   const onLaunchCommandLatest = useLatest(onLaunchCommand)
@@ -174,11 +186,8 @@ export function useWorkbenchTopRunControl({
     [configuredLaunch, normalizedConfiguredCommand]
   )
   const options = useMemo(() => {
-    const nextOptions = new Map<
-      string,
-      WorkbenchRunOption & { run: WorkbenchRunCommand; isLaunch: boolean }
-    >()
-    const add = (run: WorkbenchRunCommand, description: string, isLaunch = false): void => {
+    const nextOptions = new Map<string, WorkbenchRunOption & { run: WorkbenchRunCommand }>()
+    const add = (run: WorkbenchRunCommand, description: string): void => {
       const key = workbenchRunCommandKey(run.command, run.launch)
       if (nextOptions.has(key)) return
       const label = run.label || run.command
@@ -187,9 +196,9 @@ export function useWorkbenchTopRunControl({
         label,
         description,
         run,
-        isLaunch,
         runNow:
-          run.launch?.process?.kind === 'project-tool'
+          run.launch?.process?.kind === 'project-tool' ||
+          workbenchVelarCliArguments(run.launch?.process)
             ? () => onLaunchCommandLatest.current(run.command, label, run.launch)
             : undefined,
       })
@@ -203,7 +212,7 @@ export function useWorkbenchTopRunControl({
     // 最近运行过的命令进入列表（gutter ▶ 触发的也算），便于右键切换。
     if (lastLaunchedRun) add(lastLaunchedRun, t('workbench.recentCommands'))
     runConfigurations.forEach((configuration) => {
-      add(configuration, configuration.command, configuration.kind === 'dev')
+      add(configuration, configuration.command)
     })
     commandHistory.slice(0, 4).forEach((item) => {
       add({ command: item.command }, t('workbench.recentCommands'))
@@ -219,19 +228,19 @@ export function useWorkbenchTopRunControl({
     t,
   ])
 
-  // 生效命令：优先用户手动配置，否则自动挑一个“启动”类命令，再退回第一项。
-  const autoRun = useMemo(() => {
-    const launchOption = options.find(
-      (option) => option.isLaunch || isLaunchCommand(`${option.label} ${option.run.command}`)
-    )
-    return launchOption?.run ?? options[0]?.run ?? null
-  }, [options])
-  // 优先级：指着的运行配置 > 手动配置 > 最近运行 > 自动探测。让侧边栏 ▶ 记住上次跑过的命令。
+  const autoRun = chooseWorkbenchAutomaticRun(runConfigurations, lastLaunchedRun, {
+    packageDirectory: activePackageDirectory,
+    filePath: activeFilePath,
+    projectSources: activeProjectTaskSources,
+  })
   const activeConfigurationCommand = useMemo(
     () => (activeConfiguration ? buildWorkbenchRunConfigurationCommand(activeConfiguration) : ''),
     [activeConfiguration]
   )
-  const activeRun = configuredRun ?? lastLaunchedRun ?? autoRun
+  const activeRun = configuredRun ?? autoRun
+  const projectDebugTarget = activeConfiguration
+    ? undefined
+    : workbenchProjectDebugTarget(activeRun?.launch?.process)
   const activeCommand = activeConfigurationCommand || activeRun?.command || ''
   const activeCommandKey = activeRun
     ? workbenchRunCommandKey(activeRun.command, activeRun.launch)
@@ -314,7 +323,7 @@ export function useWorkbenchTopRunControl({
       const configuration = namedConfigurationsLatest.current.find(
         (candidate) => candidate.id === configurationId
       )
-      if (configuration?.type !== 'node') return
+      if (!configuration || !canDebugWorkbenchRunConfiguration(configuration)) return
 
       // 这份配置已经有一张调试卡在跑：就地重新开始，不另开一张。
       const running = findLastRunningWorkbenchRunSession(
@@ -330,8 +339,49 @@ export function useWorkbenchTopRunControl({
   )
 
   const debug = useCallback((): void => {
-    if (activeConfiguration) debugConfiguration(activeConfiguration.id)
-  }, [activeConfiguration, debugConfiguration])
+    if (activeConfiguration) {
+      debugConfiguration(activeConfiguration.id)
+    } else if (projectDebugTarget) {
+      const launch = {
+        ...activeRun?.launch,
+        process:
+          projectDebugTarget.kind === 'dotnet-test' || projectDebugTarget.kind === 'cargo-test'
+            ? activeRun?.launch?.process
+            : undefined,
+        debug: { target: projectDebugTarget },
+      }
+      const running = findLastRunningWorkbenchRunSession(
+        activeCommand,
+        runningSessionsLatest.current,
+        undefined,
+        true,
+        launch
+      )
+      if (running) onRestartRunSessionLatest.current(running.id)
+      else
+        onLaunchCommandLatest.current(
+          activeCommand,
+          t('workbench.debuggerRunCardTitle', { name: activeLabel ?? activeCommand }),
+          launch
+        )
+    }
+  }, [
+    activeCommand,
+    activeConfiguration,
+    activeLabel,
+    activeRun?.launch,
+    debugConfiguration,
+    projectDebugTarget,
+    t,
+  ])
+
+  const activeDebugName = activeConfiguration
+    ? canDebugWorkbenchRunConfiguration(activeConfiguration)
+      ? activeConfiguration.name
+      : null
+    : projectDebugTarget
+      ? (activeLabel ?? activeCommand)
+      : null
 
   const editConfigurations = useCallback((): void => {
     onEditConfigurationsLatest.current()
@@ -353,9 +403,11 @@ export function useWorkbenchTopRunControl({
     selectCommand,
     selectConfiguration,
     runConfiguration,
-    canDebugActiveConfiguration: activeConfiguration?.type === 'node',
+    canDebugActiveConfiguration: activeDebugName !== null,
+    activeDebugName,
     debug,
     debugConfiguration,
     editConfigurations,
+    editToolchains: onEditToolchains,
   }
 }

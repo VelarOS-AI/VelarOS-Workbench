@@ -29,6 +29,7 @@ import {
   type WorkbenchLanguageServiceRenameRequest,
   type WorkbenchLanguageServiceRequest,
 } from '@shared/contracts/workbench'
+import { readWorkbenchPythonToolchains } from '@shared/workbenchToolchains'
 
 import {
   type WorkbenchInlineCompletionBridgeRequest,
@@ -159,6 +160,28 @@ export function registerWorkbenchLanguageServiceIpc(
 
       windows.assertProjectForWebContents(event.sender, parsed.projectRoot)
       return client.getDocumentSymbols(parsed)
+    })
+  )
+
+  ipcMain.handle(WorkbenchLanguageChannels.workspaceSymbols, (event, request: unknown) =>
+    callWithEnvelope(() => {
+      const parsed = parseProjectDiagnosticsRequest(request)
+      if (!parsed || !isRecord(request)) return invalidRequest()
+      const query = request['query']
+      if (typeof query !== 'string' || !query.trim() || query.length > 256) return invalidRequest()
+      windows.assertProjectForWebContents(event.sender, parsed.projectRoot)
+      return client.getWorkspaceSymbols(
+        {
+          projectRoot: parsed.projectRoot,
+          anchorPaths: parsed.anchorPaths,
+          openFiles: parsed.openFiles,
+          query: query.trim(),
+          pythonToolchains: Array.isArray(request['pythonToolchains'])
+            ? readWorkbenchPythonToolchains(request['pythonToolchains'])
+            : undefined,
+        },
+        supersedeScope(event)
+      )
     })
   )
 
@@ -298,6 +321,9 @@ function parseRequest(input: unknown): Nullable<WorkbenchLanguageServiceRequest>
     path: input['path'] as string,
     ...optionalString(input, 'language'),
     ...optionalString(input, 'content'),
+    ...(Array.isArray(input['pythonToolchains']) && {
+      pythonToolchains: readWorkbenchPythonToolchains(input['pythonToolchains']),
+    }),
     ...(typeof input['diskModifiedAt'] === 'number' && Number.isFinite(input['diskModifiedAt'])
       ? { diskModifiedAt: input['diskModifiedAt'] }
       : {}),

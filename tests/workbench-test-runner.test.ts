@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 
 import { javascript } from '@codemirror/lang-javascript'
+import { python } from '@codemirror/lang-python'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, test } from 'bun:test'
 
+import {
+  buildWorkbenchPythonTestCommand,
+  detectWorkbenchPythonTestProject,
+} from '../src/renderer/src/models/commands/workbenchPythonTests'
 import {
   buildWorkbenchTestDebugTarget,
   buildWorkbenchTestRunCommand,
@@ -22,6 +27,10 @@ import {
   collectWorkbenchTestBlocks,
   findWorkbenchTestBlockAt,
 } from '../src/renderer/src/models/editor/workbenchTestBlocks'
+import {
+  collectWorkbenchPythonTestBlocks,
+  usesWorkbenchUnittest,
+} from '../src/renderer/src/models/editor/workbenchPythonTestBlocks'
 
 function parse(source: string, options: { typescript?: boolean; jsx?: boolean } = {}): EditorState {
   const state = EditorState.create({ doc: source, extensions: [javascript(options)] })
@@ -38,6 +47,90 @@ function blocksOf(source: string, options?: { typescript?: boolean; jsx?: boolea
     line: state.doc.lineAt(block.from).number,
   }))
 }
+
+void describe('Python test targets', () => {
+  void test('recognizes unittest in a multi-module import by its source name', () => {
+    for (const source of ['import os, unittest as ut', 'from unittest.mock import patch']) {
+      assert.equal(
+        usesWorkbenchUnittest(EditorState.create({ doc: source, extensions: [python()] })),
+        true
+      )
+    }
+    for (const source of [
+      'import os as unittest',
+      '"""\nimport unittest\n"""',
+      'from other import unittest',
+    ]) {
+      assert.equal(
+        usesWorkbenchUnittest(EditorState.create({ doc: source, extensions: [python()] })),
+        false
+      )
+    }
+  })
+  void test('finds test classes and decorated methods without marking local functions', () => {
+    const source = [
+      'import unittest',
+      'class Greetings(unittest.TestCase):',
+      '    @decorator',
+      '    def test_greet(self):',
+      '        def test_not_collected():',
+      '            pass',
+      '        self.assertTrue(True)',
+      'def test_value():',
+      '    assert True',
+    ].join('\n')
+    const state = EditorState.create({ doc: source, extensions: [python()] })
+    assert.ok(ensureSyntaxTree(state, source.length, 5_000))
+    const blocks = collectWorkbenchPythonTestBlocks(state.update({}).state, 0, source.length)
+    assert.deepEqual(
+      blocks.map(({ pattern }) => pattern),
+      ['Greetings', 'Greetings::test_greet', 'test_value']
+    )
+  })
+
+  void test('uses the nearest Python project and sends literal test selectors to both runners', async () => {
+    const path = 'services/python app/tests/test_greeting.py'
+    const discovered = await detectWorkbenchPythonTestProject(path, {
+      findExistingFiles: async (paths) =>
+        paths.filter(
+          (file) => file === 'services/python app/pyproject.toml' || file === 'pytest.ini'
+        ),
+      readFile: async () => '[tool.pytest.ini_options]\n',
+    })
+    assert.deepEqual(discovered, { cwd: 'services/python app', prefersPytest: true })
+    assert.deepEqual(
+      buildWorkbenchPythonTestCommand(
+        path,
+        discovered.cwd,
+        'pytest',
+        'Greetings::test_greet',
+        'test'
+      ).launch,
+      {
+        cwd: discovered.cwd,
+        process: {
+          kind: 'python-test',
+          runner: 'pytest',
+          argv: ['--', './tests/test_greeting.py::Greetings::test_greet'],
+        },
+      }
+    )
+    assert.deepEqual(
+      buildWorkbenchPythonTestCommand(
+        path,
+        discovered.cwd,
+        'unittest',
+        'Greetings::test_greet',
+        'test'
+      ).launch.process,
+      {
+        kind: 'python-test',
+        runner: 'unittest',
+        argv: ['-k', '*.Greetings.test_greet', './tests/test_greeting.py'],
+      }
+    )
+  })
+})
 
 void describe('test blocks in a test file', () => {
   void test('finds describe, it and test calls with the full name of each', () => {
@@ -554,6 +647,115 @@ function probeOf(files: Record<string, string>): {
 }
 
 void describe('finding the test runner for a file', () => {
+  void test('runs native Node tests from the nearest package even when Vitest is installed', async () => {
+    const probe = probeOf({
+      'nested/app/package.json': JSON.stringify({ devDependencies: { vitest: '3' } }),
+    })
+    const filePath = 'nested/app/test/sample case.test.mjs'
+    const detection = await detectWorkbenchTestRunner(
+      filePath,
+      probe,
+      "import { test } from 'node:test'"
+    )
+    assert.deepEqual(detection, {
+      evidence: { node: 3 },
+      packageDir: 'nested/app',
+      packageManager: 'npm',
+    })
+    const options = {
+      project: { ...detection!, runner: 'node' as const },
+      filePath,
+      pattern: '^outer (?:> )?sample$',
+    }
+    const target = {
+      kind: 'node-script',
+      script: filePath,
+      argv: [],
+      testPattern: options.pattern,
+    }
+    assert.deepEqual(buildWorkbenchTestRunCommand(options).launch, {
+      process: target,
+      cwd: 'nested/app',
+    })
+    assert.deepEqual(buildWorkbenchTestDebugTarget(options), target)
+  })
+
+  void test('runs a Bun test file or case with Bun in a mixed package', async () => {
+    const probe = probeOf({ 'app/package.json': '{"devDependencies":{"vitest":"3"}}' })
+    const filePath = 'app/tests/sample case.test.ts'
+    const detection = await detectWorkbenchTestRunner(
+      filePath,
+      probe,
+      "import { test } from 'bun:test'"
+    )
+    assert.deepEqual(detection, {
+      evidence: { bun: 3 },
+      packageDir: 'app',
+      packageManager: 'npm',
+    })
+    const options = {
+      project: { ...detection!, runner: 'bun' as const },
+      filePath,
+      pattern: '^selected assertion$',
+    }
+    assert.deepEqual(buildWorkbenchTestRunCommand(options).launch, {
+      process: {
+        kind: 'package-manager',
+        program: 'bun',
+        argv: ['test', '--test-name-pattern=^selected assertion$', './tests/sample case.test.ts'],
+      },
+      cwd: 'app',
+    })
+    assert.equal(buildWorkbenchTestDebugTarget(options), null)
+  })
+
+  void test('uses a literal file path and declaration line for Playwright tests', async () => {
+    const probe = probeOf({
+      'app/playwright.config.ts': '',
+      'app/nested tests/package.json': '{"devDependencies":{"jest":"30"}}',
+    })
+    const filePath = 'app/nested tests/case (1).spec.ts'
+    const source = [
+      "import { test } from '@playwright/test'",
+      "test.describe('group', () => {",
+      "  test('case', () => {})",
+      '})',
+    ].join('\n')
+    const detection = await detectWorkbenchTestRunner(filePath, probe, source)
+    assert.deepEqual(detection, {
+      evidence: { playwright: 3 },
+      packageDir: 'app',
+      packageManager: 'npm',
+    })
+    assert.deepEqual(
+      blocksOf(source).map(({ kind, title }) => [kind, title]),
+      [
+        ['suite', 'group'],
+        ['test', 'case'],
+      ]
+    )
+    const options = {
+      project: { ...detection!, runner: 'playwright' as const },
+      filePath,
+      line: 2,
+    }
+    assert.deepEqual(buildWorkbenchTestRunCommand(options).launch, {
+      process: {
+        kind: 'package-manager',
+        program: 'npx',
+        argv: [
+          '--no-install',
+          'playwright',
+          'test',
+          '--reporter=list',
+          '[/\\\\]nested tests[/\\\\]case \\(1\\)\\.spec\\.ts$:2',
+        ],
+      },
+      cwd: 'app',
+    })
+    assert.equal(buildWorkbenchTestDebugTarget(options), null)
+  })
+
   void test('uses the nearest package that names a runner and the package manager of the project', async () => {
     const probe = probeOf({
       'package.json': JSON.stringify({ private: true, devDependencies: { jest: '^30.0.0' } }),

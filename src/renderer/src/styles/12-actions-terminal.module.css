@@ -779,6 +779,25 @@
   border-right: 1px solid var(--workbench-border);
 }
 
+.runTestSummary {
+  margin-inline: 4px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.runTestSummary[data-failed="true"] {
+  color: var(--status-red);
+}
+
+button.runTestSummary {
+  cursor: pointer;
+}
+
+button.runTestSummary:hover,
+button.runTestSummary:focus-visible {
+  text-decoration: underline;
+}
+
 .terminalOutputScroll {
   @apply min-h-0 flex-1;
   background: var(--workbench-surface);

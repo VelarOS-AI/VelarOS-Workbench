@@ -15,6 +15,8 @@ const observed = {
 }
 let observedFileChanges = []
 let openedDocument = null
+let rootUri
+let symbolsReady = false
 
 function send(message) {
   const json = JSON.stringify(message)
@@ -44,6 +46,9 @@ function initializeResult(id) {
       capabilities: {
         completionProvider: {},
         hoverProvider: true,
+        ...(mode === 'workspace-symbols' || mode === 'rust-workspace-symbols'
+          ? { workspaceSymbolProvider: true }
+          : {}),
         ...(mode === 'file-operations'
           ? { workspace: { fileOperations: { willRename: { filters: [
                 { scheme: 'file', pattern: { glob: '**/*.protocol', matches: 'file', options: { ignoreCase: true } } },
@@ -64,6 +69,12 @@ function initializeResult(id) {
 function handleClientRequest(message) {
   switch (message.method) {
     case 'initialize':
+      rootUri = message.params.rootUri
+      if (
+        mode === 'rust-workspace-symbols' &&
+        !message.params.capabilities.experimental?.serverStatusNotification
+      )
+        process.exit(3)
       if (mode === 'file-operations') {
         if (!message.params.capabilities.workspace.fileOperations.willDelete) process.exit(3)
         send({
@@ -92,11 +103,22 @@ function handleClientRequest(message) {
           jsonrpc: '2.0',
           id: 'config-1',
           method: 'workspace/configuration',
-          params: { items: [{ section: 'python' }, { section: 'editor' }] },
+          params: { items: [{ section: 'python' }, { section: 'editor' }, { section: 'python.analysis' }] },
         })
         send({ jsonrpc: '2.0', id: 'folders-1', method: 'workspace/workspaceFolders' })
       }
       send(initializeResult(message.id))
+      break
+    case 'textDocument/formatting':
+      send({
+        id: message.id,
+        result: [
+          {
+            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+            newText: JSON.stringify(message.params?.options),
+          },
+        ],
+      })
       break
     case 'textDocument/completion':
       if (mode === 'chunked') {
@@ -139,6 +161,32 @@ function handleClientRequest(message) {
     case 'workspace/didChangeWatchedFiles':
       observedFileChanges = message.params?.changes ?? []
       break
+    case 'workspace/symbol': {
+      if (mode === 'rust-workspace-symbols' && !symbolsReady) {
+        send({ jsonrpc: '2.0', id: message.id, result: [] })
+        setTimeout(() => {
+          symbolsReady = true
+          send({
+            jsonrpc: '2.0',
+            method: 'experimental/serverStatus',
+            params: { health: 'ok', quiescent: true },
+          })
+        }, 60)
+        break
+      }
+      const range = { start: { line: 1, character: 4 }, end: { line: 1, character: 12 } }
+      const uri = new URL('definition.protocol', rootUri + '/').href
+      send({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: [
+          { name: message.params.query, kind: 12, containerName: 'Example', location: { uri, range } },
+          { name: 'missingRange', kind: 12, location: { uri } },
+          { name: 'outside', kind: 12, location: { uri: new URL('../outside.protocol', rootUri + '/').href, range } },
+        ],
+      })
+      break
+    }
     case 'workspace/willRenameFiles':
     case 'workspace/willDeleteFiles':
       send({

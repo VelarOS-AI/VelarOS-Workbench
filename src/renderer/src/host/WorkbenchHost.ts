@@ -59,6 +59,8 @@ import {
   type WorkbenchLanguageServiceDiagnosticsResult,
   type WorkbenchLanguageServiceDocumentHighlightsResult,
   type WorkbenchLanguageServiceDocumentSymbolsResult,
+  type WorkbenchLanguageServiceWorkspaceSymbol,
+  type WorkbenchLanguageServiceWorkspaceSymbolsRequest,
   type WorkbenchLanguageServiceExtensionRequest,
   type WorkbenchLanguageServiceExtensionResult,
   type WorkbenchLanguageServiceFileRenameEditsRequest,
@@ -238,6 +240,9 @@ export interface WorkbenchProjectKernelPort {
   getWorkbenchLanguageServiceDocumentSymbols(
     request: WorkbenchLanguageServiceRequest
   ): Promise<Result<WorkbenchLanguageServiceDocumentSymbolsResult>>
+  getWorkbenchLanguageServiceWorkspaceSymbols?(
+    request: WorkbenchLanguageServiceWorkspaceSymbolsRequest
+  ): Promise<Result<WorkbenchLanguageServiceWorkspaceSymbol[]>>
   getWorkbenchLanguageServiceDocumentHighlights(
     request: WorkbenchLanguageServicePositionRequest
   ): Promise<Result<WorkbenchLanguageServiceDocumentHighlightsResult>>

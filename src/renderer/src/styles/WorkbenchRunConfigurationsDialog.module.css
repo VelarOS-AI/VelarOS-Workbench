@@ -140,3 +140,31 @@
   gap: 10px;
   color: var(--workbench-text-muted);
 }
+
+.toolchain {
+  display: grid;
+  gap: 8px;
+  padding-block: 8px;
+}
+
+.toolchain + .toolchain {
+  border-top: 1px solid var(--workbench-border);
+}
+
+.toolchainFolder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+}
+
+.toolchainSelect {
+  min-height: 28px;
+  padding-inline: 8px;
+  border: 1px solid var(--workbench-border);
+  border-radius: var(--workbench-radius, 6px);
+  background: var(--workbench-surface);
+  color: var(--workbench-text);
+  font: inherit;
+  font-size: 12px;
+}

@@ -5,16 +5,21 @@ import {
   parseWorkbenchEditorConfig,
   resolveWorkbenchEditorConfig,
 } from '../src/renderer/src/models/editor/workbenchEditorConfig'
-import { buildWorkbenchSaveWhitespaceChanges } from '../src/renderer/src/models/editor/workbenchSaveWhitespace'
+import {
+  applyWorkbenchSaveWhitespace,
+  buildWorkbenchSaveWhitespaceChanges,
+} from '../src/renderer/src/models/editor/workbenchSaveWhitespace'
 
 function applySaveRules(
   doc: string,
   rules: Parameters<typeof buildWorkbenchSaveWhitespaceChanges>[1]
 ): string {
   const state = EditorState.create({ doc })
-  return state
-    .update({ changes: buildWorkbenchSaveWhitespaceChanges(state, rules) })
+  const editorResult = state
+    .update({ changes: buildWorkbenchSaveWhitespaceChanges(doc, rules) })
     .state.doc.toString()
+  expect(applyWorkbenchSaveWhitespace(doc, rules)).toBe(editorResult)
+  return editorResult
 }
 
 describe('.editorconfig rules applied on save', () => {
@@ -39,10 +44,17 @@ describe('.editorconfig rules applied on save', () => {
       applySaveRules('a  \n', { trimTrailingWhitespace: true, insertFinalNewline: true })
     ).toBe('a\n')
     expect(applySaveRules('', { insertFinalNewline: true })).toBe('')
+    expect(
+      applySaveRules('a\n\t ', { trimTrailingWhitespace: true, insertFinalNewline: true })
+    ).toBe('a\n')
   })
 
   test('remove trailing newlines when the final newline is turned off, and change nothing without rules', () => {
     expect(applySaveRules('a\n\n\n', { insertFinalNewline: false })).toBe('a')
+    expect(applySaveRules(`a${'\n'.repeat(100)}`, { insertFinalNewline: false })).toBe('a')
+    expect(
+      applySaveRules('a \nb\t\n\n \t', { trimTrailingWhitespace: true, insertFinalNewline: false })
+    ).toBe('a\nb')
     expect(applySaveRules('a  \n', null)).toBe('a  \n')
     expect(applySaveRules('a  \n', {})).toBe('a  \n')
   })

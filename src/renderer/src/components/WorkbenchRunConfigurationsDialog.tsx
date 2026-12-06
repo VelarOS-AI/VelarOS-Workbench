@@ -1,14 +1,17 @@
 /**
  * 「编辑运行配置」对话框：左边是这个项目里用户建的配置（新建、复制、删除），右边改选中那一份的名称、种类
- * （一条命令，或者一个 Node 程序的脚本与参数）、工作目录与环境变量。改动先留在对话框里，点「保存」才整份写进
- * 应用存储；取消或关掉就都不算数。
+ * （命令、Node 程序或检测到的任务）、工作目录、环境变量与保存位置。改动先留在对话框里，点「保存」才应用。
  *
  * 只在打开时加载（见页面里的 lazy），不进工作区外壳包。
  */
-import { type ReactElement, useEffect, useId, useMemo, useState } from 'react'
+import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CopyIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
-import type { WorkbenchNamedRunConfiguration } from '@renderer/models/commands/workbenchNamedRunConfigurations'
+import { describeWorkbenchProcessTarget } from '@renderer/models/commands/workbenchCommandLines'
+import {
+  isWorkbenchAttachConfiguration,
+  type WorkbenchNamedRunConfiguration,
+} from '@renderer/models/commands/workbenchNamedRunConfigurations'
 import {
   buildWorkbenchRunConfigurationFromDraft,
   createWorkbenchRunConfigurationDraft,
@@ -49,7 +52,10 @@ export interface WorkbenchRunConfigurationsDialogProps {
   initialConfigurationId?: Nullable<string>
   agentConfigurationId?: string
   onOpenChange: (open: boolean) => void
-  onSave: (configurations: WorkbenchNamedRunConfiguration[]) => boolean
+  onSave: (
+    configurations: WorkbenchNamedRunConfiguration[],
+    baseline: readonly WorkbenchNamedRunConfiguration[]
+  ) => Promise<boolean>
 }
 
 export function WorkbenchRunConfigurationsDialog({
@@ -62,6 +68,8 @@ export function WorkbenchRunConfigurationsDialog({
 }: WorkbenchRunConfigurationsDialogProps): ReactElement {
   const { t } = useWorkbenchI18n()
   const [drafts, setDrafts] = useState<WorkbenchRunConfigurationDraft[]>([])
+  const baseline = useRef(configurations)
+  const [saving, setSaving] = useState(false)
   const [selectedId, setSelectedId] = useState<Nullable<string>>(null)
   /** 点过一次保存之后才把没填好的地方标出来：刚新建的空配置不该一上来就满屏报错。 */
   const [showIssues, setShowIssues] = useState(false)
@@ -71,6 +79,7 @@ export function WorkbenchRunConfigurationsDialog({
   useEffect(() => {
     if (!open) return
 
+    baseline.current = configurations
     const nextDrafts = configurations.map(toWorkbenchRunConfigurationDraft)
     setDrafts(nextDrafts)
     setSelectedId(
@@ -128,7 +137,8 @@ export function WorkbenchRunConfigurationsDialog({
     setSelectedId(toNullable((next[index] ?? next[index - 1])?.id))
   }
 
-  function save(): void {
+  async function save(): Promise<void> {
+    if (saving) return
     const firstInvalid = drafts.find((draft) => issuesById.get(draft.id))
     if (firstInvalid) {
       setShowIssues(true)
@@ -136,17 +146,28 @@ export function WorkbenchRunConfigurationsDialog({
       return
     }
 
-    const saved = onSave(
-      drafts.flatMap((draft) => {
-        const configuration = buildWorkbenchRunConfigurationFromDraft(draft)
-        return configuration ? [configuration] : []
-      })
-    )
-    if (saved) onOpenChange(false)
+    setSaving(true)
+    try {
+      const saved = await onSave(
+        drafts.flatMap((draft) => {
+          const configuration = buildWorkbenchRunConfigurationFromDraft(draft)
+          return configuration ? [configuration] : []
+        }),
+        baseline.current
+      )
+      if (saved) onOpenChange(false)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!saving) onOpenChange(next)
+      }}
+    >
       <DialogContent
         className={styles.dialog}
         data-workbench-run-configuration={selected?.id ?? undefined}
@@ -155,7 +176,7 @@ export function WorkbenchRunConfigurationsDialog({
           <DialogTitle>{t('workbench.runConfigurationsDialogTitle')}</DialogTitle>
           <DialogDescription>{t('workbench.runConfigurationsDialogDescription')}</DialogDescription>
         </DialogHeader>
-        <div className={styles.body}>
+        <div className={styles.body} inert={saving}>
           <div className={styles.sidebar}>
             <div className={styles.sidebarActions}>
               <IconButton
@@ -209,6 +230,10 @@ export function WorkbenchRunConfigurationsDialog({
               // 换一份配置就重新挂表单：焦点回到名称框，上一份输入框里的撤销记录不带过来。
               key={selected.id}
               draft={selected}
+              allowTemporary={baseline.current.some(
+                (configuration) =>
+                  configuration.id === selected.id && configuration.storage === 'temporary'
+              )}
               issues={showIssues ? toNullable(issuesById.get(selected.id)) : null}
               onChange={(patch) =>
                 setDrafts((current) =>
@@ -228,10 +253,12 @@ export function WorkbenchRunConfigurationsDialog({
           )}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={save}>{t('workbench.runConfigureSave')}</Button>
+          <Button disabled={saving} onClick={() => void save()}>
+            {t('workbench.runConfigureSave')}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -240,6 +267,7 @@ export function WorkbenchRunConfigurationsDialog({
 
 interface WorkbenchRunConfigurationFormProps {
   draft: WorkbenchRunConfigurationDraft
+  allowTemporary?: boolean
   /** 要标出来的问题；null 是不标（还没点过保存，或者这一份没问题）。 */
   issues: Nullable<WorkbenchRunConfigurationDraftIssues>
   onChange: (patch: Partial<WorkbenchRunConfigurationDraft>) => void
@@ -251,6 +279,7 @@ interface WorkbenchRunConfigurationFormProps {
  */
 export function WorkbenchRunConfigurationForm({
   draft,
+  allowTemporary = draft.storage === 'temporary',
   issues,
   onChange,
 }: WorkbenchRunConfigurationFormProps): ReactElement {
@@ -302,11 +331,43 @@ export function WorkbenchRunConfigurationForm({
           options={[
             { value: 'command', label: t('workbench.runConfigurationTypeCommand') },
             { value: 'node', label: t('workbench.runConfigurationTypeNode') },
+            { value: 'python', label: 'Python' },
+            { value: 'attach-node', label: t('workbench.runConfigurationAttachNode') },
+            { value: 'attach-jvm', label: t('workbench.runConfigurationAttachJvm') },
+            ...(draft.process
+              ? [{ value: 'detected' as const, label: t('workbench.runConfigurationTypeDetected') }]
+              : []),
           ]}
           onChange={(type) => onChange({ type })}
         />
       </div>
-      {draft.type === 'node' ? (
+      {draft.type === 'detected' && draft.process ? (
+        <div className={styles.field}>
+          <Label htmlFor={`${fieldId}-detected`}>{t('workbench.runConfigurationCommand')}</Label>
+          <Input
+            id={`${fieldId}-detected`}
+            size="sm"
+            className={styles.mono}
+            value={describeWorkbenchProcessTarget(draft.process)}
+            readOnly
+          />
+        </div>
+      ) : isWorkbenchAttachConfiguration(draft.type) ? (
+        <div className={styles.field}>
+          <Label htmlFor={`${fieldId}-port`}>{t('workbench.runConfigurationAttachPort')}</Label>
+          <Input
+            id={`${fieldId}-port`}
+            size="sm"
+            className={styles.mono}
+            value={draft.command}
+            inputMode="numeric"
+            maxLength={5}
+            placeholder={draft.type === 'attach-node' ? '9229' : '5005'}
+            aria-invalid={issues?.command === 'invalid-port'}
+            onChange={(event) => onChange({ command: event.target.value })}
+          />
+        </div>
+      ) : draft.type === 'node' || draft.type === 'python' ? (
         <>
           <div className={styles.field}>
             <Label htmlFor={`${fieldId}-script`}>{t('workbench.runConfigurationScript')}</Label>
@@ -316,7 +377,7 @@ export function WorkbenchRunConfigurationForm({
               className={styles.mono}
               value={draft.script}
               maxLength={1000}
-              placeholder="src/server.js"
+              placeholder={draft.type === 'python' ? 'src/main.py' : 'src/server.js'}
               spellCheck={false}
               aria-invalid={!!issues?.script}
               onChange={(event) => onChange({ script: event.target.value })}
@@ -337,10 +398,16 @@ export function WorkbenchRunConfigurationForm({
               className={styles.mono}
               value={draft.args}
               maxLength={8000}
-              placeholder="--port 3000"
+              placeholder={draft.type === 'python' ? '["--port", "3000"]' : '--port 3000'}
               spellCheck={false}
+              aria-invalid={!!issues?.args}
               onChange={(event) => onChange({ args: event.target.value })}
             />
+            {!!issues?.args && (
+              <Text tone="caption" className={styles.issue}>
+                {t('workbench.runConfigurationPythonArgsInvalid')}
+              </Text>
+            )}
           </div>
         </>
       ) : (
@@ -407,6 +474,27 @@ export function WorkbenchRunConfigurationForm({
             {t('workbench.runConfigurationEnvHint')}
           </Text>
         )}
+      </div>
+      <div className={styles.field}>
+        <Label>{t('workbench.runConfigurationStorage')}</Label>
+        <SegmentedControl
+          ariaLabel={t('workbench.runConfigurationStorage')}
+          className={styles.type}
+          value={draft.storage ?? 'local'}
+          options={[
+            { value: 'local', label: t('workbench.runConfigurationStorageLocal') },
+            { value: 'project', label: t('workbench.runConfigurationStorageProject') },
+            ...(allowTemporary
+              ? [
+                  {
+                    value: 'temporary' as const,
+                    label: t('workbench.runConfigurationStorageTemporary'),
+                  },
+                ]
+              : []),
+          ]}
+          onChange={(scope) => onChange({ storage: scope === 'local' ? undefined : scope })}
+        />
       </div>
     </div>
   )

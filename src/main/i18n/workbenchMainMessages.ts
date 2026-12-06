@@ -248,6 +248,8 @@ const zhCN = {
   'terminal.sessionNotInWindow': '终端会话不属于当前项目窗口。',
   'terminal.backendUnavailable': '当前平台没有可用的终端后端（{platform}）：{reason}',
   'debug.sessionEnded': '调试会话已结束。',
+  'debug.pythonExitedBeforeAttach':
+    'Python 调试器启动失败。请查看运行输出并确认当前解释器已安装 debugpy。',
   'debug.sessionNotInWindow': '调试会话不属于当前项目窗口。',
   'debug.attachTimedOut': '没有等到程序的调试端口：它可能没有起来，或者没有带着检查器启动。',
   'debug.scriptNotFile': '要调试的脚本不是文件：{path}',
@@ -700,6 +702,8 @@ const enUS: Record<WorkbenchMainMessageKey, string> = {
   'terminal.backendUnavailable':
     'No terminal backend is available on this platform ({platform}): {reason}',
   'debug.sessionEnded': 'The debug session has ended.',
+  'debug.pythonExitedBeforeAttach':
+    'Python debugging failed to start. Check the run output and make sure debugpy is installed in the selected interpreter.',
   'debug.sessionNotInWindow': 'The debug session does not belong to this project window.',
   'debug.attachTimedOut':
     'The program did not open its debug port. It may not have started, or it was not started with the inspector.',

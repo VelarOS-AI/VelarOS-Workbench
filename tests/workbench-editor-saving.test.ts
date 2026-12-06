@@ -114,6 +114,38 @@ void describe('editor saving', () => {
     assert.equal(trail.at(-1)?.saved.content, '20')
   })
 
+  void test('a project line ending is inherited by queued saves and preserves a newer explicit selection', () => {
+    const opened = snapshot('old\n', 1)
+    const requested = tab(opened, 'first edit\n')
+    const laterDraft = tab(opened, 'second edit\n')
+    const saved = { ...snapshot(requested.content, 2), eol: 'crlf' } as const
+    const trail = [{ base: opened, saved, projectEol: true }]
+
+    const applied = mergeWorkbenchEditorSavedTab(requested, requested, saved, true)
+    assert.deepEqual(collectWorkbenchEditorUnsavedPaths([applied]), [])
+    for (const draft of [
+      mergeWorkbenchEditorSavedTab(laterDraft, requested, saved, true),
+      resolveWorkbenchEditorSaveTab(laterDraft, trail),
+    ]) {
+      assert.equal(draft.content, laterDraft.content)
+      assert.equal(draft.file, saved)
+      assert.equal(draft.textConversion, undefined)
+    }
+
+    const explicitlyKeepLf = {
+      ...laterDraft,
+      textConversion: { encoding: 'utf-8', eol: 'lf' } as const,
+    }
+    assert.deepEqual(
+      mergeWorkbenchEditorSavedTab(explicitlyKeepLf, requested, saved, true).textConversion,
+      explicitlyKeepLf.textConversion
+    )
+    assert.deepEqual(
+      resolveWorkbenchEditorSaveTab(explicitlyKeepLf, trail).textConversion,
+      explicitlyKeepLf.textConversion
+    )
+  })
+
   void test('summarizes a batch into saved, conflicted and failed files', () => {
     const results = new Map<string, WorkbenchEditorSaveResult>([
       ['a.ts', { status: 'saved', file: snapshot('a', 1) }],
@@ -147,8 +179,11 @@ void describe('editor saving', () => {
     // 每个文件存好就落状态，并且只在正文还是保存那一刻的内容时才换成磁盘版本。
     assert.match(saveAll, /saveEditorTabs\(dirtyTabs\)/u)
     assert.doesNotMatch(saveAll, /content: saved\.content|setEditorContent\(/u)
-    assert.match(controller, /applySavedFile\(saved, tab, \{ silent: true \}\)/u)
-    assert.match(controller, /mergeWorkbenchEditorSavedTab\(currentTab, requestedTab, saved\)/u)
+    assert.match(controller, /applySavedFile\(saved, tab, projectEol\)/u)
+    assert.match(
+      controller,
+      /mergeWorkbenchEditorSavedTab\(currentTab, requestedTab, saved, projectEol\)/u
+    )
     // 同一文件的写盘排队，后一次以前一次存下的快照为准。
     assert.match(controller, /runSerializedSave\(requestedTab\.path/u)
     assert.match(controller, /resolveWorkbenchEditorSaveTab\(requestedTab, trail\)/u)

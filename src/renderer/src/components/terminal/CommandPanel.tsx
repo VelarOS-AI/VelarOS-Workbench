@@ -52,7 +52,7 @@ interface CommandPanelProps {
   onTerminalResize: (sessionId: string, cols: number, rows: number) => void
   onActiveRunSessionChange: (sessionId: string) => void
   onCloseRunSession: (sessionId: string) => void
-  onRestartRunSession: (sessionId: string) => void
+  onRestartRunSession: (sessionId: string, failedOnly?: boolean) => void
   onStopRunSession: (sessionId: string) => void
   onOpenConsoleLink?: (url: string) => void
   onResolveTerminalFileLinks?: WorkbenchTerminalSurfaceHandlers['onResolveFileLinks']

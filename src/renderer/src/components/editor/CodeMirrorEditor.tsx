@@ -66,7 +66,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
-import { ChatCircleTextIcon, HammerIcon, PlayIcon } from '@phosphor-icons/react'
+import { BugIcon, ChatCircleTextIcon, HammerIcon, PlayIcon } from '@phosphor-icons/react'
 import {
   addWorkbenchCommentAnchorEffect,
   anchorFromLineRange,
@@ -359,6 +359,7 @@ interface CodeMirrorEditorProps {
   projectContextIndex: WorkbenchProjectContextIndex
   openTabs?: WorkbenchOpenEditorTab[]
   packageManager?: PackageManagerCommand
+  nodeProjectDirectory?: string
   workbenchTheme: WorkbenchThemeId
   /** Normal project editors share the Problems panel's diagnostic snapshot. */
   diagnostics?: readonly WorkbenchLanguageServiceDiagnostic[]
@@ -951,21 +952,28 @@ function isRunnableEditorPath(path: Nullable<string>): boolean {
   )
 }
 
-/** 「运行」：TypeScript 走 tsx，Python 走 python3，JS 按 Node 直接执行。 */
+/** 「运行」：TS 走项目安装的 tsx，Python 由宿主选择解释器，JS 按 Node 直接执行。 */
 function buildWorkbenchRunFileCommand(
   path: string,
-  packageManager: PackageManagerCommand
+  packageManager: PackageManagerCommand,
+  nodeProjectDirectory?: string
 ): WorkbenchRunCommand {
   if (isWorkbenchVelarFilePath(path)) return buildWorkbenchVelarRunCommand(path, packageManager)
   if (isTypeScriptEditorPath(path))
-    return buildWorkbenchProcessRunCommand({
-      kind: 'package-manager',
-      program: 'npx',
-      argv: ['tsx', path],
-    })
+    return buildWorkbenchProcessRunCommand(
+      {
+        kind: 'node-package-bin',
+        packageName: 'tsx',
+        argv: [nodeProjectDirectory ? path.slice(nodeProjectDirectory.length + 1) : path],
+      },
+      { cwd: nodeProjectDirectory }
+    )
   if (['py', 'pyw'].includes(editorPathExtension(path)))
     return buildWorkbenchProcessRunCommand({ kind: 'python-script', script: path, argv: [] })
-  return buildWorkbenchProcessRunCommand({ kind: 'node-script', script: path, argv: [] })
+  return buildWorkbenchProcessRunCommand(
+    { kind: 'node-script', script: path, argv: [] },
+    { cwd: nodeProjectDirectory }
+  )
 }
 
 /** 「编译」：把 TypeScript 就地编译成同目录下的 .js。 */
@@ -1168,6 +1176,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       projectContextIndex,
       openTabs = [],
       packageManager = 'npm',
+      nodeProjectDirectory,
       workbenchTheme,
       diagnostics,
       externalRevision = 0,
@@ -1871,14 +1880,24 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       workbenchTheme,
     ])
 
-    const runCurrentFile = (): void => {
+    const runCurrentFile = (debug = false): void => {
       const currentPath = pathRef.current
       const runScript = callbacksRef.current.onRunPackageScript
       if (!currentPath || !runScript) return
 
       setContextMenu(null)
-      const command = buildWorkbenchRunFileCommand(currentPath, packageManager)
-      runScript(command.command, command.launch)
+      const command = buildWorkbenchRunFileCommand(
+        currentPath,
+        packageManager,
+        nodeProjectDirectory
+      )
+      const process = command.launch?.process
+      runScript(
+        command.command,
+        debug && process?.kind === 'python-script'
+          ? { ...command.launch, process: undefined, debug: { target: process } }
+          : command.launch
+      )
     }
 
     const buildCurrentFile = (): void => {
@@ -2567,7 +2586,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           await editorActionsRef.current.formatDocument()
         if (!isCurrentFileOwner(owner)) return
         if (!view.state.readOnly && !editorReadOnlyRef.current) {
-          const whitespace = buildWorkbenchSaveWhitespaceChanges(view.state, saveConfig)
+          const whitespace = buildWorkbenchSaveWhitespaceChanges(
+            view.state.doc.toString(),
+            saveConfig
+          )
           if (whitespace.length > 0) view.dispatch({ changes: whitespace })
         }
       }
@@ -3564,7 +3586,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
                 type="button"
                 role="menuitem"
                 disabled={!path || !onRunPackageScript}
-                onClick={runCurrentFile}
+                onClick={() => runCurrentFile()}
               >
                 <PlayIcon
                   size={14}
@@ -3573,6 +3595,17 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
                   aria-hidden="true"
                 />
                 {t('workbench.editorContextRun')}
+              </button>
+            )}
+            {path && /\.pyw?$/iu.test(path) && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!onRunPackageScript}
+                onClick={() => runCurrentFile(true)}
+              >
+                <BugIcon size={14} className={styles.editorContextActionIcon} aria-hidden="true" />
+                {t('workbench.editorContextDebug')}
               </button>
             )}
             {(isTypeScriptEditorPath(path) || isWorkbenchVelarFilePath(path)) && (

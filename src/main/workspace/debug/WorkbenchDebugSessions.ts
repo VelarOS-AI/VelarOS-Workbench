@@ -25,10 +25,11 @@ import type {
   WorkbenchDebuggerVariablesResult,
 } from '../../../shared/workbenchDebugger'
 import { workbenchMainText } from '../../i18n/workbenchMainMessages'
+import { isWorkbenchNativeDebugTarget } from '../../../shared/workbenchDebugger'
 import type { PathResolver } from '../PathResolver'
 
 import { findFreeLoopbackPort, type WorkbenchDebugLauncher } from './WorkbenchDebugLaunch'
-import { WorkbenchDebugSession } from './WorkbenchDebugSession'
+import { WorkbenchDebugSession, type WorkbenchDebugSessionOptions } from './WorkbenchDebugSession'
 
 /** 等检查器就绪最多这么久：测试运行器要先起自己、再起跑测试的那个进程，比直接跑脚本慢。 */
 const DefaultAttachTimeoutMs = 30_000
@@ -40,8 +41,21 @@ export interface WorkbenchDebugSessionHandlers {
   terminalOutput: (event: WorkbenchTerminalOutputEvent) => void
 }
 
+type DebugSession = Pick<
+  WorkbenchDebugSession,
+  | 'process'
+  | 'hasEnded'
+  | 'stop'
+  | 'dispose'
+  | 'control'
+  | 'setBreakpoints'
+  | 'setExceptionPause'
+  | 'getVariables'
+  | 'evaluate'
+>
+
 interface OwnedDebugSession {
-  session: WorkbenchDebugSession
+  session: DebugSession
   ownerId: Nullable<number>
 }
 
@@ -96,8 +110,33 @@ class WorkbenchDebugSessions {
     if (!(await stat(cwd.realPath)).isDirectory())
       throw new AppError('VALIDATION', workbenchMainText('terminal.cwdNotFolder'))
 
+    const target = request.target
+    const dapTarget =
+      target.kind === 'python-script' ||
+      target.kind === 'python-test' ||
+      target.kind === 'go-package' ||
+      target.kind === 'jvm-source' ||
+      target.kind === 'jvm-project' ||
+      target.kind === 'dotnet-project' ||
+      target.kind === 'dotnet-test' ||
+      target.kind === 'dart-debug' ||
+      (target.kind === 'local-attach' && target.protocol === 'jvm') ||
+      isWorkbenchNativeDebugTarget(target)
+        ? target
+        : null
+    const DapSession = dapTarget
+      ? (await import('./WorkbenchDapDebugSession')).WorkbenchDapDebugSession
+      : null
     signal.throwIfAborted()
-    const port = await findFreeLoopbackPort()
+    const port =
+      target.kind === 'local-attach'
+        ? target.port
+        : target.kind === 'dotnet-project' ||
+            target.kind === 'dotnet-test' ||
+            target.kind === 'dart-debug' ||
+            isWorkbenchNativeDebugTarget(target)
+          ? 0
+          : await findFreeLoopbackPort()
     signal.throwIfAborted()
     const process = await this.launcher({
       projectRoot,
@@ -106,6 +145,7 @@ class WorkbenchDebugSessions {
       port,
       signal,
       env: request.env,
+      runtime: request.runtime,
       cols: request.cols,
       rows: request.rows,
       ownerId,
@@ -115,7 +155,7 @@ class WorkbenchDebugSessions {
     try {
       signal.throwIfAborted()
       const sessionId = `debug-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      const session = new WorkbenchDebugSession({
+      const options: WorkbenchDebugSessionOptions = {
         sessionId,
         projectRoot: process.projectRoot,
         process,
@@ -130,7 +170,11 @@ class WorkbenchDebugSessions {
           if (this.sessions.get(sessionId)?.session.process === process)
             this.sessions.delete(sessionId)
         },
-      })
+      }
+      const session: DebugSession =
+        DapSession && dapTarget
+          ? new DapSession(options, dapTarget)
+          : new WorkbenchDebugSession(options)
       signal.throwIfAborted()
       // 程序一起来就退了（命令不存在）：会话在构造时已经收口，不再登记。
       if (!session.hasEnded) this.sessions.set(sessionId, { session, ownerId })
@@ -246,7 +290,8 @@ class WorkbenchDebugSessions {
     for (const owned of [...this.sessions.values()]) {
       if (ownerId !== undefined && owned.ownerId !== ownerId) continue
       try {
-        owned.session.dispose()
+        if (owned.session.process.dap) await owned.session.stop()
+        else owned.session.dispose()
       } catch (error) {
         errors.push(error)
       }
@@ -259,7 +304,7 @@ class WorkbenchDebugSessions {
     if (errors.length > 0) throw new AggregateError(errors, 'Failed to close debug sessions')
   }
 
-  private liveSession(sessionId: string, ownerId: Nullable<number>): WorkbenchDebugSession {
+  private liveSession(sessionId: string, ownerId: Nullable<number>): DebugSession {
     const owned = this.sessions.get(sessionId)
     if (!owned) throw new AppError('CLOSED', workbenchMainText('debug.sessionEnded'))
     assertSessionOwner(owned, ownerId)

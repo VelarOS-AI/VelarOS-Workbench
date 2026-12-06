@@ -31,6 +31,7 @@ const FilePathPattern = new RegExp(
 )
 /** Python 的栈：`File "/path/app.py", line 12`（路径可以有空格）。 */
 const PythonFramePattern = /File "([^"]+)", line (\d+)/gu
+const RustSourcePattern = /^(\s*(?:thread .+? panicked at |(?:-->|:::)\s+))(.+?\.rs):(\d+):(\d+)/u
 /** Node ESM 的栈这样写文件：`file:///Users/me/app.mjs:12:5`。 */
 const FileUrlPattern = /\bfile:\/\/[^\s'"<>()]+/giu
 /** 别的网址交给网页链接，里面的路径不再当文件。 */
@@ -46,6 +47,18 @@ export function findWorkbenchTerminalFileLinks(text: string): WorkbenchTerminalF
   const isTaken = (start: number, end: number): boolean =>
     taken.some(([from, to]) => start < to && end > from)
 
+  const rustSource = RustSourcePattern.exec(text)
+  if (rustSource) {
+    const start = rustSource[1]!.length
+    const end = rustSource[0].length
+    taken.push([start, end])
+    links.push({
+      start,
+      end,
+      path: rustSource[2]!,
+      ...withLocation(toPositiveNumber(rustSource[3]), toPositiveNumber(rustSource[4])),
+    })
+  }
   for (const match of text.matchAll(PythonFramePattern)) {
     taken.push([match.index, match.index + match[0].length])
     // `File "<frozen importlib._bootstrap>"` 这样的不是文件。

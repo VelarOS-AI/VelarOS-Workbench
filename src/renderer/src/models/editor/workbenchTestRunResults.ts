@@ -8,6 +8,8 @@
 import {
   onWorkbenchRunSessionExit,
   onWorkbenchRunSessionRestart,
+  readWorkbenchRunSessionExit,
+  type WorkbenchRunSessionExit,
 } from '../commands/workbenchRunSessionBridge'
 
 export type WorkbenchTestRunStatus = 'running' | 'passed' | 'failed'
@@ -31,6 +33,10 @@ function setStatus(key: string, status: Nullable<WorkbenchTestRunStatus>): void 
   notify()
 }
 
+function testExitStatus(exit: WorkbenchRunSessionExit): Nullable<WorkbenchTestRunStatus> {
+  return exit.interrupted ? null : exit.exitCode === 0 ? 'passed' : 'failed'
+}
+
 /** 第一次有测试跑起来时才去订阅运行卡的收口与重启。 */
 function ensureSubscribed(): void {
   if (subscribed) return
@@ -39,7 +45,7 @@ function ensureSubscribed(): void {
   onWorkbenchRunSessionExit((exit) => {
     const key = sessionKeys.get(exit.sessionId)
     if (key === undefined) return
-    setStatus(key, exit.interrupted ? null : exit.exitCode === 0 ? 'passed' : 'failed')
+    setStatus(key, testExitStatus(exit))
   })
   onWorkbenchRunSessionRestart((previousSessionId, nextSessionId) => {
     const key = sessionKeys.get(previousSessionId)
@@ -75,7 +81,8 @@ export function trackWorkbenchTestRun(key: string, sessionId: string): void {
     if (oldest === undefined) break
     sessionKeys.delete(oldest)
   }
-  setStatus(key, 'running')
+  const exit = readWorkbenchRunSessionExit(sessionId)
+  setStatus(key, exit ? testExitStatus(exit) : 'running')
 }
 
 export function subscribeWorkbenchTestRunResults(listener: () => void): () => void {

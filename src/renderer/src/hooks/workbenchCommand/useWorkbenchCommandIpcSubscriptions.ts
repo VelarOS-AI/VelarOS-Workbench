@@ -7,7 +7,10 @@ import {
   type WorkbenchRunOutputLine,
   type WorkbenchTerminalSessionView,
 } from '../../models/commands/workbenchCommandLines'
-import { publishWorkbenchRunSessionExit } from '../../models/commands/workbenchRunSessionBridge'
+import {
+  publishWorkbenchRunSessionExit,
+  type WorkbenchRunSessionExit,
+} from '../../models/commands/workbenchRunSessionBridge'
 import {
   publishWorkbenchTerminalOutput,
   setWorkbenchTerminalOutputAcknowledger,
@@ -15,11 +18,14 @@ import {
 
 export function markWorkbenchTerminalSessionClosed(
   sessions: WorkbenchTerminalSessionView[],
-  sessionId: string
+  sessionId: string,
+  exit?: WorkbenchRunSessionExit
 ): WorkbenchTerminalSessionView[] {
-  return sessions.some((session) => session.id === sessionId && session.isRunning)
+  const ended = (session: WorkbenchTerminalSessionView): boolean =>
+    session.id === sessionId && (session.isRunning || (!!exit && session.exit !== exit))
+  return sessions.some(ended)
     ? sessions.map((session) =>
-        session.id === sessionId ? { ...session, isRunning: false } : session
+        ended(session) ? { ...session, isRunning: false, ...(exit && { exit }) } : session
       )
     : sessions
 }
@@ -65,11 +71,13 @@ export function useWorkbenchCommandIpcSubscriptions(
       publishWorkbenchTerminalOutput(event.sessionId, event.chunk)
       if (!event.closed) return
       // 会话是怎么结束的报出去：从编辑器里起的测试据此标通过 / 没通过。被信号结束的（停止、关卡）没有结论。
-      publishWorkbenchRunSessionExit({
+      const exit: WorkbenchRunSessionExit = {
         sessionId: event.sessionId,
         exitCode: event.exitCode ?? null,
         interrupted: !!event.signal && event.signal !== '0',
-      })
+        ...(event.runResult && { runResult: event.runResult }),
+      }
+      publishWorkbenchRunSessionExit(exit)
       // 在终端里敲 exit（shell 正常退出，焦点就在这个终端里）：终端跟着关掉。其余的留着，能看到它是怎么结束的。
       if (
         event.exitCode === 0 &&
@@ -78,7 +86,9 @@ export function useWorkbenchCommandIpcSubscriptions(
       )
         return
       setTerminalSessions((current) => markWorkbenchTerminalSessionClosed(current, event.sessionId))
-      setRunSessions((current) => markWorkbenchTerminalSessionClosed(current, event.sessionId))
+      setRunSessions((current) =>
+        markWorkbenchTerminalSessionClosed(current, event.sessionId, exit)
+      )
     })
 
     return () => {

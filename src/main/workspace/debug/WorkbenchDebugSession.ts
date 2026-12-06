@@ -441,6 +441,8 @@ export class WorkbenchDebugSession {
       })
       connection.onClose(() => {
         this.paused = false
+        if (this.process.external)
+          this.finish(this.stopRequested ? 'stopped' : 'exited', null, null)
       })
 
       await this.enqueue(async () => {

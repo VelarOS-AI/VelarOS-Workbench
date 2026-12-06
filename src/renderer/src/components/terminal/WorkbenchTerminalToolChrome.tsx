@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type { WorkbenchTerminalSessionView } from '@renderer/models/commands/workbenchCommandLines'
+import { readWorkbenchRunTestSummary } from '@renderer/models/commands/workbenchRunTestSummary'
 import type { WorkbenchThemeId } from '@renderer/models/workbenchPreferences'
 
 import { IconButton } from '@velaros-ai/ui/primitives/buttons/IconButton'
@@ -36,7 +37,8 @@ export interface WorkbenchTerminalSurfaceHandlers {
   onResolveFileLinks?: (
     paths: readonly string[],
     cwd: string,
-    sessionId: string
+    sessionId: string,
+    diagnosticCwd?: string
   ) => Promise<Array<Nullable<string>>>
   onOpenFileLink?: (path: string, line?: number, column?: number) => void
 }
@@ -67,7 +69,11 @@ function WorkbenchTerminalSurface({
           onData={onTerminalData}
           onResize={onTerminalResize}
           onOpenLink={onOpenLink}
-          onResolveFileLinks={onResolveFileLinks}
+          onResolveFileLinks={
+            onResolveFileLinks &&
+            ((paths, cwd, id) =>
+              onResolveFileLinks(paths, cwd, id, session.exit?.runResult?.diagnosticCwd))
+          }
           onOpenFileLink={onOpenFileLink}
         />
       </Suspense>
@@ -196,7 +202,7 @@ export interface WorkbenchRunToolHeaderProps {
   isCollapsed: boolean
   onActiveRunSessionChange: (sessionId: string) => void
   onCloseRunSession: (sessionId: string) => void
-  onRestartRunSession: (sessionId: string) => void
+  onRestartRunSession: (sessionId: string, failedOnly?: boolean) => void
   onStopRunSession: (sessionId: string) => void
   onToggleCollapsed: () => void
 }
@@ -218,6 +224,11 @@ export function WorkbenchRunToolHeader({
   const activeId = activeRunSession?.id
   const canRestart = !!activeRunSession?.command
   const canStop = activeRunSession?.isRunning
+  const testSummary = activeRunSession && readWorkbenchRunTestSummary(activeRunSession)
+  const retryTitle = activeRunSession?.exit?.runResult?.testSummary?.retryProcess
+    ? t('workbench.runRetryFailures')
+    : undefined
+  const Summary = retryTitle ? 'button' : 'span'
 
   return (
     <div className={styles.terminalToolHeader} data-terminal-chrome="true">
@@ -288,6 +299,20 @@ export function WorkbenchRunToolHeader({
       <div className={styles.terminalToolHeaderTrailing}>
         {runSessions.length > 0 && !agentConsole?.selected && (
           <div className={styles.runToolbar}>
+            {testSummary && (
+              <Summary
+                className={styles.runTestSummary}
+                data-failed={testSummary.failed > 0}
+                {...(retryTitle && {
+                  type: 'button',
+                  title: retryTitle,
+                  'aria-label': retryTitle,
+                  onClick: () => onRestartRunSession(activeId!, true),
+                })}
+              >
+                {t('workbench.runTestSummary', { ...testSummary })}
+              </Summary>
+            )}
             <IconButton
               type="button"
               variant="ghost"

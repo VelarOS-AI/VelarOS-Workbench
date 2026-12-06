@@ -644,6 +644,7 @@ function parseSearchEntriesRequest(input: unknown): Nullable<WorkbenchSearchEntr
   return {
     projectRoot: input['projectRoot'] as string,
     query: input['query'] as string,
+    ...optionalBoolean(input, 'projectManifests'),
     ...optionalString(input, 'path'),
     ...optionalBoolean(input, 'includeHidden'),
     ...optionalNumber(input, 'limit'),

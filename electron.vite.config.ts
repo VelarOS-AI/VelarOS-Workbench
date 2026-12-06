@@ -41,7 +41,7 @@ function workbenchCssModuleName(name: string, filename: string): string {
     return `wb_${name}`
 
   // 编号样式段和聊天壳共享类名；其余组件与 UI 包按文件隔离，避免 root/icon 等常见名称冲突。
-  const fileHash = createHash('sha256').update(normalizedFilename).digest('hex').slice(0, 8)
+  const fileHash = createHash('sha256').update(normalizedFilename).digest('base64url').slice(0, 6)
   return `velar_${fileHash}_${name}`
 }
 
@@ -132,6 +132,8 @@ export default defineConfig(({ mode }) => ({
       minify: mode === 'production',
       rollupOptions: {
         input: source('renderer/index.html'),
+        // The preload map repeats lazy entry paths throughout the renderer.
+        output: mode === 'production' ? { chunkFileNames: 'assets/[hash].js' } : undefined,
       },
     },
     server: {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -10,13 +10,21 @@ import { describe, test } from 'bun:test'
 
 import { optionalWhen } from '@velaros-ai/velaros/core'
 
-import { ExternalLspClient } from '../src/main/workspace/language/ExternalLspClient'
+import {
+  ExternalLspClient,
+  ExternalLspManager,
+  externalLspRuntimeFingerprint,
+  resolveExternalLspRuntimeRoot,
+} from '../src/main/workspace/language/ExternalLspClient'
 import { ExternalLspProcessHost } from '../src/main/workspace/language/ExternalLspProcessHost'
 import {
   shouldDetachExternalLspProcess,
   terminateExternalLspProcessTree,
 } from '../src/main/workspace/language/ExternalLspProcessLifecycle'
-import { registerWorkbenchLanguageService } from '../src/shared/workbenchLanguageServices'
+import {
+  registerWorkbenchLanguageService,
+  resolveBuiltinWorkbenchLanguageService,
+} from '../src/shared/workbenchLanguageServices'
 
 import { createLanguageProject } from './helpers/languageProject'
 
@@ -74,6 +82,170 @@ function extensionClient(
 }
 
 void describe('external LSP protocol boundaries', () => {
+  void test('selects an unambiguous CMake preset database for the nested clangd workspace', async () => {
+    const project = await createLanguageProject({
+      'native app/CMakePresets.json': '{}',
+      'native app/src/main.cpp': 'int main() {}',
+      'native app/out/build/demo/compile_commands.json': '[]',
+    })
+    try {
+      const workspace = await realpath(project.projectRoot)
+      const native = join(workspace, 'native app')
+      const descriptor = resolveBuiltinWorkbenchLanguageService('cpp')
+      assert.ok(descriptor)
+      assert.equal(
+        resolveExternalLspRuntimeRoot(workspace, join(native, 'src', 'main.cpp'), descriptor),
+        native
+      )
+      const launch = () => JSON.parse(externalLspRuntimeFingerprint(native, descriptor, workspace))
+      assert.deepEqual(launch().args, [
+        ...(descriptor.args ?? []),
+        `--compile-commands-dir=${join(native, 'out', 'build', 'demo')}`,
+      ])
+
+      const second = join(native, 'out', 'build', 'release')
+      await mkdir(second)
+      await writeFile(join(second, 'compile_commands.json'), '[]')
+      assert.deepEqual(launch().args, descriptor.args)
+      await rm(join(second, 'compile_commands.json'))
+
+      await writeFile(join(native, '.clangd'), 'CompileFlags: {}')
+      assert.deepEqual(launch().args, descriptor.args)
+    } finally {
+      await project.dispose()
+    }
+  })
+
+  void test('workspace symbols combine subprojects and retain the declared file position', async () => {
+    const unregister = registerWorkbenchLanguageService({
+      id: 'workspace-symbol-fixture',
+      label: 'Workspace Symbol Fixture',
+      runtime: 'lsp-server',
+      installKind: 'builtin',
+      extensions: ['protocol'],
+      languages: [],
+      command: process.execPath,
+      args: [fixture, 'workspace-symbols'],
+    })
+    try {
+      const project = await createLanguageProject({
+        'first/tsconfig.json': '{}',
+        'first/main.ts': '\nexport function sharedAnchor() {}',
+        'second/tsconfig.json': '{}',
+        'second/main.ts': '\n\nexport const oldName = 0',
+        'main.protocol': 'source',
+        'definition.protocol': '// empty\n    sharedAnchor',
+      })
+      try {
+        const symbols = await project.services.getWorkspaceSymbols({
+          projectRoot: project.projectRoot,
+          query: 'sharedAnchor',
+          anchorPaths: ['first/main.ts', 'second/main.ts', 'main.protocol'],
+          openFiles: [{ path: 'second/main.ts', content: '\n\nexport const sharedAnchor = 1' }],
+        })
+        assert.deepEqual(
+          symbols.map((symbol) => [symbol.name, symbol.path, symbol.line]),
+          [
+            ['sharedAnchor', 'first/main.ts', 2],
+            ['sharedAnchor', 'second/main.ts', 3],
+            ['sharedAnchor', 'definition.protocol', 2],
+          ]
+        )
+        assert.equal(symbols[2]?.column, 5)
+        assert.equal(symbols[2]?.container, 'Example · definition.protocol')
+      } finally {
+        await project.dispose()
+      }
+    } finally {
+      unregister()
+    }
+  })
+
+  void test('Pyright reports cold workspace symbols from separate Python roots', async () => {
+    const project = await createLanguageProject({
+      'py one/pyrightconfig.json': '{}',
+      'py one/main.py': '\n\ndef sharedPythonEntry():\n    return 1\n',
+      'py two/pyrightconfig.json': '{}',
+      'py two/main.py': '\n\n\ndef sharedPythonEntry():\n    return 2\n',
+    })
+    try {
+      const symbols = await project.services.getWorkspaceSymbols({
+        projectRoot: project.projectRoot,
+        query: 'sharedPythonEntry',
+        anchorPaths: ['py one/main.py', 'py two/main.py'],
+      })
+      assert.deepEqual(
+        symbols.map(({ path, line, column }) => [path, line, column]),
+        [
+          ['py one/main.py', 3, 5],
+          ['py two/main.py', 4, 5],
+        ]
+      )
+    } finally {
+      await project.dispose()
+    }
+  })
+
+  void test('waits for a cold Rust workspace to finish scanning before retrying symbols', async () => {
+    const project = await createLanguageProject({ 'main.rs': 'fn main() {}' })
+    const host = new ExternalLspProcessHost()
+    const client = new ExternalLspClient(host, project.projectRoot, {
+      id: 'rust',
+      label: 'Rust Fixture',
+      runtime: 'lsp-server',
+      installKind: 'builtin',
+      extensions: ['rs'],
+      languages: ['rust'],
+      command: process.execPath,
+      args: [fixture, 'rust-workspace-symbols'],
+    })
+    try {
+      const symbols = await client.workspaceSymbols(
+        'sharedAnchor',
+        join(project.projectRoot, 'main.rs'),
+        'fn main() {}'
+      )
+      assert.equal(symbols[0]?.name, 'sharedAnchor')
+      assert.equal(symbols[0]?.location.range.start.line, 1)
+    } finally {
+      await client.dispose()
+      await project.dispose()
+      await host.close()
+    }
+  })
+
+  void test('document formatting uses the current editor indentation', async () => {
+    const unregister = registerWorkbenchLanguageService({
+      id: 'formatting-fixture',
+      label: 'Formatting Fixture',
+      runtime: 'lsp-server',
+      installKind: 'builtin',
+      extensions: ['protocol'],
+      languages: [],
+      command: process.execPath,
+      args: [fixture, 'formatting'],
+    })
+    try {
+      const project = await createLanguageProject({ 'main.protocol': 'source' })
+      try {
+        const { changes } = await project.services.getFormat({
+          projectRoot: project.projectRoot,
+          path: 'main.protocol',
+          format: { tabSize: 8, indentSize: 8, insertSpaces: false },
+        })
+        assert.deepEqual(JSON.parse(changes[0]!.edits[0]!.newText), {
+          tabSize: 8,
+          insertSpaces: false,
+          insertFinalNewline: true,
+        })
+      } finally {
+        await project.dispose()
+      }
+    } finally {
+      unregister()
+    }
+  })
+
   void test('a folder operation discovers its language server and maps edits before the move', async () => {
     const unregister = registerWorkbenchLanguageService({
       id: 'file-operation-fixture',
@@ -214,7 +386,7 @@ void describe('external LSP protocol boundaries', () => {
         // 服务端请求都拿到了回复，没有一条被静默丢弃。
         assert.equal(observed['registerCapability'], 'null')
         assert.equal(observed['unknownMethod'], 'error:-32601')
-        assert.equal(observed['configuration'], '[null,null]')
+        assert.equal(observed['configuration'], '[null,null,null]')
         const folders = JSON.parse(observed['workspaceFolders'] ?? 'null') as Array<{ uri: string }>
         assert.equal(folders.length, 1)
         assert.equal(folders[0]?.uri.startsWith('file://'), true)
@@ -226,6 +398,67 @@ void describe('external LSP protocol boundaries', () => {
       }
     } finally {
       await lspProcesses.close()
+    }
+  })
+
+  void test('isolates Python environments by directory and refreshes a changed interpreter', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'workbench-python-toolchains-')))
+    const manager = new ExternalLspManager(new ExternalLspProcessHost())
+    const descriptor = {
+      id: 'python-environment-fixture',
+      label: 'Python',
+      runtime: 'python-language-server',
+      installKind: 'builtin',
+      languages: ['python'],
+      extensions: ['py'],
+      command: process.execPath,
+      args: [fixture, 'server-request'],
+    } as const
+    const service = {
+      ...descriptor,
+      languages: [...descriptor.languages],
+      extensions: [...descriptor.extensions],
+      args: [...descriptor.args],
+    }
+    const api = join(root, 'api', 'main.py')
+    const worker = join(root, 'worker', 'main.py')
+    const packages =
+      process.platform === 'win32'
+        ? join(root, 'worker', '.venv', 'Lib', 'site-packages')
+        : join(root, 'worker', '.venv', 'lib', 'python3.12', 'site-packages')
+    const loadConfiguration = async (client: ExternalLspClient, path: string) => {
+      const completion = await client.completion(path, 'comp', { line: 0, character: 4 })
+      return JSON.parse(JSON.parse(completion.items[0]?.label ?? '{}').configuration)
+    }
+
+    try {
+      await mkdir(join(root, 'api'))
+      await mkdir(packages, { recursive: true })
+      await writeFile(join(root, 'worker', '.venv', 'pyvenv.cfg'), 'version = 3.12.0')
+      const first = join(root, 'api', 'python-first')
+      const second = join(root, 'api', 'python-second')
+      await Promise.all([writeFile(first, ''), writeFile(second, '')])
+      const apiClient = await manager.client(root, service, api, [
+        { directory: 'api', python: 'python-first' },
+      ])
+      const workerClient = await manager.client(root, service, worker)
+      assert.notEqual(apiClient, workerClient)
+      assert.deepEqual(await loadConfiguration(apiClient, api), [{ pythonPath: first }, null, null])
+      assert.deepEqual(await loadConfiguration(workerClient, worker), [
+        { analysis: { extraPaths: [packages], autoSearchPaths: true } },
+        null,
+        null,
+      ])
+
+      const updated = await manager.client(root, service, api, [
+        { directory: 'api', python: 'python-second' },
+      ])
+      assert.notEqual(updated, apiClient)
+      assert.deepEqual(await loadConfiguration(updated, api), [{ pythonPath: second }, null, null])
+      assert.equal(await manager.client(root, service, worker), workerClient)
+    } finally {
+      await manager.dispose()
+      await rm(root, { recursive: true, force: true })
     }
   })
 

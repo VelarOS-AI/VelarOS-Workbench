@@ -13,7 +13,7 @@
  */
 import { isWorkbenchFuzzySubsequence, scoreWorkbenchFuzzy } from '../shared/workbenchFuzzyScore'
 
-export type WorkbenchQuickOpenMode = 'files' | 'line' | 'commands' | 'symbols'
+export type WorkbenchQuickOpenMode = 'files' | 'line' | 'commands' | 'symbols' | 'workspace-symbols'
 
 export interface WorkbenchQuickOpenQuery {
   mode: WorkbenchQuickOpenMode
@@ -45,6 +45,7 @@ export interface WorkbenchQuickOpenPathScore {
 export const WorkbenchQuickOpenCommandPrefix = '>'
 export const WorkbenchQuickOpenLinePrefix = ':'
 export const WorkbenchQuickOpenSymbolPrefix = '@'
+const WorkspaceSymbolPrefix = '@@'
 
 const DefaultFileResultLimit = 50
 /** 整条路径一字不差。 */
@@ -72,6 +73,8 @@ export function parseWorkbenchQuickOpenQuery(input: string): WorkbenchQuickOpenQ
   if (trimmed.startsWith(WorkbenchQuickOpenCommandPrefix))
     return { mode: 'commands', text: trimmed.slice(1).trim(), line: null, column: null }
 
+  if (trimmed.startsWith(WorkspaceSymbolPrefix))
+    return { mode: 'workspace-symbols', text: trimmed.slice(2).trim(), line: null, column: null }
   if (trimmed.startsWith(WorkbenchQuickOpenSymbolPrefix))
     return { mode: 'symbols', text: trimmed.slice(1).trim(), line: null, column: null }
 

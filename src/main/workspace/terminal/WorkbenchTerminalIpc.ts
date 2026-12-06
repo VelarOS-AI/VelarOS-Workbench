@@ -16,6 +16,7 @@ import {
 } from '@shared/contracts/workbench'
 
 import { readWorkbenchRunEnvironment } from '../../../shared/workbenchRunEnvironment'
+import { readWorkbenchRuntimeSelection } from '../../../shared/workbenchToolchains'
 import { WorkbenchTerminalChannels } from '../../../shared/workbenchTerminal'
 import type { WorkbenchWindowManager } from '../../projects/WorkbenchWindowManager'
 import {
@@ -112,7 +113,8 @@ function parseStartRequest(input: unknown): Nullable<WorkbenchTerminalStartReque
   if (!hasStringFields(input, ['projectRoot'])) return null
   // 环境变量有一项不合规（名字不对、值不是字符串）就整份拒绝：悄悄丢掉一个变量，程序会带着错的配置跑起来。
   const env = readWorkbenchRunEnvironment(input['env'])
-  if (!env) return null
+  const runtime = readWorkbenchRuntimeSelection(input['runtime'])
+  if (!env || !runtime) return null
   if (input['initialCommand'] !== undefined && typeof input['initialCommand'] !== 'string')
     return null
   if (input['initialCommand'] !== undefined && input['initialProcess'] !== undefined) return null
@@ -130,6 +132,7 @@ function parseStartRequest(input: unknown): Nullable<WorkbenchTerminalStartReque
     ...optionalNumber(input, 'rows'),
   }
   if (initialProcess) request.initialProcess = initialProcess
+  if (runtime.node || runtime.python) request.runtime = runtime
   if (Object.keys(env).length > 0) request.env = env
   return request
 }

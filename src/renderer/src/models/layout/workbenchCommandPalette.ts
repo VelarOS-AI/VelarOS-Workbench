@@ -353,8 +353,7 @@ export function isWorkbenchPaletteCommandAvailable(
   }
 }
 
-export interface WorkbenchPaletteCommandItem {
-  id: WorkbenchPaletteCommandId
+export type WorkbenchPaletteCommandItem = {
   label: string
   /**
    * 英文名：界面是中文时也能敲英文找到（同 VS Code 的命令别名）；界面本来就是英文、两个名字一样时为 null。
@@ -362,7 +361,10 @@ export interface WorkbenchPaletteCommandItem {
   alias: Nullable<string>
   /** 右侧的快捷键提示；没有快捷键为 null。 */
   shortcut: Nullable<string>
-}
+} & (
+  | { id: WorkbenchPaletteCommandId; activate?: never }
+  | { id: `project-task:${string}`; activate: () => void }
+)
 
 export interface WorkbenchPaletteCommandMatch {
   command: WorkbenchPaletteCommandItem

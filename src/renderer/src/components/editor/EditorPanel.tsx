@@ -17,7 +17,10 @@ import { WarningCircleIcon } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type { WorkbenchRunSessionLaunchOptions } from '@renderer/models/commands/workbenchCommandLines'
 import type { PackageManagerCommand } from '@renderer/models/commands/workbenchPackageScriptCommand'
-import { inferWorkbenchPackageManagerForPackageJsonPath } from '@renderer/models/commands/workbenchPackageScriptCommand'
+import {
+  findWorkbenchNodePackageDirectory,
+  inferWorkbenchPackageManagerForPackageJsonPath,
+} from '@renderer/models/commands/workbenchPackageScriptCommand'
 import type { WorkbenchLanguageServiceWorkspaceEditRequest } from '@renderer/models/editor/workbenchCodeActions'
 import {
   buildWorkbenchDiagnosticProblemId,
@@ -448,10 +451,20 @@ export function EditorPanel({
         ? inferWorkbenchPackageManagerForPackageJsonPath(
             selectedFilePath,
             projectContextIndex.files,
-            packageManager
+            packageManager,
+            selectedFilePath === 'package.json' || selectedFilePath.endsWith('/package.json')
+              ? new Map([[selectedFilePath, editorContent]])
+              : undefined
           )
         : packageManager,
-    [packageManager, projectContextIndex.files, selectedFilePath]
+    [editorContent, packageManager, projectContextIndex.files, selectedFilePath]
+  )
+  const nodeProjectDirectory = useMemo(
+    () =>
+      selectedFilePath
+        ? findWorkbenchNodePackageDirectory(selectedFilePath, projectContextIndex.files)
+        : undefined,
+    [projectContextIndex.files, selectedFilePath]
   )
   const editorLineCount = useMemo(() => getWorkbenchEditorLineCount(editorContent), [editorContent])
   // 查找栏开着才交给编辑器；同一组值保持同一个对象，编辑器据此判断查找词或开关项有没有变。
@@ -1235,6 +1248,7 @@ export function EditorPanel({
                         projectContextIndex={projectContextIndex}
                         openTabs={allOpenTabs}
                         packageManager={selectedPackageManager}
+                        nodeProjectDirectory={nodeProjectDirectory}
                         workbenchTheme={workbenchTheme}
                         diagnostics={selectedFileDiagnostics}
                         externalRevision={externalRevision}

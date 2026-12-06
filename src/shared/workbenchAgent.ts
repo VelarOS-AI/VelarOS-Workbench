@@ -110,7 +110,7 @@ export const WorkbenchAgentMethodDescriptions: Record<AgentMethod, string> = {
   acquire:
     'Open a control scope only for JavaScript workflows that need to use one action result in another. Call release() in finally.',
   inspect:
-    'Read IDE state. Omit sections for editors, layout and focus. Use { sections: ["controls", "commands"] } for UI controls and commands.',
+    'Read IDE state. Omit sections for editors, layout and focus. Use sections ["controls", "commands"] for UI controls and commands, or ["jobs"] for console jobs and recent failed project runs.',
   invoke:
     'Enter control, execute one action, and automatically exit. Example: { action: "editor.open", args: { path: "src/main.ts" } }.',
   run: 'Enter control for a batch of steps and automatically exit. Consecutive edits or saves on distinct files may run together. Results are in input order.',
@@ -405,10 +405,13 @@ export const WorkbenchAgentActions = {
     ['window']
   ),
   'console.run': action(
-    'Start a command in the current project. Set view.show to open the Run console. Read the returned job with console.output before release().',
+    'Start a command or repeat a failed project run with its original target, working directory and environment. To verify a repair, save the edited files with editor.save first, pass the failed run reference from inspect({sections:["jobs"]}), then read console.output until running is false and check the exit code. Use view.show to open the Run console.',
     z.union([
       z.strictObject({ command: z.string().trim().min(1).max(4000) }),
       z.strictObject({ configurationId: id.describe('ID from runConfigurations.list.') }),
+      z.strictObject({
+        failedRun: agentRef.describe('Failed project run reference from inspect.'),
+      }),
     ]),
     z.strictObject({ job: agentRef }),
     ['apply'],
@@ -416,9 +419,31 @@ export const WorkbenchAgentActions = {
     ['window', 'external']
   ),
   'console.output': action(
-    'Read plain-text output and state of a Run console job from the current control scope.',
+    'Read output, exit status, project-relative failure locations and any test counts for a console job or a failed project run from inspect.',
     z.strictObject({ limit: pageSize.optional() }),
-    z.strictObject({ running: z.boolean(), lines: z.array(z.string()), truncated: z.boolean() }),
+    z.strictObject({
+      running: z.boolean(),
+      lines: z.array(z.string()),
+      truncated: z.boolean(),
+      exit: z
+        .strictObject({
+          code: z.number().int().nullable(),
+          interrupted: z.boolean(),
+          problems: z.array(
+            z.strictObject({
+              path: z.string(),
+              line: z.number().int().positive(),
+              column: z.number().int().positive(),
+              severity: z.enum(['error', 'warning', 'hint']),
+              message: z.string(),
+            })
+          ),
+          tests: z
+            .strictObject({ passed: z.number(), failed: z.number(), skipped: z.number() })
+            .optional(),
+        })
+        .optional(),
+    }),
     ['read'],
     ['job'],
     []

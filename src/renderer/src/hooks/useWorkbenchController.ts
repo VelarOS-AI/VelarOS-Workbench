@@ -44,6 +44,7 @@ import {
 import { useWorkbenchLanguageServiceInsights } from './useWorkbenchLanguageServiceInsights'
 import { useWorkbenchMutationController } from './useWorkbenchMutationController'
 import { useWorkbenchProjectIndexController } from './useWorkbenchProjectIndexController'
+import { useWorkbenchPythonToolchainRevision } from './useWorkbenchProjectRunSettings'
 import { useWorkbenchSearchController } from './useWorkbenchSearchController'
 import { useWorkbenchTreeController } from './useWorkbenchTreeController'
 
@@ -113,6 +114,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const command = useWorkbenchCommandController({
     activeProject: project,
     rootEntries: tree.rootEntries,
+    directories: tree.childrenByPath,
   })
   const commandState = command.state
   const commandActions = command.actions
@@ -347,12 +349,14 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
       projectContextFiles,
     ]
   )
+  const pythonToolchainRevision = useWorkbenchPythonToolchainRevision(project.rootPath)
+  const externalRevision = editor.externalRevision + pythonToolchainRevision
   const languageServiceInsights = useWorkbenchLanguageServiceInsights({
     projectRoot: project.rootPath,
     openTabs: editor.openTabs,
     selectedFilePath: editor.selectedFilePath,
     editorContent: editor.editorContent,
-    externalRevision: editor.externalRevision,
+    externalRevision,
   })
   const readSessionSnapshot = useMemoizedFn(
     (): WorkbenchProjectSessionSnapshot => ({
@@ -474,6 +478,13 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     void projectIndex.refreshProjectIndex()
   })
 
+  const restartRunSession = useMemoizedFn(
+    async (sessionId: string, failedOnly?: boolean): Promise<void> => {
+      if (await editor.saveAllOpenFiles())
+        await commandActions.run.restartRunSession(sessionId, failedOnly)
+    }
+  )
+
   const refreshLoadedDirectories = useMemoizedFn(async (): Promise<void> => {
     await tree.refreshLoadedDirectories()
   })
@@ -481,6 +492,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const reloadProjectFromDisk = useMemoizedFn(async (): Promise<void> => {
     editor.refreshOpenFilesFromDisk()
     await tree.refreshLoadedDirectories()
+    commandActions.command.refreshSuggestions()
     void projectIndex.refreshProjectIndex()
   })
 
@@ -534,7 +546,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     isSavingFile: editor.isSavingFile,
     autosaveFailures: editor.autosaveFailures,
     saveRevision: editor.saveRevision,
-    externalRevision: editor.externalRevision,
+    externalRevision,
     isMutatingTree: mutation.isMutatingTree,
     isSearchingEntries: search.isSearchingEntries,
     isIndexingProject: projectIndex.isIndexingProject,
@@ -636,7 +648,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     setActiveRunSessionId: commandActions.run.setActiveRunSessionId,
     launchRunSession: commandActions.run.launchRunSession,
     stopRunSession: commandActions.run.stopRunSession,
-    restartRunSession: commandActions.run.restartRunSession,
+    restartRunSession,
     closeRunSession: commandActions.run.closeRunSession,
   }
 }

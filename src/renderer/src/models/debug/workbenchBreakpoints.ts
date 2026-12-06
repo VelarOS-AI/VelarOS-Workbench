@@ -21,7 +21,8 @@ const MaxBreakpointsPerProject = 2_000
 /** 只留最近动过断点的这么多个项目，早先的丢掉：存储不会跟着打开过的项目一直长。 */
 const MaxProjects = 64
 const MaxPathLength = 1_000
-const DebuggableFilePattern = /\.(?:[cm]?[jt]s|[jt]sx)$/iu
+const DebuggableFilePattern =
+  /\.(?:[cm]?[jt]s|[jt]sx|pyw?|go|java|kt|cs|fs|vb|rs|c|cc|cpp|cxx|h|hh|hpp|hxx|ixx|cppm|dart|swift)$/iu
 const log = Log.tag('workbench-breakpoints')
 
 export interface WorkbenchProjectBreakpoints {
@@ -33,7 +34,7 @@ export interface WorkbenchProjectBreakpoints {
 
 type StoredBreakpoints = Record<string, WorkbenchProjectBreakpoints>
 
-/** 能下断点的文件：调试器只管 Node.js 上的 JavaScript / TypeScript。 */
+/** 能下断点的源文件。 */
 export function isWorkbenchDebuggableFilePath(path: LooseOptional<string>): boolean {
   return !!path && DebuggableFilePattern.test(path)
 }

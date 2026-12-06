@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { URI } from 'vscode-uri'
@@ -8,10 +9,15 @@ import { URI } from 'vscode-uri'
 import { Log, optionalWhen } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
+import type { WorkbenchLanguageServiceEditFormat } from '@shared/contracts/workbench'
 import {
   getWorkbenchLanguageServiceDocumentId,
   type WorkbenchLanguageServiceDescriptor,
 } from '@shared/workbenchLanguageServices'
+import {
+  resolveWorkbenchToolchain,
+  type WorkbenchPythonToolchain,
+} from '@shared/workbenchToolchains'
 
 import { workbenchMainText } from '../../i18n/workbenchMainMessages'
 import { isPathInsideRoot } from '../PathContainmentHelper'
@@ -148,6 +154,7 @@ export interface ExternalLspSymbolInformation {
   name: string
   kind: number
   location: ExternalLspLocation
+  containerName?: string
 }
 
 export interface ExternalLspSignatureHelp {
@@ -300,6 +307,44 @@ function isExistingPathInside(root: string, candidate: string): boolean {
   }
 }
 
+interface PythonLanguageConfiguration {
+  interpreter?: string
+  extraPaths?: string[]
+}
+
+function findPythonEnvironmentDirectory(start: string, workspaceRoot: string): string | undefined {
+  return ancestorDirectories(start, workspaceRoot).find((directory) =>
+    isExistingPathInside(workspaceRoot, join(directory, '.venv', 'pyvenv.cfg'))
+  )
+}
+
+function inferPythonEnvironmentPaths(directory: string, workspaceRoot: string): string[] {
+  const environment = join(directory, '.venv')
+  const candidates =
+    process.platform === 'win32'
+      ? [join(environment, 'Lib', 'site-packages')]
+      : ['lib', 'lib64'].flatMap((lib) => {
+          const parent = join(environment, lib)
+          if (!isExistingPathInside(workspaceRoot, parent)) return []
+          try {
+            return readdirSync(parent)
+              .filter((entry) => /^python\d+(?:\.\d+)?$/u.test(entry))
+              .map((entry) => join(parent, entry, 'site-packages'))
+          } catch {
+            return []
+          }
+        })
+  return [
+    ...new Set(
+      candidates
+        .filter(
+          (candidate) => isDirectory(candidate) && isExistingPathInside(workspaceRoot, candidate)
+        )
+        .map(canonicalPath)
+    ),
+  ]
+}
+
 function ancestorDirectories(start: string, boundary?: string): string[] {
   const first = canonicalPath(start)
   const limit = boundary ? canonicalPath(boundary) : null
@@ -319,6 +364,13 @@ function ancestorDirectories(start: string, boundary?: string): string[] {
 
 function objectValue(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
+}
+
+function validLspPosition(value: unknown): value is LspPosition {
+  const position = objectValue(value)
+  return [position?.['line'], position?.['character']].every(
+    (part) => typeof part === 'number' && Number.isSafeInteger(part) && part >= 0
+  )
 }
 
 function valueAtPath(value: unknown, path: readonly string[]): unknown {
@@ -511,7 +563,8 @@ function hasProjectRootMarker(
 export function resolveExternalLspRuntimeRoot(
   workspaceRoot: string,
   documentPath: string,
-  descriptor: WorkbenchLanguageServiceDescriptor
+  descriptor: WorkbenchLanguageServiceDescriptor,
+  scopedRoot?: string
 ): string {
   const boundary = canonicalPath(workspaceRoot)
   const absoluteDocumentPath = canonicalPath(documentPath)
@@ -522,11 +575,14 @@ export function resolveExternalLspRuntimeRoot(
     absoluteDocumentPath === boundary || isDirectory(absoluteDocumentPath)
       ? absoluteDocumentPath
       : dirname(absoluteDocumentPath)
-  for (const directory of ancestorDirectories(start, boundary)) {
+  const scope = scopedRoot ? canonicalPath(scopedRoot) : boundary
+  const stop =
+    isPathInsideRoot(boundary, scope) && isPathInsideRoot(scope, start) ? scope : boundary
+  for (const directory of ancestorDirectories(start, stop)) {
     if (hasProjectRootMarker(directory, boundary, descriptor)) return directory
     if (hasLocalProjectToolchain(directory, descriptor, boundary)) return directory
   }
-  return boundary
+  return stop
 }
 
 /**
@@ -562,6 +618,42 @@ export function externalLspRuntimeFingerprint(
     electronRunAsNode: launch.electronRunAsNode,
     identities,
   })
+}
+
+function clangdBuildDirectory(runtimeRoot: string, workspaceRoot: string): string | undefined {
+  if (
+    ['compile_commands.json', 'compile_flags.txt', '.clangd'].some((file) =>
+      existsSync(join(runtimeRoot, file))
+    )
+  )
+    return undefined
+
+  const databases = new Set<string>()
+  function add(directory: string): void {
+    const database = join(directory, 'compile_commands.json')
+    if (
+      existsSync(database) &&
+      isExistingPathInside(workspaceRoot, directory) &&
+      isExistingPathInside(workspaceRoot, database)
+    )
+      databases.add(canonicalPath(directory))
+  }
+
+  // CMake presets commonly put the compilation database one level below these directories.
+  for (const directory of [join(runtimeRoot, 'build'), join(runtimeRoot, 'out', 'build')]) {
+    if (!isDirectory(directory) || !isExistingPathInside(workspaceRoot, directory)) continue
+    add(directory)
+    try {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (entry.isDirectory()) add(join(directory, entry.name))
+        if (databases.size > 1) return undefined
+      }
+    } catch {
+      // A build can remove or replace the directory while clangd starts.
+      continue
+    }
+  }
+  return databases.values().next().value
 }
 
 function launchFor(
@@ -617,9 +709,14 @@ function launchFor(
   const command =
     commands.find((candidate) => executableExists(candidate, pathValue)) ?? commands[0] ?? ''
   const executable = executablePath(runtimeRoot, command, workspaceRoot)
+  const args = descriptor.args ?? []
+  const buildDirectory =
+    descriptor.id === 'c-cpp' && !args.some((arg) => arg.startsWith('--compile-commands-dir'))
+      ? clangdBuildDirectory(runtimeRoot, workspaceRoot ?? runtimeRoot)
+      : undefined
   return {
     command: resolvedExecutablePath(executable.command, pathValue),
-    args: descriptor.args ?? [],
+    args: buildDirectory ? [...args, `--compile-commands-dir=${buildDirectory}`] : args,
     electronRunAsNode: false,
     unavailableMessage: optionalWhen(
       executable.rejectedProjectPath,
@@ -645,6 +742,8 @@ export class ExternalLspClient {
   private readonly diagnosticWaiters = new Map<string, DiagnosticWaiter[]>()
   private readonly dirtyDiagnostics = new Set<string>()
   private hasCompletedAnalysis = false
+  private workspaceSymbolsReady = false
+  private rustWorkspaceReady = Promise.withResolvers<void>()
   private serverCapabilities: Record<string, unknown> = {}
   private readonly fileOperationRegistrations = new Map<
     string,
@@ -667,7 +766,8 @@ export class ExternalLspClient {
     private readonly descriptor: WorkbenchLanguageServiceDescriptor,
     private readonly requestTimeoutMs = DefaultRequestTimeoutMs,
     private readonly workspaceRoot?: string,
-    private readonly onAwaitResponse?: (phase?: 'startup') => void
+    private readonly onAwaitResponse?: (phase?: 'startup') => void,
+    private readonly pythonConfiguration?: PythonLanguageConfiguration
   ) {}
 
   public accepts(path: string): boolean {
@@ -1006,6 +1106,77 @@ export class ExternalLspClient {
       : []
   }
 
+  public async workspaceSymbols(
+    query: string,
+    anchorPath: string,
+    anchorContent: string,
+    signal?: AbortSignal
+  ): Promise<ExternalLspSymbolInformation[]> {
+    signal?.throwIfAborted()
+    await this.initialize()
+    const provider = this.serverCapabilities['workspaceSymbolProvider']
+    if (provider !== true && !objectValue(provider)) return []
+    // Pyright 要等工作区设置加载，Vue 要加载虚拟 TypeScript 文档，冷启动才有符号可查。
+    if (
+      !this.workspaceSymbolsReady &&
+      (this.descriptor.runtime === 'python-language-server' ||
+        this.descriptor.initializationTypeScriptSdk)
+    ) {
+      const document = await this.synchronize(anchorPath, anchorContent)
+      await this.request(
+        'textDocument/documentSymbol',
+        { textDocument: { uri: document.uri } },
+        signal
+      )
+      this.workspaceSymbolsReady = true
+    }
+    let result = await this.request('workspace/symbol', { query }, signal)
+    if (
+      this.descriptor.id === 'rust' &&
+      !this.workspaceSymbolsReady &&
+      Array.isArray(result) &&
+      !result.length
+    ) {
+      // rust-analyzer can answer symbol queries before its first workspace scan completes.
+      const timeout = new AbortController()
+      const waitSignal = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal
+      try {
+        await Promise.race([
+          this.rustWorkspaceReady.promise,
+          delay(8_000, undefined, { signal: waitSignal, ref: false }),
+        ])
+      } finally {
+        timeout.abort()
+      }
+      result = await this.request('workspace/symbol', { query }, signal)
+    }
+    if (!Array.isArray(result)) return []
+    return result.slice(0, 100).flatMap((value: unknown) => {
+      const symbol = objectValue(value)
+      const location = objectValue(symbol?.['location'])
+      const range = objectValue(location?.['range'])
+      const start = objectValue(range?.['start'])
+      const end = objectValue(range?.['end'])
+      if (
+        typeof symbol?.['name'] !== 'string' ||
+        typeof symbol['kind'] !== 'number' ||
+        typeof location?.['uri'] !== 'string' ||
+        !validLspPosition(start) ||
+        !validLspPosition(end)
+      )
+        return []
+      return [
+        {
+          name: symbol['name'],
+          kind: symbol['kind'],
+          location: { uri: location['uri'], range: { start, end } },
+          containerName:
+            typeof symbol['containerName'] === 'string' ? symbol['containerName'] : undefined,
+        },
+      ]
+    })
+  }
+
   public async signatureHelp(
     path: string,
     content: string,
@@ -1094,11 +1265,19 @@ export class ExternalLspClient {
     return Array.isArray(result) ? (result as ExternalLspCodeAction[]) : []
   }
 
-  public async format(path: string, content: string): Promise<ExternalLspTextEdit[]> {
+  public async format(
+    path: string,
+    content: string,
+    format?: WorkbenchLanguageServiceEditFormat
+  ): Promise<ExternalLspTextEdit[]> {
     const document = await this.synchronize(path, content)
     const result = await this.request('textDocument/formatting', {
       textDocument: { uri: document.uri },
-      options: { tabSize: 2, insertSpaces: true, insertFinalNewline: true },
+      options: {
+        tabSize: format?.tabSize ?? 2,
+        insertSpaces: format?.insertSpaces ?? true,
+        insertFinalNewline: true,
+      },
     })
     return Array.isArray(result) ? (result as ExternalLspTextEdit[]) : []
   }
@@ -1313,10 +1492,13 @@ export class ExternalLspClient {
       workspaceFolders: [this.workspaceFolder()],
       initializationOptions: this.initializationOptions(),
       capabilities: {
+        ...(this.descriptor.id === 'rust' && { experimental: { serverStatusNotification: true } }),
         // 声明什么就实现什么：既然 params 里传了 workspaceFolders，能力节就必须对齐，
         // 对应的 workspace/workspaceFolders 请求由 handleServerRequest 回复。
         workspace: {
           workspaceFolders: true,
+          symbol: {},
+          ...(this.pythonConfiguration && { configuration: true }),
           diagnostics: { refreshSupport: false },
           workspaceEdit: { documentChanges: true },
           fileOperations: { dynamicRegistration: true, willRename: true, willDelete: true },
@@ -1458,7 +1640,8 @@ export class ExternalLspClient {
       signal?.addEventListener('abort', onAbort, { once: true })
       try {
         this.send({ jsonrpc: '2.0', id, method, params })
-        if (method.startsWith('textDocument/')) this.onAwaitResponse?.()
+        if (method.startsWith('textDocument/') || method === 'workspace/symbol')
+          this.onAwaitResponse?.()
       } catch (error) {
         const pending = this.pending.get(id)
         if (pending) clearTimeout(pending.timeout)
@@ -1661,9 +1844,18 @@ export class ExternalLspClient {
   private serverRequestResult(method: string, params: unknown): Nullable<{ result: unknown }> {
     switch (method) {
       case 'workspace/configuration': {
-        // 宿主没有按 scope 的配置可给，逐项回 null 表示"用服务器默认值"。
         const items = objectValue(params)?.['items']
-        return { result: (Array.isArray(items) ? items : []).map(() => null) }
+        return {
+          result: (Array.isArray(items) ? items : []).map((item) => {
+            const section = objectValue(item)?.['section']
+            if (section !== 'python' || !this.pythonConfiguration) return null
+            const { interpreter, extraPaths } = this.pythonConfiguration
+            return {
+              ...(interpreter && { pythonPath: interpreter }),
+              ...(extraPaths && { analysis: { extraPaths, autoSearchPaths: true } }),
+            }
+          }),
+        }
       }
       case 'workspace/workspaceFolders':
         return { result: [this.workspaceFolder()] }
@@ -1705,6 +1897,13 @@ export class ExternalLspClient {
   }
 
   private handleNotification(method: string, rawParams: unknown): void {
+    if (method === 'experimental/serverStatus' && this.descriptor.id === 'rust') {
+      if (objectValue(rawParams)?.['quiescent'] === true) {
+        this.workspaceSymbolsReady = true
+        this.rustWorkspaceReady.resolve()
+      }
+      return
+    }
     if (method !== 'textDocument/publishDiagnostics') return
     const params = objectValue(rawParams)
     const receivedUri = typeof params?.['uri'] === 'string' ? params['uri'] : null
@@ -1745,6 +1944,9 @@ export class ExternalLspClient {
     this.initialized = false
     this.changesDuringStartup.clear()
     this.serverCapabilities = {}
+    this.workspaceSymbolsReady = false
+    this.rustWorkspaceReady.resolve()
+    this.rustWorkspaceReady = Promise.withResolvers<void>()
     this.fileOperationRegistrations.clear()
     this.documents.clear()
     this.diagnostics.clear()
@@ -1822,6 +2024,7 @@ export class ExternalLspManager {
     }
   >()
   private readonly clientOwners = new Map<string, Set<string>>()
+  private readonly pythonToolchains = new Map<string, readonly WorkbenchPythonToolchain[]>()
   private readonly workspaceGenerations = new Map<string, number>()
   private readonly workspaceInvalidations = new Map<string, Promise<void>>()
   private disposed = false
@@ -1830,7 +2033,8 @@ export class ExternalLspManager {
   public async client(
     workspaceRoot: string,
     descriptor: WorkbenchLanguageServiceDescriptor,
-    documentPath = workspaceRoot
+    documentPath = workspaceRoot,
+    pythonToolchains?: readonly WorkbenchPythonToolchain[]
   ): Promise<ExternalLspClient> {
     const boundary = canonicalPath(workspaceRoot)
     if (this.disposed) throw new AppError('INVARIANT', workbenchMainText('language.managerClosed'))
@@ -1838,12 +2042,31 @@ export class ExternalLspManager {
     await this.waitForWorkspaceInvalidation(boundary)
     this.assertClientRequestActive(boundary, generation)
     const canonicalDocumentPath = canonicalPath(documentPath)
-    const runtimeRoot = resolveExternalLspRuntimeRoot(boundary, canonicalDocumentPath, descriptor)
+    if (descriptor.runtime === 'python-language-server' && pythonToolchains !== undefined)
+      this.pythonToolchains.set(boundary, pythonToolchains)
+    const { runtimeRoot, pythonPath, environmentDirectory } = this.runtimeContext(
+      boundary,
+      canonicalDocumentPath,
+      descriptor
+    )
     const key = JSON.stringify([boundary, runtimeRoot, descriptor.id])
     const ownerKey = JSON.stringify([boundary, descriptor.id, canonicalDocumentPath])
     await this.reconcileOwnership(boundary)
     this.assertClientRequestActive(boundary, generation)
-    const fingerprint = externalLspRuntimeFingerprint(runtimeRoot, descriptor, boundary)
+    const extraPaths = environmentDirectory
+      ? inferPythonEnvironmentPaths(environmentDirectory, boundary)
+      : []
+    const pythonConfiguration = pythonPath
+      ? { interpreter: pythonPath }
+      : extraPaths.length
+        ? { extraPaths }
+        : undefined
+    const fingerprint = this.clientFingerprint(
+      runtimeRoot,
+      descriptor,
+      boundary,
+      pythonConfiguration
+    )
     const current = this.clients.get(key)
     if (current?.fingerprint === fingerprint) {
       await this.claimDocument(ownerKey, key, boundary, canonicalDocumentPath, descriptor)
@@ -1855,6 +2078,10 @@ export class ExternalLspManager {
     if (activeRefresh) {
       const client = await activeRefresh.promise
       this.assertClientRequestActive(boundary, generation)
+      if (this.clients.get(key)?.fingerprint !== fingerprint) {
+        if (this.refreshes.get(key) === activeRefresh) this.refreshes.delete(key)
+        return this.client(workspaceRoot, descriptor, documentPath)
+      }
       await this.claimDocument(ownerKey, key, boundary, canonicalDocumentPath, descriptor)
       this.assertClientRequestActive(boundary, generation)
       return client
@@ -1872,11 +2099,12 @@ export class ExternalLspManager {
         descriptor,
         DefaultRequestTimeoutMs,
         boundary,
-        this.onAwaitResponse
+        this.onAwaitResponse,
+        pythonConfiguration
       )
       this.clients.set(key, {
         client,
-        fingerprint: externalLspRuntimeFingerprint(runtimeRoot, descriptor, boundary),
+        fingerprint,
         workspaceRoot: boundary,
         runtimeRoot,
         descriptor,
@@ -1893,6 +2121,63 @@ export class ExternalLspManager {
     } finally {
       if (this.refreshes.get(key)?.promise === refresh) this.refreshes.delete(key)
     }
+  }
+
+  public documentRuntimeRoot(
+    workspaceRoot: string,
+    documentPath: string,
+    descriptor: WorkbenchLanguageServiceDescriptor,
+    pythonToolchains?: readonly WorkbenchPythonToolchain[]
+  ): string {
+    return this.runtimeContext(
+      canonicalPath(workspaceRoot),
+      canonicalPath(documentPath),
+      descriptor,
+      pythonToolchains
+    ).runtimeRoot
+  }
+
+  private runtimeContext(
+    boundary: string,
+    documentPath: string,
+    descriptor: WorkbenchLanguageServiceDescriptor,
+    pythonToolchains = this.pythonToolchains.get(boundary) ?? []
+  ): { runtimeRoot: string; pythonPath?: string; environmentDirectory?: string } {
+    if (descriptor.runtime !== 'python-language-server') {
+      return { runtimeRoot: resolveExternalLspRuntimeRoot(boundary, documentPath, descriptor) }
+    }
+    const documentDirectory = dirname(documentPath)
+    const scope = pythonToolchains
+      .filter(({ directory }) => isPathInsideRoot(resolve(boundary, directory), documentDirectory))
+      .sort((left, right) => right.directory.length - left.directory.length)[0]
+    const selection = scope ? resolveWorkbenchToolchain([scope], scope.directory).python : undefined
+    const interpreter = selection ? resolve(boundary, selection) : undefined
+    const pythonPath =
+      interpreter && statSync(interpreter, { throwIfNoEntry: false })?.isFile()
+        ? interpreter
+        : undefined
+    const environmentDirectory = pythonPath
+      ? undefined
+      : findPythonEnvironmentDirectory(documentDirectory, boundary)
+    const runtimeRoot = resolveExternalLspRuntimeRoot(
+      boundary,
+      documentPath,
+      descriptor,
+      scope ? resolve(boundary, scope.directory) : environmentDirectory
+    )
+    return { runtimeRoot, pythonPath, environmentDirectory }
+  }
+
+  private clientFingerprint(
+    runtimeRoot: string,
+    descriptor: WorkbenchLanguageServiceDescriptor,
+    boundary: string,
+    pythonConfiguration?: PythonLanguageConfiguration
+  ): string {
+    const fingerprint = externalLspRuntimeFingerprint(runtimeRoot, descriptor, boundary)
+    if (!pythonConfiguration) return fingerprint
+    const { interpreter, extraPaths } = pythonConfiguration
+    return JSON.stringify([fingerprint, interpreter ? fileIdentity(interpreter) : extraPaths])
   }
 
   public async filesChanged(workspaceRoot: string, paths: readonly string[]): Promise<void> {
@@ -1959,6 +2244,7 @@ export class ExternalLspManager {
     const activeInvalidation = this.workspaceInvalidations.get(boundary)
     if (activeInvalidation) return activeInvalidation
     this.workspaceGenerations.set(boundary, this.workspaceGeneration(boundary) + 1)
+    this.pythonToolchains.delete(boundary)
     const invalidation = this.invalidateWorkspace(boundary).finally(() => {
       if (this.workspaceInvalidations.get(boundary) === invalidation)
         this.workspaceInvalidations.delete(boundary)
@@ -1999,6 +2285,7 @@ export class ExternalLspManager {
     this.clients.clear()
     this.documentOwners.clear()
     this.clientOwners.clear()
+    this.pythonToolchains.clear()
     const results = await Promise.allSettled(clients.map((client) => client.dispose()))
     try {
       // client 失败也必须收束显式注入的整组；不为组关闭重新发一张 15 秒预算。
@@ -2041,7 +2328,7 @@ export class ExternalLspManager {
       )
         continue
       if (
-        resolveExternalLspRuntimeRoot(boundary, canonicalDocumentPath, managed.descriptor) !==
+        this.documentRuntimeRoot(boundary, canonicalDocumentPath, managed.descriptor) !==
         managed.runtimeRoot
       )
         continue
@@ -2087,7 +2374,7 @@ export class ExternalLspManager {
       if (owner.workspaceRoot !== workspaceRoot) continue
       let expectedClientKey: string | null = null
       try {
-        const runtimeRoot = resolveExternalLspRuntimeRoot(
+        const runtimeRoot = this.documentRuntimeRoot(
           workspaceRoot,
           owner.documentPath,
           owner.descriptor

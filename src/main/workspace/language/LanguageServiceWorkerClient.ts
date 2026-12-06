@@ -18,6 +18,7 @@ import {
   type WorkbenchLanguageServiceProjectDiagnosticsRequest,
   type WorkbenchLanguageServiceRenameRequest,
   type WorkbenchLanguageServiceRequest,
+  type WorkbenchLanguageServiceWorkspaceSymbolsRequest,
 } from '@shared/contracts/workbench'
 import {
   getWorkbenchPathExtension,
@@ -407,6 +408,17 @@ export class WorkbenchLanguageServiceWorkerClient {
 
   public getDocumentSymbols(request: WorkbenchLanguageServiceRequest) {
     return this.call('getDocumentSymbols', request)
+  }
+
+  public getWorkspaceSymbols(
+    request: WorkbenchLanguageServiceWorkspaceSymbolsRequest,
+    options: WorkbenchLanguageServiceSupersedeScope = {}
+  ) {
+    return this.call(
+      'getWorkspaceSymbols',
+      request,
+      JSON.stringify([options.scope, request.projectRoot, 'getWorkspaceSymbols'])
+    )
   }
 
   public getDocumentHighlights(

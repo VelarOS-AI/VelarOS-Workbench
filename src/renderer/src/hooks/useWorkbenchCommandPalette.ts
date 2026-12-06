@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
 import { isEmpty, Log } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
@@ -31,6 +31,7 @@ import { getWorkbenchLanguageServiceFormat } from '../models/editor/workbenchLan
 import {
   type WorkbenchPaletteCommandContext,
   type WorkbenchPaletteCommandId,
+  type WorkbenchPaletteCommandItem,
   WorkbenchPaletteDebugActions,
   type WorkbenchPaletteLanguageService,
 } from '../models/layout/workbenchCommandPalette'
@@ -56,6 +57,7 @@ export type WorkbenchPalettePageCommandId = Exclude<
 export interface WorkbenchCommandPaletteController {
   /** 判断命令此刻能不能跑要看的页面状态（见 isWorkbenchPaletteCommandAvailable）；不能跑的不列出来。 */
   context: WorkbenchPaletteCommandContext
+  projectTaskItems: readonly WorkbenchPaletteCommandItem[]
   run: (id: WorkbenchPalettePageCommandId) => void
 }
 
@@ -71,6 +73,7 @@ interface UseWorkbenchCommandPaletteOptions {
     | 'editorLayout'
     | 'openTabs'
     | 'rerunLastCommand'
+    | 'runConfigurations'
     | 'revealEntryPath'
     | 'saveAllOpenFiles'
     | 'saveSelectedFile'
@@ -96,6 +99,8 @@ interface UseWorkbenchCommandPaletteOptions {
   openSettings: () => void
   /** 打开「编辑运行配置」对话框。 */
   editRunConfigurations: () => void
+  /** 同文件树和编辑器的运行操作一样，先保存当前项目的打开文件。 */
+  launchProjectTask: ReturnType<typeof useWorkbenchController>['launchRunSession']
   /** 此刻有没有在调试、是不是停着。 */
   debugStatus: WorkbenchDebugStatus
   /** ▶ 指着的运行配置是一个 Node 程序，能调试。 */
@@ -143,6 +148,7 @@ export function useWorkbenchCommandPalette({
   navigateForward,
   openSettings,
   editRunConfigurations,
+  launchProjectTask,
   debugStatus,
   canDebugConfiguration,
   debugConfiguration,
@@ -398,5 +404,23 @@ export function useWorkbenchCommandPalette({
     }
   }
 
-  return { context, run }
+  const projectTaskItems = useMemo(
+    () =>
+      workbench.runConfigurations
+        .filter(({ source }) => source !== 'history')
+        .map((task): WorkbenchPaletteCommandItem => {
+          const directory = task.launch?.cwd
+          const packageScript =
+            task.source === 'package.json' || task.source.endsWith('/package.json')
+          return {
+            id: `project-task:${task.id}`,
+            label: packageScript && directory ? `${task.label} · ${directory}` : task.label,
+            alias: task.label === task.command ? null : task.command,
+            shortcut: null,
+            activate: () => void launchProjectTask(task.command, task.label, task.launch),
+          }
+        }),
+    [launchProjectTask, workbench.runConfigurations]
+  )
+  return { context, projectTaskItems, run }
 }

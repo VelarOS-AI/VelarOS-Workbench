@@ -176,6 +176,8 @@ const languageBridge: WorkbenchLanguageBridge = {
   getFormat: (request) => ipcRenderer.invoke(WorkbenchLanguageChannels.format, request),
   getDocumentSymbols: (request) =>
     ipcRenderer.invoke(WorkbenchLanguageChannels.documentSymbols, request),
+  getWorkspaceSymbols: (request) =>
+    ipcRenderer.invoke(WorkbenchLanguageChannels.workspaceSymbols, request),
   getDocumentHighlights: (request) =>
     ipcRenderer.invoke(WorkbenchLanguageChannels.documentHighlights, request),
   getInlayHints: (request) => ipcRenderer.invoke(WorkbenchLanguageChannels.inlayHints, request),

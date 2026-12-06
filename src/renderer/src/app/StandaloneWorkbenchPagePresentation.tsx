@@ -97,6 +97,9 @@ const LazyWorkbenchRunConfigurationsDialog = lazyWithPreload(
     (await import('../components/WorkbenchRunConfigurationsDialog'))
       .WorkbenchRunConfigurationsDialog
 )
+const LazyWorkbenchToolchainsDialog = lazyWithPreload(
+  async () => (await import('../components/WorkbenchToolchainsDialog')).WorkbenchToolchainsDialog
+)
 // 底部的调试面板：起了调试才预先加载（程序停下时面板已经在了），不进工作区外壳包。
 const LazyWorkbenchDebugPanel = lazyWithPreload(
   async () => (await import('../components/WorkbenchDebugPanel')).WorkbenchDebugPanel
@@ -1048,6 +1051,7 @@ export function StandaloneWorkbenchPagePresentation({
                   }}
                   workbenchEditor={{ openTabs: workbench.openTabs }}
                   workbenchCommand={{ commandResult: workbench.commandResult }}
+                  runSessions={workbench.runSessions}
                   languageServiceInsights={workbench.languageServiceInsights}
                   // 点一条问题：以预览标签打开，双击留下成普通标签（与 VS Code 的问题面板一样）。
                   onGoToLocation={(path, line, column, intent) =>
@@ -1068,7 +1072,7 @@ export function StandaloneWorkbenchPagePresentation({
                 workbench.setActiveRunSessionId(sessionId)
               }}
               onCloseRunSession={workbench.closeRunSession}
-              onRestartRunSession={(sessionId) => void workbench.restartRunSession(sessionId)}
+              onRestartRunSession={workbench.restartRunSession}
               onStopRunSession={(sessionId) => void workbench.stopRunSession(sessionId)}
               onOpenConsoleLink={editorNavigation.debug.openTab}
               onResolveTerminalFileLinks={resolveTerminalFileLinks}
@@ -1128,15 +1132,27 @@ export function StandaloneWorkbenchPagePresentation({
             onResolve={workbench.resolveReferenceConfirmation}
           />
         )}
+        {dialogs.toolchainsOpen && (
+          <Suspense fallback={null}>
+            <LazyWorkbenchToolchainsDialog
+              key={workbench.activeProject.id}
+              toolchains={dialogs.toolchains}
+              initialDirectory={dialogs.toolchainDirectory}
+              onOpenChange={dialogs.setToolchainsOpen}
+              onSave={dialogs.saveToolchains}
+            />
+          </Suspense>
+        )}
         {runConfigurationsMounted && (
           <Suspense fallback={null}>
             <LazyWorkbenchRunConfigurationsDialog
+              key={workbench.activeProject.id}
               open={dialogs.runConfigurationsOpen}
               configurations={model.namedRunConfigurations.configurations}
               initialConfigurationId={model.topRunControl.activeConfiguration?.id}
               agentConfigurationId={dialogs.agentRunConfigurationId}
               onOpenChange={dialogs.setRunConfigurationsOpen}
-              onSave={model.namedRunConfigurations.saveConfigurations}
+              onSave={model.namedRunConfigurations.saveDialogConfigurations}
             />
           </Suspense>
         )}

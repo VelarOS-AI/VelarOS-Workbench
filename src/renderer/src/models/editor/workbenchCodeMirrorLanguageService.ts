@@ -13,7 +13,9 @@ import {
   resolveBuiltinWorkbenchLanguageService,
   type WorkbenchLanguageServiceDescriptor,
 } from '@shared/workbenchLanguageServices'
+import { readWorkbenchPythonToolchains } from '@shared/workbenchToolchains'
 
+import { readWorkbenchProjectRunSettings } from '../workbenchPreferences'
 import type { WorkbenchOpenEditorTab } from '../../types/workbenchTypes'
 
 export function resolveWorkbenchBuiltinLanguageServiceRuntime(
@@ -57,14 +59,9 @@ export function usesWorkbenchExternalSemanticLanguageService(path: Nullable<stri
 }
 
 export function usesWorkbenchBuiltinLanguageService(path: Nullable<string>): boolean {
-  const runtime = resolveWorkbenchBuiltinLanguageServiceRuntime(path)
   return (
-    runtime === 'typescript-language-service' ||
-    runtime === 'html-language-service' ||
-    runtime === 'css-language-service' ||
-    runtime === 'markdown-language-service' ||
-    runtime === 'python-language-server' ||
-    runtime === 'lsp-server'
+    resolveWorkbenchBuiltinLanguageServiceRuntime(path) !== null ||
+    /\.(?:ba)?sh$/iu.test(path ?? '')
   )
 }
 
@@ -103,7 +100,14 @@ export function buildWorkbenchLanguageServiceRequestBase({
   format?: WorkbenchLanguageServiceEditFormat
 }): Pick<
   WorkbenchLanguageServicePositionRequest,
-  'projectRoot' | 'path' | 'language' | 'content' | 'diskModifiedAt' | 'openFiles' | 'format'
+  | 'projectRoot'
+  | 'path'
+  | 'language'
+  | 'content'
+  | 'diskModifiedAt'
+  | 'openFiles'
+  | 'format'
+  | 'pythonToolchains'
 > {
   const matchingTab = openTabs.find((tab) => tab.path === path)
   return {
@@ -117,6 +121,11 @@ export function buildWorkbenchLanguageServiceRequestBase({
         : undefined,
     openFiles: buildWorkbenchLanguageServiceOpenFiles(openTabs),
     format,
+    ...(resolveWorkbenchBuiltinLanguageServiceRuntime(path) === 'python-language-server' && {
+      pythonToolchains: readWorkbenchPythonToolchains(
+        readWorkbenchProjectRunSettings(projectRoot).toolchains
+      ),
+    }),
   }
 }
 

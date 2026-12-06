@@ -17,6 +17,7 @@ import {
   type WorkbenchWebSearchEngine,
   WorkbenchWebSearchEngines,
 } from '@shared/workbenchConversation'
+import { readWorkbenchToolchains, type WorkbenchToolchain } from '@shared/workbenchToolchains'
 
 import { createLocalStorageJsonStore, type StorageLike } from '../support/localStorageJsonStore'
 
@@ -151,6 +152,7 @@ export interface WorkbenchProjectRunSettings {
   configurationId: string
   /** 选择程序生成项时保存真实目标；旧的字符串项仍是用户 shell 原文。 */
   launch?: WorkbenchRunSessionLaunchOptions
+  toolchains?: WorkbenchToolchain[]
 }
 
 export const DEFAULT_WORKBENCH_PROJECT_RUN_SETTINGS: WorkbenchProjectRunSettings = {
@@ -510,6 +512,8 @@ export function normalizeWorkbenchProjectRunSettings(
     configurationId: isString(settings?.configurationId) ? settings.configurationId.trim() : '',
   }
   if (command && launch) normalized.launch = launch
+  const toolchains = readWorkbenchToolchains(settings?.toolchains)
+  if (toolchains.length) normalized.toolchains = toolchains
   return normalized
 }
 

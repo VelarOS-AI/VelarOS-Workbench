@@ -60,6 +60,16 @@ const names = (query: string): string[] =>
   )
 
 void describe('go to symbol in file', () => {
+  void test('@@ selects workspace symbols without changing the file outline mode', () => {
+    assert.deepEqual(parseWorkbenchQuickOpenQuery(' @@ sharedAnchor '), {
+      mode: 'workspace-symbols',
+      text: 'sharedAnchor',
+      line: null,
+      column: null,
+    })
+    assert.equal(parseWorkbenchQuickOpenQuery('@sharedAnchor').mode, 'symbols')
+  })
+
   void test('@ switches Quick Open to the symbols of the current file', () => {
     assert.deepEqual(parseWorkbenchQuickOpenQuery('@'), {
       mode: 'symbols',

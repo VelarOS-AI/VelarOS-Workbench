@@ -3,6 +3,7 @@
  * 页面装上「怎么起」，终端事件那一层报「结束了」，编辑区里的功能（测试的 ▶）订阅。这样运行卡的状态不必一层层
  * 作为属性传进编辑器组件。
  */
+import type { WorkbenchTerminalRunResult } from '@shared/contracts/workbench'
 import type { WorkbenchRunSessionLaunchOptions } from './workbenchCommandLines'
 
 /** 起一张运行卡；返回会话 id，没起成（没有项目、启动失败，已提示用户）返回 null。 */
@@ -17,11 +18,14 @@ export interface WorkbenchRunSessionExit {
   exitCode: Nullable<number>
   /** 被信号结束（用户点了停止、关了卡）：进程自己没有给出结论。 */
   interrupted: boolean
+  runResult?: WorkbenchTerminalRunResult
 }
 
 let launcher: Nullable<WorkbenchRunSessionLauncher> = null
 const exitListeners = new Set<(exit: WorkbenchRunSessionExit) => void>()
 const restartListeners = new Set<(previousSessionId: string, nextSessionId: string) => void>()
+const recentExits = new Map<string, WorkbenchRunSessionExit>()
+const MaxRecentExits = 64
 
 /** 页面装上起运行卡的办法；卸载时传 null。 */
 export function installWorkbenchRunSessionLauncher(
@@ -40,7 +44,17 @@ export async function launchWorkbenchRunSession(
 
 /** 终端会话收口了（进程退出）：报给关心它的人。 */
 export function publishWorkbenchRunSessionExit(exit: WorkbenchRunSessionExit): void {
+  // A short command can exit before its start response reaches the caller.
+  recentExits.set(exit.sessionId, exit)
+  const oldest = recentExits.keys().next().value
+  if (recentExits.size > MaxRecentExits && oldest !== undefined) recentExits.delete(oldest)
   for (const listener of [...exitListeners]) listener(exit)
+}
+
+export function readWorkbenchRunSessionExit(
+  sessionId: string
+): WorkbenchRunSessionExit | undefined {
+  return recentExits.get(sessionId)
 }
 
 export function onWorkbenchRunSessionExit(

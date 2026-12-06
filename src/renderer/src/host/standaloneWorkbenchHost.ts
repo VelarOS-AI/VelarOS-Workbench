@@ -230,6 +230,8 @@ const standaloneWorkbenchHost: WorkbenchHost = {
         toHostResult(await window.velarosWorkbenchLanguage.getFormat(request)),
       getWorkbenchLanguageServiceDocumentSymbols: async (request) =>
         toHostResult(await window.velarosWorkbenchLanguage.getDocumentSymbols(request)),
+      getWorkbenchLanguageServiceWorkspaceSymbols: async (request) =>
+        toHostResult(await window.velarosWorkbenchLanguage.getWorkspaceSymbols(request)),
       getWorkbenchLanguageServiceDocumentHighlights: async (request) =>
         toHostResult(await window.velarosWorkbenchLanguage.getDocumentHighlights(request)),
       getWorkbenchLanguageServiceInlayHints: async (request) =>

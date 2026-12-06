@@ -2,23 +2,36 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, type FileHandle, open, readFile, realpath, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 
 import { AppError, createAbortError } from '@velaros-ai/velaros/core/error'
 import { currentPlatform } from '@velaros-ai/velaros/core/platform'
+import { isRecord } from '@velaros-ai/velaros/core/utils/unknownJsonRecord'
 
 import type {
   WorkbenchNodeArguments,
   WorkbenchNodePackageBinTarget,
+  WorkbenchNodeScriptTarget,
+  WorkbenchPackageManagerTarget,
   WorkbenchProcessTarget,
   WorkbenchProjectToolTarget,
+  WorkbenchShellScriptTarget,
 } from '../../shared/contracts/workbench'
-import { readWorkbenchProjectToolTarget } from '../../shared/workbenchProjectTool'
+import {
+  isWorkbenchBatchToolArgument,
+  readWorkbenchCmakeExecutableTarget,
+  readWorkbenchDartDebugTarget,
+  readWorkbenchProjectToolTarget,
+  readWorkbenchShellScriptTarget,
+} from '../../shared/workbenchProjectTool'
+import type { WorkbenchRuntimeSelection } from '../../shared/workbenchToolchains'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
 import { getRelativePathInsideRoot } from './PathContainmentHelper'
 import type { PathResolver } from './PathResolver'
 import { environmentValue } from './ProcessEnvironment'
+import { readWorkbenchMavenTestSummary } from './WorkbenchMavenTestSummary'
 
 export interface WorkbenchCliQuery {
   readonly settled: Promise<void>
@@ -31,9 +44,11 @@ export interface WorkbenchProcessContext {
   projectRoot: string
   cwd: string
   env: NodeJS.ProcessEnv
+  runtime?: WorkbenchRuntimeSelection
   signal: AbortSignal
   pathResolver: PathResolver
   registerCliQuery(query: WorkbenchCliQuery): void
+  onCliOutput?: (chunk: Buffer) => void
 }
 
 export interface WorkbenchResolvedProcess {
@@ -41,6 +56,19 @@ export interface WorkbenchResolvedProcess {
   argv: string[]
   env?: NodeJS.ProcessEnv
   windowsVerbatimArguments?: boolean
+  diagnosticCwd?: string
+  buildOutput?: { text: string; truncated: boolean; failed?: true }
+  normalizeExitCode?: (reportedCode: number) => number
+  readTestSummary?: (
+    output: string,
+    outputStart?: string
+  ) => import('@shared/contracts/workbench').WorkbenchTestRunSummary | undefined
+  cleanup?: () => Promise<void>
+}
+
+interface ProjectToolLaunchOptions {
+  gradleInitFile?: string
+  mavenDebugProperty?: string
 }
 
 const PackageNamePattern = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/u
@@ -91,8 +119,13 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
   }
 
   if (target.kind === 'project-tool')
-    return hasOnlyKeys(target, ['kind', 'program', 'argv'])
+    return hasOnlyKeys(target, ['kind', 'program', 'argv', 'runExecutable'])
       ? readWorkbenchProjectToolTarget(target)
+      : null
+
+  if (target.kind === 'shell-script')
+    return hasOnlyKeys(target, ['kind', 'script', 'interpreter', 'action'])
+      ? readWorkbenchShellScriptTarget(target)
       : null
 
   if (target.kind === 'python-script') {
@@ -107,6 +140,15 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
       return null
     return { kind: 'python-script', script: target.script, argv: [...target.argv] }
   }
+  if (target.kind === 'python-test') {
+    if (
+      !hasOnlyKeys(target, ['kind', 'runner', 'argv']) ||
+      (target.runner !== 'pytest' && target.runner !== 'unittest') ||
+      !isStringArray(target.argv)
+    )
+      return null
+    return { kind: 'python-test', runner: target.runner, argv: [...target.argv] }
+  }
 
   if (target.kind !== 'node-script' && target.kind !== 'node-package-bin') return null
   const hasArgv = Object.hasOwn(target, 'argv')
@@ -119,13 +161,19 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
 
   if (target.kind === 'node-script') {
     if (
-      !hasOnlyKeys(target, ['kind', 'script', 'args', 'argv']) ||
+      !hasOnlyKeys(target, ['kind', 'script', 'args', 'argv', 'testPattern']) ||
       !Object.hasOwn(target, 'script') ||
       !isString(target.script) ||
-      target.script.length === 0
+      target.script.length === 0 ||
+      (Object.hasOwn(target, 'testPattern') && !isString(target.testPattern))
     )
       return null
-    return { kind: 'node-script', script: target.script, ...argumentsValue }
+    return {
+      kind: 'node-script',
+      script: target.script,
+      ...argumentsValue,
+      ...(isString(target.testPattern) && { testPattern: target.testPattern }),
+    }
   }
 
   if (
@@ -148,22 +196,71 @@ export function readWorkbenchProcessTarget(value: unknown): Nullable<WorkbenchPr
 export async function resolveWorkbenchProcessLaunch(
   target: WorkbenchProcessTarget,
   context: WorkbenchProcessContext,
-  options?: { nodeArgvPrefix?: readonly string[] }
+  options?: { nodeArgvPrefix?: readonly string[]; pythonArgvPrefix?: readonly string[] }
 ): Promise<WorkbenchResolvedProcess> {
   context.signal.throwIfAborted()
   const checked = readWorkbenchProcessTarget(target)
   const nodeArgvPrefix = options?.nodeArgvPrefix ?? []
-  if (!checked || !isStringArray(nodeArgvPrefix)) {
+  const pythonArgvPrefix = options?.pythonArgvPrefix ?? []
+  if (!checked || !isStringArray(nodeArgvPrefix) || !isStringArray(pythonArgvPrefix)) {
     throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
   }
 
   if (checked.kind === 'package-manager') {
-    const file = await findProgram(checked.program, context)
-    const launcher = await resolveProgramLauncher(file, checked.program, context)
+    const selectedNode = context.runtime?.node ? await resolveNodeExecutable(context) : null
+    const env = selectedNode ? prependRuntimeDirectory(context.env, selectedNode) : context.env
+    const packageContext = selectedNode ? { ...context, env } : context
+    const file = await findProgram(checked.program, packageContext)
+    const launcher = await resolveProgramLauncher(file, checked.program, packageContext)
     context.signal.throwIfAborted()
-    return { ...launcher, argv: [...launcher.argv, ...checked.argv] }
+    const [action, runner] = checked.argv
+    const testRunner =
+      checked.program === 'bun' && action === 'test'
+        ? 'bun'
+        : runner === 'velar' && checked.argv[2] !== 'test'
+          ? undefined
+          : runner
+    const retryTarget = readJavaScriptTestRetryLauncher(checked)
+    const readTestSummary = await prepareJavaScriptTestSummary(
+      testRunner,
+      context,
+      action === 'run',
+      retryTarget
+    )
+    return {
+      ...launcher,
+      argv: [...launcher.argv, ...checked.argv],
+      ...(selectedNode && { env: launcher.env ?? env }),
+      readTestSummary,
+    }
   }
-  if (checked.kind === 'project-tool') return resolveProjectTool(checked, context)
+  if (checked.kind === 'project-tool') {
+    if (checked.runExecutable) {
+      const target = readWorkbenchCmakeExecutableTarget(checked)!
+      const { prepareWorkbenchCmakeRun } = await import('./debug/WorkbenchNativeDebugBuild')
+      return prepareWorkbenchCmakeRun(target, context)
+    }
+    return resolveProjectTool(checked, context)
+  }
+  if (checked.kind === 'shell-script') return resolveShellScript(checked, context)
+  if (checked.kind === 'python-test') {
+    const python = await resolvePythonExecutable(context.cwd, context)
+    if (checked.runner === 'pytest') {
+      const { readWorkbenchPytestSummary } = await import('./WorkbenchPytestResults')
+      return {
+        ...python,
+        argv: [...python.argv, ...pythonArgvPrefix, '-m', checked.runner, ...checked.argv],
+        readTestSummary: (output) =>
+          readWorkbenchPytestSummary(output, context.projectRoot, context.cwd, checked.argv),
+      }
+    }
+    const { readWorkbenchPythonTestSummary } = await import('@shared/workbenchTestOutput')
+    return {
+      ...python,
+      argv: [...python.argv, ...pythonArgvPrefix, '-m', checked.runner, ...checked.argv],
+      readTestSummary: (output) => readWorkbenchPythonTestSummary(checked.runner, output),
+    }
+  }
 
   const script =
     checked.kind === 'node-package-bin'
@@ -183,50 +280,310 @@ export async function resolveWorkbenchProcessLaunch(
   }
 
   if (checked.kind === 'python-script') {
-    const file = await findProgram('python3', context)
-    await requireNativeExecutable(file, 'python3')
-    context.signal.throwIfAborted()
-    return { file, argv: [script, ...checked.argv] }
+    const python = await resolvePythonExecutable(dirname(script), context)
+    return { ...python, argv: [...python.argv, ...pythonArgvPrefix, script, ...checked.argv] }
   }
 
   const node = await resolveNodeExecutable(context)
   context.signal.throwIfAborted()
-  const prefix = [...nodeArgvPrefix, script]
+  const testPattern = checked.kind === 'node-script' ? checked.testPattern : undefined
+  const testArgs =
+    testPattern === undefined
+      ? []
+      : ['--test-reporter=spec', ...(testPattern ? ['--test-name-pattern=' + testPattern] : [])]
+  // Node's built-in tests also run when the test module is the entry point. In
+  // that mode both execution and debugging stay in the selected Node process.
+  const prefix = [...nodeArgvPrefix, ...testArgs, script]
+  const isVelarTest =
+    checked.kind === 'node-package-bin' &&
+    checked.packageName === '@velarscript/cli' &&
+    checked.binName === 'velar' &&
+    checked.argv?.[0] === 'test'
+  const readTestSummary =
+    checked.kind === 'node-package-bin'
+      ? await prepareJavaScriptTestSummary(isVelarTest ? 'velar' : checked.packageName, context)
+      : testPattern === undefined
+        ? undefined
+        : await prepareJavaScriptTestSummary(
+            'node',
+            context,
+            false,
+            testPattern === '' && checked.argv?.length === 0 ? checked : undefined
+          )
   if ('argv' in checked && checked.argv !== undefined)
-    return { file: node, argv: [...prefix, ...checked.argv] }
-  return resolveRawNodeLaunch(node, prefix, checked.args!, context.env)
+    return { file: node, argv: [...prefix, ...checked.argv], readTestSummary }
+  return { ...resolveRawNodeLaunch(node, prefix, checked.args!, context.env), readTestSummary }
+}
+
+async function prepareJavaScriptTestSummary(
+  runner: string | undefined,
+  { projectRoot, cwd }: WorkbenchProcessContext,
+  fromPackageScript = false,
+  retryTarget?: WorkbenchPackageManagerTarget | WorkbenchNodeScriptTarget
+): Promise<WorkbenchResolvedProcess['readTestSummary']> {
+  if (runner === 'velar') {
+    const { readWorkbenchVelarTestSummary } = await import('./WorkbenchJavaScriptTestResults')
+    return readWorkbenchVelarTestSummary
+  }
+  if (
+    !fromPackageScript &&
+    runner !== 'node' &&
+    runner !== 'jest' &&
+    runner !== 'vitest' &&
+    runner !== 'bun' &&
+    runner !== 'playwright' &&
+    runner !== '@playwright/test'
+  )
+    return
+  const { readWorkbenchJavaScriptTestSummary } = await import('./WorkbenchJavaScriptTestResults')
+  return (output, outputStart) =>
+    readWorkbenchJavaScriptTestSummary(
+      output,
+      projectRoot,
+      cwd,
+      fromPackageScript,
+      outputStart,
+      retryTarget
+    )
+}
+
+function readJavaScriptTestRetryLauncher(
+  target: WorkbenchPackageManagerTarget
+): WorkbenchPackageManagerTarget | undefined {
+  const [action, runner, command, reporter, ...selectors] = target.argv
+  if (
+    target.program === 'bun' &&
+    action === 'test' &&
+    target.argv.length === 2 &&
+    runner?.startsWith('./')
+  )
+    return target
+  if (
+    runner === 'playwright' &&
+    command === 'test' &&
+    reporter === '--reporter=list' &&
+    selectors.every((arg) => !arg.startsWith('--') || arg.startsWith('--project=')) &&
+    (action === '--no-install' ||
+      action === 'exec' ||
+      (action === 'run' && target.program === 'yarn'))
+  )
+    return target
 }
 
 async function resolveProjectTool(
   { program, argv }: WorkbenchProjectToolTarget,
-  context: WorkbenchProcessContext
+  context: WorkbenchProcessContext,
+  options: ProjectToolLaunchOptions = {}
 ): Promise<WorkbenchResolvedProcess> {
-  if (program === 'dotnet') {
-    const file = await findProgram(program, context)
-    await requireNativeExecutable(file, program)
-    context.signal.throwIfAborted()
-    return { file, argv }
+  if (program === 'java') return resolveWorkbenchJavaSource(argv[0]!, argv.slice(1), context)
+  if (program === 'clang-check') {
+    const { resolveWorkbenchCppCheck } = await import('./WorkbenchCppCheck')
+    return resolveWorkbenchCppCheck(argv[0]!, context)
+  }
+  if (program === 'dart' || program === 'flutter') {
+    if (readWorkbenchDartDebugTarget({ program, argv })?.test) {
+      const { prepareWorkbenchDartTestRun } = await import('./WorkbenchDartTestResults')
+      return prepareWorkbenchDartTestRun(program, argv, context)
+    }
+    const process = await resolveWorkbenchDartTool(program, argv, context)
+    return argv[0] === 'test'
+      ? { ...process, readTestSummary: await prepareWorkbenchProjectTestSummary(program, argv) }
+      : process
+  }
+  if (program !== 'mvn' && program !== 'gradle') {
+    const candidates = program === 'make' ? ['make', 'gmake', 'mingw32-make'] : [program]
+    const file = await findNativeProgram(candidates, context)
+    const diagnosticCwd =
+      program === 'cargo' ? await locateCargoWorkspace(file, argv, context) : undefined
+    const readTestSummary =
+      program === 'go' && argv[0] === 'test'
+        ? (await import('@shared/workbenchTestOutput')).readWorkbenchGoTestSummary
+        : await prepareWorkbenchProjectTestSummary(program, argv)
+    return { file, argv, diagnosticCwd, readTestSummary }
   }
 
   const windows = process.platform === 'win32'
   const wrapperName =
     program === 'mvn' ? (windows ? 'mvnw.cmd' : 'mvnw') : windows ? 'gradlew.bat' : 'gradlew'
-  const candidate = await optionalRealpath(join(context.cwd, wrapperName))
-  const wrapper =
-    candidate &&
-    getRelativePathInsideRoot(context.projectRoot, candidate) !== null &&
-    (await optionalStat(candidate))?.isFile()
-      ? candidate
-      : null
+  let wrapper: string | null = null
+  for (let directory = context.cwd; ; directory = dirname(directory)) {
+    context.signal.throwIfAborted()
+    const scope = getRelativePathInsideRoot(context.projectRoot, directory)
+    if (scope === null) break
+    const candidate = await optionalRealpath(join(directory, wrapperName))
+    if (
+      candidate &&
+      getRelativePathInsideRoot(context.projectRoot, candidate) !== null &&
+      (await optionalStat(candidate))?.isFile()
+    ) {
+      wrapper = candidate
+      break
+    }
+    if (scope === '.') break
+  }
   const file = wrapper ?? (await findProgram(program, context))
   context.signal.throwIfAborted()
-  if (!windows) return wrapper ? { file: '/bin/sh', argv: [file, ...argv] } : { file, argv }
+  const { gradleInitFile, mavenDebugProperty } = options
+  const nativeArguments = [
+    ...(gradleInitFile ? ['--init-script', gradleInitFile] : []),
+    ...(mavenDebugProperty ? [mavenDebugProperty] : []),
+    ...argv,
+  ]
+  const result =
+    program === 'mvn' && argv.includes('test')
+      ? {
+          readTestSummary: (output: string) =>
+            readWorkbenchMavenTestSummary(output, context.projectRoot),
+        }
+      : {}
+  if (!windows)
+    return wrapper
+      ? { file: '/bin/sh', argv: [file, ...nativeArguments], ...result }
+      : { file, argv: nativeArguments, ...result }
 
   if (!/\.(?:bat|cmd)$/iu.test(file)) {
     await requireNativeExecutable(file, program)
-    return { file, argv }
+    return { file, argv: nativeArguments, ...result }
   }
+  return { ...resolveBatchTool(file, argv, program, context, options), ...result }
+}
+
+export async function prepareWorkbenchProjectTestSummary(
+  program: WorkbenchProjectToolTarget['program'],
+  argv: string[]
+): Promise<WorkbenchResolvedProcess['readTestSummary']> {
+  const test = argv.includes('test')
+  if (
+    program !== 'ctest' &&
+    !(
+      test &&
+      (program === 'cargo' ||
+        program === 'dotnet' ||
+        program === 'swift' ||
+        program === 'dart' ||
+        program === 'flutter')
+    )
+  )
+    return
+  const { readWorkbenchProjectToolTestSummary } = await import('./WorkbenchProjectTestResults')
+  return (output) =>
+    readWorkbenchProjectToolTestSummary({ kind: 'project-tool', program, argv }, output)
+}
+
+async function locateCargoWorkspace(
+  cargo: string,
+  argv: string[],
+  context: WorkbenchProcessContext
+): Promise<string | undefined> {
+  const delimiterIndex = argv.indexOf('--')
+  const flags = delimiterIndex === -1 ? argv : argv.slice(0, delimiterIndex)
+  const manifestFlag = flags.findIndex(
+    (arg) => arg === '--manifest-path' || arg.startsWith('--manifest-path=')
+  )
+  const manifestArgs =
+    manifestFlag < 0
+      ? []
+      : flags.slice(
+          manifestFlag,
+          manifestFlag + (flags[manifestFlag] === '--manifest-path' ? 2 : 1)
+        )
+  try {
+    const manifest = (
+      await queryCli(
+        cargo,
+        ['locate-project', '--workspace', '--message-format', 'plain', ...manifestArgs],
+        'cargo',
+        context
+      )
+    ).trim()
+    return isAbsolute(manifest) ? dirname(await realpath(manifest)) : undefined
+  } catch {
+    // arch-guard:silent-catch-ok Let Cargo report project errors in the actual run.
+    context.signal.throwIfAborted()
+    return undefined
+  }
+}
+
+export function resolveWorkbenchPreparedGradleProcess(
+  argv: string[],
+  initFile: string,
+  context: WorkbenchProcessContext
+): Promise<WorkbenchResolvedProcess> {
+  const target = readWorkbenchProjectToolTarget({
+    program: 'gradle',
+    argv: ['--no-configuration-cache', ...argv],
+  })
+  if (!target) throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  return resolveProjectTool(target, context, { gradleInitFile: initFile })
+}
+
+export function resolveWorkbenchMavenDebugProcess(
+  argv: string[],
+  context: WorkbenchProcessContext,
+  mavenDebugProperty?: string
+): Promise<WorkbenchResolvedProcess> {
+  const target = readWorkbenchProjectToolTarget({ program: 'mvn', argv })
+  if (!target) throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  return resolveProjectTool(target, context, { mavenDebugProperty })
+}
+
+export async function resolveWorkbenchJavaSource(
+  script: string,
+  args: readonly string[],
+  context: WorkbenchProcessContext,
+  jvmArguments: readonly string[] = []
+): Promise<WorkbenchResolvedProcess> {
+  if (!/\.java$/iu.test(script))
+    throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  const source = await resolveProjectScript(script, context)
+  return {
+    file: await resolveWorkbenchJavaExecutable(context),
+    argv: [...jvmArguments, source, ...args],
+  }
+}
+
+export async function resolveWorkbenchJavaExecutable(
+  context: WorkbenchProcessContext
+): Promise<string> {
+  const javaHome = environmentValue(context.env, 'JAVA_HOME')
+  const file = javaHome
+    ? await resolveSelectedRuntime(
+        join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'),
+        'java',
+        context
+      )
+    : await findNativeProgram(['java'], context)
+  return file
+}
+
+export async function resolveWorkbenchDartTool(
+  program: 'dart' | 'flutter',
+  argv: string[],
+  context: WorkbenchProcessContext
+): Promise<WorkbenchResolvedProcess> {
+  const windows = process.platform === 'win32'
+  const file = await findProgram(program, context)
+  if (!windows || !/\.(?:bat|cmd)$/iu.test(file)) return { file, argv }
+  if (program === 'dart') {
+    const executable = join(dirname(file), 'cache', 'dart-sdk', 'bin', 'dart.exe')
+    if ((await optionalStat(executable))?.isFile()) {
+      await requireNativeExecutable(executable, program)
+      return { file: executable, argv }
+    }
+  }
+  return resolveBatchTool(file, argv, program, context)
+}
+
+function resolveBatchTool(
+  file: string,
+  argv: string[],
+  program: string,
+  context: WorkbenchProcessContext,
+  { gradleInitFile, mavenDebugProperty }: ProjectToolLaunchOptions = {}
+): WorkbenchResolvedProcess {
+  if (!argv.every(isWorkbenchBatchToolArgument)) throw unsupportedLauncher(program)
   const systemRoot = environmentValue(context.env, 'SYSTEMROOT') || 'C:\\Windows'
+  const arguments_ = argv.map((argument) => (argument.includes(' ') ? `"${argument}"` : argument))
   // 文件路径通过环境变量传递，避免把目录里的百分号和其他符号拼进 cmd 源码。
   return {
     file: join(systemRoot, 'System32', 'cmd.exe'),
@@ -235,10 +592,209 @@ async function resolveProjectTool(
       '/s',
       '/v:off',
       '/c',
-      `"chcp 65001 >nul & "%VELAROS_PROJECT_TOOL_FILE%" ${argv.join(' ')}"`,
+      `"chcp 65001 >nul & "%VELAROS_PROJECT_TOOL_FILE%" ${gradleInitFile ? '--init-script "%VELAROS_GRADLE_INIT_FILE%" ' : ''}${mavenDebugProperty ? '"%VELAROS_MAVEN_DEBUG_PROPERTY%" ' : ''}${arguments_.join(' ')}"`,
     ],
-    env: { ...context.env, VELAROS_PROJECT_TOOL_FILE: file },
+    env: {
+      ...context.env,
+      VELAROS_PROJECT_TOOL_FILE: file,
+      ...(gradleInitFile && { VELAROS_GRADLE_INIT_FILE: gradleInitFile }),
+      ...(mavenDebugProperty && { VELAROS_MAVEN_DEBUG_PROPERTY: mavenDebugProperty }),
+    },
     windowsVerbatimArguments: true,
+  }
+}
+
+export async function findNativeProgram(
+  programs: readonly string[],
+  context: WorkbenchProcessContext,
+  allow?: (file: string) => boolean
+): Promise<string> {
+  for (const program of programs) {
+    try {
+      return await findProgram(
+        program,
+        context,
+        async (file) => (!allow || allow(file)) && isNativeHeader(await readFileHead(file))
+      )
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error
+    }
+  }
+  throw new AppError(
+    'NOT_FOUND',
+    workbenchMainText('process.programMissing', { program: programs[0]! })
+  )
+}
+
+export async function resolveWorkbenchDelveExecutable(
+  context: WorkbenchProcessContext
+): Promise<string> {
+  const goBin = environmentValue(context.env, 'GOBIN')
+  const goPaths = environmentValue(context.env, 'GOPATH')?.split(delimiter).filter(Boolean)
+  const directories = goBin
+    ? [goBin]
+    : (goPaths?.length ? goPaths : [join(homedir(), 'go')]).map((path) => join(path, 'bin'))
+  const path = environmentValue(context.env, 'PATH')
+  // Keep the caller's PATH order and use Go's default installation directory as a fallback.
+  const pathKey =
+    Object.keys(context.env).find((key) =>
+      process.platform === 'win32' ? key.toLowerCase() === 'path' : key === 'PATH'
+    ) ?? 'PATH'
+  return findNativeProgram(['dlv'], {
+    ...context,
+    env: { ...context.env, [pathKey]: [...(path ? [path] : []), ...directories].join(delimiter) },
+  })
+}
+
+export async function prepareWorkbenchDotnetDebugProject(
+  project: string,
+  context: WorkbenchProcessContext
+): Promise<{ adapter: string; program: string }> {
+  const { realPath, adapter, dotnet, framework, outputType } = await resolveDotnetDebugProject(
+    project,
+    context
+  )
+  if (outputType !== 'Exe' && outputType !== 'WinExe')
+    throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  const output = await queryCli(
+    dotnet,
+    [
+      'build',
+      realPath,
+      '--nologo',
+      '--verbosity:quiet',
+      '--disable-build-servers',
+      '-target:Build',
+      '-property:Configuration=Debug',
+      `-property:TargetFramework=${framework}`,
+      '-getProperty:TargetPath',
+    ],
+    'dotnet',
+    context,
+    120_000
+  )
+  const program = output.trim().split(/\r?\n/u).at(-1)?.trim()
+  if (!program || !isAbsolute(program) || !/\.dll$/iu.test(program))
+    throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  const built = await context.pathResolver.resolveInsideProject(context.projectRoot, program)
+  if (!(await stat(built.realPath)).isFile())
+    throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  return { adapter, program: built.realPath }
+}
+
+export async function prepareWorkbenchDotnetDebugTest(
+  target: { project: string; framework?: string; filter?: string },
+  context: WorkbenchProcessContext
+): Promise<{ adapter: string; runner: WorkbenchResolvedProcess }> {
+  const { realPath, adapter, dotnet, framework } = await resolveDotnetDebugProject(
+    target.project,
+    context,
+    target.framework
+  )
+  return {
+    adapter,
+    runner: {
+      file: dotnet,
+      readTestSummary: await prepareWorkbenchProjectTestSummary('dotnet', ['test']),
+      argv: [
+        'test',
+        realPath,
+        '--nologo',
+        '--disable-build-servers',
+        '--configuration',
+        'Debug',
+        '--framework',
+        framework,
+        ...(target.filter ? ['--filter', target.filter] : []),
+      ],
+    },
+  }
+}
+
+async function resolveDotnetDebugProject(
+  project: string,
+  context: WorkbenchProcessContext,
+  requestedFramework?: string
+) {
+  const absolute = resolve(context.cwd, project)
+  if (getRelativePathInsideRoot(context.projectRoot, absolute) === null)
+    throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  const { realPath } = await context.pathResolver.resolveInsideProject(
+    context.projectRoot,
+    absolute
+  )
+  const adapter = await findNativeProgram(['netcoredbg'], context)
+  const dotnet = await findNativeProgram(['dotnet'], context)
+  const properties = await queryCli(
+    dotnet,
+    [
+      'msbuild',
+      realPath,
+      '-nologo',
+      '-property:Configuration=Debug',
+      '-getProperty:TargetFramework,TargetFrameworks,OutputType',
+    ],
+    'dotnet',
+    context,
+    30_000
+  )
+  const parsed: unknown = JSON.parse(properties.trim())
+  const values = isRecord(parsed) && isRecord(parsed.Properties) ? parsed.Properties : null
+  const frameworks = [values?.TargetFramework, values?.TargetFrameworks]
+    .filter((value): value is string => typeof value === 'string')
+    .join(';')
+    .split(';')
+  const framework = frameworks.find(
+    (value) =>
+      (!requestedFramework || requestedFramework === value) &&
+      /^net(?:coreapp)?\d+\.\d+(?:-windows[\d.]*)?$/iu.test(value) &&
+      (process.platform === 'win32' || !/-windows/iu.test(value))
+  )
+  if (!framework) throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+  return { realPath, adapter, dotnet, framework, outputType: values?.OutputType }
+}
+
+async function resolveShellScript(
+  { interpreter, script, action }: WorkbenchShellScriptTarget,
+  context: WorkbenchProcessContext
+): Promise<WorkbenchResolvedProcess> {
+  const scriptPath = await resolveProjectScript(script, context)
+  const windows = process.platform === 'win32'
+  if (interpreter === 'pwsh') {
+    const file = await findNativeProgram(windows ? ['pwsh', 'powershell'] : ['pwsh'], context)
+    const argv = ['-NoLogo', '-NoProfile']
+    if (action === 'run') return { file, argv: [...argv, '-File', scriptPath] }
+
+    const parse = [
+      '$errors = $null',
+      '[void][System.Management.Automation.Language.Parser]::ParseFile($env:VELAROS_CHECK_SCRIPT, [ref]$null, [ref]$errors)',
+      'foreach ($item in $errors) { [Console]::Error.WriteLine(("{0}:{1}:{2}: error: {3}" -f $item.Extent.File, $item.Extent.StartLineNumber, $item.Extent.StartColumnNumber, $item.Message)) }',
+      'if ($errors.Count) { exit 1 }',
+    ].join('; ')
+    return {
+      file,
+      argv: [
+        ...argv,
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(parse, 'utf16le').toString('base64'),
+      ],
+      env: { ...context.env, VELAROS_CHECK_SCRIPT: scriptPath },
+    }
+  }
+  const systemRoot = environmentValue(context.env, 'SYSTEMROOT') || 'C:\\Windows'
+  const wslLauncher = join(systemRoot, 'System32', 'bash.exe').toLowerCase()
+  const file = await findNativeProgram(
+    [interpreter],
+    context,
+    (candidate) => !windows || candidate.toLowerCase() !== wslLauncher
+  )
+  return {
+    file,
+    argv: [
+      ...(action === 'check' ? ['-n'] : []),
+      windows ? scriptPath.replaceAll('\\', '/') : scriptPath,
+    ],
   }
 }
 
@@ -331,7 +887,11 @@ export async function resolveWorkbenchPackageBin(
   }
 }
 
-async function findProgram(program: string, context: WorkbenchProcessContext): Promise<string> {
+async function findProgram(
+  program: string,
+  context: WorkbenchProcessContext,
+  accept?: (file: string) => Promise<boolean>
+): Promise<string> {
   context.signal.throwIfAborted()
   const path = environmentValue(context.env, 'PATH')
   const directories = path === undefined ? [] : path.split(delimiter)
@@ -362,7 +922,7 @@ async function findProgram(program: string, context: WorkbenchProcessContext): P
           continue
         }
       }
-      return file
+      if (!accept || (await accept(file))) return file
     }
   }
   if (denied) throw denied
@@ -370,8 +930,80 @@ async function findProgram(program: string, context: WorkbenchProcessContext): P
 }
 
 async function resolveNodeExecutable(context: WorkbenchProcessContext): Promise<string> {
+  if (context.runtime?.node) return resolveSelectedRuntime(context.runtime.node, 'Node.js', context)
   const file = await findProgram('node', context)
   await requireNativeExecutable(file, 'node')
+  return file
+}
+
+export async function resolvePythonExecutable(
+  fromDirectory: string,
+  context: WorkbenchProcessContext
+): Promise<WorkbenchResolvedProcess> {
+  if (context.runtime?.python)
+    return {
+      file: await resolveSelectedRuntime(context.runtime.python, 'Python', context),
+      argv: [],
+    }
+  const windows = process.platform === 'win32'
+  const executable = windows ? ['Scripts', 'python.exe'] : ['bin', 'python']
+  // Keep the interpreter's invocation path. Resolving its symlink would lose pyvenv.cfg.
+  for (let directory = fromDirectory; ; directory = dirname(directory)) {
+    context.signal.throwIfAborted()
+    const scope = getRelativePathInsideRoot(context.projectRoot, directory)
+    if (scope === null) break
+    const environment = join(directory, '.venv')
+    if ((await optionalStat(join(environment, 'pyvenv.cfg')))?.isFile()) {
+      const file = join(environment, ...executable)
+      if ((await optionalStat(file))?.isFile()) {
+        await requireNativeExecutable(file, 'Python')
+        context.signal.throwIfAborted()
+        return { file, argv: [] }
+      }
+    }
+    if (scope === '.') break
+  }
+
+  const programs = windows ? ['python', 'python3', 'py'] : ['python3', 'python']
+  for (const program of programs) {
+    try {
+      const file = await findProgram(program, context, async (candidate) =>
+        isNativeHeader(await readFileHead(candidate))
+      )
+      context.signal.throwIfAborted()
+      return { file, argv: program === 'py' ? ['-3'] : [] }
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error
+    }
+  }
+  throw new AppError(
+    'NOT_FOUND',
+    workbenchMainText('process.programMissing', { program: 'Python' })
+  )
+}
+
+function prependRuntimeDirectory(env: NodeJS.ProcessEnv, executable: string): NodeJS.ProcessEnv {
+  const key =
+    Object.keys(env).find((name) =>
+      process.platform === 'win32' ? name.toUpperCase() === 'PATH' : name === 'PATH'
+    ) ?? 'PATH'
+  return {
+    ...env,
+    [key]: [dirname(executable), environmentValue(env, 'PATH')].filter(Boolean).join(delimiter),
+  }
+}
+
+async function resolveSelectedRuntime(
+  path: string,
+  program: string,
+  context: WorkbenchProcessContext
+): Promise<string> {
+  const file = resolve(context.projectRoot, path)
+  if (!(await optionalStat(file))?.isFile())
+    throw new AppError('NOT_FOUND', workbenchMainText('process.programMissing', { program: file }))
+  if (process.platform !== 'win32') await access(file, constants.X_OK)
+  await requireNativeExecutable(file, program)
+  context.signal.throwIfAborted()
   return file
 }
 
@@ -388,7 +1020,21 @@ async function resolveProgramLauncher(
   const { header, source } = await readLauncher(file, program)
   if (isNativeHeader(header)) return { file, argv: [] }
   if (process.platform !== 'win32') {
-    if (readNodeShebang(header) !== null) return { file, argv: [] }
+    const shebang = readNodeShebang(header)
+    if (shebang !== null) {
+      if (context.runtime?.node) {
+        const directive = shebang.slice(2).trim()
+        const interpreter = directive.split(/[ \t]/u, 1)[0]!
+        if (basename(interpreter) !== 'env') {
+          const options = directive.slice(interpreter.length).trim()
+          return {
+            file: await resolveNodeExecutable(context),
+            argv: options ? [options, file] : [file],
+          }
+        }
+      }
+      return { file, argv: [] }
+    }
     throw unsupportedLauncher(program)
   }
   if (extname(file).toLowerCase() !== '.cmd') throw unsupportedLauncher(program)
@@ -397,7 +1043,7 @@ async function resolveProgramLauncher(
     return resolveNpmInstaller(file, program, context)
   const shim = readNodeCommandShim(source)
   if (shim === null) throw unsupportedLauncher(program)
-  const localNode = await resolveLocalShimNode(file)
+  const localNode = context.runtime?.node ? null : await resolveLocalShimNode(file)
   const env =
     shim.removeJavaScriptExtension === 'always' || localNode === null
       ? withoutJavaScriptPathExtension(context.env)
@@ -488,7 +1134,8 @@ async function resolveNpmInstaller(
   program: 'npm' | 'npx',
   context: WorkbenchProcessContext
 ): Promise<WorkbenchResolvedProcess> {
-  const node = (await resolveLocalShimNode(shim)) ?? (await resolveNodeExecutable(context))
+  const localNode = context.runtime?.node ? null : await resolveLocalShimNode(shim)
+  const node = localNode ?? (await resolveNodeExecutable(context))
   const prefixScript = join(dirname(shim), 'node_modules', 'npm', 'bin', 'npm-prefix.js')
   if (!(await optionalStat(prefixScript))?.isFile() || !(await isNodeScript(prefixScript)))
     throw unsupportedLauncher(program)
@@ -627,21 +1274,24 @@ async function readOptionalFile(file: string): Promise<Nullable<string>> {
 }
 
 /** Register ownership before spawning; request completion and confirmed resource closure are separate receipts. */
-async function queryCli(
+export async function queryCli(
   file: string,
   argv: string[],
   program: string,
-  context: WorkbenchProcessContext
+  context: WorkbenchProcessContext,
+  timeoutMs = CliQueryTimeoutMs,
+  maxBytes = CliQueryMaxBytes,
+  options?: { stdin?: string; acceptedExitCodes?: readonly number[] }
 ): Promise<string> {
   context.signal.throwIfAborted()
-  const query = new CliQuery(program, context)
+  const query = new CliQuery(program, context, timeoutMs, maxBytes, options?.acceptedExitCodes)
   try {
     context.registerCliQuery(query)
   } catch (error) {
     query.rejectBeforeSpawn(error)
     return query.result
   }
-  query.start(file, argv, context.env)
+  query.start(file, argv, context.env, options?.stdin)
   return query.result
 }
 
@@ -650,7 +1300,7 @@ class CliQuery implements WorkbenchCliQuery {
   readonly closed: Promise<void>
   readonly result: Promise<string>
   private readonly id = randomUUID()
-  private readonly deadline = Date.now() + CliQueryTimeoutMs
+  private readonly deadline: number
   private readonly chunks: Buffer[] = []
   private readonly failures: unknown[] = []
   private readonly cleanupErrors: unknown[] = []
@@ -680,8 +1330,12 @@ class CliQuery implements WorkbenchCliQuery {
 
   constructor(
     private readonly program: string,
-    private readonly context: WorkbenchProcessContext
+    private readonly context: WorkbenchProcessContext,
+    timeoutMs: number,
+    private readonly maxBytes: number,
+    private readonly acceptedExitCodes: readonly number[] = [0]
   ) {
+    this.deadline = Date.now() + timeoutMs
     this.settled = new Promise((resolve) => {
       this.resolveSettled = resolve
     })
@@ -711,7 +1365,7 @@ class CliQuery implements WorkbenchCliQuery {
     context.signal.addEventListener('abort', this.onAbort, { once: true })
   }
 
-  public start(file: string, argv: string[], env: NodeJS.ProcessEnv): void {
+  public start(file: string, argv: string[], env: NodeJS.ProcessEnv, stdin?: string): void {
     if (this.requestSettled) return
     if (this.context.signal.aborted) {
       this.stop()
@@ -728,7 +1382,7 @@ class CliQuery implements WorkbenchCliQuery {
         env,
         detached: process.platform !== 'win32',
         windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       })
     } catch (error) {
       this.rejectBeforeSpawn(this.queryError(error))
@@ -745,10 +1399,16 @@ class CliQuery implements WorkbenchCliQuery {
       this.queryClosed = true
       this.exitCode = code
       this.exitSignal = signal
-      if ((code !== 0 || signal !== null) && this.failures.length === 0)
+      if (
+        (code === null || !this.acceptedExitCodes.includes(code) || signal !== null) &&
+        this.failures.length === 0
+      )
         this.failures.push(this.queryError())
       this.confirmClosed()
     })
+    // A missing module or a formatter that ignores the input may close stdin first.
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(stdin)
   }
 
   public rejectBeforeSpawn(error: unknown): void {
@@ -794,8 +1454,9 @@ class CliQuery implements WorkbenchCliQuery {
   }
 
   private consume(chunk: Buffer, stdout: boolean): void {
+    if (!this.requestSettled) this.context.onCliOutput?.(chunk)
     this.bytes += chunk.length
-    if (this.bytes > CliQueryMaxBytes) {
+    if (this.bytes > this.maxBytes) {
       if (!this.failures.some((error) => error instanceof AppError && error.code === 'LIMIT')) {
         this.failures.push(new AppError('LIMIT', workbenchMainText('process.cliQueryTooLarge')))
       }

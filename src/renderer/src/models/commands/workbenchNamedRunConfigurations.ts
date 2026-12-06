@@ -1,8 +1,8 @@
 /**
- * 用户自己建的运行配置：起个名字，写好命令、工作目录和环境变量，排在 ▶ 菜单最前面，跑起来是一张普通的运行卡。
- * 两种：一条 shell 命令；或者一个 Node.js 程序（脚本 + 参数），后者除了运行还能调试。
+ * 运行配置可以使用 shell 原文、可调试的 Node.js 程序或检测任务的结构化启动参数。
  *
- * 按项目存在应用自己的存储里（与命令历史同一种，不往用户的仓库里写文件）。读出来的每一项都重新校验：
+ * 这里读写本机配置和项目配置的本机环境变量。共享定义由 workbenchSharedRunConfigurations 读写。
+ * 读出来的每一项都重新校验：
  * 认不出的项丢掉，工作目录不在项目里的退回项目根，环境变量不合规的整表清空——存储里的东西可能来自更早的版本
  * 或者被手改过，不能原样信。
  *
@@ -13,7 +13,15 @@ import { AppError, isArray, isString, Log, Result } from '@velaros-ai/velaros/co
 import type { Result as ResultType } from '@velaros-ai/velaros/core/result'
 import { isRecord } from '@velaros-ai/velaros/core/utils/unknownJsonRecord'
 
-import type { WorkbenchDebuggerLaunchTarget } from '@shared/workbenchDebugger'
+import type { WorkbenchProcessTarget } from '@shared/contracts/workbench'
+import { isWorkbenchDebugPort, type WorkbenchDebuggerLaunchTarget } from '@shared/workbenchDebugger'
+import {
+  isWorkbenchCargoFeatures,
+  isWorkbenchNativeTargetName,
+  readWorkbenchCmakeExecutableTarget,
+  readWorkbenchDartDebugTarget,
+  readWorkbenchJvmProjectDebugTarget,
+} from '@shared/workbenchProjectTool'
 import {
   readWorkbenchRunEnvironment,
   type WorkbenchRunEnvironment,
@@ -23,7 +31,10 @@ import { createLocalStorageJsonStore, type StorageLike } from '../../support/loc
 
 import {
   describeWorkbenchProcessTarget,
+  readWorkbenchGeneratedRunLaunch,
+  type WorkbenchRunCommand,
   type WorkbenchRunSessionLaunchOptions,
+  workbenchRunCommandKey,
 } from './workbenchCommandLines'
 
 type WorkbenchRunSessionDebugTarget = Extract<
@@ -31,8 +42,26 @@ type WorkbenchRunSessionDebugTarget = Extract<
   { kind: 'node-script' }
 >
 
-/** `command` 是一条 shell 命令；`node` 是一个 Node.js 程序，由 `node` 起它的脚本，能调试。 */
-export type WorkbenchRunConfigurationType = 'command' | 'node'
+/** `detected` 复用启动器的结构化目标，保留原始参数边界。 */
+type WorkbenchAttachConfigurationType = 'attach-node' | 'attach-jvm'
+export type WorkbenchRunConfigurationType =
+  | 'command'
+  | 'node'
+  | 'python'
+  | 'detected'
+  | WorkbenchAttachConfigurationType
+
+export function isWorkbenchAttachConfiguration(
+  type: unknown
+): type is WorkbenchAttachConfigurationType {
+  return type === 'attach-node' || type === 'attach-jvm'
+}
+
+export function readWorkbenchAttachPort(value: string): number | null {
+  const port = Number(value)
+  return /^\d{1,5}$/u.test(value.trim()) && isWorkbenchDebugPort(port) ? port : null
+}
+export type WorkbenchRunConfigurationStorage = 'project' | 'temporary'
 
 export interface WorkbenchNamedRunConfiguration {
   id: string
@@ -48,6 +77,8 @@ export interface WorkbenchNamedRunConfiguration {
   cwd: string
   /** 环境变量，盖在终端环境之上。 */
   env: WorkbenchRunEnvironment
+  storage?: WorkbenchRunConfigurationStorage
+  process?: WorkbenchProcessTarget
 }
 
 export const WORKBENCH_RUN_CONFIGURATIONS_CHANGED_EVENT =
@@ -55,7 +86,8 @@ export const WORKBENCH_RUN_CONFIGURATIONS_CHANGED_EVENT =
 export const RUN_CONFIGURATIONS_STORAGE_KEY = 'velaros.workbench.run-configurations.v1'
 export const WorkbenchRunConfigurationNameMaxLength = 80
 
-const MaxConfigurationsPerProject = 50
+export const MaxWorkbenchRunConfigurationsPerScope = 50
+const MaxTemporaryConfigurations = 5
 const MaxIdLength = 120
 const MaxCommandLength = 8_000
 const MaxCwdLength = 1_000
@@ -74,6 +106,19 @@ export function normalizeWorkbenchRunConfigurationCwd(input: string): Nullable<s
   if (segments.includes('..')) return null
   const cwd = segments.join('/')
   return cwd.length > MaxCwdLength ? null : cwd
+}
+
+export function parseWorkbenchPythonArguments(args: string): string[] | null {
+  if (!args.trim()) return []
+  try {
+    const values: unknown = JSON.parse(args)
+    return Array.isArray(values) &&
+      values.every((value) => typeof value === 'string' && !value.includes('\0'))
+      ? (values as string[])
+      : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -95,15 +140,38 @@ export function normalizeWorkbenchNamedRunConfiguration(
     name,
     cwd: (isString(value.cwd) ? normalizeWorkbenchRunConfigurationCwd(value.cwd) : null) ?? '',
     env: readWorkbenchRunEnvironment(value.env) ?? {},
+    ...(value.storage === 'project' || value.storage === 'temporary'
+      ? { storage: value.storage as WorkbenchRunConfigurationStorage }
+      : {}),
   }
-  if (value.type === 'node') {
+  if (value.type === 'detected') {
+    const process = readWorkbenchGeneratedRunLaunch({ process: value.process })?.process
+    if (!process || JSON.stringify(process).length > MaxCommandLength * 2) return null
+    return { ...shared, type: 'detected', command: '', script: '', args: '', process }
+  }
+  if (isWorkbenchAttachConfiguration(value.type)) {
+    const port = isString(value.command) ? readWorkbenchAttachPort(value.command) : null
+    return port
+      ? { ...shared, type: value.type, command: String(port), script: '', args: '' }
+      : null
+  }
+  // Older versions treated an unknown type carrying a command as a shell run.
+  if (
+    value.type === 'node' ||
+    (value.type === 'python' && (!isString(value.command) || !value.command.trim()))
+  ) {
     const script = isString(value.script)
       ? normalizeWorkbenchRunConfigurationCwd(value.script)
       : null
     const args = isString(value.args) ? value.args.trim() : ''
-    if (!script || args.length > MaxCommandLength) return null
+    if (
+      !script ||
+      args.length > MaxCommandLength ||
+      (value.type === 'python' && parseWorkbenchPythonArguments(args) === null)
+    )
+      return null
 
-    return { ...shared, type: 'node', command: '', script, args }
+    return { ...shared, type: value.type, command: '', script, args }
   }
 
   const command = isString(value.command) ? value.command.trim() : ''
@@ -112,7 +180,9 @@ export function normalizeWorkbenchNamedRunConfiguration(
   return { ...shared, type: 'command', command, script: '', args: '' }
 }
 
-function normalizeConfigurationList(value: unknown): WorkbenchNamedRunConfiguration[] {
+export function normalizeWorkbenchRunConfigurationList(
+  value: unknown
+): WorkbenchNamedRunConfiguration[] {
   if (!isArray(value)) return []
 
   const seenIds = new Set<string>()
@@ -123,7 +193,7 @@ function normalizeConfigurationList(value: unknown): WorkbenchNamedRunConfigurat
 
     seenIds.add(configuration.id)
     configurations.push(configuration)
-    if (configurations.length >= MaxConfigurationsPerProject) break
+    if (configurations.length >= MaxWorkbenchRunConfigurationsPerScope) break
   }
   return configurations
 }
@@ -135,7 +205,9 @@ function normalizeConfigurationMap(
 
   const result: Record<string, WorkbenchNamedRunConfiguration[]> = {}
   for (const [projectId, list] of Object.entries(value)) {
-    const configurations = normalizeConfigurationList(list)
+    const configurations = normalizeWorkbenchRunConfigurationList(list).filter(
+      (configuration) => configuration.storage !== 'temporary'
+    )
     if (configurations.length > 0) result[projectId] = configurations
   }
   return result
@@ -174,7 +246,9 @@ export function saveWorkbenchNamedRunConfigurations(
     const stored: unknown = raw === null ? {} : JSON.parse(raw)
     if (!isRecord(stored)) throw new TypeError('Workbench run configurations must be an object')
 
-    const normalized = normalizeConfigurationList(configurations)
+    const normalized = normalizeWorkbenchRunConfigurationList(
+      configurations.filter((configuration) => configuration.storage !== 'temporary')
+    )
     const map = { ...stored }
     if (normalized.length > 0) map[projectId] = normalized
     else delete map[projectId]
@@ -214,6 +288,16 @@ function relativeToDirectory(path: string, directory: string): string {
 export function buildWorkbenchRunConfigurationCommand(
   configuration: WorkbenchNamedRunConfiguration
 ): string {
+  if (isWorkbenchAttachConfiguration(configuration.type))
+    return `${configuration.type.slice(7)} 127.0.0.1:${configuration.command}`
+  if (configuration.type === 'detected' && configuration.process)
+    return describeWorkbenchProcessTarget(configuration.process)
+  if (configuration.type === 'python')
+    return describeWorkbenchProcessTarget({
+      kind: 'python-script',
+      script: relativeToDirectory(configuration.script, configuration.cwd),
+      argv: parseWorkbenchPythonArguments(configuration.args) ?? [],
+    })
   if (configuration.type !== 'node') return configuration.command
 
   return describeWorkbenchProcessTarget({
@@ -231,6 +315,126 @@ export function describeWorkbenchRunConfiguration(
   return configuration.cwd ? `${command} · ${configuration.cwd}` : command
 }
 
+/** Identify structured project tasks that resolve to one debug target. */
+export function workbenchProjectDebugTarget(process: WorkbenchProcessTarget | undefined):
+  | Extract<
+      WorkbenchDebuggerLaunchTarget,
+      {
+        kind:
+          | 'go-package'
+          | 'jvm-source'
+          | 'jvm-project'
+          | 'dotnet-project'
+          | 'dotnet-test'
+          | 'cargo-binary'
+          | 'cargo-test'
+          | 'cmake-executable'
+          | 'dart-debug'
+          | 'swift-package'
+      }
+    >
+  | undefined {
+  if (process?.kind !== 'project-tool') return undefined
+  const [action, ...args] = process.argv
+  if (process.program === 'java' && action && /\.java$/iu.test(action))
+    return { kind: 'jvm-source', script: action, args }
+  if (process.program === 'mvn' || process.program === 'gradle')
+    return readWorkbenchJvmProjectDebugTarget(process)
+  if (process.program === 'dart' || process.program === 'flutter')
+    return readWorkbenchDartDebugTarget(process)
+  if (process.program === 'swift' && action === 'run' && isWorkbenchNativeTargetName(args[0]))
+    return { kind: 'swift-package', product: args[0], args: args.slice(1) }
+  if (process.program === 'cargo' && (action === 'run' || action === 'test')) {
+    const separator = args.indexOf('--')
+    const options = {
+      args: separator < 0 ? [] : args.slice(separator + 1),
+    } as { args: string[]; features?: string; profile?: string }
+    const limit = separator < 0 ? args.length : separator
+    let select: '--lib' | '--bin' | '--example' | '--test' | undefined
+    let name: string | undefined
+    for (let index = 0; index < limit; index += 1) {
+      const flag = args[index]
+      if (flag === '--lib' && !select) {
+        select = flag
+        continue
+      }
+      if (flag === '--release' && !options.profile) {
+        options.profile = 'release'
+        continue
+      }
+      const value = ++index < limit ? args[index] : undefined
+      if (flag === '--features' && !options.features && isWorkbenchCargoFeatures(value))
+        options.features = value
+      else if (flag === '--profile' && !options.profile && isWorkbenchNativeTargetName(value))
+        options.profile = value
+      else if (
+        !select &&
+        (flag === '--bin' || flag === '--example' || flag === '--test') &&
+        isWorkbenchNativeTargetName(value)
+      ) {
+        select = flag
+        name = value
+      } else return undefined
+    }
+    if (action === 'test') {
+      if (select === '--lib') return { kind: 'cargo-test', select, ...options }
+      if (select === '--test' || select === '--bin')
+        return { kind: 'cargo-test', select, name, ...options }
+      return undefined
+    }
+    if (!select) return { kind: 'cargo-binary', ...options }
+    if (select === '--example') return { kind: 'cargo-binary', example: name, ...options }
+    if (select === '--bin') return { kind: 'cargo-binary', binary: name, ...options }
+    return undefined
+  }
+  if (process.program === 'cmake') return readWorkbenchCmakeExecutableTarget(process)
+  if (process.program === 'dotnet') {
+    if (action === 'test') {
+      const [project, ...flags] = args
+      if (!project || !/\.(?:cs|fs|vb)proj$/iu.test(project)) return undefined
+      let framework: string | undefined
+      let filter: string | undefined
+      for (let index = 0; index < flags.length; index += 2) {
+        const flag = flags[index]
+        const value = flags[index + 1]
+        if (!value || value.startsWith('-')) return undefined
+        if (flag === '--filter' && !filter) filter = value
+        else if ((flag === '--framework' || flag === '-f') && !framework) framework = value
+        else return undefined
+      }
+      return {
+        kind: 'dotnet-test',
+        project,
+        ...(framework && { framework }),
+        ...(filter && { filter }),
+      }
+    }
+    const [flag, project, delimiter, ...programArgs] = args
+    return action === 'run' &&
+      flag === '--project' &&
+      project &&
+      /\.(?:cs|fs|vb)proj$/iu.test(project) &&
+      (args.length === 2 || delimiter === '--')
+      ? { kind: 'dotnet-project', project, args: programArgs }
+      : undefined
+  }
+  if (process.program !== 'go') return undefined
+  if (action === 'run' && args[0] === '.')
+    return { kind: 'go-package', mode: 'debug', args: args.slice(1) }
+  if (action === 'test' && args.at(-1) === '.') {
+    const flags = args.slice(0, -1)
+    const debugArgs: string[] = []
+    for (let index = 0; index < flags.length; index++) {
+      const flag = flags[index]
+      if (flag === '-v' || flag === '-fullpath') debugArgs.push('-test.' + flag.slice(1))
+      else if (flag === '-run' && flags[index + 1]) debugArgs.push('-test.run', flags[++index]!)
+      else return undefined
+    }
+    return { kind: 'go-package', mode: 'test', args: debugArgs }
+  }
+  return undefined
+}
+
 /**
  * 跑这份配置时命令之外要交给运行卡的：出自哪份配置，加上它的工作目录、环境变量（没有的不给）。`debug` 是
  * 调试而不是运行——只有 Node 程序能调试，别的种类照常运行。
@@ -242,6 +446,32 @@ export function buildWorkbenchRunConfigurationLaunch(
   const launch: WorkbenchRunSessionLaunchOptions = { configurationId: configuration.id }
   if (configuration.cwd) launch.cwd = configuration.cwd
   if (Object.keys(configuration.env).length > 0) launch.env = configuration.env
+  if (isWorkbenchAttachConfiguration(configuration.type)) {
+    launch.debug = {
+      target: {
+        kind: 'local-attach',
+        protocol: configuration.type === 'attach-node' ? 'node' : 'jvm',
+        port: Number(configuration.command),
+      },
+    }
+  }
+  if (configuration.type === 'detected' && configuration.process) {
+    const target = configuration.process
+    const debugTarget =
+      target.kind === 'python-script' ||
+      target.kind === 'python-test' ||
+      (target.kind === 'node-script' && target.testPattern !== undefined)
+        ? target
+        : workbenchProjectDebugTarget(target)
+    if (debug && debugTarget) launch.debug = { target: debugTarget }
+    if (
+      !debug ||
+      !debugTarget ||
+      debugTarget.kind === 'dotnet-test' ||
+      debugTarget.kind === 'cargo-test'
+    )
+      launch.process = target
+  }
   if (configuration.type === 'node') {
     const target: WorkbenchRunSessionDebugTarget = {
       kind: 'node-script',
@@ -251,5 +481,61 @@ export function buildWorkbenchRunConfigurationLaunch(
     if (debug) launch.debug = { target }
     else launch.process = target
   }
+  if (configuration.type === 'python') {
+    const target = {
+      kind: 'python-script' as const,
+      script: configuration.script,
+      argv: parseWorkbenchPythonArguments(configuration.args) ?? [],
+    }
+    if (debug) launch.debug = { target }
+    else launch.process = target
+  }
   return launch
+}
+
+export function canDebugWorkbenchRunConfiguration(
+  configuration: WorkbenchNamedRunConfiguration
+): boolean {
+  return (
+    isWorkbenchAttachConfiguration(configuration.type) ||
+    configuration.type === 'node' ||
+    configuration.type === 'python' ||
+    (configuration.type === 'detected' &&
+      (configuration.process?.kind === 'python-script' ||
+        configuration.process?.kind === 'python-test' ||
+        !!workbenchProjectDebugTarget(configuration.process)))
+  )
+}
+
+export function rememberWorkbenchTemporaryRun(
+  current: WorkbenchNamedRunConfiguration[],
+  run: WorkbenchRunCommand
+): WorkbenchNamedRunConfiguration[] {
+  const launch = run.launch
+  if (launch?.debug || launch?.configurationId) return current
+  const key = workbenchRunCommandKey(run.command, launch)
+  const existing = current.find((configuration) => {
+    const { configurationId: _id, ...target } = buildWorkbenchRunConfigurationLaunch(configuration)
+    return (
+      workbenchRunCommandKey(buildWorkbenchRunConfigurationCommand(configuration), target) === key
+    )
+  })
+  if (existing === current[0] && existing) return current
+  const entry =
+    existing ??
+    normalizeWorkbenchNamedRunConfiguration({
+      id: `temporary-${globalThis.crypto.randomUUID()}`,
+      name: (run.label || run.command).trim().slice(0, WorkbenchRunConfigurationNameMaxLength),
+      type: launch?.process ? 'detected' : 'command',
+      command: run.command,
+      process: launch?.process,
+      cwd: launch?.cwd,
+      env: launch?.env,
+      storage: 'temporary',
+    })
+  if (!entry) return current
+  return [entry, ...current.filter(({ id }) => id !== entry.id)].slice(
+    0,
+    MaxTemporaryConfigurations
+  )
 }

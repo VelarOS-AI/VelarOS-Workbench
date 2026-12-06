@@ -4,6 +4,32 @@ import { test } from 'bun:test'
 
 import { createLanguageProject, positionOf } from './helpers/languageProject'
 
+test('finds symbols in an unopened Vue SFC inside a child project', async () => {
+  const project = await createLanguageProject({
+    'frontend/package.json': '{"name":"frontend","private":true}',
+    'frontend/tsconfig.json': '{"include":["*.vue"]}',
+    'frontend/App.vue': [
+      '<script setup lang="ts">',
+      'function workspaceVueProbe() { return 42 }',
+      '</script>',
+      '<template>{{ workspaceVueProbe() }}</template>',
+    ].join('\n'),
+  })
+  try {
+    const symbols = await project.services.getWorkspaceSymbols({
+      projectRoot: project.projectRoot,
+      query: 'workspaceVueProbe',
+      anchorPaths: ['frontend/App.vue'],
+    })
+    assert.deepEqual(
+      symbols.map(({ name, path, line }) => [name, path, line]),
+      [['workspaceVueProbe()', 'frontend/App.vue', 2]]
+    )
+  } finally {
+    await project.dispose()
+  }
+}, 30_000)
+
 test('TypeScript diagnostics distinguish existing Vue imports from missing modules', async () => {
   const path = 'src/router.ts'
   const content = [

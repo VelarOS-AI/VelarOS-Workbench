@@ -40,7 +40,7 @@ function createStorage(initial: Record<string, string> = {}): StorageLike & {
 const Root = '/projects/shop'
 
 void describe('breakpoints of a project', () => {
-  void test('only JavaScript and TypeScript files take breakpoints', () => {
+  void test('recognizes supported breakpoint source files', () => {
     for (const path of [
       'src/a.js',
       'src/a.mjs',
@@ -51,19 +51,18 @@ void describe('breakpoints of a project', () => {
       'a.cts',
       'a.tsx',
       'A.TS',
+      'a.py',
+      'a.go',
+      'a.java',
+      'a.kt',
+      'a.cs',
+      'a.rs',
+      'a.cpp',
+      'a.dart',
+      'a.swift',
     ])
       assert.equal(isWorkbenchDebuggableFilePath(path), true, path)
-    for (const path of [
-      'a.py',
-      'a.json',
-      'a.d.ts.map',
-      'ts',
-      'notes.md',
-      'a.vel',
-      '',
-      null,
-      undefined,
-    ])
+    for (const path of ['a.json', 'a.d.ts.map', 'ts', 'notes.md', 'a.vel', '', null, undefined])
       assert.equal(isWorkbenchDebuggableFilePath(path), false, String(path))
   })
 

@@ -9,6 +9,7 @@
  * 支持重启 / 终止 / 关闭。
  */
 import { stat } from 'node:fs/promises'
+import { stripVTControlCharacters } from 'node:util'
 
 import { isEmpty } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
@@ -49,6 +50,10 @@ const MaxTerminalRows = 500
  */
 const OutputFlushDelayMs = 8
 const OutputFlushChars = 64 * 1024
+const MaxRunResultChars = 96 * 1024
+const MaxReportStartChars = 4 * 1024
+const OscSequence = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/gu
+const CsiSequence = /\x1b\[[0-?]*[ -/]*[@-~]/gu
 /**
  * 流控（与 VS Code 同值）：发出去、renderer 还没确认写进 xterm 的字符超过高水位就暂停读伪终端，程序写满缓冲区后
  * 阻塞；确认回来降到低水位以下再继续。`yes` 这类一秒刷几十 MB 的命令不会再把界面淹死。
@@ -62,6 +67,10 @@ const TerminalName = 'xterm-256color'
 /** Ctrl+C（ETX）：写进伪终端后行规程给前台进程组发 SIGINT。 */
 const InterruptCharacter = String.fromCharCode(3)
 
+function plainTerminalOutput(output: string): string {
+  return stripVTControlCharacters(output.replace(OscSequence, '').replace(CsiSequence, ''))
+}
+
 interface WorkbenchTerminalSession {
   pty: WorkbenchPtyProcess
   onOutput: (event: WorkbenchTerminalOutputEvent) => void
@@ -72,6 +81,7 @@ interface WorkbenchTerminalSession {
   /** 进程已退出（onExit 已到）；停止流程上的延迟回调据此空操作。 */
   exited: boolean
   pendingOutput: string
+  runOutput: Nullable<{ tail: string; reportStart: string; truncated: boolean }>
   flushLease: Nullable<TimerLease>
   /** 发给 renderer、还没被确认处理完的字符数。 */
   unackedChars: number
@@ -159,10 +169,19 @@ export class TerminalSessions {
         if (request.initialCommand !== undefined && request.initialProcess !== undefined)
           throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
         const context = await this.prepareProcessContext(request, signal, ownerId)
-        if (request.initialProcess)
+        const target = request.initialProcess
+        if (
+          target?.kind === 'project-tool' &&
+          target.program === 'gradle' &&
+          target.argv.some((argument) => argument === 'test' || argument.endsWith(':test'))
+        ) {
+          const { prepareWorkbenchGradleRun } = await import('../WorkbenchGradleRunReport')
+          return { context, process: await prepareWorkbenchGradleRun(target.argv, context) }
+        }
+        if (target)
           return {
             context,
-            process: await resolveWorkbenchProcessLaunch(request.initialProcess, context),
+            process: await resolveWorkbenchProcessLaunch(target, context),
           }
         const command = request.initialCommand?.trim()
         const shellPath = currentPlatform.getPreferredShellPath(context.env)
@@ -184,7 +203,8 @@ export class TerminalSessions {
       },
       onOutput,
       ownerId,
-      request
+      request,
+      !!request.initialProcess || !!request.initialCommand?.trim()
     )
   }
 
@@ -194,7 +214,8 @@ export class TerminalSessions {
     spec: WorkbenchResolvedProcess,
     onOutput: (event: WorkbenchTerminalOutputEvent) => void,
     ownerId: Nullable<number> = null,
-    dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'> = {}
+    dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'> = {},
+    spawn?: WorkbenchPtyFactory['spawn']
   ): Promise<WorkbenchTerminalStartResult> {
     return this.startSession(
       async (signal) => ({
@@ -203,13 +224,15 @@ export class TerminalSessions {
       }),
       onOutput,
       ownerId,
-      dimensions
+      dimensions,
+      Boolean(spawn || spec.readTestSummary),
+      spawn
     )
   }
 
   /** CLI 解析与最终启动共用已校验目录和登录环境快照。 */
   public async prepareProcessContext(
-    request: Pick<WorkbenchTerminalStartRequest, 'projectRoot' | 'cwd' | 'env'>,
+    request: Pick<WorkbenchTerminalStartRequest, 'projectRoot' | 'cwd' | 'env' | 'runtime'>,
     callerSignal: AbortSignal,
     ownerId: Nullable<number> = null
   ): Promise<WorkbenchProcessContext> {
@@ -239,6 +262,7 @@ export class TerminalSessions {
       projectRoot,
       cwd: cwd.realPath,
       env: buildTerminalEnvironment(environment, process.platform, request.env),
+      runtime: request.runtime,
       signal,
       pathResolver: this.pathResolver,
       registerCliQuery: (query) => {
@@ -255,22 +279,31 @@ export class TerminalSessions {
     }>,
     onOutput: (event: WorkbenchTerminalOutputEvent) => void,
     ownerId: Nullable<number>,
-    dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'>
+    dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'>,
+    captureRunOutput = false,
+    spawn?: WorkbenchPtyFactory['spawn']
   ): Promise<WorkbenchTerminalStartResult> {
     if (this.closing || (ownerId !== null && this.closingOwners.has(ownerId)))
       return Promise.reject(new AppError('CLOSED', workbenchMainText('terminal.sessionEnded')))
     const controller = new AbortController()
     const completed = Promise.resolve().then(async () => {
       const launch = await prepare(controller.signal)
-      controller.signal.throwIfAborted()
-      launch.context.signal.throwIfAborted()
-      return this.createTerminalSession(
-        launch.context,
-        launch.process,
-        onOutput,
-        ownerId,
-        dimensions
-      )
+      try {
+        controller.signal.throwIfAborted()
+        launch.context.signal.throwIfAborted()
+        return this.createTerminalSession(
+          launch.context,
+          launch.process,
+          onOutput,
+          ownerId,
+          dimensions,
+          captureRunOutput,
+          spawn
+        )
+      } catch (error) {
+        await launch.process.cleanup?.()
+        throw error
+      }
     })
     this.pendingStarts.set(controller, { ownerId, completed })
     void completed.finally(() => this.pendingStarts.delete(controller)).catch(() => undefined)
@@ -282,22 +315,55 @@ export class TerminalSessions {
     spec: WorkbenchResolvedProcess,
     onOutput: (event: WorkbenchTerminalOutputEvent) => void,
     ownerId: Nullable<number>,
-    dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'>
+    dimensions: Pick<WorkbenchTerminalStartRequest, 'cols' | 'rows'>,
+    captureRunOutput: boolean,
+    spawn?: WorkbenchPtyFactory['spawn']
   ): WorkbenchTerminalStartResult {
     context.signal.throwIfAborted()
     const cols = clampTerminalDimension(dimensions.cols, DefaultTerminalColumns, MaxTerminalColumns)
     const rows = clampTerminalDimension(dimensions.rows, DefaultTerminalRows, MaxTerminalRows)
-    const sessionId = `terminal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const startedAt = Date.now()
+    const sessionId = `terminal-${startedAt}-${Math.random().toString(36).slice(2, 8)}`
+    const started = {
+      sessionId,
+      projectRoot: context.projectRoot,
+      cwd: context.cwd,
+      shell: spec.file,
+      startedAt,
+    }
+    const buildOutput = spec.buildOutput
+    const buildText = buildOutput?.text.replace(/\r?\n/gu, '\r\n')
+    if (buildOutput?.failed) {
+      onOutput({ sessionId, stream: 'stdout', chunk: buildText ?? '' })
+      onOutput({
+        sessionId,
+        stream: 'system',
+        chunk: `\r\n${workbenchMainText('terminal.processExited', { code: 1, signal: '-' })}\r\n`,
+        closed: true,
+        exitCode: 1,
+        runResult: {
+          projectRoot: context.projectRoot,
+          cwd: context.cwd,
+          output: stripVTControlCharacters(buildText ?? ''),
+          truncated: buildOutput.truncated,
+          startedAt,
+          finishedAt: Date.now(),
+        },
+      })
+      return started
+    }
 
     const env = spec.env ?? context.env
     let pty: WorkbenchPtyProcess
     try {
-      pty = this.ptyFactory.spawn(spec.file, spec.argv, {
+      pty = (spawn ?? this.ptyFactory.spawn)(spec.file, spec.argv, {
         cwd: context.cwd,
         windowsVerbatimArguments: spec.windowsVerbatimArguments,
         env,
         cols,
         rows,
+        // The bundled ConPTY preserves output when Windows redraws a short-lived command.
+        useConptyDll: process.platform === 'win32' && captureRunOutput,
         // node-pty 拿这个名字去设进程的 TERM：运行配置里写了 TERM 的照它来，否则写了也到不了进程手里。
         name:
           (process.platform === 'win32'
@@ -315,19 +381,34 @@ export class TerminalSessions {
       ownerId,
       exited: false,
       pendingOutput: '',
+      runOutput: captureRunOutput ? { tail: '', reportStart: '', truncated: false } : null,
       flushLease: null,
       unackedChars: 0,
       paused: false,
       exitWaiters: new Set(),
     }
     this.terminalSessions.set(sessionId, session)
+    if (session.runOutput && buildOutput?.truncated) session.runOutput.truncated = true
+    if (buildText) this.queueOutput(sessionId, session, buildText)
 
     pty.onData((data) => this.queueOutput(sessionId, session, data))
-    pty.onExit(({ exitCode, signal }) => {
+    pty.onExit(({ exitCode: reportedCode, signal }) => {
       session.exited = true
       this.flushOutput(sessionId, session)
       // 正常退出时 node-pty 给的信号是 0：不是被信号结束的，按没有信号算。
       const endedBySignal = signal ? signal : undefined
+      const exitCode = signal
+        ? reportedCode
+        : (spec.normalizeExitCode?.(reportedCode) ?? reportedCode)
+      const runOutput = session.runOutput
+      const output = runOutput && plainTerminalOutput(runOutput.tail)
+      const testSummary =
+        endedBySignal || output === null
+          ? undefined
+          : spec.readTestSummary?.(
+              output,
+              runOutput?.truncated ? plainTerminalOutput(runOutput.reportStart) : undefined
+            )
       // 终端里换行要 CR LF：xterm 不会替 LF 补回车。
       onOutput({
         sessionId,
@@ -339,18 +420,25 @@ export class TerminalSessions {
         closed: true,
         exitCode,
         signal: endedBySignal === undefined ? undefined : String(endedBySignal),
+        ...(runOutput && {
+          runResult: {
+            projectRoot: context.projectRoot,
+            cwd: context.cwd,
+            ...(spec.diagnosticCwd && { diagnosticCwd: spec.diagnosticCwd }),
+            output: output ?? '',
+            truncated: runOutput.truncated,
+            startedAt,
+            finishedAt: Date.now(),
+            ...(testSummary && { testSummary }),
+          },
+        }),
       })
       this.dropSession(sessionId, session)
+      void spec.cleanup?.()
       for (const waiter of session.exitWaiters) waiter()
     })
 
-    return {
-      sessionId,
-      projectRoot: context.projectRoot,
-      cwd: context.cwd,
-      shell: spec.file,
-      startedAt: Date.now(),
-    }
+    return started
   }
 
   public writeTerminalInput(
@@ -601,6 +689,13 @@ export class TerminalSessions {
     if (!session.pendingOutput) return
     const chunk = session.pendingOutput
     session.pendingOutput = ''
+    if (session.runOutput) {
+      const remaining = MaxReportStartChars - session.runOutput.reportStart.length
+      if (remaining > 0) session.runOutput.reportStart += chunk.slice(0, remaining)
+      const output = session.runOutput.tail + chunk
+      if (output.length > MaxRunResultChars) session.runOutput.truncated = true
+      session.runOutput.tail = output.slice(-MaxRunResultChars)
+    }
     session.onOutput({ sessionId, stream: 'stdout', chunk })
     session.unackedChars += chunk.length
     if (

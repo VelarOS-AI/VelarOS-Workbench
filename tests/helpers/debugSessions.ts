@@ -89,11 +89,15 @@ export function createProcessDebugLauncher(): {
   let nextId = 1
 
   const launcher: WorkbenchDebugLauncher = async (options) => {
+    if (options.target.kind === 'dotnet-test')
+      throw new Error('The process fixture does not start a VSTest host.')
     // 被调试夹具不继承测试宿主的 --import/--require/检查器参数：它们会改变
     // --inspect-brk 的停顿位置与异常传播。场景明确指定的 NODE_OPTIONS 仍保留。
     // 夹具显式用 PATH 选择测试用 Node；生产解析器仍按实际上下文解析，不固定产品 Node。
     const env = {
-      ...process.env,
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')
+      ),
       PATH: `${dirname(resolveWorkbenchNodeExecutable())}${delimiter}${process.env.PATH ?? ''}`,
       NODE_OPTIONS: '',
       ...options.env,
@@ -104,6 +108,7 @@ export function createProcessDebugLauncher(): {
         projectRoot: options.projectRoot,
         cwd: options.cwd,
         env,
+        runtime: options.runtime,
         signal: options.signal,
         pathResolver: new PathResolver(),
         registerCliQuery,

@@ -38,9 +38,17 @@ import { useWorkbenchSurfaceState } from '@renderer/hooks/useWorkbenchSurfaceSta
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import { resolveWorkbenchChatWorkspacePath } from '@renderer/models/chat/workbenchChatWorkspacePath'
 import { getWorkbenchCommandStatusLabel } from '@renderer/models/commands/workbenchCommandStatusModel'
-import { inferPackageManagerCommand } from '@renderer/models/commands/workbenchCommandSuggestions'
-import { inferWorkbenchPackageManagerForPackageJsonPath } from '@renderer/models/commands/workbenchPackageScriptCommand'
+import {
+  buildPackageScriptCommandSuggestions,
+  inferPackageManagerCommand,
+} from '@renderer/models/commands/workbenchCommandSuggestions'
+import {
+  findWorkbenchNodePackageDirectory,
+  inferWorkbenchPackageManagerForPackageJsonPath,
+} from '@renderer/models/commands/workbenchPackageScriptCommand'
 import { installWorkbenchRunSessionLauncher } from '@renderer/models/commands/workbenchRunSessionBridge'
+import { workbenchProjectTasksForPath } from '@renderer/models/commands/workbenchProjectToolSuggestions'
+import { resolveWorkbenchRunToolchain } from '@renderer/models/commands/workbenchToolchainLaunch'
 import {
   getWorkbenchDebugStatus,
   installWorkbenchDebugPageHooks,
@@ -51,7 +59,6 @@ import {
   resolveWorkbenchEditorTabGroupIndex,
   type WorkbenchEditorOpenTabIntent,
 } from '@renderer/models/editor/workbenchEditorGroups'
-import { buildWorkbenchPackageScriptRunActions } from '@renderer/models/editor/workbenchPackageScriptRunGutter'
 import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import { resolveWorkbenchGitSurfacesActive } from '@renderer/models/git/workbenchGitSurfaceActivation'
 import { resolveWorkbenchNavigationSurface } from '@renderer/models/layout/workbenchSurfaceModel'
@@ -239,8 +246,14 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   const projectGitSettings = useWorkbenchProjectGitSettings(workbench.activeProject?.rootPath)
   const projectRunSettings = useWorkbenchProjectRunSettings(workbench.activeProject?.rootPath)
   // 用户建的运行配置（按项目存在应用里）与「编辑运行配置」对话框的开关。
-  const namedRunConfigurations = useWorkbenchNamedRunConfigurations(workbench.activeProject?.id)
+  const namedRunConfigurations = useWorkbenchNamedRunConfigurations(
+    workbench.activeProject?.id,
+    workbench.activeProject?.rootPath,
+    workbench.externalRevision,
+    workbench.lastLaunchedRun
+  )
   const [runConfigurationsOpen, setRunConfigurationsOpen] = useState(false)
+  const [toolchainsOpen, setToolchainsOpen] = useState(false)
   const [agentRunConfigurationId, setAgentRunConfigurationId] = useState<string>()
   const setRunConfigurationsDialogOpen = useMemoizedFn((open: boolean): void => {
     if (!open) setAgentRunConfigurationId(undefined)
@@ -297,31 +310,45 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     setVelarLogicGraphActive(false)
   }, [velarLogicGraphOpen])
 
-  const activePackageScriptRunConfigurations = useMemo(() => {
-    if (!workbench.selectedFilePath) return []
+  const activePackageManifest = useMemo(() => {
+    const path = workbench.selectedFilePath
+    if (!path || workbench.selectedFile?.path !== path || !/(?:^|\/)package\.json$/u.test(path))
+      return null
 
     const fallbackPackageManager = inferPackageManagerCommand(workbench.rootEntries)
     const packageManager = inferWorkbenchPackageManagerForPackageJsonPath(
-      workbench.selectedFilePath,
+      path,
       workbench.projectContextIndex.files,
-      fallbackPackageManager
+      fallbackPackageManager,
+      new Map([[path, workbench.editorContent]])
     )
 
-    return buildWorkbenchPackageScriptRunActions({
-      content: workbench.editorContent,
-      packageManager,
-      path: workbench.selectedFilePath,
-    }).map((action) => ({
-      command: action.command,
-      label: action.label,
-      launch: action.launch,
-    }))
+    return {
+      path,
+      scripts: buildPackageScriptCommandSuggestions(
+        workbench.editorContent,
+        packageManager,
+        undefined,
+        path
+      ),
+    }
   }, [
     workbench.editorContent,
     workbench.projectContextIndex.files,
     workbench.rootEntries,
+    workbench.selectedFile?.path,
     workbench.selectedFilePath,
   ])
+  const activePackageDirectory = useMemo(
+    () =>
+      workbench.selectedFilePath
+        ? findWorkbenchNodePackageDirectory(
+            workbench.selectedFilePath,
+            workbench.projectContextIndex.files
+          )
+        : undefined,
+    [workbench.projectContextIndex.files, workbench.selectedFilePath]
+  )
   // 编辑区里起的运行（测试的 ▶）：先把没存的改动存盘——运行器读的是磁盘上的文件——再起运行卡。
   const launchRunSessionFromEditor = useMemoizedFn(
     async (...launch: Parameters<typeof workbench.launchRunSession>): Promise<Nullable<string>> => {
@@ -333,27 +360,50 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     installWorkbenchRunSessionLauncher(launchRunSessionFromEditor)
     return () => installWorkbenchRunSessionLauncher(null)
   }, [launchRunSessionFromEditor])
+  const toolchains = projectRunSettings.settings.toolchains ?? []
+  const configuredRun = resolveWorkbenchRunToolchain(
+    { command: projectRunSettings.settings.command, launch: projectRunSettings.settings.launch },
+    toolchains
+  ).run
   const topRunControl = useWorkbenchTopRunControl({
     commandHistory: workbench.commandHistory,
-    runConfigurations: [...activePackageScriptRunConfigurations, ...workbench.runConfigurations],
+    runConfigurations: [
+      ...(activePackageManifest?.scripts ?? []),
+      ...workbench.runConfigurations.filter(({ source }) => source !== activePackageManifest?.path),
+    ].map((configuration) => ({
+      ...configuration,
+      ...resolveWorkbenchRunToolchain(configuration, toolchains).run,
+    })),
     namedConfigurations: namedRunConfigurations.configurations,
     runningSessions: workbench.runSessions,
-    configuredCommand: projectRunSettings.settings.command,
-    configuredLaunch: projectRunSettings.settings.launch,
+    activePackageDirectory:
+      activePackageDirectory ??
+      (workbench.selectedFilePath &&
+      /(?:^|\/)package\.json$|\.(?:[cm]?[jt]s|[jt]sx|vue)$/iu.test(workbench.selectedFilePath)
+        ? ''
+        : undefined),
+    activeFilePath: workbench.selectedFilePath ?? undefined,
+    activeProjectTaskSources: workbench.selectedFilePath
+      ? new Set(
+          workbenchProjectTasksForPath(workbench.runConfigurations, workbench.selectedFilePath).map(
+            ({ source }) => source
+          )
+        )
+      : undefined,
+    configuredCommand: configuredRun.command,
+    configuredLaunch: configuredRun.launch,
     configuredConfigurationId: projectRunSettings.settings.configurationId,
-    lastLaunchedRun: workbench.lastLaunchedRun,
+    lastLaunchedRun: workbench.lastLaunchedRun
+      ? resolveWorkbenchRunToolchain(workbench.lastLaunchedRun, toolchains).run
+      : null,
     onLaunchCommand: (command, label, launch) =>
-      // 调试也先存盘：程序跑的是磁盘上的文件，断点的行号要与它对得上。
-      void (launch?.debug ? launchRunSessionFromEditor : workbench.launchRunSession)(
-        command,
-        label,
-        launch
-      ),
-    onRestartRunSession: (sessionId) => void workbench.restartRunSession(sessionId),
+      void launchRunSessionFromEditor(command, label, launch),
+    onRestartRunSession: workbench.restartRunSession,
     onConfigureCommand: projectRunSettings.setCommand,
     onSelectRunCommand: projectRunSettings.setRunCommand,
     onSelectConfiguration: projectRunSettings.setConfigurationId,
     onEditConfigurations: () => setRunConfigurationsOpen(true),
+    onEditToolchains: () => setToolchainsOpen(true),
   })
   // 此刻有没有在调试、是不是停着：快捷键、命令面板、左下角的工具按钮都看它。
   const debugStatus = useSyncExternalStore(subscribeWorkbenchDebugStatus, getWorkbenchDebugStatus)
@@ -1269,6 +1319,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     navigateForward: editorNavigation.goForward,
     openSettings,
     editRunConfigurations: () => setRunConfigurationsOpen(true),
+    launchProjectTask: launchRunSessionFromEditor,
     debugStatus,
     canDebugConfiguration: topRunControl.canDebugActiveConfiguration,
     debugConfiguration: topRunControl.debug,
@@ -1362,6 +1413,12 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     },
     /** 对话框 / 浮层开关状态。 */
     dialogs: {
+      toolchainsOpen,
+      setToolchainsOpen,
+      toolchains,
+      toolchainDirectory:
+        activePackageDirectory ?? workbench.selectedFilePath?.replace(/(?:^|\/)[^/]+$/u, '') ?? '',
+      saveToolchains: projectRunSettings.saveToolchains,
       runConfigurationsOpen,
       setRunConfigurationsOpen: setRunConfigurationsDialogOpen,
       agentRunConfigurationId,

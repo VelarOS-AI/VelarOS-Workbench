@@ -1,4 +1,7 @@
+import { createElement } from 'react'
+import { FlaskIcon, HammerIcon, PlayIcon } from '@phosphor-icons/react'
 import { inferPackageManagerCommand } from '@renderer/models/commands/workbenchCommandSuggestions'
+import { workbenchProjectTasksForPath } from '@renderer/models/commands/workbenchProjectToolSuggestions'
 import {
   buildWorkbenchVelarBuildCommand,
   buildWorkbenchVelarRunCommand,
@@ -164,7 +167,10 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         onRunPackageScript: (command, launch) => {
           // 走可交互的运行卡（PTY），而不是只读一次性 runner；顺带记为「上次运行」，
           // 让右侧 ▶ 记住并可右键切换；会话创建后由页面 model 自动打开运行面板。
-          void workbench.launchRunSession(command, undefined, launch)
+          void (async () => {
+            if (launch?.debug && !(await workbench.saveAllOpenFiles())) return
+            await workbench.launchRunSession(command, undefined, launch)
+          })()
         },
         onAddFilesToChat: model.actions.addWorkbenchFilesToChat,
         onOpenQuickOpen: model.surface.openQuickOpen,
@@ -240,6 +246,24 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
           const command = buildWorkbenchVelarBuildCommand(path, packageManager)
           void workbench.launchRunSession(command.command, undefined, command.launch)
         },
+        getProjectTaskItems: (entry) =>
+          workbenchProjectTasksForPath(
+            workbench.runConfigurations,
+            entry.path,
+            entry.type === 'directory'
+          ).map((task) => {
+            const Icon =
+              task.kind === 'build' ? HammerIcon : task.kind === 'test' ? FlaskIcon : PlayIcon
+            return {
+              id: task.id,
+              label: task.label,
+              icon: createElement(Icon, { size: 14 }),
+              onSelect: async () => {
+                if (await workbench.saveAllOpenFiles())
+                  await workbench.launchRunSession(task.command, task.label, task.launch)
+              },
+            }
+          }),
         onAddFilesToChat: model.actions.addWorkbenchFilesToChat,
         onCopyEntries: workbench.copyTreeEntries,
         onRevealEntry: model.actions.revealPathInSystem,

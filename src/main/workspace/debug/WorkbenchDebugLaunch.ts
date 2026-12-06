@@ -5,22 +5,36 @@
  * 程序拿到的是真终端。检查器只听 127.0.0.1 上的一个端口；端口先向操作系统要一个空闲的，再写进
  * `--inspect-brk=127.0.0.1:端口`。测试里把「起进程」换成直接起子进程（node-pty 在 bun 下收不到数据）。
  */
+import { randomUUID } from 'node:crypto'
+import { stat } from 'node:fs/promises'
 import { get as httpGet } from 'node:http'
 import { createServer } from 'node:net'
+import { resolve } from 'node:path'
+import type { Duplex } from 'node:stream'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { currentPlatform as systemPlatformCompatibility } from '@velaros-ai/velaros/core/platform'
 
 import { type WorkbenchTerminalOutputEvent } from '@shared/contracts/workbench'
 
-import type { WorkbenchDebuggerLaunchTarget } from '../../../shared/workbenchDebugger'
+import {
+  isWorkbenchNativeDebugTarget,
+  type WorkbenchDebuggerLaunchTarget,
+} from '../../../shared/workbenchDebugger'
 import { workbenchMainText } from '../../i18n/workbenchMainMessages'
 import type { TerminalSessions } from '../terminal/TerminalSessions'
 import {
+  prepareWorkbenchProjectTestSummary,
+  prepareWorkbenchDotnetDebugProject,
+  resolveWorkbenchDartTool,
+  resolveWorkbenchDelveExecutable,
+  resolveWorkbenchJavaExecutable,
+  resolveWorkbenchJavaSource,
   resolveWorkbenchProcessLaunch,
   type WorkbenchProcessContext,
   type WorkbenchResolvedProcess,
 } from '../WorkbenchProcessLaunch'
+import type { spawnWorkbenchStdioDebugProcess } from './WorkbenchStdioDebugProcess'
 
 /** 检查器只听本机回环地址：别的机器连不上来。 */
 export const WorkbenchInspectorHost = '127.0.0.1'
@@ -43,10 +57,18 @@ export interface WorkbenchDebugProcess {
   command: string
   /** 运行器自行发起的首个暂停不展示给用户。 */
   skipInitialPause: boolean
+  external?: true
   /** 程序退出时调一次；已经退出了就立刻调。 */
   onExit(listener: (exit: WorkbenchDebugProcessExit) => void): void
   /** 结束整棵进程树，等它真的退出（或强杀之后再等一会儿）。 */
   stop(): Promise<void>
+  onDartTestEvent?(event: Record<string, unknown>): void
+  onDebuggeeExit?(code: number): void
+  dap?: { transport: Duplex } & (
+    | { program: string; output(chunk: string): void; setExitCode(code: number): void }
+    | { attachProcess(signal: AbortSignal): Promise<number> }
+    | { jvm: true }
+  )
 }
 
 export interface WorkbenchDebugLaunchOptions {
@@ -57,6 +79,7 @@ export interface WorkbenchDebugLaunchOptions {
   port: number
   signal: AbortSignal
   env?: Record<string, string>
+  runtime?: WorkbenchProcessContext['runtime']
   cols?: number
   rows?: number
   ownerId: Nullable<number>
@@ -74,20 +97,117 @@ export function createTerminalDebugLauncher(terminal: TerminalSessions): Workben
     const exitListeners: Array<(exit: WorkbenchDebugProcessExit) => void> = []
     let exit: Nullable<WorkbenchDebugProcessExit> = null
     const context = await terminal.prepareProcessContext(options, options.signal, options.ownerId)
+    if (options.target.kind === 'local-attach') {
+      const { protocol, port } = options.target
+      const terminalSessionId = `attach-${randomUUID()}`
+      const listeners: Array<(exit: WorkbenchDebugProcessExit) => void> = []
+      let adapter: Duplex | undefined
+      let closed = false
+      if (protocol === 'jvm') {
+        const { startWorkbenchJvmDebugAdapter } = await import('./WorkbenchJvmDebugAdapter')
+        adapter = await startWorkbenchJvmDebugAdapter(
+          await resolveWorkbenchJavaExecutable(context),
+          port,
+          context.cwd,
+          undefined,
+          context.env,
+          context.signal,
+          () => undefined
+        )
+        adapter.once('close', () => {
+          closed = true
+          for (const listener of listeners.splice(0)) listener({ exitCode: null })
+        })
+      }
+      return {
+        terminalSessionId,
+        projectRoot: context.projectRoot,
+        cwd: context.cwd,
+        shell: protocol,
+        command: `${protocol} 127.0.0.1:${port}`,
+        external: true,
+        skipInitialPause: false,
+        ...(adapter && { dap: { transport: adapter, jvm: true as const } }),
+        onExit: (listener) => {
+          if (closed) listener({ exitCode: null })
+          else if (adapter) listeners.push(listener)
+        },
+        stop: async () => {
+          adapter?.destroy()
+        },
+      }
+    }
+    if (options.target.kind === 'dotnet-test') {
+      const { startWorkbenchDotnetTestDebug } = await import('./WorkbenchDotnetTestDebug')
+      return startWorkbenchDotnetTestDebug(terminal, context, options, options.target)
+    }
     const plan = await buildWorkbenchDebugLaunchPlan(options.target, context, options.port)
+    const dartTests =
+      options.target.kind === 'dart-debug' && options.target.test
+        ? (await import('../WorkbenchDartTestResults')).createWorkbenchDartTestResults(
+            context.projectRoot,
+            context.cwd
+          )
+        : undefined
+    const stdio = plan.dapProgram
+      ? (await import('./WorkbenchStdioDebugProcess')).spawnWorkbenchStdioDebugProcess
+      : undefined
+    let stream: ReturnType<typeof spawnWorkbenchStdioDebugProcess> | undefined
+    let jvmAdapter: Duplex | undefined
+    let debuggeeExitCode: number | undefined
+    const go = options.target.kind === 'go-package'
     const started = await terminal.startResolvedProcessSession(
       context,
-      plan.process,
+      dartTests
+        ? {
+            ...plan.process,
+            readTestSummary: dartTests.summary,
+            normalizeExitCode: dartTests.normalizeExitCode,
+          }
+        : go
+          ? { ...plan.process, normalizeExitCode: (reported) => debuggeeExitCode ?? reported }
+          : plan.process,
       (event) => {
         options.onOutput(event)
         if (!event.closed || exit) return
         exit = { exitCode: event.exitCode ?? null }
+        jvmAdapter?.destroy()
         for (const listener of exitListeners.splice(0)) listener(exit)
       },
       options.ownerId,
-      { cols: options.cols, rows: options.rows }
+      { cols: options.cols, rows: options.rows },
+      stdio &&
+        ((...args) => {
+          stream = stdio(...args)
+          return stream.terminal
+        })
     )
 
+    const stop = () =>
+      terminal.stopTerminalSession(
+        { sessionId: started.sessionId, waitForExit: true },
+        options.ownerId
+      )
+    if (plan.jvm) {
+      try {
+        const { startWorkbenchJvmDebugAdapter } = await import('./WorkbenchJvmDebugAdapter')
+        jvmAdapter = await startWorkbenchJvmDebugAdapter(
+          plan.jvm.java,
+          options.port,
+          plan.jvm.sourceRoot,
+          plan.jvm.source,
+          context.env,
+          context.signal,
+          (chunk) => {
+            if (!exit) options.onOutput({ sessionId: started.sessionId, stream: 'system', chunk })
+          }
+        )
+        if (exit) jvmAdapter.destroy()
+      } catch (error) {
+        await stop().catch(() => undefined)
+        throw error
+      }
+    }
     return {
       terminalSessionId: started.sessionId,
       projectRoot: started.projectRoot,
@@ -95,15 +215,22 @@ export function createTerminalDebugLauncher(terminal: TerminalSessions): Workben
       cwd: started.cwd,
       command: plan.command,
       skipInitialPause: plan.skipInitialPause,
+      ...(dartTests && { onDartTestEvent: dartTests.accept }),
+      ...(go && {
+        onDebuggeeExit: (code: number) => {
+          debuggeeExitCode = code
+        },
+      }),
+      ...(stream && plan.dapProgram && { dap: { ...stream, program: plan.dapProgram } }),
+      ...(jvmAdapter && { dap: { transport: jvmAdapter, jvm: true as const } }),
       onExit: (listener) => {
         if (exit) listener(exit)
         else exitListeners.push(listener)
       },
-      stop: () =>
-        terminal.stopTerminalSession(
-          { sessionId: started.sessionId, waitForExit: true },
-          options.ownerId
-        ),
+      stop: async () => {
+        jvmAdapter?.destroy()
+        await stop()
+      },
     }
   }
 }
@@ -181,15 +308,97 @@ export interface WorkbenchDebugLaunchPlan {
   process: WorkbenchResolvedProcess
   command: string
   skipInitialPause: boolean
+  dapProgram?: string
+  jvm?: { java: string; sourceRoot: string; source?: string }
 }
 
 /** 最终 cwd/env 决定实际程序；Node 前缀与运行器参数始终属于各自的参数位置。 */
 export async function buildWorkbenchDebugLaunchPlan(
-  target: WorkbenchDebuggerLaunchTarget,
+  target: Exclude<WorkbenchDebuggerLaunchTarget, { kind: 'dotnet-test' | 'local-attach' }>,
   context: WorkbenchProcessContext,
   port: number
 ): Promise<WorkbenchDebugLaunchPlan> {
   context.signal.throwIfAborted()
+  const jdwp = `-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=${WorkbenchInspectorHost}:${port}`
+  if (target.kind === 'jvm-project') {
+    if (target.program === 'mvn') {
+      const { prepareWorkbenchMavenJvmDebug } = await import('./WorkbenchMavenJvmDebug')
+      return prepareWorkbenchMavenJvmDebug(target.argv, jdwp, context)
+    }
+    const { prepareWorkbenchGradleJvmDebug } = await import('./WorkbenchGradleJvmDebug')
+    return prepareWorkbenchGradleJvmDebug(target.argv, port, context)
+  }
+  if (target.kind === 'jvm-source') {
+    const java = await resolveWorkbenchJavaSource(target.script, target.args, context, [jdwp])
+    return {
+      process: java,
+      command: ['java', ...java.argv.map((value) => JSON.stringify(value))].join(' '),
+      skipInitialPause: false,
+      jvm: { java: java.file, sourceRoot: context.projectRoot, source: java.argv[1] },
+    }
+  }
+  if (target.kind === 'dart-debug') {
+    const { program, script, test, args, device } = target
+    const { realPath } = await context.pathResolver.resolveInsideProject(
+      context.projectRoot,
+      resolve(context.cwd, script)
+    )
+    const stats = await stat(realPath)
+    if (!(test && script === 'test' ? stats.isDirectory() : stats.isFile()))
+      throw new AppError('VALIDATION', workbenchMainText('process.invalidTarget'))
+    const command = [
+      program,
+      test ? 'test' : 'run',
+      ...(device ? ['-d', device] : []),
+      ...[script, ...args].map((value) => JSON.stringify(value)),
+    ]
+    return {
+      process: await resolveWorkbenchDartTool(
+        program,
+        test ? ['debug_adapter', '--test'] : ['debug_adapter'],
+        context
+      ),
+      command: command.join(' '),
+      skipInitialPause: false,
+      dapProgram: realPath,
+    }
+  }
+  if (isWorkbenchNativeDebugTarget(target)) {
+    const { prepareWorkbenchNativeDebug } = await import('./WorkbenchNativeDebugBuild')
+    const { adapter, program, diagnosticCwd } = await prepareWorkbenchNativeDebug(target, context)
+    const readTestSummary =
+      target.kind === 'cargo-test'
+        ? await prepareWorkbenchProjectTestSummary('cargo', ['test'])
+        : undefined
+    return {
+      process: { file: adapter, argv: [], diagnosticCwd, readTestSummary },
+      command: JSON.stringify(program),
+      skipInitialPause: false,
+      dapProgram: program,
+    }
+  }
+  if (target.kind === 'dotnet-project') {
+    const { adapter, program } = await prepareWorkbenchDotnetDebugProject(target.project, context)
+    return {
+      process: { file: adapter, argv: ['--interpreter=vscode'] },
+      command: `dotnet ${JSON.stringify(program)}`,
+      skipInitialPause: false,
+      dapProgram: program,
+    }
+  }
+  if (target.kind === 'go-package') {
+    const file = await resolveWorkbenchDelveExecutable(context)
+    const argv = ['dap', `--listen=${WorkbenchInspectorHost}:${port}`]
+    const readTestSummary =
+      target.mode === 'test'
+        ? (await import('@shared/workbenchTestOutput')).readWorkbenchGoTestSummary
+        : undefined
+    return {
+      process: { file, argv, readTestSummary },
+      command: [file, ...argv].join(' '),
+      skipInitialPause: false,
+    }
+  }
   const inspect = `--inspect-brk=${WorkbenchInspectorHost}:${port}`
   if (target.kind === 'inspect-command') {
     if (!target.command.trim() || target.command.includes('\0'))
@@ -207,12 +416,25 @@ export async function buildWorkbenchDebugLaunchPlan(
     }
   }
   const skipInitialPause = target.kind === 'inspect-process'
-  const process = await (target.kind === 'inspect-process'
-    ? resolveWorkbenchProcessLaunch(
-        { ...target.process, argv: [...target.process.argv, inspect] },
-        context
-      )
-    : resolveWorkbenchProcessLaunch(target, context, { nodeArgvPrefix: [inspect] }))
+  const python = target.kind === 'python-script' || target.kind === 'python-test'
+  const process = await (python
+    ? resolveWorkbenchProcessLaunch(target, context, {
+        pythonArgvPrefix: [
+          '-m',
+          'debugpy',
+          '--listen',
+          `${WorkbenchInspectorHost}:${port}`,
+          '--wait-for-client',
+          '--configure-subProcess',
+          'false',
+        ],
+      })
+    : target.kind === 'inspect-process'
+      ? resolveWorkbenchProcessLaunch(
+          { ...target.process, argv: [...target.process.argv, inspect] },
+          context
+        )
+      : resolveWorkbenchProcessLaunch(target, context, { nodeArgvPrefix: [inspect] }))
   context.signal.throwIfAborted()
   return {
     process,

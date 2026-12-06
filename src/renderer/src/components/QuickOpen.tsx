@@ -249,23 +249,28 @@ export function QuickOpen({
   )
   // `@`：当前文件的符号，进到这个模式时才问语言服务。
   const symbolsMode = isOpen && parsedQuery.mode === 'symbols'
-  const { symbols: activeFileSymbols } = useWorkbenchQuickOpenSymbols({
-    enabled: symbolsMode,
+  const workspaceMode = parsedQuery.mode === 'workspace-symbols'
+  const symbols = useWorkbenchQuickOpenSymbols({
+    enabled: symbolsMode || (isOpen && workspaceMode),
     projectRoot: activeProject?.rootPath ?? null,
     path: activeFilePath,
     content: activeFileContent,
     openTabs,
+    query: workspaceMode ? parsedQuery.text : undefined,
+    files: workspaceMode ? projectFiles.files : undefined,
   })
+  const activeFileSymbols = symbolsMode ? symbols : null
 
   /** 此刻能跑的命令（名字按当前语言，另带英文名）。只有命令模式用得着，每次现算——就二十几条。 */
   function buildCommandItems(): readonly WorkbenchPaletteCommandItem[] {
-    return buildWorkbenchPaletteCommands({
+    const commands = buildWorkbenchPaletteCommands({
       isAvailable: (id) => isWorkbenchPaletteCommandAvailable(id, commandPalette.context),
       keymap,
       preset: keymapPreset,
       translate: (key) => t(key),
       translateAlias: (key) => translateWorkbenchAppMessage('en-US', key),
     })
+    return [...commands, ...commandPalette.projectTaskItems]
   }
 
   /** 按一次输入排出结果分组；内容结果只有屏幕上那次输入才有（它是异步搜出来的）。 */
@@ -325,11 +330,17 @@ export function QuickOpen({
       ]
     }
 
-    if (parsed.mode === 'symbols') {
-      if (!activeFilePath || !activeFileSymbols) return []
+    if (parsed.mode === 'symbols' || parsed.mode === 'workspace-symbols') {
+      const workspace = parsed.mode === 'workspace-symbols'
+      if (
+        !symbols ||
+        workspace !== workspaceMode ||
+        (workspace ? parsed.text !== parsedQuery.text : !activeFilePath)
+      )
+        return []
 
       const { items, truncated } = buildWorkbenchQuickOpenSymbolItems({
-        symbols: activeFileSymbols,
+        symbols,
         query: parsed.text,
       })
       if (items.length === 0) return []
@@ -340,11 +351,11 @@ export function QuickOpen({
           note: truncated
             ? t('workbench.quickOpenSymbolsTruncated', { count: items.length })
             : undefined,
-          title: truncated ? activeFilePath.slice(activeFilePath.lastIndexOf('/') + 1) : undefined,
+          title: truncated ? activeFilePath?.split('/').at(-1) : undefined,
           rows: items.map((item) => ({
             kind: 'symbol',
             key: `symbol:${item.index}`,
-            path: activeFilePath,
+            path: symbols[item.index]?.path ?? activeFilePath!,
             item,
           })),
         },
@@ -417,7 +428,15 @@ export function QuickOpen({
   const commandItems = useMemo(
     () => (isOpen && parsedQuery.mode === 'commands' ? buildCommandItems() : NoCommands),
     // 能跑哪些命令随页面状态变（context 每次渲染都新建），名字随语言、快捷键提示随 keymap 与键位方案。
-    [commandPalette.context, isOpen, keymap, keymapPreset, parsedQuery.mode, t]
+    [
+      commandPalette.context,
+      commandPalette.projectTaskItems,
+      isOpen,
+      keymap,
+      keymapPreset,
+      parsedQuery.mode,
+      t,
+    ]
   )
   const sections = useMemo(
     () =>
@@ -445,6 +464,7 @@ export function QuickOpen({
       projectFiles.truncated,
       recentFilePaths,
       t,
+      symbols,
     ]
   )
   const rows = useMemo(() => sections.flatMap((section) => section.rows), [sections])
@@ -568,7 +588,12 @@ export function QuickOpen({
         return
       }
       case 'command': {
-        const { id } = row.match.command
+        const { id, activate } = row.match.command
+        if (activate) {
+          close(true)
+          activate()
+          return
+        }
         if (id === 'go-to-file') {
           switchInput('')
           return
@@ -620,6 +645,9 @@ export function QuickOpen({
           ? 'workbench.quickOpenSymbolsNone'
           : 'workbench.quickOpenSymbolsEmpty'
       )
+    }
+    if (parsedQuery.mode === 'workspace-symbols' && parsedQuery.text) {
+      return t(symbols ? 'workbench.quickOpenSymbolsEmpty' : 'workbench.searching')
     }
     if (parsedQuery.mode === 'line') {
       if (!activeFilePath) return t('workbench.quickOpenGoToLineNoFile')

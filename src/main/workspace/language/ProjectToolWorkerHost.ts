@@ -1,14 +1,22 @@
 import { totalmem } from 'node:os'
-import { resolve } from 'node:path'
+import { dirname, relative, resolve } from 'node:path'
 import { isMainThread, Worker } from 'node:worker_threads'
 
 import { AppError, type SerializedError } from '@velaros-ai/velaros/core/error'
 
 import type { WorkbenchLanguageServiceDiagnostic } from '@shared/contracts/workbench'
+import {
+  resolveWorkbenchToolchain,
+  type WorkbenchPythonToolchain,
+} from '@shared/workbenchToolchains'
 
+import { getRelativePathInsideRoot } from '../PathContainmentHelper'
+import { PathResolver } from '../PathResolver'
+import type { WorkbenchCliQuery, WorkbenchProcessContext } from '../WorkbenchProcessLaunch'
 import { computeWorkbenchLanguageWorkerHeapLimitMb } from './LanguageServiceMemoryGuard'
 import { getWorkbenchLanguageServiceRequestTimeoutMs } from './LanguageServiceWorkerProtocol'
 import { finishProjectToolRun } from './ProjectToolWorkerEndpoint'
+import type { WorkbenchNativeFormatter } from './WorkbenchNativeFormatter'
 
 async function withinProjectToolDeadline<T>(pending: Promise<T>, deadlineAt: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -31,11 +39,24 @@ async function withinProjectToolDeadline<T>(pending: Promise<T>, deadlineAt: num
 
 export interface ProjectToolOperationMap {
   lint: {
-    input: { projectRoot: string; absolutePath: string; relativePath: string; content: string }
+    input: {
+      projectRoot: string
+      absolutePath: string
+      relativePath: string
+      content: string
+      pythonToolchains?: WorkbenchPythonToolchain[]
+      shellCheck?: true
+    }
     result: WorkbenchLanguageServiceDiagnostic[]
   }
   format: {
-    input: { projectRoot: string; absolutePath: string; content: string }
+    input: {
+      projectRoot: string
+      absolutePath: string
+      content: string
+      pythonToolchains?: WorkbenchPythonToolchain[]
+      nativeFormatter?: WorkbenchNativeFormatter
+    }
     result: string | null
   }
 }
@@ -106,6 +127,8 @@ export class ProjectToolRequest {
   public failure?: AppError
   public stopReason?: AppError
   public readonly stopped: Promise<void>
+  public readonly cliController = new AbortController()
+  private readonly cliQueries = new Set<WorkbenchCliQuery>()
   private stop!: () => void
 
   public constructor(
@@ -129,10 +152,17 @@ export class ProjectToolRequest {
     return withinProjectToolDeadline(this.closing, deadlineAt)
   }
 
+  public registerCliQuery(query: WorkbenchCliQuery): void {
+    this.cliController.signal.throwIfAborted()
+    this.cliQueries.add(query)
+    void query.closed.then(() => this.cliQueries.delete(query))
+  }
+
   private async stopThread(reason?: AppError): Promise<void> {
     const stopReason = reason ?? new AppError('CLOSED', 'Project tool request is closed')
     this.stopReason = stopReason
     this.stop()
+    this.cliController.abort(stopReason)
     for (const call of this.thread?.calls.values() ?? []) call.reject(this.failure ?? stopReason)
     this.thread?.calls.clear()
     // 请求可以已经超时。调用方停止等待时，实际线程仍须退出，项目释放可继续等待同一份回执。
@@ -145,6 +175,7 @@ export class ProjectToolRequest {
       await thread.worker.terminate()
       await thread.exited
     }
+    await Promise.all([...this.cliQueries].map((query) => query.closed))
     this.host.release(this)
   }
 }
@@ -280,6 +311,63 @@ export class ProjectToolWorkerHost implements ProjectToolRunner {
     this.assertActive(request)
     if (resolve(input.projectRoot) !== request.projectRoot)
       throw new AppError('CONFLICT', 'Project tool request changed project')
+    const nativeFormatter = 'nativeFormatter' in input ? input.nativeFormatter : undefined
+    const shellCheck = 'shellCheck' in input && input.shellCheck
+    if (input.pythonToolchains || nativeFormatter || shellCheck) {
+      if (getRelativePathInsideRoot(request.projectRoot, input.absolutePath) === null)
+        throw new AppError('CONFLICT', 'Project tool path is outside its project')
+      const cwd = dirname(input.absolutePath)
+      const context: WorkbenchProcessContext = {
+        projectRoot: request.projectRoot,
+        cwd,
+        env: process.env,
+        runtime: resolveWorkbenchToolchain(
+          input.pythonToolchains ?? [],
+          relative(request.projectRoot, cwd)
+        ),
+        signal: request.cliController.signal,
+        pathResolver: new PathResolver(),
+        registerCliQuery: (query) => request.registerCliQuery(query),
+      }
+      if (nativeFormatter) {
+        const { formatWorkbenchNativeDocument } = await import('./WorkbenchNativeFormatter')
+        return (await formatWorkbenchNativeDocument(
+          nativeFormatter,
+          input.absolutePath,
+          input.content,
+          context,
+          request.deadlineAt
+        )) as ProjectToolOperationMap[TOperation]['result']
+      }
+      if (shellCheck) {
+        const { lintWorkbenchShellDocument } = await import('./WorkbenchShellCheck')
+        return (await lintWorkbenchShellDocument(
+          input.relativePath,
+          input.content,
+          context,
+          request.deadlineAt
+        )) as ProjectToolOperationMap[TOperation]['result']
+      }
+      const { formatWorkbenchPythonDocument, lintWorkbenchPythonDocument } = await import(
+        './WorkbenchPythonTools'
+      )
+      const result =
+        operation === 'lint' && 'relativePath' in input
+          ? await lintWorkbenchPythonDocument(
+              input.absolutePath,
+              input.relativePath,
+              input.content,
+              context,
+              request.deadlineAt
+            )
+          : await formatWorkbenchPythonDocument(
+              input.absolutePath,
+              input.content,
+              context,
+              request.deadlineAt
+            )
+      if (result !== null) return result as ProjectToolOperationMap[TOperation]['result']
+    }
     const thread = await this.start(request)
     this.assertActive(request)
     const id = this.nextCall++

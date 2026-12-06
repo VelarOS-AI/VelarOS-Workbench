@@ -16,16 +16,18 @@ import {
 import { type EditorView, gutter, GutterMarker, ViewPlugin } from '@codemirror/view'
 
 import { registerWorkbenchEditorActions } from './workbenchEditorActions'
-import { collectWorkbenchTestBlocks, findWorkbenchTestBlockAt } from './workbenchTestBlocks'
+import { collectWorkbenchTestBlocks } from './workbenchTestBlocks'
 import type { WorkbenchTestRunStatus } from './workbenchTestRunResults'
 
 /** 要跑的东西：一个测试、一组测试，或者整个文件。 */
 export interface WorkbenchTestRunTarget {
   kind: 'file' | 'suite' | 'test'
-  /** 交给运行器 `-t` 的全名正则；整个文件为 null。 */
+  /** 运行器的用例选择器；整个文件为 null。 */
   pattern: Nullable<string>
   /** 源码里的标题；整个文件是空串。 */
   title: string
+  /** 测试或套件声明所在的行。 */
+  line?: number
 }
 
 export interface WorkbenchTestRunGutterLabels {
@@ -47,7 +49,8 @@ export interface WorkbenchTestRunGutterOptions {
   /** `view` 是点的那个编辑器：选运行器要看这个文件自己引的是谁。 */
   onRun: (target: WorkbenchTestRunTarget, view: EditorView) => void
   /** 调试这个目标（同一个测试，由调试器带着起）。 */
-  onDebug: (target: WorkbenchTestRunTarget, view: EditorView) => void
+  onDebug?: (target: WorkbenchTestRunTarget, view: EditorView) => void
+  collectBlocks?: typeof collectWorkbenchTestBlocks
 }
 
 export interface WorkbenchTestRunGutterLine {
@@ -57,10 +60,6 @@ export interface WorkbenchTestRunGutterLine {
 }
 
 const FileTarget: WorkbenchTestRunTarget = { kind: 'file', pattern: null, title: '' }
-const SvgNamespace = 'http://www.w3.org/2000/svg'
-/** 调试按钮上的小虫（Phosphor 的 Bug，regular 粗细）。 */
-const BugIconPath =
-  'M144,92a12,12,0,1,1,12,12A12,12,0,0,1,144,92ZM100,80a12,12,0,1,0,12,12A12,12,0,0,0,100,80Zm116,64A87.76,87.76,0,0,1,213,167l22.24,9.72A8,8,0,0,1,232,192a7.89,7.89,0,0,1-3.2-.67L207.38,182a88,88,0,0,1-158.76,0L27.2,191.33A7.89,7.89,0,0,1,24,192a8,8,0,0,1-3.2-15.33L43,167A87.76,87.76,0,0,1,40,144v-8H16a8,8,0,0,1,0-16H40v-8a87.76,87.76,0,0,1,3-23L20.8,79.33a8,8,0,1,1,6.4-14.66L48.62,74a88,88,0,0,1,158.76,0l21.42-9.36a8,8,0,0,1,6.4,14.66L213,89.05a87.76,87.76,0,0,1,3,23v8h24a8,8,0,0,1,0,16H216ZM56,120H200v-8a72,72,0,0,0-144,0Zm64,95.54V136H56v8A72.08,72.08,0,0,0,120,215.54ZM200,144v-8H136v79.54A72.08,72.08,0,0,0,200,144Z'
 /** 只为让标记栏重画一次（结果变了，文档没变）。 */
 const refreshTestRunMarkers = StateEffect.define<null>()
 
@@ -70,23 +69,28 @@ const refreshTestRunMarkers = StateEffect.define<null>()
 export function buildWorkbenchTestRunGutterLines(
   state: EditorState,
   from: number,
-  to: number
+  to: number,
+  collectBlocks = collectWorkbenchTestBlocks
 ): WorkbenchTestRunGutterLine[] {
   const lines: WorkbenchTestRunGutterLine[] =
     from === 0 ? [{ position: 0, target: FileTarget }] : []
   let lastPosition = lines.length > 0 ? 0 : -1
-  for (const block of collectWorkbenchTestBlocks(state, from, to)) {
+  for (const block of collectBlocks(state, from, to)) {
     const position = state.doc.lineAt(block.from).from
     // 外层 describe 的开头可能在范围之上：它的标记不归这一段管。
     if (position < from || position <= lastPosition) continue
 
     lastPosition = position
-    lines.push({
-      position,
-      target: { kind: block.kind, pattern: block.pattern, title: block.title },
-    })
+    lines.push({ position, target: testRunTarget(state, block) })
   }
   return lines
+}
+
+function testRunTarget(
+  state: EditorState,
+  { kind, pattern, title, from }: ReturnType<typeof collectWorkbenchTestBlocks>[number]
+): WorkbenchTestRunTarget {
+  return { kind, pattern, title, line: state.doc.lineAt(from).number }
 }
 
 class WorkbenchTestRunMarker extends GutterMarker {
@@ -104,6 +108,7 @@ class WorkbenchTestRunMarker extends GutterMarker {
       other.target.kind === this.target.kind &&
       other.target.pattern === this.target.pattern &&
       other.target.title === this.target.title &&
+      other.target.line === this.target.line &&
       other.status === this.status &&
       other.options === this.options
     )
@@ -135,6 +140,12 @@ class WorkbenchTestRunMarker extends GutterMarker {
     }
     button.append(icon)
 
+    const cell = document.createElement('span')
+    cell.className = 'cm-workbenchTestRunCell'
+    cell.append(button)
+
+    const onDebug = this.options.onDebug
+    if (!onDebug) return cell
     const debugLabel =
       this.target.kind === 'file'
         ? labels.debugFile
@@ -144,20 +155,9 @@ class WorkbenchTestRunMarker extends GutterMarker {
     const debugButton = this.createButton(
       'cm-workbenchRunButton cm-workbenchTestDebugButton',
       debugLabel,
-      () => this.options.onDebug(this.target, view)
+      () => onDebug(this.target, view)
     )
-    const bug = document.createElementNS(SvgNamespace, 'svg')
-    bug.setAttribute('viewBox', '0 0 256 256')
-    bug.setAttribute('fill', 'currentColor')
-    bug.setAttribute('aria-hidden', 'true')
-    bug.setAttribute('class', 'cm-workbenchTestDebugIcon')
-    bug.append(document.createElementNS(SvgNamespace, 'path'))
-    bug.firstElementChild?.setAttribute('d', BugIconPath)
-    debugButton.append(bug)
-
-    const cell = document.createElement('span')
-    cell.className = 'cm-workbenchTestRunCell'
-    cell.append(button, debugButton)
+    cell.append(debugButton)
     return cell
   }
 
@@ -184,6 +184,8 @@ class WorkbenchTestRunMarker extends GutterMarker {
 export function createWorkbenchTestRunGutterExtension(
   options: WorkbenchTestRunGutterOptions
 ): Extension {
+  const collectBlocks = options.collectBlocks ?? collectWorkbenchTestBlocks
+  const onDebug = options.onDebug
   const markers = ViewPlugin.fromClass(
     class {
       private cached: Nullable<{
@@ -205,15 +207,16 @@ export function createWorkbenchTestRunGutterExtension(
         })
         // 命令面板里的「运行当前文件的测试」「运行 / 调试光标处的测试」：这个编辑器在，就由它来做。
         const targetAtCursor = (): WorkbenchTestRunTarget => {
-          const block = findWorkbenchTestBlockAt(view.state, view.state.selection.main.head)
-          return block
-            ? { kind: block.kind, pattern: block.pattern, title: block.title }
-            : FileTarget
+          const position = view.state.selection.main.head
+          const block = collectBlocks(view.state, position, position).findLast(
+            (candidate) => candidate.from <= position && position <= candidate.to
+          )
+          return block ? testRunTarget(view.state, block) : FileTarget
         }
         this.unregisterActions = registerWorkbenchEditorActions(view, {
           'run-test-file': () => options.onRun(FileTarget, view),
           'run-test-at-cursor': () => options.onRun(targetAtCursor(), view),
-          'debug-test-at-cursor': () => options.onDebug(targetAtCursor(), view),
+          ...(onDebug ? { 'debug-test-at-cursor': () => onDebug(targetAtCursor(), view) } : {}),
         })
       }
 
@@ -232,10 +235,13 @@ export function createWorkbenchTestRunGutterExtension(
           return cached.markers
 
         const next = RangeSet.of(
-          buildWorkbenchTestRunGutterLines(state, viewport.from, viewport.to).map((line) =>
-            new WorkbenchTestRunMarker(line.target, options.readStatus(line.target), options).range(
-              line.position
-            )
+          buildWorkbenchTestRunGutterLines(state, viewport.from, viewport.to, collectBlocks).map(
+            (line) =>
+              new WorkbenchTestRunMarker(
+                line.target,
+                options.readStatus(line.target),
+                options
+              ).range(line.position)
           )
         )
         this.cached = {

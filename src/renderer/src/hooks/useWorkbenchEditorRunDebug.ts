@@ -4,13 +4,34 @@
  * 记结果、存断点、问调试会话都不在组件里。
  */
 import { useEffect, useMemo, useState } from 'react'
-import type { Extension } from '@codemirror/state'
+import { goLanguage } from '@codemirror/lang-go'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import type { EditorState, Extension } from '@codemirror/state'
 import { type EditorView, ViewPlugin } from '@codemirror/view'
 
+import type {
+  WorkbenchDirectoryEntry,
+  WorkbenchProjectToolTarget,
+} from '@shared/contracts/workbench'
 import { type WorkbenchHostRuntime } from '../host/WorkbenchHost'
 import { useWorkbenchI18n } from '../i18n/WorkbenchLocalizationProvider'
-import type { WorkbenchRunSessionLaunchOptions } from '../models/commands/workbenchCommandLines'
+import {
+  buildWorkbenchProcessRunCommand,
+  type WorkbenchRunCommand,
+  type WorkbenchRunSessionLaunchOptions,
+} from '../models/commands/workbenchCommandLines'
+import { workbenchProjectDebugTarget } from '../models/commands/workbenchNamedRunConfigurations'
+import {
+  detectWorkbenchManagedTestTarget,
+  selectWorkbenchManagedTests,
+} from '../models/commands/workbenchManagedTestTargets'
+import {
+  buildWorkbenchPythonTestCommand,
+  detectWorkbenchPythonTestProject,
+  isWorkbenchPythonTestPath,
+} from '../models/commands/workbenchPythonTests'
 import { launchWorkbenchRunSession } from '../models/commands/workbenchRunSessionBridge'
+import { usesWorkbenchUnittest } from '../models/editor/workbenchPythonTestBlocks'
 import {
   buildWorkbenchTestDebugTarget,
   buildWorkbenchTestRunCommand,
@@ -19,6 +40,7 @@ import {
   pickWorkbenchTestRunner,
   readWorkbenchTestRunnerImport,
   type WorkbenchTestRunnerDetection,
+  type WorkbenchTestRunnerProbe,
 } from '../models/commands/workbenchTestRunner'
 import {
   isWorkbenchDebuggableFilePath,
@@ -35,6 +57,10 @@ import { createWorkbenchBreakpointGutterExtension } from '../models/editor/workb
 import { createWorkbenchDebugHoverExtension } from '../models/editor/workbenchDebugHover'
 import { createWorkbenchDebugPausedLineExtension } from '../models/editor/workbenchDebugPausedLine'
 import { focusWorkbenchEditorActions } from '../models/editor/workbenchEditorActions'
+import type { WorkbenchTestBlock } from '../models/editor/workbenchTestBlocks'
+import { collectWorkbenchPythonTestBlocks } from '../models/editor/workbenchPythonTestBlocks'
+import { collectWorkbenchManagedTestBlocks } from '../models/editor/workbenchManagedTestBlocks'
+import { collectWorkbenchRustTestBlocks } from '../models/editor/workbenchRustTestBlocks'
 import {
   createWorkbenchTestRunGutterExtension,
   type WorkbenchTestRunTarget,
@@ -56,14 +82,65 @@ interface UseWorkbenchEditorRunDebugOptions {
   hostRuntime: WorkbenchHostRuntime
 }
 
-interface CachedDetection {
-  revision: number
-  detection: Promise<Nullable<WorkbenchTestRunnerDetection>>
+type TestDetection =
+  | ({ kind: 'javascript' } & WorkbenchTestRunnerDetection)
+  | { kind: 'python'; cwd: string; prefersPytest: boolean }
+  | { kind: 'rust'; cwd: string; argv: string[] }
+  | { kind: ManagedTestLanguage; cwd: string; process: WorkbenchProjectToolTarget }
+
+type ManagedTestLanguage = 'java' | 'kotlin' | 'dotnet'
+
+function isManaged(language: TestDetection['kind']): language is ManagedTestLanguage {
+  return language === 'java' || language === 'kotlin' || language === 'dotnet'
 }
 
-/** 同一个目录里的测试文件共用一次识别：键是「项目根 + 文件所在目录」，工作区变了（序号不同）再重认。 */
+interface CachedDetection {
+  revision: number
+  detection: Promise<Nullable<TestDetection>>
+}
+
+/** Python 按目录识别。JS/TS 还需要读取测试文件的导入。 */
 const detections = new Map<string, CachedDetection>()
 const MaxCachedDetections = 64
+const GoTestPath = /_test\.go$/u
+
+function collectGoTests(
+  state: EditorState,
+  from: number,
+  to: number,
+  tree = syntaxTree(state)
+): WorkbenchTestBlock[] {
+  const tests: WorkbenchTestBlock[] = []
+  tree.iterate({
+    from,
+    to,
+    enter(node) {
+      if (node.name !== 'FunctionDecl') return
+      const declaration = node.node
+      const name = declaration.getChild('DefName')
+      const parameters = declaration.getChild('Parameters')
+      const args = parameters?.getChildren('Parameter')
+      const arg = args?.[0]
+      const pointer = arg?.getChild('PointerType')
+      const type =
+        pointer?.getChild('QualifiedType')?.getChild('TypeName') ?? pointer?.getChild('TypeName')
+      if (
+        !name ||
+        args?.length !== 1 ||
+        (arg?.getChildren('DefName').length ?? 0) > 1 ||
+        !type ||
+        state.sliceDoc(type.from, type.to) !== 'T' ||
+        declaration.getChild('TypeParams')
+      )
+        return false
+      const title = state.sliceDoc(name.from, name.to)
+      if (/^Test(?!\p{Ll})[\p{L}\p{Nd}_]*$/u.test(title))
+        tests.push({ kind: 'test', title, pattern: title, from: node.from, to: node.to })
+      return false
+    },
+  })
+  return tests
+}
 
 function directoryOf(path: string): string {
   const normalized = path.replace(/\\/gu, '/')
@@ -74,17 +151,61 @@ function fileNameOf(path: string): string {
   return path.replace(/\\/gu, '/').split('/').at(-1) ?? path
 }
 
+function detectionKey(projectRoot: string, language: TestDetection['kind'], path: string): string {
+  return [projectRoot, language, language === 'python' ? directoryOf(path) : path].join('\0')
+}
+
+async function detectRustTestTarget(
+  path: string,
+  probe: WorkbenchTestRunnerProbe,
+  listDirectory: (path: string) => Promise<readonly WorkbenchDirectoryEntry[]>
+): Promise<Nullable<TestDetection>> {
+  const source = path.replaceAll('\\', '/')
+  const candidates: string[] = []
+  for (let directory = directoryOf(source); ; directory = directoryOf(directory)) {
+    candidates.push(directory ? directory + '/Cargo.toml' : 'Cargo.toml')
+    if (!directory) break
+  }
+  const existing = new Set(await probe.findExistingFiles(candidates))
+  const manifest = candidates.find((candidate) => existing.has(candidate))
+  if (!manifest) return null
+  const { addWorkbenchGoCargoTasks } = await import('../models/commands/workbenchGoCargoTasks')
+  let target: Nullable<TestDetection> = null
+  await addWorkbenchGoCargoTasks(
+    [],
+    probe.readFile,
+    listDirectory,
+    (program, kind, _name, file, argv, cwd) => {
+      if (program === 'cargo' && kind === 'test' && file === source)
+        target = { kind: 'rust', cwd, argv }
+    },
+    [
+      {
+        path: manifest,
+        name: 'Cargo.toml',
+        type: 'file',
+        size: null,
+        modifiedAt: null,
+        hasChildren: false,
+      },
+    ],
+    true
+  )
+  return target
+}
+
 function detectCached(
   projectRoot: string,
   path: string,
   revision: number,
-  hostRuntime: WorkbenchHostRuntime
-): Promise<Nullable<WorkbenchTestRunnerDetection>> {
-  const key = `${projectRoot}\0${directoryOf(path)}`
+  hostRuntime: WorkbenchHostRuntime,
+  language: TestDetection['kind']
+): Promise<Nullable<TestDetection>> {
+  const key = detectionKey(projectRoot, language, path)
   const cached = detections.get(key)
   if (cached?.revision === revision) return cached.detection
 
-  const detection = detectWorkbenchTestRunner(path, {
+  const probe: WorkbenchTestRunnerProbe = {
     findExistingFiles: async (paths) => {
       const result = await hostRuntime.kernel.project.findExistingWorkbenchFiles({
         projectRoot,
@@ -100,7 +221,43 @@ function detectCached(
       })
       return result.ok ? result.data.content : null
     },
-  }).catch(() => null)
+  }
+  const listDirectory = async (folder: string): Promise<readonly WorkbenchDirectoryEntry[]> => {
+    const result = await hostRuntime.kernel.project.listWorkbenchDirectory({
+      projectRoot,
+      path: folder,
+      limit: 200,
+    })
+    return result.ok ? result.data.entries : []
+  }
+  const detection: Promise<Nullable<TestDetection>> =
+    language === 'python'
+      ? detectWorkbenchPythonTestProject(path, probe)
+          .then((project): TestDetection => ({ kind: 'python', ...project }))
+          .catch(() => null)
+      : language === 'rust'
+        ? detectRustTestTarget(path, probe, listDirectory).catch(() => null)
+        : isManaged(language)
+          ? probe
+              .readFile(path)
+              .then(async (source): Promise<Nullable<TestDetection>> => {
+                if (!source || !/(?:@|\[)[\w., \t]*(?:Test|Fact|Theory)/u.test(source)) return null
+                const target = await detectWorkbenchManagedTestTarget(
+                  path.replaceAll('\\', '/'),
+                  language,
+                  probe,
+                  listDirectory
+                )
+                return target && { kind: language, ...target }
+              })
+              .catch(() => null)
+          : probe
+              .readFile(path)
+              .then((source) => detectWorkbenchTestRunner(path, probe, source))
+              .then(
+                (project): Nullable<TestDetection> => project && { kind: 'javascript', ...project }
+              )
+              .catch(() => null)
   detections.delete(key)
   detections.set(key, { revision, detection })
   while (detections.size > MaxCachedDetections) {
@@ -111,39 +268,53 @@ function detectCached(
   return detection
 }
 
-/** 当前文件归哪个测试运行器跑；不是 JS / TS 测试文件、或者项目里没有 Vitest / Jest 的依据，是 null。 */
+/** 解析当前测试文件的项目和运行器。 */
 function useWorkbenchTestRunnerDetection({
   projectRoot,
   path,
   externalRevision,
   hostRuntime,
-}: Omit<UseWorkbenchEditorRunDebugOptions, 'disabled'>): Nullable<WorkbenchTestRunnerDetection> {
-  const testPath = isWorkbenchJavaScriptTestFilePath(path) ? path : null
-  const scope = testPath ? `${projectRoot}\0${directoryOf(testPath)}` : null
+}: Omit<UseWorkbenchEditorRunDebugOptions, 'disabled'>): Nullable<TestDetection> {
+  const language = path?.endsWith('.rs')
+    ? 'rust'
+    : path?.endsWith('.java')
+      ? 'java'
+      : path?.endsWith('.kt')
+        ? 'kotlin'
+        : path?.endsWith('.cs')
+          ? 'dotnet'
+          : isWorkbenchPythonTestPath(path)
+            ? 'python'
+            : isWorkbenchJavaScriptTestFilePath(path)
+              ? 'javascript'
+              : null
+  const scope = language && path ? detectionKey(projectRoot, language, path) : null
   // 结果按内容记：重认一遍结论没变时不换对象，▶ 栏不必重建。
   const [detected, setDetected] = useState<{ scope: string; serialized: string }>()
 
   useEffect(() => {
-    if (!testPath || !scope) return undefined
+    if (!path || !scope || !language) return undefined
 
     let cancelled = false
-    void detectCached(projectRoot, testPath, externalRevision, hostRuntime).then((detection) => {
-      if (cancelled) return
-      const serialized = JSON.stringify(detection)
-      setDetected((current) =>
-        current?.scope === scope && current.serialized === serialized
-          ? current
-          : { scope, serialized }
-      )
-    })
+    void detectCached(projectRoot, path, externalRevision, hostRuntime, language).then(
+      (detection) => {
+        if (cancelled) return
+        const serialized = JSON.stringify(detection)
+        setDetected((current) =>
+          current?.scope === scope && current.serialized === serialized
+            ? current
+            : { scope, serialized }
+        )
+      }
+    )
     return () => {
       cancelled = true
     }
-  }, [externalRevision, hostRuntime, projectRoot, scope, testPath])
+  }, [externalRevision, hostRuntime, language, projectRoot, scope, path])
 
   const serialized = scope && detected?.scope === scope ? detected.serialized : null
   return useMemo(
-    () => (serialized ? (JSON.parse(serialized) as Nullable<WorkbenchTestRunnerDetection>) : null),
+    () => (serialized ? (JSON.parse(serialized) as Nullable<TestDetection>) : null),
     [serialized]
   )
 }
@@ -183,7 +354,15 @@ function useWorkbenchTestRunExtension({
   })
 
   return useMemo(() => {
-    if (!path || !detection || disabled) return []
+    if (!path || disabled) return []
+    const go = GoTestPath.test(path)
+    if (!go && !detection) return []
+    const language = detection?.kind
+    const managed =
+      language && isManaged(language)
+        ? (state: EditorState, from: number, to: number, tree?: ReturnType<typeof syntaxTree>) =>
+            collectWorkbenchManagedTestBlocks(language, state, from, to, tree)
+        : undefined
 
     const resultKey = (target: WorkbenchTestRunTarget): string =>
       workbenchTestRunResultKey(projectRoot, path, target.pattern ?? '')
@@ -193,10 +372,114 @@ function useWorkbenchTestRunExtension({
      * 所以调试完标记还是上一次正常运行的结论。
      */
     const launch = (target: WorkbenchTestRunTarget, view: EditorView, debug: boolean): void => {
+      const name = target.title || fileNameOf(path)
+      const start = (command: WorkbenchRunCommand, options = command.launch): void => {
+        void launchWorkbenchRunSession(
+          command.command,
+          debug ? t('workbench.debuggerRunCardTitle', { name }) : name,
+          options
+        ).then((sessionId) => {
+          if (sessionId && !debug) trackWorkbenchTestRun(resultKey(target), sessionId)
+        })
+      }
+      if (go) {
+        const { state } = view
+        const tree = syntaxTree(state)
+        const names = target.pattern
+          ? [target.pattern]
+          : collectGoTests(
+              state,
+              0,
+              state.doc.length,
+              tree.length === state.doc.length
+                ? tree
+                : goLanguage.parser.parse(state.doc.toString())
+            ).map(({ title }) => title)
+        if (!names.length) return
+        const pattern = '^(' + names.join('|') + ')$'
+        const command = buildWorkbenchProcessRunCommand(
+          {
+            kind: 'project-tool',
+            program: 'go',
+            argv: ['test', '-v', '-fullpath', '-run', pattern, '.'],
+          },
+          { cwd: directoryOf(path) }
+        )
+        const options: WorkbenchRunSessionLaunchOptions = { ...command.launch }
+        const debugTarget = debug && workbenchProjectDebugTarget(options.process)
+        if (debugTarget) options.debug = { target: debugTarget }
+        start(command, options)
+        return
+      }
+      if (!detection) return
+      if ('process' in detection && managed) {
+        const { state } = view
+        const tree = target.pattern ? null : ensureSyntaxTree(state, state.doc.length, 100)
+        const cases = target.pattern
+          ? [target.pattern]
+          : tree
+            ? managed(state, 0, state.doc.length, tree).map(({ pattern }) => pattern)
+            : []
+        const process = selectWorkbenchManagedTests(detection.process, cases)
+        if (!process) return
+        const command = buildWorkbenchProcessRunCommand(process, { cwd: detection.cwd })
+        const targetToDebug = debug && workbenchProjectDebugTarget(process)
+        if (debug && !targetToDebug) return
+        start(
+          command,
+          targetToDebug ? { ...command.launch, debug: { target: targetToDebug } } : command.launch
+        )
+        return
+      }
+      if (detection.kind === 'rust') {
+        const { state } = view
+        const tree = target.pattern ? null : ensureSyntaxTree(state, state.doc.length, 100)
+        const cases = target.pattern
+          ? [target.pattern]
+          : tree
+            ? collectWorkbenchRustTestBlocks(state, 0, state.doc.length, tree).map(
+                ({ pattern }) => pattern
+              )
+            : []
+        if (!cases.length) return
+        const command = buildWorkbenchProcessRunCommand(
+          {
+            kind: 'project-tool',
+            program: 'cargo',
+            argv: [...detection.argv, '--', '--exact', ...cases],
+          },
+          { cwd: detection.cwd }
+        )
+        const options: WorkbenchRunSessionLaunchOptions = { ...command.launch }
+        const debugTarget = debug && workbenchProjectDebugTarget(options.process)
+        if (debugTarget) options.debug = { target: debugTarget }
+        start(command, options)
+        return
+      }
+      const source = view.state.sliceDoc(0, 20_000)
+      if (detection.kind === 'python') {
+        const runner =
+          !detection.prefersPytest && usesWorkbenchUnittest(view.state) ? 'unittest' : 'pytest'
+        const command = buildWorkbenchPythonTestCommand(
+          path,
+          detection.cwd,
+          runner,
+          target.pattern,
+          target.kind
+        )
+        const process = command.launch?.process
+        const launch =
+          debug && process?.kind === 'python-test'
+            ? { ...command.launch, process: undefined, debug: { target: process } }
+            : command.launch
+        start(command, launch)
+        return
+      }
+      if (detection.kind !== 'javascript') return
       // 两个运行器都有依据时，看这个文件自己引的是哪个。
       const runner = pickWorkbenchTestRunner(
         detection.evidence,
-        readWorkbenchTestRunnerImport(view.state.sliceDoc(0, 20_000))
+        readWorkbenchTestRunnerImport(source)
       )
       if (!runner) return
 
@@ -204,19 +487,16 @@ function useWorkbenchTestRunExtension({
         project: { ...detection, runner },
         filePath: path,
         pattern: target.pattern,
+        line: target.line,
       }
-      const name = target.title || fileNameOf(path)
       const command = buildWorkbenchTestRunCommand(test)
       const options: WorkbenchRunSessionLaunchOptions = { ...command.launch }
-      if (debug) options.debug = { target: buildWorkbenchTestDebugTarget(test) }
-      void launchWorkbenchRunSession(
-        // 调试时这条命令只是卡片上写的那一行：真正执行的由调试器带着检查器去起。
-        command.command,
-        debug ? t('workbench.debuggerRunCardTitle', { name }) : name,
-        options
-      ).then((sessionId) => {
-        if (sessionId && !debug) trackWorkbenchTestRun(resultKey(target), sessionId)
-      })
+      if (debug) {
+        const target = buildWorkbenchTestDebugTarget(test)
+        if (!target) return
+        options.debug = { target }
+      }
+      start(command, options)
     }
 
     return createWorkbenchTestRunGutterExtension({
@@ -236,7 +516,18 @@ function useWorkbenchTestRunExtension({
       readStatus: (target) => readWorkbenchTestRunStatus(resultKey(target)),
       subscribeStatus: subscribeWorkbenchTestRunResults,
       onRun: (target, view) => launch(target, view, false),
-      onDebug: (target, view) => launch(target, view, true),
+      onDebug:
+        detection?.kind === 'javascript' &&
+        (detection.evidence.bun || detection.evidence.playwright)
+          ? undefined
+          : (target, view) => launch(target, view, true),
+      collectBlocks: go
+        ? collectGoTests
+        : detection?.kind === 'rust'
+          ? collectWorkbenchRustTestBlocks
+          : detection?.kind === 'python'
+            ? collectWorkbenchPythonTestBlocks
+            : managed,
     })
   }, [detection, disabled, path, projectRoot, t])
 }

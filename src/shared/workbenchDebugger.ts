@@ -11,8 +11,13 @@ import type {
   WorkbenchNodePackageBinTarget,
   WorkbenchNodeScriptTarget,
   WorkbenchPackageManagerTarget,
+  WorkbenchProcessTarget,
 } from './contracts/workbench'
 import type { WorkbenchFsCallResult } from './workbenchFs'
+import type {
+  WorkbenchDartDebugTarget,
+  WorkbenchJvmProjectDebugTarget,
+} from './workbenchProjectTool'
 
 export const WorkbenchDebuggerChannels = {
   start: 'workbench-app:debugger:start',
@@ -53,12 +58,56 @@ export interface WorkbenchDebuggerBreakpointStatus extends WorkbenchDebuggerBrea
 export type WorkbenchDebuggerLaunchTarget =
   | WorkbenchNodeScriptTarget
   | WorkbenchNodePackageBinTarget
+  | Extract<WorkbenchProcessTarget, { kind: 'python-script' | 'python-test' }>
+  | { kind: 'go-package'; mode: 'debug' | 'test'; args: string[] }
+  | { kind: 'jvm-source'; script: string; args: string[] }
+  | WorkbenchJvmProjectDebugTarget
+  | WorkbenchDartDebugTarget
+  | { kind: 'dotnet-project'; project: string; args: string[] }
+  | { kind: 'dotnet-test'; project: string; framework?: string; filter?: string }
+  | ({ kind: 'cargo-binary'; binary?: string; example?: string } & WorkbenchCargoDebugOptions)
+  | ({
+      kind: 'cargo-test'
+      select: '--lib' | '--bin' | '--test'
+      name?: string
+    } & WorkbenchCargoDebugOptions)
+  | { kind: 'swift-package'; product: string; args: string[] }
+  | { kind: 'cmake-executable'; buildDirectory: string; target: string; configuration: string }
+  | { kind: 'cmake-executable'; buildPreset: string; target?: string }
   | { kind: 'inspect-process'; process: WorkbenchPackageManagerTarget }
   | { kind: 'inspect-command'; command: string }
+  | { kind: 'local-attach'; protocol: 'node' | 'jvm'; port: number }
+
+export function isWorkbenchDebugPort(port: unknown): port is number {
+  return typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535
+}
+
+interface WorkbenchCargoDebugOptions {
+  args: string[]
+  features?: string
+  profile?: string
+}
+
+export type WorkbenchNativeDebugTarget = Extract<
+  WorkbenchDebuggerLaunchTarget,
+  { kind: 'cargo-binary' | 'cargo-test' | 'cmake-executable' | 'swift-package' }
+>
+
+export function isWorkbenchNativeDebugTarget(
+  target: WorkbenchDebuggerLaunchTarget
+): target is WorkbenchNativeDebugTarget {
+  return (
+    target.kind === 'cargo-binary' ||
+    target.kind === 'cargo-test' ||
+    target.kind === 'cmake-executable' ||
+    target.kind === 'swift-package'
+  )
+}
 
 export interface WorkbenchDebuggerStartRequest {
   projectRoot: string
   target: WorkbenchDebuggerLaunchTarget
+  runtime?: import('./workbenchToolchains').WorkbenchRuntimeSelection
   /** 工作目录：项目里的相对路径，不给就是项目根。 */
   cwd?: string
   /** 额外的环境变量，规则同运行卡（见 `workbenchRunEnvironment.ts`）。 */

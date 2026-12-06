@@ -61,7 +61,7 @@ interface TestTitle {
   pattern: string
 }
 
-function escapePatternText(text: string): string {
+export function escapePatternText(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 }
 
@@ -117,10 +117,12 @@ function literalToPattern(text: string, parameterized: boolean): string {
 /** 调用的是不是 `describe` / `it` / `test`（含 `.only`、`.skip`、`.each(表)`、`.skipIf(条件)` 这些写法）。 */
 function readTestCallee(state: EditorState, call: SyntaxNode): Nullable<TestCallee> {
   let parameterized = false
+  let describe = false
   let current = call.firstChild
   while (current) {
     if (current.name === 'VariableName') {
       const name = state.sliceDoc(current.from, current.to)
+      if (describe) return name === 'test' ? { kind: 'suite', parameterized: false } : null
       if (SuiteFunctions.has(name)) return { kind: 'suite', parameterized }
       if (TestFunctions.has(name)) return { kind: 'test', parameterized }
       return null
@@ -131,7 +133,8 @@ function readTestCallee(state: EditorState, call: SyntaxNode): Nullable<TestCall
         const property = current.lastChild
         const modifier =
           property?.name === 'PropertyName' ? state.sliceDoc(property.from, property.to) : ''
-        if (!TestModifiers.has(modifier)) return null
+        if (modifier === 'describe') describe = true
+        else if (!TestModifiers.has(modifier)) return null
         if (ParameterizedModifiers.has(modifier)) parameterized = true
         break
       }

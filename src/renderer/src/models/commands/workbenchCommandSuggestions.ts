@@ -6,6 +6,7 @@ import type { WorkbenchRunCommand } from './workbenchCommandLines'
 import {
   buildWorkbenchPackageScriptRunCommand,
   type PackageManagerCommand,
+  resolveWorkbenchPackageManager,
 } from './workbenchPackageScriptCommand'
 
 const COMMON_SCRIPT_PRIORITY = ['check', 'typecheck', 'test', 'lint', 'build', 'dev']
@@ -14,21 +15,13 @@ const log = Log.tag('workbench-command-suggestions')
 export interface WorkbenchCommandSuggestion extends WorkbenchRunCommand {
   label: string
   source: string
-  kind?: 'build' | 'dev'
+  kind?: 'build' | 'check' | 'configure' | 'dev' | 'lint' | 'task' | 'test'
 }
 
 export function inferPackageManagerCommand(
   rootEntries: WorkbenchDirectoryEntry[]
 ): PackageManagerCommand {
-  const names = new Set(rootEntries.map((entry) => entry.name))
-
-  if (names.has('bun.lock') || names.has('bun.lockb')) return 'bun'
-
-  if (names.has('pnpm-lock.yaml')) return 'pnpm'
-
-  if (names.has('yarn.lock')) return 'yarn'
-
-  return 'npm'
+  return resolveWorkbenchPackageManager(rootEntries.map(({ name }) => name)) ?? 'npm'
 }
 
 function compareScriptNames(left: string, right: string): number {
@@ -47,7 +40,8 @@ function compareScriptNames(left: string, right: string): number {
 export function buildPackageScriptCommandSuggestions(
   packageJsonContent: string,
   packageManager: PackageManagerCommand,
-  limit?: number
+  limit?: number,
+  packageJsonPath = 'package.json'
 ): WorkbenchCommandSuggestion[] {
   let manifest: unknown
   try {
@@ -71,11 +65,11 @@ export function buildPackageScriptCommandSuggestions(
 
   return (limit === undefined ? scriptNames : scriptNames.slice(0, limit)).map((name) => ({
     ...buildWorkbenchPackageScriptRunCommand({
-      packageJsonPath: 'package.json',
+      packageJsonPath,
       packageManager,
       scriptName: name,
     }),
     label: name,
-    source: 'package.json',
+    source: packageJsonPath,
   }))
 }

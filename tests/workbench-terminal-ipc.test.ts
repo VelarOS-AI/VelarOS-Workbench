@@ -91,6 +91,12 @@ void describe('Workbench terminal IPC', () => {
     for (const initialProcess of [
       { kind: 'node-script', script: 'src/main.js', argv },
       { kind: 'python-script', script: 'script.py', argv },
+      {
+        kind: 'project-tool',
+        program: 'cmake',
+        argv: ['--build', '--preset', 'Demo Build'],
+        runExecutable: true,
+      },
       { kind: 'package-manager', program: 'npx', argv: ['tsx', 'file.ts'] },
       { kind: 'package-manager', program: 'npx', argv: ['--no-install', 'vitest', ...argv] },
       { kind: 'node-script', script: 'src/main.js', args: ' "$VALUE" | cat ' },
@@ -113,6 +119,22 @@ void describe('Workbench terminal IPC', () => {
       { initialProcess: { ...process, argv: [1] } },
       { initialProcess: { kind: 'node-script', script: 'main.js' } },
       { initialProcess: { kind: 'package-manager', program: 'unknown', argv: [] } },
+      {
+        initialProcess: {
+          kind: 'project-tool',
+          program: 'go',
+          argv: ['build'],
+          runExecutable: true,
+        },
+      },
+      {
+        initialProcess: {
+          kind: 'project-tool',
+          program: 'cmake',
+          argv: ['--build', 'build'],
+          runExecutable: true,
+        },
+      },
     ]) {
       const result = await start({ projectRoot: '/p', ...request })
       assert.equal(result.ok, false)
@@ -170,5 +192,21 @@ void describe('Workbench terminal IPC', () => {
       assert.equal(result.code, 'VALIDATION')
     }
     assert.deepEqual(started, [])
+  })
+
+  void test('validates runtime selections independently of shell and environment arguments', async () => {
+    const { start, started } = await registerTerminalIpc()
+    const initialProcess = { kind: 'python-test', runner: 'unittest', argv: ['./test_app.py'] }
+    for (const runtime of [
+      { python: 12 },
+      { node: 'C:relative' },
+      { python: 'x\nfoo' },
+      { shell: 'cmd' },
+    ]) {
+      assert.equal((await start({ projectRoot: '/p', initialProcess, runtime })).code, 'VALIDATION')
+    }
+    const runtime = { python: 'api/python env/Scripts/python.exe' }
+    assert.equal((await start({ projectRoot: '/p', initialProcess, runtime })).ok, true)
+    assert.deepEqual(started[0]?.request.runtime, runtime)
   })
 })
