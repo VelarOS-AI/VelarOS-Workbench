@@ -27,7 +27,6 @@ body:has(.workbench-native-caption) {
     0px,
     calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
   );
-  --workbench-titlebar-drag-width: 48px;
 }
 .workbench-native-window-content {
   position: relative;

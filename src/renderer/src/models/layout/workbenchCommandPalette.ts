@@ -39,7 +39,6 @@ export type WorkbenchPaletteCommandId =
   | 'debug-step-over'
   | 'debug-stop'
   | 'debug-test-at-cursor'
-  | 'edit-run-configurations'
   | 'find-in-files'
   | 'find-references'
   | 'focus-left-editor-group'
@@ -208,7 +207,6 @@ export const WORKBENCH_PALETTE_COMMANDS: readonly WorkbenchPaletteCommandDefinit
     shortcut: { action: 'run-last-command' },
   },
   // ▶ 菜单里的「编辑运行配置…」：用户自己建的运行配置（名称、命令、工作目录、环境变量）。
-  { id: 'edit-run-configurations', labelKey: 'workbench.commandEditRunConfigurations' },
   // 测试文件里行号旁的 ▶：光标所在的那个测试（或那一组），以及整个文件。
   { id: 'run-test-at-cursor', labelKey: 'workbench.commandRunTestAtCursor' },
   { id: 'run-test-file', labelKey: 'workbench.commandRunTestFile' },

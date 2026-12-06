@@ -98,7 +98,6 @@ interface UseWorkbenchCommandPaletteOptions {
   navigateForward: () => Promise<void>
   openSettings: () => void
   /** 打开「编辑运行配置」对话框。 */
-  editRunConfigurations: () => void
   /** 同文件树和编辑器的运行操作一样，先保存当前项目的打开文件。 */
   launchProjectTask: ReturnType<typeof useWorkbenchController>['launchRunSession']
   /** 此刻有没有在调试、是不是停着。 */
@@ -147,7 +146,6 @@ export function useWorkbenchCommandPalette({
   navigateBack,
   navigateForward,
   openSettings,
-  editRunConfigurations,
   launchProjectTask,
   debugStatus,
   canDebugConfiguration,
@@ -351,10 +349,6 @@ export function useWorkbenchCommandPalette({
       }
       case 'run-last-command': {
         void workbench.rerunLastCommand()
-        return
-      }
-      case 'edit-run-configurations': {
-        editRunConfigurations()
         return
       }
       case 'run-test-at-cursor':

@@ -463,10 +463,43 @@
  * application surface there instead of becoming a second draggable title bar. */
 .workbenchShell[data-standalone="true"][data-host-platform="windows"] .filePanelProjectHeader,
 .workbenchShell[data-standalone="true"][data-host-platform="windows"] .panelHeader,
-.workbenchShell[data-standalone="true"][data-host-platform="windows"] .leftToolRailColumn,
 .workbenchShell[data-standalone="true"][data-host-platform="linux"] .filePanelProjectHeader,
 .workbenchShell[data-standalone="true"][data-host-platform="linux"] .panelHeader,
 .workbenchShell[data-standalone="true"][data-host-platform="linux"] .leftToolRailColumn {
+  -webkit-app-region: no-drag;
+}
+
+.workspaceProjectDragArea {
+  display: none;
+}
+
+:is(
+    :global(.workbench-native-window[data-full-screen="false"])
+      .workbenchShell[data-standalone="true"],
+    .workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+  )
+  .workspaceProjectDragArea {
+  display: block;
+  flex: 0 0 48px;
+  align-self: stretch;
+  -webkit-app-region: drag;
+}
+
+:is(
+    :global(.workbench-native-window[data-full-screen="false"])
+      .workbenchShell[data-standalone="true"],
+    .workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+  )
+  :is(.leftToolRailColumn, .rightToolStrip, .statusBar) {
+  -webkit-app-region: drag;
+}
+
+:is(
+    :global(.workbench-native-window[data-full-screen="false"])
+      .workbenchShell[data-standalone="true"],
+    .workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+  )
+  :is(.leftToolButton, .rightToolButton, .statusBar > :not(.statusBarSpacer)) {
   -webkit-app-region: no-drag;
 }
 

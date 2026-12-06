@@ -232,6 +232,7 @@ export function WorkbenchEmbeddedKernel({
           <>
             <div className={`${styles.filePanelProjectHeader} ${styles.workspaceProjectToolbar}`}>
               {projectControls}
+              <span className={styles.workspaceProjectDragArea} aria-hidden="true" />
               <IconButton
                 variant="ghost"
                 size="icon-sm"

@@ -121,6 +121,38 @@ void describe('language worker scheduler', () => {
     }
   })
 
+  void test('runs C# source navigation while diagnostics are starting the same server', async () => {
+    const cold = deferred()
+    const navigation = deferred()
+    const started: number[] = []
+    const scheduler = new WorkbenchLanguageServiceWorkerScheduler({
+      dispatch: async (request, _signal, yieldToInteractive) => {
+        started.push(request.id)
+        if (request.operation === 'getDiagnostics') {
+          yieldToInteractive('startup')
+          await cold.promise
+        }
+      },
+      post: ({ id }) => {
+        if (id === 3) navigation.resolve()
+      },
+    })
+    scheduler.receive({
+      id: 1,
+      externalServiceId: 'csharp',
+      operation: 'getDiagnostics',
+      request: { projectRoot: '/p', path: 'a.cs' },
+    })
+    scheduler.receive({ ...positionRequest(2, 'getCompletions'), externalServiceId: 'csharp' })
+    scheduler.receive({ ...positionRequest(3, 'getDefinition'), externalServiceId: 'csharp' })
+    try {
+      await navigation.promise
+      assert.deepEqual(started, [1, 3])
+    } finally {
+      cold.resolve()
+    }
+  })
+
   void test('serves cursor hints while external semantic tokens await their response', async () => {
     const response = deferred()
     const foreground = deferred()

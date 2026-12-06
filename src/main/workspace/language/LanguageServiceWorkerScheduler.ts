@@ -129,6 +129,12 @@ export class WorkbenchLanguageServiceWorkerScheduler {
       if (!request.externalServiceId && request.operation !== 'getFileRenameEdits') return true
       if (request.externalServiceId && this.starting.size >= MaxConcurrentExternalStartups)
         return false
+      // C# hover and navigation can resolve a source declaration while the server loads.
+      if (
+        request.externalServiceId === 'csharp' &&
+        (request.operation === 'getHover' || request.operation === 'getDefinition')
+      )
+        return true
       return ![...this.starting.values()].some(
         ({ request: pending }) =>
           'projectRoot' in pending.request &&

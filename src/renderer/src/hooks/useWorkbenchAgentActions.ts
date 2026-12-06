@@ -109,7 +109,6 @@ const ExposedCommands = new Set<WorkbenchPaletteCommandId>([
   'debug-step-over',
   'debug-stop',
   'open-settings',
-  'edit-run-configurations',
 ])
 
 function fail(

@@ -73,9 +73,6 @@ interface UseWorkbenchTopRunControlOptions {
   onSelectRunCommand: (command: WorkbenchRunCommand) => boolean
   /** 把 ▶ 指到一份运行配置上。 */
   onSelectConfiguration: (configurationId: string) => boolean
-  /** 打开「编辑运行配置」对话框。 */
-  onEditConfigurations: () => void
-  onEditToolchains: () => void
 }
 
 export interface WorkbenchTopRunControl {
@@ -110,9 +107,6 @@ export interface WorkbenchTopRunControl {
   debug: () => void
   /** 调试一份运行配置（Node 程序），▶ 指着什么不变。 */
   debugConfiguration: (configurationId: string) => void
-  /** 打开「编辑运行配置」对话框。 */
-  editConfigurations: () => void
-  editToolchains: () => void
 }
 
 /**
@@ -158,15 +152,12 @@ export function useWorkbenchTopRunControl({
   onConfigureCommand,
   onSelectRunCommand,
   onSelectConfiguration,
-  onEditConfigurations,
-  onEditToolchains,
 }: UseWorkbenchTopRunControlOptions): WorkbenchTopRunControl {
   const { t } = useWorkbenchI18n()
   const onLaunchCommandLatest = useLatest(onLaunchCommand)
   const onRestartRunSessionLatest = useLatest(onRestartRunSession)
   const onConfigureCommandLatest = useLatest(onConfigureCommand)
   const onSelectConfigurationLatest = useLatest(onSelectConfiguration)
-  const onEditConfigurationsLatest = useLatest(onEditConfigurations)
   const namedConfigurationsLatest = useLatest(namedConfigurations)
   const runningSessionsLatest = useLatest(runningSessions)
   const normalizedConfiguredCommand = configuredCommand.trim()
@@ -383,10 +374,6 @@ export function useWorkbenchTopRunControl({
       ? (activeLabel ?? activeCommand)
       : null
 
-  const editConfigurations = useCallback((): void => {
-    onEditConfigurationsLatest.current()
-  }, [])
-
   return {
     activeCommand,
     activeCommandKey,
@@ -407,7 +394,5 @@ export function useWorkbenchTopRunControl({
     activeDebugName,
     debug,
     debugConfiguration,
-    editConfigurations,
-    editToolchains: onEditToolchains,
   }
 }

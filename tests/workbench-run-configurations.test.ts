@@ -943,14 +943,14 @@ void describe('named run configurations', () => {
     }
   })
 
-  void test('the run menu lists them first, runs them with their settings and opens the editor', () => {
+  void test('the run menu lists and runs configurations without showing configuration editors', () => {
     const toolbar = readSource('src/renderer/src/components/chrome/TopToolbar.tsx')
     const named = toolbar.indexOf('topRun.namedConfigurations.map')
     assert.ok(named > 0)
     assert.ok(named < toolbar.indexOf('className={styles.runActionConfig}'))
     assert.ok(named < toolbar.indexOf('topRun.options.map'))
-    assert.match(toolbar, /workbench\.runConfigurationsEdit/u)
-    assert.match(toolbar, /topRun\.editConfigurations\(\)/u)
+    assert.doesNotMatch(toolbar, /workbench\.(?:runConfigurationsEdit|runToolchains)/u)
+    assert.doesNotMatch(toolbar, /topRun\.edit(?:Configurations|Toolchains)\(\)/u)
     assert.match(toolbar, /topRun\.runConfiguration\(configurationId\)/u)
     // 菜单能用键盘走，与工作台里别的菜单同一套（↑ ↓ Home End）；输入框里的 Home / End 留给那段文字。
     assert.match(

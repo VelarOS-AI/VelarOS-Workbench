@@ -1757,13 +1757,23 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         projectRoot,
         path,
         language,
+        theme: workbenchTheme,
         getOpenTabs: () => openTabsLatest.current,
         hostRuntime,
         hoverDefinitionLabel: t('workbench.editorHoverDefinition'),
         hoverDefinitionPreviewLabel: t('workbench.editorHoverDefinitionPreview'),
         codeActions: codeActions.hover,
       }),
-      [codeActions.hover, hostRuntime, language, openTabsLatest, path, projectRoot, t]
+      [
+        codeActions.hover,
+        hostRuntime,
+        language,
+        openTabsLatest,
+        path,
+        projectRoot,
+        t,
+        workbenchTheme,
+      ]
     )
 
     const semanticLanguageService = path && usesWorkbenchSemanticLanguageService(path)

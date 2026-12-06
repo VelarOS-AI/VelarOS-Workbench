@@ -78,8 +78,7 @@
   -webkit-app-region: no-drag;
 }
 
-.workbenchShell[data-standalone="true"] .panelHeader,
-.workbenchShell[data-standalone="true"] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"] .panelHeader {
   -webkit-app-region: drag;
 }
 
@@ -891,23 +890,6 @@
 .runActionRowDebugButton:focus-visible {
   background: var(--workbench-hover);
   color: var(--workbench-text);
-}
-
-.runActionEdit {
-  width: 100%;
-  padding: 6px 7px;
-  border: 0;
-  border-bottom: 1px solid var(--workbench-border);
-  background: transparent;
-  color: var(--workbench-text);
-  font-size: 12px;
-  text-align: left;
-}
-
-.runActionEdit:hover,
-.runActionEdit:focus-visible {
-  outline: none;
-  background: var(--workbench-hover);
 }
 
 .runActionConfig {

@@ -31,7 +31,7 @@ import {
 import { useLatest } from '../support/genericHooks'
 
 /** 内容变了的文件（正在编辑的那个）多久后重算。 */
-const DIAGNOSTIC_DEBOUNCE_MS = 700
+const DIAGNOSTIC_EDIT_DEBOUNCE_MS = 250
 /** 别的打开文件多久后跟着复核：它们的内容没变，只是当前文件的改动或磁盘上的改动可能影响它们。 */
 const SIBLING_DIAGNOSTIC_DEBOUNCE_MS = 1_800
 /** 整项目检查：打开的 TypeScript 文件变了、工作区在外面变了（保存、Agent 写文件）之后等这么久再查一轮。 */
@@ -91,9 +91,7 @@ export function useWorkbenchLanguageServiceInsights({
   })
   const pendingPathsRef = useRef(new Set<string>())
 
-  // 内容变了的文件（正在编辑的那个）700ms 后重算；别的打开文件的内容没变，只是可能受它影响（导出改了）
-  // 或者工作区在外面变了（externalRevision），先撤下上一版诊断，再按当前文件优先复核。
-  // 连续输入时不必每一波都把所有标签全算一遍：语言服务 worker 是串行的，一个大文件的类型检查就要几百毫秒。
+  // 新打开的当前文件直接开始分析。输入时合并短时间内的修改，其他标签等当前文件完成后再复核。
   useEffect(() => {
     const root = contextRef.current.projectRoot
     const {
@@ -135,17 +133,8 @@ export function useWorkbenchLanguageServiceInsights({
         .filter(([path, content]) => previousContentByPath.get(path) !== content)
         .map(([path]) => path)
     )
-    // 上一轮还没算完就被打断的照样尽快算；当前文件永远走快车道。
-    const promptPaths = new Set(
-      [...pendingPathsRef.current].filter((path) => contentByPath.has(path))
-    )
-    for (const path of changedPaths) promptPaths.add(path)
-    if (activePath && contentByPath.has(activePath)) promptPaths.add(activePath)
-    const siblingPaths = [...contentByPath.keys()].filter((path) => !promptPaths.has(path))
-
-    // 内容变了的旧诊断已经对不上文本，先撤下；只是复核的继续显示。
     const pendingPaths = new Set(
-      [...pendingPathsRef.current].filter((path) => contentByPath.has(path))
+      rootChanged ? [] : [...pendingPathsRef.current].filter((path) => contentByPath.has(path))
     )
     for (const path of revisionChanged ? contentByPath.keys() : changedPaths) pendingPaths.add(path)
     const previousPendingPaths = pendingPathsRef.current
@@ -159,6 +148,13 @@ export function useWorkbenchLanguageServiceInsights({
     if (rootChanged || revisionChanged) setDiagnosticsByPath(new Map())
     else if (changedPaths.size > 0)
       setDiagnosticsByPath((current) => omitWorkbenchPendingDiagnostics(current, changedPaths))
+
+    const activeNeedsDiagnostics = activePath !== null && pendingPaths.has(activePath)
+    // 关闭或切回检查过的标签时保留现有分析，只重试上一轮未完成的文件。
+    const otherPaths = [...contentByPath.keys()].filter(
+      (path) =>
+        path !== activePath && (pendingPaths.has(path) || revisionChanged || changedPaths.size > 0)
+    )
 
     const request = async (paths: readonly string[]): Promise<void> => {
       if (disposed || contextRef.current.projectRoot !== root || isEmpty(paths)) return
@@ -215,22 +211,28 @@ export function useWorkbenchLanguageServiceInsights({
       }
     }
 
-    const promptTimer = setTimeout(
-      () =>
-        void request(
-          [...promptPaths].sort(
-            (left, right) => Number(right === activePath) - Number(left === activePath)
-          )
-        ),
-      DIAGNOSTIC_DEBOUNCE_MS
-    )
-    const siblingTimer = isEmpty(siblingPaths)
-      ? null
-      : setTimeout(() => void request(siblingPaths), SIBLING_DIAGNOSTIC_DEBOUNCE_MS)
+    let activeCheck: Promise<void> | undefined
+    const startActive = () => {
+      if (activeNeedsDiagnostics) activeCheck = request([activePath])
+    }
+    const isActiveEdit =
+      activeNeedsDiagnostics &&
+      previousContentByPath.has(activePath) &&
+      changedPaths.has(activePath)
+    const promptTimer = isActiveEdit
+      ? setTimeout(startActive, DIAGNOSTIC_EDIT_DEBOUNCE_MS)
+      : undefined
+    if (!promptTimer) startActive()
+
+    const siblingTimer = isEmpty(otherPaths)
+      ? undefined
+      : setTimeout(() => {
+          void (activeCheck ? activeCheck.then(() => request(otherPaths)) : request(otherPaths))
+        }, SIBLING_DIAGNOSTIC_DEBOUNCE_MS)
 
     return () => {
       disposed = true
-      clearTimeout(promptTimer)
+      if (promptTimer) clearTimeout(promptTimer)
       if (siblingTimer) clearTimeout(siblingTimer)
     }
   }, [
@@ -240,6 +242,7 @@ export function useWorkbenchLanguageServiceInsights({
     hostRuntime,
     messageLatest,
     projectRoot,
+    selectedFilePath,
     tLatest,
   ])
 

@@ -272,11 +272,6 @@ function WorkbenchRunAction({
     topRun.debugConfiguration(configurationId)
   }
 
-  function handleEditConfigurations(): void {
-    setMenuOpen(false)
-    topRun.editConfigurations()
-  }
-
   /**
    * 菜单里的方向键（与工作台里别的菜单同一套：↑ ↓ 在各项之间走，Home / End 到头尾）。菜单里还有一个输入框：
    * 在它里面 Home / End 是在那段文字里走，↑ ↓ 从它出发到它前面、后面的那一项。
@@ -432,25 +427,6 @@ function WorkbenchRunAction({
               </div>
             )
           })}
-          <button
-            type="button"
-            className={styles.runActionEdit}
-            role="menuitem"
-            onClick={handleEditConfigurations}
-          >
-            {t('workbench.runConfigurationsEdit')}
-          </button>
-          <button
-            type="button"
-            className={styles.runActionEdit}
-            role="menuitem"
-            onClick={() => {
-              setMenuOpen(false)
-              topRun.editToolchains()
-            }}
-          >
-            {t('workbench.runToolchains')}…
-          </button>
           <form className={styles.runActionConfig} onSubmit={handleConfigSubmit}>
             <span className={styles.runActionConfigLabel}>
               {t('workbench.runConfigureCommand')}

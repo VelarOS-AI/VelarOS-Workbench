@@ -56,8 +56,23 @@ const props = {
 const image = {id:'image', alt:'Fixture image', src:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'};
 function Fixture() {
  const [openIndex, setOpenIndex] = React.useState(null);
+ const [titlebar, setTitlebar] = React.useState(undefined);
+ window.setTitlebar = setTitlebar;
+ const tabs = <EditorTabBar {...props} openTabs={titlebar ? [...props.openTabs, ...Array.from({ length: 8 }, (_, i) => tab('file-with-a-long-name-' + i + '.ts'))] : props.openTabs}/>;
  return <WorkbenchWindowChrome><WorkbenchLocalizationProvider value={{locale:'zh-CN',setLocale:async()=>{},t:key=>key}}>
-   <div className={styles.root+' '+styles.workbenchShell}><EditorTabBar {...props}/><button onClick={()=>setOpenIndex(0)}>Preview image</button></div>
+   <div className={styles.root+' '+styles.workbenchShell} data-workbench-titlebar={titlebar} data-standalone={titlebar ? true : undefined} style={titlebar ? {width: 250} : undefined}>
+     {titlebar === 'workspace' ? <>
+       <div className={styles.filePanelProjectHeader+' '+styles.workspaceProjectToolbar}>
+         <div className={styles.filePanelHeaderControls}/><span className={styles.workspaceProjectDragArea}/>
+         <button className={styles.filePanelProjectAction}>Search</button>
+       </div>
+       <div className={styles.workspaceEditorTabs}><div className={styles.workspaceEditorTabGroup}>{tabs}</div></div>
+       <div className={styles.leftToolRailColumn}><button className={styles.leftToolButton}>Files</button></div>
+       <div className={styles.rightToolStrip}><button className={styles.rightToolButton}>Run</button></div>
+       <footer className={styles.statusBar}><button>Position</button><span className={styles.statusBarSpacer}/></footer>
+     </> : tabs}
+     <button onClick={()=>setOpenIndex(0)}>Preview image</button>
+   </div>
    <ImagePreviewDialog items={[image]} openIndex={openIndex} onOpenIndexChange={setOpenIndex}/>
  </WorkbenchLocalizationProvider></WorkbenchWindowChrome>;
 }
@@ -137,7 +152,7 @@ try {
   page.on('console', (msg) => {
     if (msg.type() === 'error') console.error('CONSOLE', msg.text())
   })
-  await page.reload()
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   const tabs = page.locator('.wb_editorTab[data-preview]')
   await expect(tabs).toHaveCount(3, { timeout: 60000 })
   const inactive = tabs.nth(1)
@@ -232,6 +247,57 @@ try {
     await expect(dialog).toBeHidden()
     await page.evaluate(() => window.setFullScreen(false))
   })
+  await check(
+    'overflowing title tabs use the available title row beside fixed actions',
+    async () => {
+      for (const titlebar of ['workspace', 'light']) {
+        await page.evaluate((mode) => window.setTitlebar(mode), titlebar)
+        const tabBar = page.locator(`[data-workbench-titlebar="${titlebar}"] .wb_editorTabBar`)
+        await expect(
+          tabBar.getByRole('button', { name: 'workbench.showOpenEditorTabs' })
+        ).toBeVisible()
+        const layout = await tabBar.evaluate((bar) => {
+          const scroller = bar.querySelector('.wb_editorTabScroller')
+          const actions = bar.querySelector('.wb_editorTabActions')
+          const style = getComputedStyle(bar)
+          return {
+            gap: actions.getBoundingClientRect().left - scroller.getBoundingClientRect().right,
+            actionsFit:
+              actions.getBoundingClientRect().right ===
+              bar.getBoundingClientRect().right - parseFloat(style.paddingRight),
+            drag: style.getPropertyValue('-webkit-app-region'),
+            tabsDrag: getComputedStyle(scroller).getPropertyValue('-webkit-app-region'),
+          }
+        })
+        assert.deepEqual(layout, {
+          gap: 4,
+          actionsFit: true,
+          drag: 'drag',
+          tabsDrag: 'no-drag',
+        })
+      }
+    }
+  )
+  await check(
+    'keeps window drag areas beside search and on chrome with clickable controls',
+    async () => {
+      await page.evaluate(() => window.setTitlebar('workspace'))
+      const dragArea = page.locator('.wb_workspaceProjectDragArea')
+      await expect(dragArea).toHaveCSS('width', '48px')
+      await expect(dragArea).toHaveCSS('-webkit-app-region', 'drag')
+      await expect(page.getByRole('button', { name: 'Search', exact: true })).toHaveCSS(
+        '-webkit-app-region',
+        'no-drag'
+      )
+      for (const selector of ['.wb_leftToolRailColumn', '.wb_rightToolStrip', '.wb_statusBar']) {
+        await expect(page.locator(selector)).toHaveCSS('-webkit-app-region', 'drag')
+        await expect(page.locator(`${selector} > button`)).toHaveCSS(
+          '-webkit-app-region',
+          'no-drag'
+        )
+      }
+    }
+  )
   console.info(
     `${passed} Electron checks passed (real component/styles; isolated title function, not full app).`
   )

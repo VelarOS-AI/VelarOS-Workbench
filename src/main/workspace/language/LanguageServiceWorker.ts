@@ -68,7 +68,7 @@ async function dispatch(
     case 'requestExtension':
       return languageServices.requestExtension(request.request)
     case 'getDefinition':
-      return languageServices.getDefinition(request.request)
+      return languageServices.getDefinition(request.request, signal)
     case 'getCompletions':
       return languageServices.getCompletions(request.request, signal)
     case 'resolveCompletion':

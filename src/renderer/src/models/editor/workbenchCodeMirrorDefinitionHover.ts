@@ -66,7 +66,7 @@ const editorsAwaitingPointerMovement = new WeakSet<EditorView>()
 const editorsOutsidePointer = new WeakSet<EditorView>()
 const lastPointerMoveByEditor = new WeakMap<EditorView, { time: number; x: number; y: number }>()
 export const WorkbenchHoverPrefetchDelayMs = 200
-const WorkbenchHoverDisplayDelayMs = 1200
+const WorkbenchHoverDisplayDelayMs = 500
 
 export function clearWorkbenchEditorHover(view: EditorView): void {
   // A pending CodeMirror hover can restart after a transaction using its previous pointer position.

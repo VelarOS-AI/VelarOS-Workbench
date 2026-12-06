@@ -1344,6 +1344,7 @@ void describe('focused Workbench language surface', () => {
       }),
       {
         displayText: '(function) def greet(\n    name: str,\n    times: int = 1\n) -> str',
+        displayLanguage: 'python',
         documentation:
           'Greet someone. See docs.\n\n' +
           'Args:\n    name: the *name* to greet\n' +

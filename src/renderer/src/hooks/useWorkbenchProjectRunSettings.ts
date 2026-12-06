@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { readWorkbenchPythonToolchains, type WorkbenchToolchain } from '@shared/workbenchToolchains'
+import { readWorkbenchPythonToolchains } from '@shared/workbenchToolchains'
 import type { WorkbenchRunCommand } from '../models/commands/workbenchCommandLines'
 import {
   PROJECT_RUN_SETTINGS_STORAGE_KEY,
@@ -45,7 +45,6 @@ export interface WorkbenchProjectRunSettingsController {
   setRunCommand: (command: WorkbenchRunCommand) => boolean
   /** 把 ▶ 指到用户建的一份运行配置上。 */
   setConfigurationId: (configurationId: string) => boolean
-  saveToolchains: (toolchains: WorkbenchToolchain[]) => boolean
 }
 
 export function useWorkbenchProjectRunSettings(
@@ -83,16 +82,14 @@ export function useWorkbenchProjectRunSettings(
   }, [projectRoot])
 
   const save = useCallback(
-    (nextSettings: WorkbenchProjectRunSettings, changeToolchains = false): boolean => {
+    (nextSettings: WorkbenchProjectRunSettings): boolean => {
       if (!projectRoot) return false
 
       const current = readWorkbenchProjectRunSettings(projectRoot)
-      const saved = saveWorkbenchProjectRunSettings(
-        projectRoot,
-        changeToolchains
-          ? { ...current, toolchains: nextSettings.toolchains }
-          : { ...nextSettings, toolchains: current.toolchains }
-      )
+      const saved = saveWorkbenchProjectRunSettings(projectRoot, {
+        ...nextSettings,
+        toolchains: current.toolchains,
+      })
       if (saved.ok) return true
 
       messageLatest.current.error({
@@ -126,17 +123,11 @@ export function useWorkbenchProjectRunSettings(
     },
     [save]
   )
-  const saveToolchains = useCallback(
-    (toolchains: WorkbenchToolchain[]): boolean =>
-      save({ command: '', configurationId: '', toolchains }, true),
-    [save]
-  )
 
   return {
     settings,
     setCommand,
     setRunCommand,
     setConfigurationId,
-    saveToolchains,
   }
 }

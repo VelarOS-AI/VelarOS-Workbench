@@ -1,5 +1,5 @@
 import type { Language } from '@codemirror/language'
-import { highlightCode, type Highlighter, tagHighlighter } from '@lezer/highlight'
+import { highlightTree, type Highlighter, tagHighlighter } from '@lezer/highlight'
 
 import type { WorkbenchThemeId } from '../workbenchPreferences'
 
@@ -79,22 +79,60 @@ function highlight(
   const head = text.startsWith(Ellipsis) ? Ellipsis : ''
   const tail = text.length > head.length && text.endsWith(Ellipsis) ? Ellipsis : ''
   const code = text.slice(head.length, text.length - tail.length)
-  const language = languageFor(path)
   const tokens: WorkbenchCodeSnippetToken[] = head ? [{ text: head }] : []
-  if (!language || !code) tokens.push({ text: code })
-  else {
-    const specs = getWorkbenchCodeHighlightSpecs(theme)
-    highlightCode(
-      code,
-      language.parser.parse(code),
-      highlighterFor(theme),
-      (piece, classes) =>
-        tokens.push(classes ? { text: piece, style: styleOf(classes, specs) } : { text: piece }),
-      () => tokens.push({ text: ' ' })
-    )
-  }
+  tokens.push(
+    ...highlightSource(code, languageFor(path), theme).map((token) => ({
+      ...token,
+      text: token.text.replace(/\n/gu, ' '),
+    }))
+  )
   if (tail) tokens.push({ text: tail })
   return tokens.filter((token) => token.text)
+}
+
+/** Highlights a hover or signature-help code fragment with the editor's parser and palette. */
+export function highlightWorkbenchTooltipCode(
+  text: string,
+  language: string,
+  theme: WorkbenchThemeId,
+  signature = false
+): WorkbenchCodeSnippetToken[] {
+  const token = resolveWorkbenchCodeMirrorLanguageToken(null, language)
+  const csharp = signature && ['cs', 'csx', 'csharp', 'c#'].includes(token)
+  // Qualified C# method names are valid member declarations inside a type.
+  const prefix = csharp ? 'class Hover {\n' : ''
+  const suffix = csharp ? ';\n}' : ''
+  return highlightSource(text, languageFor(null, token), theme, prefix, suffix)
+}
+
+function highlightSource(
+  text: string,
+  language: Nullable<Language>,
+  theme: WorkbenchThemeId,
+  prefix = '',
+  suffix = ''
+): WorkbenchCodeSnippetToken[] {
+  if (!language || !text) return [{ text }]
+  const tokens: WorkbenchCodeSnippetToken[] = []
+  const start = prefix.length
+  const end = start + text.length
+  const specs = getWorkbenchCodeHighlightSpecs(theme)
+  let cursor = 0
+  highlightTree(
+    language.parser.parse(prefix + text + suffix),
+    highlighterFor(theme),
+    (from, to, classes) => {
+      const relativeFrom = from - start
+      const relativeTo = to - start
+      if (relativeFrom > cursor) tokens.push({ text: text.slice(cursor, relativeFrom) })
+      tokens.push({ text: text.slice(relativeFrom, relativeTo), style: styleOf(classes, specs) })
+      cursor = relativeTo
+    },
+    start,
+    end
+  )
+  if (cursor < text.length) tokens.push({ text: text.slice(cursor) })
+  return tokens
 }
 
 /** 每条规则一个类名（规则的下标），着色时再按下标取回它的样式。 */
@@ -173,10 +211,10 @@ function markRanges(
 }
 
 /** 同一种语言共用一个解析器，身份与编辑器实际的语言选择一致。 */
-function languageFor(path: string): Nullable<Language> {
-  const key = resolveWorkbenchCodeMirrorLanguageToken(path, '')
+function languageFor(path: Nullable<string>, token = ''): Nullable<Language> {
+  const key = resolveWorkbenchCodeMirrorLanguageToken(path, token)
   if (languageCache.has(key)) return languageCache.get(key) ?? null
-  const support = resolveWorkbenchCodeMirrorLanguage(path, '')
+  const support = resolveWorkbenchCodeMirrorLanguage(path, token)
   const language =
     support.mode === 'builtin' ? findWorkbenchCodeMirrorLanguage(support.extension) : null
   languageCache.set(key, language)

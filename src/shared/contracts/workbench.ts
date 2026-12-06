@@ -513,6 +513,7 @@ export interface WorkbenchLanguageServiceDisplayPart {
 
 export interface WorkbenchLanguageServiceHoverResult {
   displayText: string
+  displayLanguage?: string
   displayParts?: readonly WorkbenchLanguageServiceDisplayPart[]
   documentation?: string
   documentationParts?: readonly WorkbenchLanguageServiceDisplayPart[]

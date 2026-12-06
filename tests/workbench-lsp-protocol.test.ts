@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { describe, test } from 'bun:test'
 
 import { optionalWhen } from '@velaros-ai/velaros/core'
 
+import { findCSharpSourceDefinition } from '../src/main/workspace/language/CSharpSourceDefinition'
 import {
   ExternalLspClient,
   ExternalLspManager,
@@ -82,6 +84,33 @@ function extensionClient(
 }
 
 void describe('external LSP protocol boundaries', () => {
+  void test('resolves a C# type across projects only when its namespace identifies one declaration', async () => {
+    const path = 'Game/Container.cs'
+    const source = 'using Engine.Graphics;\nnamespace Game;\nclass Container { Texture2D Texture; }'
+    const project = await createLanguageProject({
+      [path]: source,
+      'Engine/Texture2D.cs': 'namespace Engine.Graphics;\npublic class Texture2D { }',
+      'Ui/Texture2D.cs': 'namespace Ui { public class Texture2D {} }',
+    })
+    try {
+      const definition = (content: string) =>
+        findCSharpSourceDefinition(
+          project.projectRoot,
+          path,
+          content,
+          content.indexOf('Texture2D'),
+          (candidate) => readFileSync(join(project.projectRoot, candidate), 'utf8')
+        )
+      assert.deepEqual(await definition(source), {
+        location: { path: 'Engine/Texture2D.cs', line: 2, column: 14 },
+        declaration: 'public class Texture2D',
+      })
+      assert.equal(await definition(`using Ui;\n${source}`), null)
+    } finally {
+      await project.dispose()
+    }
+  })
+
   void test('selects an unambiguous CMake preset database for the nested clangd workspace', async () => {
     const project = await createLanguageProject({
       'native app/CMakePresets.json': '{}',

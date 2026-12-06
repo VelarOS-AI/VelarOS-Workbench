@@ -97,9 +97,6 @@ const LazyWorkbenchRunConfigurationsDialog = lazyWithPreload(
     (await import('../components/WorkbenchRunConfigurationsDialog'))
       .WorkbenchRunConfigurationsDialog
 )
-const LazyWorkbenchToolchainsDialog = lazyWithPreload(
-  async () => (await import('../components/WorkbenchToolchainsDialog')).WorkbenchToolchainsDialog
-)
 // 底部的调试面板：起了调试才预先加载（程序停下时面板已经在了），不进工作区外壳包。
 const LazyWorkbenchDebugPanel = lazyWithPreload(
   async () => (await import('../components/WorkbenchDebugPanel')).WorkbenchDebugPanel
@@ -1131,17 +1128,6 @@ export function StandaloneWorkbenchPagePresentation({
             operation={workbench.referenceConfirmation.operation}
             onResolve={workbench.resolveReferenceConfirmation}
           />
-        )}
-        {dialogs.toolchainsOpen && (
-          <Suspense fallback={null}>
-            <LazyWorkbenchToolchainsDialog
-              key={workbench.activeProject.id}
-              toolchains={dialogs.toolchains}
-              initialDirectory={dialogs.toolchainDirectory}
-              onOpenChange={dialogs.setToolchainsOpen}
-              onSave={dialogs.saveToolchains}
-            />
-          </Suspense>
         )}
         {runConfigurationsMounted && (
           <Suspense fallback={null}>

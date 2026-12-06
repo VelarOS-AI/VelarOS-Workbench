@@ -253,7 +253,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     workbench.lastLaunchedRun
   )
   const [runConfigurationsOpen, setRunConfigurationsOpen] = useState(false)
-  const [toolchainsOpen, setToolchainsOpen] = useState(false)
   const [agentRunConfigurationId, setAgentRunConfigurationId] = useState<string>()
   const setRunConfigurationsDialogOpen = useMemoizedFn((open: boolean): void => {
     if (!open) setAgentRunConfigurationId(undefined)
@@ -402,8 +401,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     onConfigureCommand: projectRunSettings.setCommand,
     onSelectRunCommand: projectRunSettings.setRunCommand,
     onSelectConfiguration: projectRunSettings.setConfigurationId,
-    onEditConfigurations: () => setRunConfigurationsOpen(true),
-    onEditToolchains: () => setToolchainsOpen(true),
   })
   // 此刻有没有在调试、是不是停着：快捷键、命令面板、左下角的工具按钮都看它。
   const debugStatus = useSyncExternalStore(subscribeWorkbenchDebugStatus, getWorkbenchDebugStatus)
@@ -1318,7 +1315,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     navigateBack: editorNavigation.goBack,
     navigateForward: editorNavigation.goForward,
     openSettings,
-    editRunConfigurations: () => setRunConfigurationsOpen(true),
     launchProjectTask: launchRunSessionFromEditor,
     debugStatus,
     canDebugConfiguration: topRunControl.canDebugActiveConfiguration,
@@ -1413,12 +1409,6 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     },
     /** 对话框 / 浮层开关状态。 */
     dialogs: {
-      toolchainsOpen,
-      setToolchainsOpen,
-      toolchains,
-      toolchainDirectory:
-        activePackageDirectory ?? workbench.selectedFilePath?.replace(/(?:^|\/)[^/]+$/u, '') ?? '',
-      saveToolchains: projectRunSettings.saveToolchains,
       runConfigurationsOpen,
       setRunConfigurationsOpen: setRunConfigurationsDialogOpen,
       agentRunConfigurationId,

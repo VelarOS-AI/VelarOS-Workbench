@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getWorkbenchCodeTokenPalette } from '../src/renderer/src/models/editor/workbenchCodeMirrorTheme'
-import { highlightWorkbenchCodeSnippet } from '../src/renderer/src/models/editor/workbenchCodeSnippetHighlight'
+import {
+  highlightWorkbenchCodeSnippet,
+  highlightWorkbenchTooltipCode,
+} from '../src/renderer/src/models/editor/workbenchCodeSnippetHighlight'
 
 describe('search result code snippets', () => {
   test('are coloured with the editor palette for the file language', () => {
@@ -69,4 +72,19 @@ describe('search result code snippets', () => {
     expect(render('ordinary.local', first)).toEqual([{ text: first }])
     expect(render('ordinary.local', second)).toEqual([{ text: second }])
   })
+})
+
+test('uses the editor palette for types and uppercase parameter names in C# hover signatures', () => {
+  const theme = 'light-modern'
+  const text =
+    'Texture2D Container.Load<T>(int Width,\n    ref Texture2D texture, string Name = "x")'
+  const palette = getWorkbenchCodeTokenPalette(theme)
+  const tokens = highlightWorkbenchTooltipCode(text, 'csharp', theme, true)
+  const color = (word: string) => tokens.find((token) => token.text === word)?.style?.color
+  expect(tokens.map((token) => token.text).join('')).toBe(text)
+  expect(color('Texture2D')).toBe(palette.type)
+  expect(color('ref')).toBe(palette.keyword)
+  expect(color('Width')).toBe(palette.variable)
+  expect(color('Name')).toBe(palette.variable)
+  expect(color('"x"')).toBe(palette.string)
 })

@@ -22,6 +22,7 @@ import {
 
 import { type WorkbenchHostRuntime } from '../../host/WorkbenchHost'
 import type { WorkbenchOpenEditorTab } from '../../types/workbenchTypes'
+import type { WorkbenchThemeId } from '../workbenchPreferences'
 
 import { getWorkbenchJavaScriptKeywordRangeAtPosition } from './workbenchCodeMirrorBasicSyntax'
 import { WORKBENCH_COMPLETION_ACTIVATE_ON_TYPING_DELAY_MS } from './workbenchCodeMirrorCompletionPresentation'
@@ -35,6 +36,7 @@ import {
   buildWorkbenchLanguageServiceRequestBase,
   usesWorkbenchSemanticLanguageService,
 } from './workbenchCodeMirrorLanguageService'
+import { highlightWorkbenchTooltipCode } from './workbenchCodeSnippetHighlight'
 import {
   appendWorkbenchEditorHoverText,
   type WorkbenchEditorHoverPartStyle,
@@ -64,6 +66,7 @@ export interface WorkbenchLanguageServiceEditorContext {
   projectRoot: string
   path: Nullable<string>
   language: string
+  theme?: WorkbenchThemeId
   getOpenTabs: () => readonly WorkbenchOpenEditorTab[]
   hostRuntime?: WorkbenchHostRuntime
   hoverDefinitionLabel?: string
@@ -230,19 +233,40 @@ function createHighlightedHoverSection(
   {
     parts,
     fallbackText,
+    language,
+    theme,
   }: {
     parts?: ReadonlyArray<{ text: string; kind: WorkbenchLanguageServiceDisplayPartKind }>
     fallbackText: string
+    language?: string
+    theme?: WorkbenchThemeId
   }
 ): HTMLElement {
   const section = document.createElement('div')
   section.className = className
-  appendWorkbenchEditorHoverText(section, {
-    parts,
-    fallbackText,
-    partClassName,
-  })
+  if (theme && language && !parts?.length)
+    appendTooltipCode(section, fallbackText, language, theme, true)
+  else appendWorkbenchEditorHoverText(section, { parts, fallbackText, partClassName })
   return section
+}
+
+function appendTooltipCode(
+  container: HTMLElement,
+  text: string,
+  language: string,
+  theme: WorkbenchThemeId,
+  signature = false
+): void {
+  for (const token of highlightWorkbenchTooltipCode(text, language, theme, signature)) {
+    if (!token.style) {
+      container.append(token.text)
+      continue
+    }
+    const span = document.createElement('span')
+    Object.assign(span.style, token.style)
+    span.textContent = token.text
+    container.append(span)
+  }
 }
 
 /** 段落里的 `\n` 是说明里的硬换行（参数表、列表逐行排），画成换行。 */
@@ -341,7 +365,8 @@ export function shouldUseWorkbenchSingleCodeHoverLayout(
 function createHoverDocumentationSection(
   hover: WorkbenchLanguageServiceHoverResult,
   classes: WorkbenchEditorLanguageFeatureClasses,
-  hoverPartClassName: (style: WorkbenchEditorHoverPartStyle) => string
+  hoverPartClassName: (style: WorkbenchEditorHoverPartStyle) => string,
+  theme?: WorkbenchThemeId
 ): Nullable<HTMLElement> {
   const blocks = hoverDocumentationBlocks(hover)
   if (blocks.length === 0) return null
@@ -353,10 +378,12 @@ function createHoverDocumentationSection(
       const code = document.createElement('pre')
       code.className = classes.editorSymbolTooltipCode
       if (block.language) code.dataset.language = block.language
-      appendWorkbenchEditorHoverText(code, {
-        fallbackText: block.text,
-        partClassName: hoverPartClassName,
-      })
+      if (theme && block.language) appendTooltipCode(code, block.text, block.language, theme)
+      else
+        appendWorkbenchEditorHoverText(code, {
+          fallbackText: block.text,
+          partClassName: hoverPartClassName,
+        })
       section.append(code)
       continue
     }
@@ -373,7 +400,8 @@ function createHoverDefinitionPreviewSection(
   hover: WorkbenchLanguageServiceHoverResult,
   labelText: string,
   classes: WorkbenchEditorLanguageFeatureClasses,
-  hoverPartClassName: (style: WorkbenchEditorHoverPartStyle) => string
+  hoverPartClassName: (style: WorkbenchEditorHoverPartStyle) => string,
+  theme?: WorkbenchThemeId
 ): Nullable<HTMLElement> {
   const preview = hover.definitionPreview
   if (!preview?.text) return null
@@ -386,10 +414,12 @@ function createHoverDefinitionPreviewSection(
   const code = document.createElement('pre')
   code.className = classes.editorSymbolTooltipCode
   if (preview.language) code.dataset.language = preview.language
-  appendWorkbenchEditorHoverText(code, {
-    fallbackText: preview.text,
-    partClassName: hoverPartClassName,
-  })
+  if (theme && preview.language) appendTooltipCode(code, preview.text, preview.language, theme)
+  else
+    appendWorkbenchEditorHoverText(code, {
+      fallbackText: preview.text,
+      partClassName: hoverPartClassName,
+    })
   section.append(label, code)
   return section
 }
@@ -408,6 +438,7 @@ export function buildWorkbenchEditorHoverDom(
     diagnosticActions = [],
     definitionLabel = 'Definition',
     definitionPreviewLabel = 'Definition',
+    theme,
   }: {
     hover?: Nullable<WorkbenchLanguageServiceHoverResult>
     diagnostics?: readonly Diagnostic[]
@@ -415,6 +446,7 @@ export function buildWorkbenchEditorHoverDom(
     diagnosticActions?: readonly WorkbenchEditorHoverAction[]
     definitionLabel?: string
     definitionPreviewLabel?: string
+    theme?: WorkbenchThemeId
   },
   classes: WorkbenchEditorLanguageFeatureClasses
 ): HTMLElement {
@@ -470,18 +502,21 @@ export function buildWorkbenchEditorHoverDom(
         createHighlightedHoverSection(classes.editorSymbolTooltipTitle, hoverPartClassName, {
           parts: hover.displayParts,
           fallbackText: hover.displayText,
+          language: hover.displayLanguage,
+          theme,
         })
       )
     }
 
-    const documentation = createHoverDocumentationSection(hover, classes, hoverPartClassName)
+    const documentation = createHoverDocumentationSection(hover, classes, hoverPartClassName, theme)
     if (documentation) wrapper.append(documentation)
 
     const definitionPreview = createHoverDefinitionPreviewSection(
       hover,
       definitionPreviewLabel,
       classes,
-      hoverPartClassName
+      hoverPartClassName,
+      theme
     )
     if (definitionPreview) wrapper.append(definitionPreview)
 
@@ -530,7 +565,8 @@ export function getWorkbenchHoverTokenRange(
 
 function buildSignatureHelpDom(
   signatureHelp: WorkbenchLanguageServiceSignatureHelpResult,
-  classes: WorkbenchEditorLanguageFeatureClasses
+  classes: WorkbenchEditorLanguageFeatureClasses,
+  context: WorkbenchLanguageServiceEditorContext
 ): HTMLElement {
   const wrapper = document.createElement('div')
   wrapper.className = classes.editorSignatureTooltip
@@ -540,7 +576,9 @@ function buildSignatureHelpDom(
 
   const signatureLine = document.createElement('div')
   signatureLine.className = classes.editorSignatureTooltipSignature
-  signatureLine.textContent = activeSignature.label
+  if (context.theme)
+    appendTooltipCode(signatureLine, activeSignature.label, context.language, context.theme, true)
+  else signatureLine.textContent = activeSignature.label
   wrapper.append(signatureLine)
 
   const activeParameter = activeSignature.parameters[signatureHelp.activeParameter]
@@ -670,6 +708,7 @@ export function createWorkbenchLanguageServiceHoverTooltip(
                 diagnosticActions,
                 definitionLabel: context.hoverDefinitionLabel,
                 definitionPreviewLabel: context.hoverDefinitionPreviewLabel,
+                theme: context.theme,
               },
               classes
             )
@@ -806,7 +845,7 @@ export function createWorkbenchSignatureHelpExtension(
           this.view.dom.append(this.tooltip)
         }
 
-        this.tooltip.replaceChildren(buildSignatureHelpDom(signatureHelp, classes))
+        this.tooltip.replaceChildren(buildSignatureHelpDom(signatureHelp, classes, context))
         const tooltip = this.tooltip
         const generation = this.requestGeneration
         tooltip.dataset.state = 'measuring'

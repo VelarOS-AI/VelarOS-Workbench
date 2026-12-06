@@ -777,9 +777,12 @@ export class ExternalLspClient {
 
   public async synchronize(
     path: string,
-    content: string
+    content: string,
+    signal?: AbortSignal
   ): Promise<{ uri: string; version: number }> {
+    signal?.throwIfAborted()
     await this.initialize()
+    signal?.throwIfAborted()
     const uri = pathToFileURL(path).toString()
     const current = this.documents.get(uri)
     if (!current) {
@@ -1009,7 +1012,7 @@ export class ExternalLspClient {
     hover: Nullable<ExternalLspHover>
     definitions: ExternalLspLocation[]
   }> {
-    const { uri } = await this.synchronize(path, content)
+    const { uri } = await this.synchronize(path, content, signal)
     const params = { textDocument: { uri }, position }
     const definition = this.serverCapabilities['definitionProvider']
     const hover = objectValue(
@@ -1032,7 +1035,7 @@ export class ExternalLspClient {
     position: LspPosition,
     signal?: AbortSignal
   ): Promise<ExternalLspLocation[]> {
-    const document = await this.synchronize(path, content)
+    const document = await this.synchronize(path, content, signal)
     const result = await this.request(
       'textDocument/definition',
       {

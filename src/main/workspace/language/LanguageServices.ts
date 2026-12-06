@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 import * as ts from 'typescript'
 import {
@@ -81,6 +82,7 @@ import { workbenchMainText } from '../../i18n/workbenchMainMessages'
 
 import { readWorkbenchTextFile } from '../TextFile'
 import { shouldSkipProjectDirectory } from '../WorkbenchSkippedDirectories'
+import { findCSharpSourceDefinition } from './CSharpSourceDefinition'
 import {
   type ExternalLspCodeAction,
   type ExternalLspDiagnostic,
@@ -323,6 +325,7 @@ export function buildExternalHoverResult(
   if (!displayText && !documentation) return null
   return {
     displayText: displayText || documentation,
+    ...(first.kind === 'code' && first.language ? { displayLanguage: first.language } : {}),
     documentation: optionalWhen(!!displayText && !!documentation, documentation),
     documentationBlocks: optionalWhen(!!displayText && rest.length > 0, rest),
   }
@@ -613,26 +616,38 @@ class WorkbenchLanguageServices {
   }
 
   public async getDefinition(
-    request: WorkbenchLanguageServicePositionRequest
+    request: WorkbenchLanguageServicePositionRequest,
+    signal?: AbortSignal
   ): Promise<WorkbenchLanguageServiceDefinitionResult> {
     const resolved = await this.resolveLanguageService(request)
     if (this.isExternalRuntime(resolved.service?.runtime)) {
-      const external = await this.prepareExternal(request, resolved.projectRoot)
-      const definitions = await external.client.definition(
-        external.absolutePath,
-        external.content,
-        this.languageServicePosition(request.position)
+      const locations = await this.withCSharpSourceFallback(
+        request,
+        resolved.projectRoot,
+        async (querySignal) => {
+          const external = await this.prepareExternal(request, resolved.projectRoot, querySignal)
+          const definitions = await external.client.definition(
+            external.absolutePath,
+            external.content,
+            this.languageServicePosition(request.position),
+            querySignal
+          )
+          return definitions
+            .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
+            .filter(
+              (location): location is WorkbenchLanguageServiceLocation =>
+                isPresent(location) &&
+                isWorkbenchCodeDefinitionDestination(request.path, location.path)
+            )
+        },
+        (definitions) => definitions.length > 0,
+        ({ location }) => [location],
+        signal
       )
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        locations: definitions
-          .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
-          .filter(
-            (location): location is WorkbenchLanguageServiceLocation =>
-              isPresent(location) &&
-              isWorkbenchCodeDefinitionDestination(request.path, location.path)
-          ),
+        locations,
       }
     }
     if (resolved.service?.runtime === 'markdown-language-service')
@@ -1112,58 +1127,25 @@ class WorkbenchLanguageServices {
     const resolved = await this.resolveLanguageService(request)
     const descriptor = resolveBuiltinWorkbenchLanguageService(this.resolveToken(request))
     if (this.isExternalRuntime(resolved.service?.runtime)) {
-      const external = await this.prepareExternal(request, resolved.projectRoot)
-      if (
-        this.isSuppressedHoverWord(
-          external.content,
-          request.position,
-          descriptor?.hover?.suppressWords
-        )
-      )
-        return { projectRoot: resolved.projectRoot, path: request.path, hover: null }
-      const { hover, definitions } = await external.client.hoverWithDefinition(
-        external.absolutePath,
-        external.content,
-        this.languageServicePosition(request.position),
+      const hover = await this.withCSharpSourceFallback<
+        Nullable<WorkbenchLanguageServiceHoverResult>
+      >(
+        request,
+        resolved.projectRoot,
+        (querySignal) =>
+          this.getExternalHover(request, resolved.projectRoot, descriptor, querySignal),
+        (result) => !!result?.definition || !!result?.documentation,
+        ({ declaration, location }) => ({
+          displayText: declaration,
+          displayLanguage: 'csharp',
+          definition: location,
+        }),
         signal
       )
-      const result = hover ? buildExternalHoverResult(hover.contents) : null
-      if (result) {
-        const definition = definitions
-          .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
-          .find(
-            (location): location is WorkbenchLanguageServiceLocation =>
-              isPresent(location) &&
-              isWorkbenchCodeDefinitionDestination(request.path, location.path)
-          )
-        if (definition) {
-          result.definition = definition
-          const definitionPath = resolve(resolved.projectRoot, definition.path)
-          const definitionContent =
-            normalizeTypeScriptFileName(definitionPath) === external.absolutePath
-              ? external.content
-              : this.editorContentReader(request, resolved.projectRoot)(definitionPath)
-          const text = buildExternalDefinitionPreview(
-            definitionContent ?? '',
-            definition.line,
-            definition.column
-          )
-          if (text && text !== result.displayText) {
-            result.definitionPreview = {
-              kind: 'code',
-              text,
-              language:
-                descriptor?.documentLanguageId ??
-                getWorkbenchPathExtension(definition.path) ??
-                undefined,
-            }
-          }
-        }
-      }
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        hover: result,
+        hover,
       }
     }
     if (resolved.service?.runtime === 'markdown-language-service')
@@ -2289,14 +2271,133 @@ class WorkbenchLanguageServices {
     return runtime === 'lsp-server' || runtime === 'python-language-server'
   }
 
+  private async withCSharpSourceFallback<T>(
+    request: WorkbenchLanguageServicePositionRequest,
+    projectRoot: string,
+    query: (signal?: AbortSignal) => Promise<T>,
+    hasAnswer: (result: T) => boolean,
+    mapSource: (result: NonNullable<Awaited<ReturnType<typeof findCSharpSourceDefinition>>>) => T,
+    signal?: AbortSignal
+  ): Promise<T> {
+    if (resolveBuiltinWorkbenchLanguageService(this.resolveToken(request))?.id !== 'csharp')
+      return query(signal)
+
+    const controller = new AbortController()
+    const sharedSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+    const source = delay(100, undefined, { signal: sharedSignal }).then(() =>
+      this.csharpSourceDefinition(request, projectRoot, sharedSignal)
+    )
+    const semantic = query(sharedSignal).then(
+      async (result) => {
+        if (hasAnswer(result)) return result
+        const definition = await source
+        return definition ? mapSource(definition) : result
+      },
+      async (error: unknown) => {
+        const code = AppError.from(error).code
+        if (code !== 'TIMEOUT' && code !== 'UNAVAILABLE') throw error
+        const definition = await source
+        if (!definition) throw error
+        return mapSource(definition)
+      }
+    )
+    try {
+      // Give a warm server the first chance. A verified source destination can
+      // still answer while a cold server finishes loading its MSBuild project.
+      return await Promise.race([
+        semantic,
+        source.then((definition) => (definition ? mapSource(definition) : semantic)),
+      ])
+    } finally {
+      controller.abort()
+    }
+  }
+
+  private async csharpSourceDefinition(
+    request: WorkbenchLanguageServicePositionRequest,
+    projectRoot: string,
+    signal: AbortSignal
+  ) {
+    const read = this.editorContentReader(request, projectRoot)
+    const path = this.resolveAbsoluteProjectPath(projectRoot, request.path)
+    const content = read(path)
+    if (!content) return null
+    return findCSharpSourceDefinition(
+      projectRoot,
+      request.path,
+      content,
+      this.offsetFromPosition(content, request.position),
+      (candidate) => {
+        const absolute = resolve(projectRoot, candidate)
+        return this.pathResolver.isAllowedProjectPath(projectRoot, absolute) ? read(absolute) : null
+      },
+      signal
+    )
+  }
+
+  private async getExternalHover(
+    request: WorkbenchLanguageServicePositionRequest,
+    projectRoot: string,
+    descriptor: Nullable<WorkbenchLanguageServiceDescriptor>,
+    signal?: AbortSignal
+  ): Promise<Nullable<WorkbenchLanguageServiceHoverResult>> {
+    const external = await this.prepareExternal(request, projectRoot, signal)
+    if (
+      this.isSuppressedHoverWord(
+        external.content,
+        request.position,
+        descriptor?.hover?.suppressWords
+      )
+    )
+      return null
+    const { hover, definitions } = await external.client.hoverWithDefinition(
+      external.absolutePath,
+      external.content,
+      this.languageServicePosition(request.position),
+      signal
+    )
+    const result = hover ? buildExternalHoverResult(hover.contents) : null
+    if (!result) return null
+
+    const definition = definitions
+      .map((location) => this.mapExternalLocation(projectRoot, location))
+      .find(
+        (location): location is WorkbenchLanguageServiceLocation =>
+          isPresent(location) && isWorkbenchCodeDefinitionDestination(request.path, location.path)
+      )
+    if (!definition) return result
+    result.definition = definition
+    const definitionPath = resolve(projectRoot, definition.path)
+    const definitionContent =
+      normalizeTypeScriptFileName(definitionPath) === external.absolutePath
+        ? external.content
+        : this.editorContentReader(request, projectRoot)(definitionPath)
+    const text = buildExternalDefinitionPreview(
+      definitionContent ?? '',
+      definition.line,
+      definition.column
+    )
+    if (text && text !== result.displayText) {
+      result.definitionPreview = {
+        kind: 'code',
+        text,
+        language:
+          descriptor?.documentLanguageId ?? getWorkbenchPathExtension(definition.path) ?? undefined,
+      }
+    }
+    return result
+  }
+
   private async prepareExternal(
     request: WorkbenchLanguageServiceRequest,
-    projectRoot: string
+    projectRoot: string,
+    signal?: AbortSignal
   ): Promise<{
     client: Awaited<ReturnType<ExternalLspManager['client']>>
     absolutePath: string
     content: string
   }> {
+    signal?.throwIfAborted()
     const descriptor = resolveBuiltinWorkbenchLanguageService(this.resolveToken(request))
     if (!descriptor || !this.isExternalRuntime(descriptor.runtime))
       throw new Error(`Unsupported external language service for ${request.path}`)
@@ -2307,6 +2408,7 @@ class WorkbenchLanguageServices {
       absolutePath,
       request.pythonToolchains
     )
+    signal?.throwIfAborted()
     const runtimeRoot = this.externalLsp.documentRuntimeRoot(projectRoot, absolutePath, descriptor)
     const documents = new Map<string, string>()
     for (const openFile of request.openFiles ?? []) {
@@ -2322,7 +2424,7 @@ class WorkbenchLanguageServices {
     if (request.content !== undefined) documents.set(absolutePath, request.content)
     // 空列表是最新的 dirty 集合；省略列表则复用已有缓冲（滚动 inlay / 无正文扩展查询）。
     if (request.openFiles !== undefined) client.retainDocuments(documents.keys())
-    for (const [path, content] of documents) await client.synchronize(path, content)
+    for (const [path, content] of documents) await client.synchronize(path, content, signal)
     return {
       client,
       absolutePath,

@@ -663,24 +663,6 @@
   -webkit-app-region: drag;
 }
 
-/* Leave a draggable gap before the actions, keeping the actions beside the system buttons. */
-:global(.workbench-native-window[data-full-screen="false"])
-  :is(
-    [data-workbench-titlebar="light"] > .editorTabBar,
-    [data-workbench-titlebar="workspace"] .workspaceEditorTabGroup:last-child .editorTabBar
-  ) {
-  grid-template-columns: minmax(0, 1fr) var(--workbench-titlebar-drag-width) auto;
-}
-
-:global(.workbench-native-window[data-full-screen="false"])
-  :is(
-    [data-workbench-titlebar="light"] > .editorTabBar,
-    [data-workbench-titlebar="workspace"] .workspaceEditorTabGroup:last-child .editorTabBar
-  )
-  .editorTabActions {
-  grid-column: 3;
-}
-
 .editorTabScroller {
   @apply flex min-w-0 items-stretch gap-0 overflow-x-auto overflow-y-hidden;
   -ms-overflow-style: none;
