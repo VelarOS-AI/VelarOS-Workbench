@@ -5,6 +5,7 @@ import path from 'node:path'
 import { describe, test } from 'bun:test'
 
 import {
+  buildTreeNodes,
   canDropTreeEntries,
   type FileTreeDropNode,
   getDefaultCreateName,
@@ -49,6 +50,51 @@ const arboristRoot = {
 } as unknown as FileTreeDropNode
 
 void describe('Workbench file tree commands', () => {
+  void test('keeps related source files adjacent and project metadata at the end of each folder', () => {
+    const files = (names: string[]) => names.map((name) => entry(name, 'file'))
+    const entries = [
+      ...files([
+        'README.md',
+        'A.sln',
+        'View10.tsx',
+        'A.csproj',
+        'View.ts',
+        'a.py',
+        'View2.tsx',
+        'B.cs',
+        'vite.config.ts',
+        'logo.png',
+      ]),
+      entry('src', 'directory'),
+    ]
+    const children = new Map([
+      ['src', files(['src/A.csproj', 'src/Z.cs', 'src/README', 'src/A.cs'])],
+    ])
+    const nodes = buildTreeNodes(entries, children, new Set(['src']))
+
+    assert.deepEqual(
+      nodes.map(({ name }) => name),
+      [
+        'src',
+        'B.cs',
+        'a.py',
+        'View.ts',
+        'View2.tsx',
+        'View10.tsx',
+        'logo.png',
+        'README.md',
+        'A.csproj',
+        'A.sln',
+        'vite.config.ts',
+      ]
+    )
+    assert.deepEqual(
+      nodes[0]?.children?.map(({ name }) => name),
+      ['A.cs', 'Z.cs', 'README', 'A.csproj']
+    )
+    assert.equal(entries[0]?.name, 'README.md')
+  })
+
   void test('the tree cannot create entries on its own; only the context menu does', () => {
     const tree = readSource('src/renderer/src/components/files/FileTree.tsx')
     const treeElement = tree.slice(tree.indexOf('<Tree<FileTreeNodeData>'), tree.indexOf('</Tree>'))

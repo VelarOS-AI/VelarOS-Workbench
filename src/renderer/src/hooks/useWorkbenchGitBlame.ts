@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import type { WorkbenchGitBlameRequest } from '@shared/workbenchGit'
 import type { WorkbenchGitBlame } from '@shared/workbenchGitBlame'
 import type { WorkbenchTextFormat } from '@shared/workbenchTextFormat'
 
@@ -10,7 +11,13 @@ import { useLatest } from '../support/genericHooks'
 export interface WorkbenchEditorGitBlame {
   path: string
   blame: Nullable<WorkbenchGitBlame>
+  content?: string
 }
+
+export type WorkbenchBlameOptions = Pick<
+  WorkbenchGitBlameRequest,
+  'ignoreWhitespace' | 'detectMoves' | 'detectCopies'
+>
 
 interface GitBlameState extends WorkbenchEditorGitBlame {
   projectRoot: string
@@ -28,6 +35,7 @@ export function useWorkbenchGitBlame({
   revision,
   savedAt,
   format,
+  options,
   readContent,
 }: {
   projectRoot: string
@@ -35,35 +43,53 @@ export function useWorkbenchGitBlame({
   revision: Nullable<number>
   savedAt: Nullable<number>
   format: WorkbenchTextFormat
+  options: WorkbenchBlameOptions
   readContent: () => string
 }): Nullable<WorkbenchEditorGitBlame> {
   const hostRuntime = useWorkbenchHostRuntime()
   const [state, setState] = useState<Nullable<GitBlameState>>(null)
   const readContentLatest = useLatest(readContent)
   const { encoding, eol } = format
+  const { ignoreWhitespace, detectMoves, detectCopies } = options
 
   useEffect(() => {
     if (!path || revision === null) return undefined
 
     let cancelled = false
+    const content = readContentLatest.current()
     void hostRuntime.kernel.workspace
       .getWorkspaceGitBlame(projectRoot, {
         path,
-        content: readContentLatest.current(),
+        content,
         encoding,
         eol,
+        ignoreWhitespace,
+        detectMoves,
+        detectCopies,
       })
       .then(
         (result) => (result.ok && result.data.lines.length > 0 ? result.data : null),
         () => null
       )
       .then((blame) => {
-        if (!cancelled) setState({ projectRoot, path, blame })
+        if (!cancelled) setState({ projectRoot, path, blame, content })
       })
     return () => {
       cancelled = true
     }
-  }, [encoding, eol, hostRuntime, path, projectRoot, readContentLatest, revision, savedAt])
+  }, [
+    encoding,
+    eol,
+    hostRuntime,
+    path,
+    projectRoot,
+    readContentLatest,
+    revision,
+    savedAt,
+    ignoreWhitespace,
+    detectMoves,
+    detectCopies,
+  ])
 
   if (!path || revision === null) return null
   return state && state.projectRoot === projectRoot && state.path === path

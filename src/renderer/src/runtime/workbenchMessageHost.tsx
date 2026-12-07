@@ -6,8 +6,10 @@
  * 一次，并复用稳定 toast id，避免文件监听等重复事件把同一错误堆成多张卡片。带固定 `id` 的提示
  * （一直挂着、等状况解除再收起的那种）不走去重窗口：同一个 id 只有一张，后来的替换先前的。
  */
-import type { ReactElement } from 'react'
+import { type ReactElement, useEffect, useState } from 'react'
 import { toast, Toaster } from 'sonner'
+
+import { useWorkbenchI18n } from '../i18n/WorkbenchLocalizationProvider'
 
 import { makeWorkbenchMessageFingerprint, WorkbenchMessageDedupe } from './workbenchMessageDedupe'
 
@@ -41,6 +43,34 @@ export interface WorkbenchMessageApi {
 
 const messageDedupe = new WorkbenchMessageDedupe()
 
+function CopyableErrorText({ text, fullText }: { text: string; fullText: string }): ReactElement {
+  const { t } = useWorkbenchI18n()
+  const [copyCount, setCopyCount] = useState(0)
+  useEffect(() => {
+    if (!copyCount) return
+    const timer = window.setTimeout(() => setCopyCount(0), 1_000)
+    return () => window.clearTimeout(timer)
+  }, [copyCount])
+
+  return (
+    <button
+      type="button"
+      className="workbench-copy-error"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={() =>
+        void navigator.clipboard
+          .writeText(fullText)
+          .then(() => setCopyCount((count) => count + 1))
+          .catch((error: unknown) => {
+            console.warn('[workbench-notifications] Could not copy error text', error)
+          })
+      }
+    >
+      <span aria-live="polite">{copyCount ? t('workbench.copySucceeded') : text}</span>
+    </button>
+  )
+}
+
 function show(options: WorkbenchMessageOptions): void {
   const tone: WorkbenchMessageTone = options.tone ?? 'info'
   const normalizedOptions = { ...options, tone }
@@ -56,9 +86,18 @@ function show(options: WorkbenchMessageOptions): void {
   }
 
   switch (tone) {
-    case 'error':
-      toast.error(options.title, payload)
+    case 'error': {
+      const fullText = options.description
+        ? `${options.title}\n${options.description}`
+        : options.title
+      toast.error(<CopyableErrorText text={options.title} fullText={fullText} />, {
+        ...payload,
+        description: options.description ? (
+          <CopyableErrorText text={options.description} fullText={fullText} />
+        ) : undefined,
+      })
       break
+    }
     case 'warning':
       toast.warning(options.title, payload)
       break
@@ -86,5 +125,5 @@ export const workbenchMessage: WorkbenchMessageApi = {
 }
 
 export function WorkbenchMessageHost(): ReactElement {
-  return <Toaster position="bottom-right" closeButton />
+  return <Toaster className="workbench-notifications" position="bottom-right" closeButton />
 }

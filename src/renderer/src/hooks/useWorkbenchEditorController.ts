@@ -20,8 +20,6 @@ import {
   keepWorkbenchEditorPreviewTabs,
   keepWorkbenchEditorTab,
   listWorkbenchEditorLayoutPaths,
-  listWorkbenchEditorTabsToCloseOthers,
-  listWorkbenchEditorTabsToCloseToRight,
   listWorkbenchEditorUnpinnedTabs,
   openWorkbenchEditorTab,
   renameWorkbenchEditorLayoutPaths,
@@ -111,6 +109,7 @@ import { useWorkbenchEditorTabLayout } from './useWorkbenchEditorTabLayout'
 import { useWorkbenchHistoryWindowOwner } from './useWorkbenchHistoryWindowOwner'
 
 const EXTERNAL_FILE_READ_MAX_CHARS = 300_000
+const LOCAL_HISTORY_DRAFT_INTERVAL_MS = 1000
 /** 跨文件改动写回没打开的文件时最多读这么多字（与主进程的保存上限一致；更大的文件读回来是截断的，不能改）。 */
 const LANGUAGE_SERVICE_EDIT_MAX_CHARS = 1_000_000
 const IMAGE_PREVIEW_MAX_BYTES = 10 * 1024 * 1024
@@ -221,6 +220,8 @@ export function useWorkbenchEditorController({
   // 还在读的那个文件又被普通打开了一次（双击的第二下）：读完开成普通标签，不是预览。
   const pendingOpenKeepsTabRef = useRef(false)
   const timers = useTimerScope('useWorkbenchEditorController')
+  const pendingHistoryDraftPaths = useRef(new Set<string>())
+  const historyDraftScheduled = useRef(false)
   const { abandonInFlightRequests, completeIfActive, isActive, start } = useMonotonicAsyncRequest()
   const selectedFilePathRef = useLatest(selectedFilePath)
   const activeProjectRef = useLatest(activeProject)
@@ -243,6 +244,44 @@ export function useWorkbenchEditorController({
   const windowCloseDecisionRef = useRef<Nullable<Promise<boolean>>>(null)
   // 最近关掉的标签（最近关的在末尾），「重新打开关闭的标签」从这里取。
   const closedTabPathsRef = useRef<string[]>([])
+
+  const captureHistoryDraft = async (tab: WorkbenchOpenEditorTab, checkpoint = false) => {
+    if (tab.file.content === tab.content || tab.content.length > 1_000_000) return
+    try {
+      await window.velarosWorkbenchFs?.captureLocalHistoryDraft?.({
+        projectRoot: tab.file.projectRoot,
+        path: tab.path,
+        content: tab.content,
+        checkpoint,
+        ...resolveWorkbenchTabTextFormat(tab),
+      })
+    } catch (error) {
+      log.debug('写入草稿历史失败', { error })
+    }
+  }
+  const queueHistoryDraft = useMemoizedFn((path: string): void => {
+    const paths = pendingHistoryDraftPaths.current
+    paths.add(path)
+    if (historyDraftScheduled.current) return
+    historyDraftScheduled.current = true
+    timers.after(
+      LOCAL_HISTORY_DRAFT_INTERVAL_MS,
+      () => {
+        const batch = [...paths]
+        paths.clear()
+        void (async () => {
+          for (const path of batch) {
+            const tab = openTabsByPathLatest.current.get(path)
+            if (tab) await captureHistoryDraft(tab)
+          }
+          historyDraftScheduled.current = false
+          const nextPath = paths.values().next().value
+          if (nextPath !== undefined) queueHistoryDraft(nextPath)
+        })()
+      },
+      { label: 'local-history-drafts' }
+    )
+  })
 
   const hasUnsavedChanges = !!selectedTab && isDirtyTab(selectedTab)
   const hasUnsavedOpenTabs = useMemo(
@@ -320,6 +359,7 @@ export function useWorkbenchEditorController({
     const deferSnapshot =
       defer && !previous.unencodableSaveError && isDirtyTab(previous) === isDirtyTab(next)
     setOpenTabsByPath(new Map(current).set(file.path, next), deferSnapshot)
+    queueHistoryDraft(file.path)
   }
 
   /** 编辑器里的输入：改的是那个编辑器正在显示的文件（`path`，另一组的编辑器也经这里）；不给就是当前文件。 */
@@ -336,6 +376,40 @@ export function useWorkbenchEditorController({
     path ? openTabsByPathLatest.current.get(path)?.content : undefined
   )
   const getOpenTab = useMemoizedFn((path: string) => openTabsByPathLatest.current.get(path))
+  const openFileHistory = useMemoizedFn(async (path: string, mode: 'local' | 'git') => {
+    const tab = getOpenTab(path)
+    if (!tab) return
+    try {
+      await window.velarosWorkbenchHistoryWindow.open({
+        projectRoot: tab.file.projectRoot,
+        path: tab.path,
+        mode,
+        currentContent: tab.content,
+        editable: isWorkbenchFileEditable(tab.file, chosenEditModes.get(tab.path)),
+      })
+    } catch {
+      messageLatest.current.error({
+        title: tLatest.current('workbench.fileHistoryRestoreUnavailable'),
+      })
+    }
+  })
+  const openDirectoryHistory = useMemoizedFn(async (path: string) => {
+    if (!activeProject) return
+    try {
+      await window.velarosWorkbenchHistoryWindow.open({
+        projectRoot: activeProject.rootPath,
+        path,
+        mode: 'local',
+        directory: true,
+        currentContent: '',
+        editable: true,
+      })
+    } catch {
+      messageLatest.current.error({
+        title: tLatest.current('workbench.fileHistoryRestoreUnavailable'),
+      })
+    }
+  })
   const saveOpenTabForAgent = useMemoizedFn(async (tab: WorkbenchOpenEditorTab) => {
     if (getOpenTab(tab.path) !== tab) return { status: 'stale' } as const
     if (!isWorkbenchFileEditable(tab.file, chosenEditModes.get(tab.path)))
@@ -350,6 +424,7 @@ export function useWorkbenchEditorController({
     openTabs,
     editModes: chosenEditModes,
     getOpenTab: (path) => openTabsByPathLatest.current.get(path),
+    openFile: (path) => selectFile(path),
     restore: updateEditorContent,
   })
 
@@ -914,7 +989,7 @@ export function useWorkbenchEditorController({
     requestCloseOpenFiles([path])
   })
 
-  // 「关闭全部 / 未修改 / 其他 / 右侧」都跳过固定标签：固定标签只能逐个关（先取消固定，或文件被删掉）。
+  // 「关闭全部 / 未修改」都跳过固定标签：固定标签只能逐个关（先取消固定，或文件被删掉）。
   // 标签栏上的「关闭全部 / 未修改」只管自己那一组（`groupIndex`）；不给组就是所有组。
   const closeAllOpenFiles = useMemoizedFn((groupIndex?: number): void => {
     requestCloseOpenFiles(listWorkbenchEditorUnpinnedTabs(layoutRef.current, groupIndex))
@@ -954,14 +1029,6 @@ export function useWorkbenchEditorController({
           !changed.has(path)
       )
     )
-  })
-
-  const closeOtherOpenFiles = useMemoizedFn((path: string): void => {
-    requestCloseOpenFiles(listWorkbenchEditorTabsToCloseOthers(layoutRef.current, path))
-  })
-
-  const closeOpenFilesToRight = useMemoizedFn((path: string): void => {
-    requestCloseOpenFiles(listWorkbenchEditorTabsToCloseToRight(layoutRef.current, path))
   })
 
   /** 取出最近关掉、此刻没打开着的那个标签的路径（取出就不再记着）；没有返回 null。 */
@@ -1800,6 +1867,9 @@ export function useWorkbenchEditorController({
     readEditorContent,
     refreshOpenFilesFromDisk: () => runRefreshOpenFilesFromDisk(null),
     getOpenTab,
+    openFileHistory,
+    openDirectoryHistory,
+    captureHistoryDraft,
     saveOpenTabForAgent,
     applyLanguageServiceFileChanges,
     applyLanguageServiceRename,
@@ -1812,10 +1882,8 @@ export function useWorkbenchEditorController({
     selectFile,
     restoreEditorSession,
     closeOpenFile,
-    closeOtherOpenFiles,
     closeAllOpenFiles,
     closeUnmodifiedOpenFiles,
-    closeOpenFilesToRight,
     takeRecentlyClosedTabPath,
     /** 等用户回答「保存 / 不保存 / 取消」的关闭；null 表示没有。 */
     closeRequest,

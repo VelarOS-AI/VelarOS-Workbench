@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 
@@ -9,7 +10,66 @@ import { test } from 'bun:test'
 
 import { ExternalLspClient } from '../src/main/workspace/language/ExternalLspClient'
 import { ExternalLspProcessHost } from '../src/main/workspace/language/ExternalLspProcessHost'
+import { withinLspDeadline } from '../src/main/workspace/language/ExternalLspTransport'
 import { WorkbenchLanguageServiceWorkerClient } from '../src/main/workspace/language/LanguageServiceWorkerClient'
+
+test.skipIf(process.platform !== 'win32')(
+  'an exited Windows language server releases the working directory of its descendant',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'workbench-lsp-job-'))
+    const nested = join(root, 'project with spaces')
+    const fixture = join(root, 'server.cjs')
+    const processes = new ExternalLspProcessHost()
+    try {
+      await mkdir(nested)
+      await writeFile(
+        fixture,
+        `
+          const { spawn } = require('node:child_process')
+          const { join } = require('node:path')
+          const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 7000)'], {
+            cwd: join(process.cwd(), 'project with spaces'),
+            windowsHide: true,
+            stdio: 'ignore',
+          })
+          child.once('spawn', () => process.stdout.write('ready'))
+          process.stdin.once('data', () => process.exit(0))
+        `
+      )
+      const server = await processes.open({
+        projectRoot: root,
+        command: process.execPath,
+        args: [fixture],
+        cwd: root,
+        env: process.env,
+        shell: false,
+      })
+      const ready = Promise.withResolvers<void>()
+      server.accept((stream, bytes) => {
+        if (stream === 'stdout' && bytes.length) ready.resolve()
+      })
+      await withinLspDeadline(ready.promise, Date.now() + 4000)
+      await assert.rejects(() => rename(nested, join(root, 'premature rename')))
+      await server.write(Buffer.from('exit'))
+      assert.equal((await withinLspDeadline(server.closed, Date.now() + 4000)).code, 0)
+
+      const deadline = Date.now() + 2000
+      for (;;) {
+        try {
+          await rename(nested, join(root, 'released project'))
+          break
+        } catch (error) {
+          if (Date.now() >= deadline) throw error
+          await delay(25)
+        }
+      }
+    } finally {
+      await processes.close()
+      await rm(root, { recursive: true, force: true, maxRetries: 15, retryDelay: 400 })
+    }
+  },
+  15_000
+)
 
 test.skipIf(process.platform !== 'win32')(
   'Windows SDK batch launchers work from paths with spaces',

@@ -31,7 +31,10 @@ const Ellipsis = '...'
 
 const snippetCache = new Map<string, WorkbenchCodeSnippetToken[]>()
 const languageCache = new Map<string, Nullable<Language>>()
-const highlighterCache = new Map<WorkbenchThemeId, Highlighter>()
+const highlighterCache = new WeakMap<
+  ReturnType<typeof getWorkbenchCodeHighlightSpecs>,
+  Highlighter
+>()
 
 /**
  * 给搜索结果里的一行代码着色：按文件名认语言、用编辑器同一套着色规则，再把匹配标出来——给了 `match`
@@ -98,11 +101,12 @@ export function highlightWorkbenchTooltipCode(
   signature = false
 ): WorkbenchCodeSnippetToken[] {
   const token = resolveWorkbenchCodeMirrorLanguageToken(null, language)
-  const csharp = signature && ['cs', 'csx', 'csharp', 'c#'].includes(token)
+  const support = languageFor(null, token)
+  const csharp = signature && support?.name === 'csharp'
   // Qualified C# method names are valid member declarations inside a type.
   const prefix = csharp ? 'class Hover {\n' : ''
   const suffix = csharp ? ';\n}' : ''
-  return highlightSource(text, languageFor(null, token), theme, prefix, suffix)
+  return highlightSource(text, support, theme, prefix, suffix)
 }
 
 function highlightSource(
@@ -116,11 +120,11 @@ function highlightSource(
   const tokens: WorkbenchCodeSnippetToken[] = []
   const start = prefix.length
   const end = start + text.length
-  const specs = getWorkbenchCodeHighlightSpecs(theme)
+  const specs = getWorkbenchCodeHighlightSpecs(theme, language.name === 'csharp')
   let cursor = 0
   highlightTree(
     language.parser.parse(prefix + text + suffix),
-    highlighterFor(theme),
+    highlighterFor(specs),
     (from, to, classes) => {
       const relativeFrom = from - start
       const relativeTo = to - start
@@ -136,16 +140,16 @@ function highlightSource(
 }
 
 /** 每条规则一个类名（规则的下标），着色时再按下标取回它的样式。 */
-function highlighterFor(theme: WorkbenchThemeId): Highlighter {
-  const cached = highlighterCache.get(theme)
+function highlighterFor(specs: ReturnType<typeof getWorkbenchCodeHighlightSpecs>): Highlighter {
+  const cached = highlighterCache.get(specs)
   if (cached) return cached
   const highlighter = tagHighlighter(
-    getWorkbenchCodeHighlightSpecs(theme).map((spec, index) => ({
+    specs.map((spec, index) => ({
       tag: spec.tag,
       class: `s${index}`,
     }))
   )
-  highlighterCache.set(theme, highlighter)
+  highlighterCache.set(specs, highlighter)
   return highlighter
 }
 

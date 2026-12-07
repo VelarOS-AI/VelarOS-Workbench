@@ -12,12 +12,14 @@ import {
   ArrowClockwiseIcon,
   ChatCircleTextIcon,
   ClipboardTextIcon,
+  ClockCounterClockwiseIcon,
   CopyIcon,
   CopySimpleIcon,
   FilePlusIcon,
   FilesIcon,
   FolderOpenIcon,
   FolderPlusIcon,
+  GitBranchIcon,
   HammerIcon,
   MagnifyingGlassIcon,
   PencilSimpleIcon,
@@ -32,6 +34,7 @@ import type { WorkbenchProjectSearchPanelModel } from '@renderer/hooks/useWorkbe
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import { isWorkbenchVelarFilePath } from '@renderer/models/commands/workbenchVelarFileCommand'
 import type { WorkbenchEditorOpenTabIntent } from '@renderer/models/editor/workbenchEditorGroups'
+import { isUnresolvedTreeSymlink } from '@renderer/models/files/fileTree.model'
 import {
   getWorkbenchFileTreeShortcutAction,
   selectTopLevelTreeEntries,
@@ -139,6 +142,8 @@ export interface WorkbenchFilePanelHandlersProps {
   onSelectFile: (path: string) => void
   /** 双击文件、新建文件：打开成普通标签。 */
   onOpenFile: (path: string) => void
+  onOpenFileHistory?: (path: string, mode: 'local' | 'git') => void | Promise<void>
+  onOpenDirectoryHistory?: (path: string) => void | Promise<void>
   onRunFile?: (path: string) => void
   onBuildFile?: (path: string) => void
   getProjectTaskItems?: (entry: WorkbenchDirectoryEntry) => WorkbenchContextMenuAction[]
@@ -220,6 +225,8 @@ export function FilePanel({
     onSetDirectoryOpen,
     onSelectFile,
     onOpenFile,
+    onOpenFileHistory,
+    onOpenDirectoryHistory,
     onRunFile,
     onBuildFile,
     getProjectTaskItems,
@@ -238,6 +245,7 @@ export function FilePanel({
         x: number
         y: number
         entry: WorkbenchDirectoryEntry
+        actionEntries: WorkbenchDirectoryEntry[]
         /** 「添加到聊天」要挂的文件：右键时就定下来，点在多选里是整组里的文件。 */
         chatFilePaths: string[]
       }>
@@ -288,8 +296,10 @@ export function FilePanel({
    * 右键或快捷键作用的一组项：右键点在多选里（或用快捷键）是整组，否则是右键的那一项；不含项目根，已经在选中的
    * 目录里面的子项去掉（复制目录本来就带着它们）。
    */
-  const resolveActionEntries = (entry?: WorkbenchDirectoryEntry): WorkbenchDirectoryEntry[] => {
-    const tree = treeApiRef.current
+  const resolveActionEntries = (
+    tree: Nullable<FileTreeApi>,
+    entry?: WorkbenchDirectoryEntry
+  ): WorkbenchDirectoryEntry[] => {
     const entries =
       entry && !isTreeEntryInMultiSelection(tree, entry.path)
         ? [entry]
@@ -335,10 +345,10 @@ export function FilePanel({
       await onCopyEntries?.([entry], toParentArgument(parentDirectoryOf(entry)))
   }
   const treeClipboardActionsLatest = useLatest({
-    copy: () => clipEntries('copy', resolveActionEntries()),
-    cut: () => clipEntries('cut', resolveActionEntries()),
+    copy: () => clipEntries('copy', resolveActionEntries(treeApiRef.current)),
+    cut: () => clipEntries('cut', resolveActionEntries(treeApiRef.current)),
     paste: () => pasteInto(pasteTargetOf(treeApiRef.current?.mostRecentNode?.data.entry ?? null)),
-    duplicate: () => duplicateEntries(resolveActionEntries()),
+    duplicate: () => duplicateEntries(resolveActionEntries(treeApiRef.current)),
   })
 
   const handleTreeApiChange = useCallback((api: Nullable<FileTreeApi>): void => {
@@ -402,6 +412,7 @@ export function FilePanel({
       x: event.clientX,
       y: event.clientY,
       entry,
+      actionEntries: resolveActionEntries(tree, entry),
       chatFilePaths: resolveTreeChatFilePaths(tree, entry),
     })
   }
@@ -418,6 +429,7 @@ export function FilePanel({
       x: event.clientX,
       y: event.clientY,
       entry: rootTreeEntry,
+      actionEntries: [],
       chatFilePaths: [],
     })
   }
@@ -625,6 +637,38 @@ export function FilePanel({
                   },
                 ]
               : []),
+            ...(onOpenFileHistory &&
+            contextMenu.entry.type === 'file' &&
+            !isUnresolvedTreeSymlink(contextMenu.entry)
+              ? [
+                  {
+                    id: 'local-history',
+                    label: t('workbench.editorContextLocalHistory'),
+                    icon: <ClockCounterClockwiseIcon size={14} />,
+                    separatorBefore: true,
+                    onSelect: () => onOpenFileHistory(contextMenu.entry.path, 'local'),
+                  },
+                  {
+                    id: 'git-history',
+                    label: t('workbench.editorContextGitHistory'),
+                    icon: <GitBranchIcon size={14} />,
+                    onSelect: () => onOpenFileHistory(contextMenu.entry.path, 'git'),
+                  },
+                ]
+              : []),
+            ...(onOpenDirectoryHistory &&
+            contextMenu.entry.type === 'directory' &&
+            !contextMenu.entry.symlink
+              ? [
+                  {
+                    id: 'directory-history',
+                    label: t('workbench.editorContextLocalHistory'),
+                    icon: <ClockCounterClockwiseIcon size={14} />,
+                    separatorBefore: true,
+                    onSelect: () => onOpenDirectoryHistory(contextMenu.entry.path),
+                  },
+                ]
+              : []),
             {
               id: 'search-project',
               label: t('workbench.searchFiles'),
@@ -652,7 +696,7 @@ export function FilePanel({
                     shortcut: `${PrimaryKeyLabel}X`,
                     separatorBefore: true,
                     disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
-                    onSelect: () => clipEntries('cut', resolveActionEntries(contextMenu.entry)),
+                    onSelect: () => clipEntries('cut', contextMenu.actionEntries),
                   },
                   {
                     id: 'copy-entry',
@@ -660,7 +704,7 @@ export function FilePanel({
                     icon: <CopySimpleIcon size={14} />,
                     shortcut: `${PrimaryKeyLabel}C`,
                     disabled: contextMenu.entry.path === ROOT_PATH,
-                    onSelect: () => clipEntries('copy', resolveActionEntries(contextMenu.entry)),
+                    onSelect: () => clipEntries('copy', contextMenu.actionEntries),
                   },
                   {
                     id: 'paste-entry',
@@ -676,7 +720,7 @@ export function FilePanel({
                     icon: <FilesIcon size={14} />,
                     shortcut: `${PrimaryKeyLabel}D`,
                     disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
-                    onSelect: () => duplicateEntries(resolveActionEntries(contextMenu.entry)),
+                    onSelect: () => duplicateEntries(contextMenu.actionEntries),
                   },
                 ]
               : []),
@@ -715,9 +759,7 @@ export function FilePanel({
                     label: t('workbench.deleteEntry'),
                     icon: <TrashIcon size={14} />,
                     disabled: isMutatingTree || contextMenu.entry.path === ROOT_PATH,
-                    onSelect: () => {
-                      void treeApiRef.current?.delete([contextMenu.entry.path])
-                    },
+                    onSelect: () => onDeleteEntries(contextMenu.actionEntries),
                   },
                 ]),
             ...(contextMenu.entry.path === ROOT_PATH && onOpenProjectTerminal

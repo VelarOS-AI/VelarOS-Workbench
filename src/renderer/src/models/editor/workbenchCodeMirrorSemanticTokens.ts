@@ -56,10 +56,10 @@ const SemanticBuiltinOwnerTokenKinds = new Set([
   'variable',
 ])
 
-export function getWorkbenchSemanticTokenTheme(theme: WorkbenchThemeId): Extension {
+export function getWorkbenchSemanticTokenTheme(theme: WorkbenchThemeId, csharp = false): Extension {
   return EditorView.editorAttributes.of({
     class: 'cm-workbench-semantic',
-    style: Object.entries(getWorkbenchCodeTokenCssVariables(theme))
+    style: Object.entries(getWorkbenchCodeTokenCssVariables(theme, csharp))
       .map(([property, value]) => `${property}:${value}`)
       .join(';'),
   })

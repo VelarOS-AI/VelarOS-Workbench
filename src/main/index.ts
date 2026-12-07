@@ -114,6 +114,7 @@ import {
 } from './workspace/language/WorkbenchLanguageWriteSync'
 import { registerWorkbenchTerminalIpc } from './workspace/terminal/WorkbenchTerminalIpc'
 import { registerWorkbenchWatchIpc } from './workspace/watch/WorkbenchWatchIpc'
+import { moveWorkbenchEntryToWindowsRecycleBin } from './workspace/WindowsRecycleBin'
 import { registerWorkbenchFsIpc } from './workspace/WorkbenchFsIpc'
 import { registerWorkbenchWorkspaceIpc } from './workspace/WorkbenchWorkspaceIpc'
 import {
@@ -411,7 +412,19 @@ if (dataRootDir)
     const shellEnvironment = createShellEnvironment()
     const providers = createDefaultWorkbenchMainCapabilityProviders(
       dataRootDir,
-      { moveToTrash: (path) => shell.trashItem(path) },
+      {
+        moveToTrash:
+          process.platform === 'win32'
+            ? (path) =>
+                moveWorkbenchEntryToWindowsRecycleBin(
+                  join(
+                    app.isPackaged ? join(process.resourcesPath, 'windows-execution') : __dirname,
+                    'workbench-recycle.exe'
+                  ),
+                  path
+                )
+            : (path) => shell.trashItem(path),
+      },
       () => shellEnvironment.getEnvironment(),
       workbenchSystemProxy.environmentFor
     )
@@ -534,6 +547,7 @@ if (dataRootDir)
       }),
       environment: () => WorkbenchHostEnvironment,
       runChanges: providers.chatRunChanges,
+      captureProjectHistory: (root, paths) => providers.parts.files.captureProjectHistory(root, paths),
       // Agent 改完的文件当场告诉语言服务，别的文件里的诊断不等文件监听。
       projectFilesEdited: (ref, paths) => syncAgentEdits(ref.projectRoot, paths),
       projectRules: async (projectRoot) =>

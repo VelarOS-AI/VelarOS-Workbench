@@ -86,6 +86,7 @@
 
 .workbenchShell .editorTabListMain {
   height: 32px;
+  border-radius: 0;
   justify-content: flex-start;
   padding: 0 4px 0 8px;
   background: transparent;
@@ -97,11 +98,13 @@
 }
 
 .workbenchShell .editorTabListClose {
-  width: 26px;
-  height: 26px;
-  margin-right: 3px;
   padding: 0;
   background: transparent;
+}
+
+.workbenchShell .editorTabListClose:hover {
+  color: var(--workbench-text);
+  background: color-mix(in oklab, var(--workbench-text) 14%, transparent);
 }
 
 .workbenchShell .workbenchContextMenuItem,
@@ -116,7 +119,6 @@
 .workbenchShell .editorTabActionButton:hover,
 .workbenchShell .editorTabActionButton[aria-expanded="true"],
 .workbenchShell .editorTabClose:hover,
-.workbenchShell .editorTabListClose:hover,
 .workbenchShell .workbenchContextMenuItem:hover,
 .workbenchShell .treeOptionsMenu button:hover,
 .workbenchShell .editorTabContextMenu button:hover {

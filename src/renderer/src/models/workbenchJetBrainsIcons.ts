@@ -48,6 +48,7 @@ export function getWorkbenchJetBrainsFileIcon(
   const ext = name.slice(name.lastIndexOf('.') + 1)
   const icon =
     (Object.hasOwn(FileNames, name) ? FileNames[name] : undefined) ??
+    (name.endsWith('.gradle.kts') ? 'gradle' : undefined) ??
     (Object.hasOwn(FileExtensions, ext) ? FileExtensions[ext] : undefined) ??
     (variant && Object.hasOwn(FileIcons, variant) ? FileIcons[variant] : undefined)
   return icon ? `file-${icon}` : null

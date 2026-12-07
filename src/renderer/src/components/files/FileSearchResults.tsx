@@ -194,27 +194,21 @@ export function FileSearchResults({
     }
   }
 
-  /** 单击：文件名条目与匹配以预览标签打开（与 VS Code 的搜索结果一样），分组行展开或收起。 */
+  /** 单击：打开文件或匹配所在的位置，或者展开、收起分组。 */
   function handleClick(row: WorkbenchProjectSearchRow): void {
     switch (row.kind) {
       case 'entries':
         onToggleEntries()
         return
       case 'entry':
-        onOpenEntry(row.entry, { preview: true })
+        onOpenEntry(row.entry)
         return
       case 'file':
         onToggleFile(row.file.path)
         return
       case 'match':
-        onOpenMatch(row.file, row.match, { preview: true })
+        onOpenMatch(row.file, row.match)
     }
-  }
-
-  /** 双击：打开成普通标签（第一下单击开出来的预览标签就此留下）。 */
-  function handleDoubleClick(row: WorkbenchProjectSearchRow): void {
-    if (row.kind === 'entry') onOpenEntry(row.entry)
-    else if (row.kind === 'match') onOpenMatch(row.file, row.match)
   }
 
   return (
@@ -258,7 +252,6 @@ export function FileSearchResults({
                 : undefined
             }
             onClick={() => handleClick(row)}
-            onDoubleClick={() => handleDoubleClick(row)}
             onMouseEnter={
               row.kind === 'entry' || row.kind === 'match'
                 ? () => onActivateRow(row.key)

@@ -11,6 +11,8 @@ import {
   createProjectKernel,
   createProjectObservationProvider,
   projectCapabilityPorts,
+  type ProjectKernel,
+  type ProjectPlugin,
   type ProjectImagesModuleOptions,
   type ProjectSpacePort,
   typeScriptProjects,
@@ -24,6 +26,43 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import type { ApprovalPort } from '@velaros-ai/velaros/kernel'
 
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
+
+type CaptureProjectHistory = (root: string, paths: readonly string[]) => Promise<void>
+
+export function projectLocalHistoryPlugin(
+  root: string,
+  capture: CaptureProjectHistory
+): ProjectPlugin {
+  return {
+    name: 'workbench-local-history',
+    version: '1',
+    setup(context) {
+      for (const event of [
+        'BeforeApplyEdit',
+        'AfterApplyEdit',
+        'BeforeRollback',
+        'AfterRollback',
+      ] as const) {
+        context.registerHook({
+          id: 'workbench-local-history-' + event,
+          event,
+          async run({ kernel, data }) {
+            const { transactionId, changedFiles } = data as {
+              transactionId?: string
+              changedFiles?: string[]
+            }
+            const paths =
+              changedFiles ??
+              (transactionId
+                ? (kernel as ProjectKernel).getTransaction(transactionId)?.changedFiles
+                : undefined)
+            if (paths?.length) await capture(root, paths).catch(() => undefined)
+          },
+        })
+      }
+    },
+  }
+}
 
 /** 项目、语言查询与证据源由 Workbench 显式选择，Runtime 不推导 IDE 能力。 */
 const codeProjects = new Map<string, number>()
@@ -45,11 +84,19 @@ function acquireCodeProject(root: string): RuntimeResource {
   }
 }
 
-async function openProject(root: string, transactionStatePath: string) {
+async function openProject(
+  root: string,
+  transactionStatePath: string,
+  captureHistory?: CaptureProjectHistory
+) {
   // 同根并发会话共享语言池；最后一个执行 lease 释放后才关，不能逐轮无条件释放。
   const resource = acquireCodeProject(root)
   try {
-    const kernel = await createProjectKernel({ root, transactionStatePath })
+    const kernel = await createProjectKernel({
+      root,
+      transactionStatePath,
+      plugins: captureHistory ? [projectLocalHistoryPlugin(root, captureHistory)] : undefined,
+    })
     const project: ProjectSpacePort = {
       getRootPath: () => root,
       kernel: async () => kernel,
@@ -72,9 +119,14 @@ export async function createWorkbenchConversationProject(
   dataDir: string,
   authorizeCrossProject: ((target: string, signal: AbortSignal) => Promise<void>) | undefined,
   images: Pick<ProjectImagesModuleOptions, 'readAttachment' | 'resizeImage'>,
-  approval: ApprovalPort
+  approval: ApprovalPort,
+  captureHistory?: CaptureProjectHistory
 ) {
-  const current = await openProject(root, join(dataDir, 'project-transactions.json'))
+  const current = await openProject(
+    root,
+    join(dataDir, 'project-transactions.json'),
+    captureHistory
+  )
   const sandbox = createLocalSandboxHost({ baseDir: join(dataDir, 'rehearsals') })
   const otherProjects = new Map<string, ReturnType<typeof openProject>>()
   const options = {
@@ -97,7 +149,11 @@ export async function createWorkbenchConversationProject(
       }
       if (!pending) {
         const key = createHash('sha256').update(target).digest('hex')
-        pending = openProject(target, join(dataDir, `project-transactions-${key}.json`))
+        pending = openProject(
+          target,
+          join(dataDir, `project-transactions-${key}.json`),
+          captureHistory
+        )
         otherProjects.set(target, pending)
       }
       try {

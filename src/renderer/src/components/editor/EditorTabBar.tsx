@@ -15,8 +15,7 @@ import {
   CodeIcon,
   DotsThreeVerticalIcon,
   EyeIcon,
-  FileIcon,
-  FloppyDiskIcon,
+  FolderOpenIcon,
   LockSimpleIcon,
   PencilSimpleIcon,
   PushPinSimpleIcon,
@@ -103,8 +102,6 @@ interface EditorTabBarProps {
   /** 当前文件的只读 / 编辑模式；null 表示当前没有可切换的普通文件（差异、预览等标签）。 */
   selectedFileEditMode?: Nullable<WorkbenchEditorEditMode>
   onToggleSelectedFileEditMode?: () => void
-  isSavingFile: boolean
-  dirtyTabCount: number
   /** 自动保存存不下的文件与原因：标签名后标一个红点，悬停看原因。 */
   autosaveFailures?: WorkbenchEditorAutosaveFailures
   gitDecorations: WorkbenchGitDecorationMap
@@ -125,11 +122,9 @@ interface EditorTabBarProps {
    */
   onMoveTabToGroup?: (path: string, groupIndex: number, beforePath?: Nullable<string>) => void
   onCloseOpenFile: (path: string) => void
-  onCloseOtherOpenFiles: (path: string) => void
+  onRevealOpenFile: (path: string) => void
   onCloseAllOpenFiles: () => void
   onCloseUnmodifiedOpenFiles: () => void
-  /** 标签右键「关闭右侧标签」。 */
-  onCloseOpenFilesToRight?: (path: string) => void
   /** 标签右键「放弃修改」：丢掉这个标签里没保存的改动，回到磁盘上的版本。 */
   onRevertOpenFile?: (path: string) => void
   /** 标签右键「添加到聊天」：把这个文件作为引用挂到聊天输入框（只挂路径）。 */
@@ -137,7 +132,6 @@ interface EditorTabBarProps {
   onReorderOpenTabs: (fromPath: string, toPath: string) => void
   onSelectLightTab?: () => void
   onCloseLightTab?: () => void
-  onSaveAllOpenFiles: () => void
   markdownPreviewAvailable?: boolean
   markdownPreviewActive?: boolean
   onToggleMarkdownPreview?: () => void
@@ -179,8 +173,6 @@ export function EditorTabBar({
   selectedFile,
   selectedFileEditMode = null,
   onToggleSelectedFileEditMode,
-  isSavingFile,
-  dirtyTabCount,
   autosaveFailures,
   gitDecorations,
   lightTabItem = null,
@@ -194,16 +186,14 @@ export function EditorTabBar({
   onUnpinOpenFile,
   onMoveTabToGroup,
   onCloseOpenFile,
-  onCloseOtherOpenFiles,
+  onRevealOpenFile,
   onCloseAllOpenFiles,
   onCloseUnmodifiedOpenFiles,
-  onCloseOpenFilesToRight,
   onRevertOpenFile,
   onAddFileToChat,
   onReorderOpenTabs,
   onSelectLightTab,
   onCloseLightTab,
-  onSaveAllOpenFiles,
   markdownPreviewAvailable = false,
   markdownPreviewActive = false,
   onToggleMarkdownPreview,
@@ -387,6 +377,8 @@ export function EditorTabBar({
   useDismissOnWindowInteract({
     enabled: menuOpenKind,
     onDismiss: () => setOpenMenu(null),
+    ignoreScroll: (event) =>
+      event.target instanceof Node && !!tabListMenuRef.current?.contains(event.target),
     ignoreMouseDown: (event: globalThis.MouseEvent): boolean => {
       const target = event.target as Nullable<Node>
       return !!(
@@ -409,9 +401,6 @@ export function EditorTabBar({
     : undefined
   const contextTabIsDirty = !!contextTab?.file && isDirtyTab(contextTab)
   const contextTabIsPinned = !!contextTab && openTabs.indexOf(contextTab) < pinnedTabCount
-  // 右边还有没固定的标签才有得关（固定的不随「关闭右侧标签」关掉）。
-  const contextTabHasTabsToRight =
-    !!contextTab && Math.max(openTabs.indexOf(contextTab) + 1, pinnedTabCount) < openTabs.length
 
   return (
     <>
@@ -588,6 +577,7 @@ export function EditorTabBar({
               )}
             </div>
           ))}
+          <span className={styles.editorTabWindowDragArea} aria-hidden="true" />
         </div>
         <div className={styles.editorTabActions}>
           {!!selectedFileEditMode &&
@@ -834,48 +824,6 @@ export function EditorTabBar({
           onKeyDown={handleWorkbenchMenuKeyDown}
           onMouseDown={(event) => event.stopPropagation()}
         >
-          <Button
-            role="menuitem"
-            variant="ghost"
-            size="block"
-            onClick={() => onRunTabContextAction(() => onSelectOpenFile(tabContextMenu.path))}
-          >
-            <FileIcon size={14} />
-            <Text truncate>{t('workbench.openTab')}</Text>
-          </Button>
-          {!!onAddFileToChat && (
-            <Button
-              role="menuitem"
-              variant="ghost"
-              size="block"
-              onClick={() => onRunTabContextAction(() => onAddFileToChat(tabContextMenu.path))}
-            >
-              <ChatCircleTextIcon size={14} />
-              <Text truncate>{t('workbench.editorContextAddToChat')}</Text>
-            </Button>
-          )}
-          <Button
-            role="menuitem"
-            variant="ghost"
-            size="block"
-            disabled={isSavingFile || !dirtyTabCount}
-            onClick={() => onRunTabContextAction(onSaveAllOpenFiles)}
-          >
-            <FloppyDiskIcon size={14} />
-            <Text truncate>{t('workbench.saveAllFiles')}</Text>
-          </Button>
-          {!!onRevertOpenFile && (
-            <Button
-              role="menuitem"
-              variant="ghost"
-              size="block"
-              disabled={!contextTabIsDirty}
-              onClick={() => onRunTabContextAction(() => onRevertOpenFile(tabContextMenu.path))}
-            >
-              <ArrowCounterClockwiseIcon size={14} />
-              <Text truncate>{t('workbench.revertEditorTab')}</Text>
-            </Button>
-          )}
           {!!onPinOpenFile && !!onUnpinOpenFile && (
             <Button
               role="menuitem"
@@ -925,34 +873,34 @@ export function EditorTabBar({
             role="menuitem"
             variant="ghost"
             size="block"
-            onClick={() => onRunTabContextAction(() => onCloseOtherOpenFiles(tabContextMenu.path))}
+            onClick={() => onRunTabContextAction(() => onRevealOpenFile(tabContextMenu.path))}
           >
-            <XIcon size={14} />
-            <Text truncate>{t('workbench.closeOtherEditorTabs')}</Text>
+            <FolderOpenIcon size={14} />
+            <Text truncate>{t('workbench.revealEditorTabInFolder')}</Text>
           </Button>
-          {!!onCloseOpenFilesToRight && (
+          {!!onRevertOpenFile && (
             <Button
               role="menuitem"
               variant="ghost"
               size="block"
-              disabled={!contextTabHasTabsToRight}
-              onClick={() =>
-                onRunTabContextAction(() => onCloseOpenFilesToRight(tabContextMenu.path))
-              }
+              disabled={!contextTabIsDirty}
+              onClick={() => onRunTabContextAction(() => onRevertOpenFile(tabContextMenu.path))}
             >
-              <XIcon size={14} />
-              <Text truncate>{t('workbench.closeEditorTabsToRight')}</Text>
+              <ArrowCounterClockwiseIcon size={14} />
+              <Text truncate>{t('workbench.revertEditorTab')}</Text>
             </Button>
           )}
-          <Button
-            role="menuitem"
-            variant="ghost"
-            size="block"
-            onClick={() => onRunTabContextAction(onCloseAllOpenFiles)}
-          >
-            <XIcon size={14} />
-            <Text truncate>{t('workbench.closeAllEditorTabs')}</Text>
-          </Button>
+          {!!onAddFileToChat && (
+            <Button
+              role="menuitem"
+              variant="ghost"
+              size="block"
+              onClick={() => onRunTabContextAction(() => onAddFileToChat(tabContextMenu.path))}
+            >
+              <ChatCircleTextIcon size={14} />
+              <Text truncate>{t('workbench.editorContextAddToChat')}</Text>
+            </Button>
+          )}
         </div>
       )}
     </>

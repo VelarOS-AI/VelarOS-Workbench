@@ -4,7 +4,17 @@
 import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstatSync, readFileSync, type Stats, statSync } from 'node:fs'
-import { cp, lstat, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  lstat,
+  mkdir,
+  opendir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 
 import { isPresent } from '@velaros-ai/velaros/core'
@@ -15,6 +25,7 @@ import {
   type WorkbenchCreateEntryRequest,
   type WorkbenchDeleteEntryRequest,
   type WorkbenchDeleteEntryResult,
+  type WorkbenchDirectoryHistoryEntry,
   type WorkbenchEntryMutationResult,
   type WorkbenchInspectDeleteEntryRequest,
   type WorkbenchInspectDeleteEntryResult,
@@ -55,6 +66,7 @@ const FILE_CONFLICT_MTIME_TOLERANCE_MS = 1
 const MAX_COPY_NAME_ATTEMPTS = 1000
 /** 复制目录时交给 Git 新文件追踪的文件数上限。 */
 const MAX_TRACKED_COPIED_FILES = 500
+const MAX_DELETE_HISTORY_ENTRIES = 512
 
 /**
  * 比较条目名时抹掉大小写与 Unicode 组合形式的差别
@@ -104,7 +116,9 @@ class FileOperations {
     const filePath = await this.pathResolver.resolveInsideProject(projectRoot, request.path)
     const fileStats = await stat(filePath.realPath)
     this.assertSaveTarget(fileStats, await lstat(filePath.requestedPath), request)
-    const bytes = this.encodeSaveContent(request, await readFile(filePath.realPath))
+    const currentBytes = await readFile(filePath.realPath)
+    const bytes = this.encodeSaveContent(request, currentBytes)
+    this.captureBeforeSave(projectRoot, filePath, request, currentBytes)
     await writeFileAtomically(filePath.realPath, bytes, fileStats)
     return this.recordSavedTextFile(
       projectRoot,
@@ -125,6 +139,19 @@ class FileOperations {
       throw new AppError('VALIDATION', workbenchMainText('files.restorePathInvalid'))
     }
 
+    const snapshot = request.localHistorySnapshotId
+      ? await this.localHistoryStore.read(
+          projectRoot,
+          relativePath,
+          request.localHistorySnapshotId,
+          true
+        )
+      : undefined
+    const content = snapshot?.content ?? request.content
+    this.assertContentIsWritable(content)
+    if (request.createParents) {
+      await this.ensureHistoryRestoreParent(projectRoot, dirname(relativePath))
+    }
     const parent = await this.pathResolver.resolveInsideProject(projectRoot, dirname(relativePath))
     const parentStats = await stat(parent.realPath)
     const parentLinkStats = await lstat(parent.requestedPath)
@@ -132,11 +159,10 @@ class FileOperations {
       throw new AppError('VALIDATION', workbenchMainText('files.restoreTargetNotInFolder'))
     }
 
-    this.assertContentIsWritable(request.content)
     // 按文件被删前的格式写回；编辑器没带格式时按新文件处理。
-    const bytes = encodeWorkbenchText(request.content, {
-      encoding: request.encoding ?? DefaultWorkbenchTextFormat.encoding,
-      eol: request.eol ?? DefaultWorkbenchTextFormat.eol,
+    const bytes = encodeWorkbenchText(content, {
+      encoding: snapshot?.encoding ?? request.encoding ?? DefaultWorkbenchTextFormat.encoding,
+      eol: snapshot?.eol ?? request.eol ?? DefaultWorkbenchTextFormat.eol,
     })
     const targetPath = this.pathResolver.resolveChildPath(projectRoot, parent.requestedPath, name)
     const existing = await lstat(targetPath).catch(() => null)
@@ -154,7 +180,9 @@ class FileOperations {
     const filePath = this.pathResolver.resolveInsideProjectSync(projectRoot, request.path)
     const fileStats = statSync(filePath.realPath)
     this.assertSaveTarget(fileStats, lstatSync(filePath.requestedPath), request)
-    const bytes = this.encodeSaveContent(request, readFileSync(filePath.realPath))
+    const currentBytes = readFileSync(filePath.realPath)
+    const bytes = this.encodeSaveContent(request, currentBytes)
+    this.captureBeforeSave(projectRoot, filePath, request, currentBytes)
     writeFileAtomicallySync(filePath.realPath, bytes, fileStats)
     return this.recordSavedTextFile(
       projectRoot,
@@ -172,9 +200,78 @@ class FileOperations {
     return this.localHistoryStore.list(projectRoot, request.path)
   }
 
+  public async captureLocalHistoryDraft(
+    request: WorkbenchListLocalHistoryRequest & {
+      content: string
+      checkpoint?: boolean
+      format?: WorkbenchTextFormat
+    }
+  ): Promise<void> {
+    const projectRoot = await this.pathResolver.resolveProjectRoot(request.projectRoot)
+    const candidate = resolve(projectRoot, request.path)
+    this.assertOutsideGitInternals(projectRoot, [candidate], request.path)
+    if (!isPathInsideRoot(projectRoot, candidate) || projectRoot === candidate) return
+    const path = this.pathResolver.toProjectRelativePath(projectRoot, candidate)
+    this.localHistoryStore.capture(projectRoot, path, request.content, {
+      draft: !request.checkpoint,
+      format: request.format,
+    })
+  }
+
+  public async listDirectoryLocalHistory(
+    request: WorkbenchListLocalHistoryRequest
+  ): Promise<WorkbenchDirectoryHistoryEntry[]> {
+    const projectRoot = await this.pathResolver.resolveProjectRoot(request.projectRoot)
+    const directory = await this.pathResolver.resolveInsideProject(projectRoot, request.path)
+    if (!(await lstat(directory.requestedPath)).isDirectory())
+      throw new AppError('VALIDATION', workbenchMainText('files.restoreTargetNotInFolder'))
+    const prefix = this.pathResolver.toProjectRelativePath(projectRoot, directory.requestedPath)
+    return this.localHistoryStore.listDirectory(projectRoot, prefix)
+  }
+
+  public async captureProjectHistory(projectPath: string, paths: readonly string[]): Promise<void> {
+    const projectRoot = await this.pathResolver.resolveProjectRoot(projectPath)
+    for (const path of paths) {
+      try {
+        const file = await this.pathResolver.resolveInsideProject(projectRoot, path)
+        const stats = await lstat(file.requestedPath)
+        if (!stats.isFile() || stats.size > MAX_WRITE_CHARS * 4 + 8) continue
+        const snapshot = await readWorkbenchTextFile(file.realPath, MAX_WRITE_CHARS)
+        if (!snapshot.truncated && !snapshot.textIssue) {
+          const relative = this.pathResolver.toProjectRelativePath(projectRoot, file.requestedPath)
+          this.localHistoryStore.capture(projectRoot, relative, snapshot.content, {
+            format: { encoding: snapshot.encoding, eol: snapshot.eol },
+          })
+        }
+      } catch {
+        // A file can be absent on one side of a project transaction.
+      }
+    }
+  }
+
+  private async ensureHistoryRestoreParent(projectRoot: string, path: string): Promise<void> {
+    const candidate = resolve(projectRoot, path)
+    this.assertOutsideGitInternals(projectRoot, [candidate], path)
+    if (!isPathInsideRoot(projectRoot, candidate))
+      throw new AppError('VALIDATION', workbenchMainText('files.restorePathInvalid'))
+
+    let parent = projectRoot
+    const relativePath = this.pathResolver.toProjectRelativePath(projectRoot, candidate)
+    if (relativePath === '.') return
+    for (const part of relativePath.split('/')) {
+      const child = this.pathResolver.resolveChildPath(projectRoot, parent, part)
+      await mkdir(child).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EEXIST') throw error
+      })
+      if (!(await lstat(child)).isDirectory())
+        throw new AppError('VALIDATION', workbenchMainText('files.restoreTargetNotInFolder'))
+      parent = child
+    }
+  }
+
   public readLocalHistorySnapshot(
     request: WorkbenchReadLocalHistorySnapshotRequest
-  ): WorkbenchReadLocalHistorySnapshotResult {
+  ): Promise<WorkbenchReadLocalHistorySnapshotResult> {
     const projectRoot = this.pathResolver.resolveProjectRootSync(request.projectRoot)
     return this.localHistoryStore.read(projectRoot, request.path, request.id)
   }
@@ -454,6 +551,7 @@ class FileOperations {
       projectRoot,
       dirname(target.requestedPath)
     )
+    await this.captureBeforeDelete(projectRoot, relativePath, target.entryPath, targetStats)
     const restoreId = await this.deleteUndo.trash({
       projectRoot,
       deletedPath: relativePath,
@@ -660,6 +758,67 @@ class FileOperations {
     return encodeWorkbenchText(request.content, this.resolveSaveTextFormat(request, currentBytes))
   }
 
+  private captureBeforeSave(
+    projectRoot: string,
+    filePath: ResolvedPath,
+    request: WorkbenchSaveFileRequest,
+    bytes: Uint8Array
+  ): void {
+    const { content, encoding, eol } = decodeWorkbenchText(bytes)
+    if (content === request.content) return
+    this.localHistoryStore.capture(
+      projectRoot,
+      this.pathResolver.toProjectRelativePath(projectRoot, filePath.requestedPath),
+      content,
+      {
+        onlyIfEmpty: (request.localHistoryMinIntervalMs ?? 0) > 0,
+        format: { encoding, eol },
+      }
+    )
+  }
+
+  private async captureBeforeDelete(
+    projectRoot: string,
+    path: string,
+    entryPath: string,
+    stats: Stats
+  ): Promise<void> {
+    let remaining = MAX_DELETE_HISTORY_ENTRIES
+    const visit = async (
+      relativePath: string,
+      absolutePath: string,
+      entry: {
+        isFile: () => boolean
+        isDirectory: () => boolean
+      }
+    ): Promise<void> => {
+      if (remaining <= 0) return
+      remaining -= 1
+      if (entry.isFile()) {
+        try {
+          const safe = await this.pathResolver.resolveInsideProject(projectRoot, relativePath)
+          if (!(await lstat(safe.requestedPath)).isFile()) return
+          const snapshot = await readWorkbenchTextFile(safe.realPath, MAX_WRITE_CHARS)
+          if (!snapshot.truncated && !snapshot.textIssue)
+            this.localHistoryStore.capture(projectRoot, relativePath, snapshot.content, {
+              format: { encoding: snapshot.encoding, eol: snapshot.eol },
+            })
+        } catch {
+          // A file may have moved, or may be binary. The trash operation still owns the deletion.
+        }
+      } else if (entry.isDirectory()) {
+        const directory = await opendir(absolutePath).catch(() => undefined)
+        if (!directory) return
+        for await (const child of directory) {
+          if (remaining <= 0) break
+          if (child.name.toLowerCase() === '.git') continue
+          await visit(relativePath + '/' + child.name, join(absolutePath, child.name), child)
+        }
+      }
+    }
+    await visit(path, entryPath, stats).catch(() => undefined)
+  }
+
   /** 写盘之后：按写下的字节给出保存结果，并把正文存进本地历史。 */
   private recordSavedTextFile(
     projectRoot: string,
@@ -669,8 +828,9 @@ class FileOperations {
     fileStats: { size: number; mtimeMs: number }
   ): WorkbenchSaveFileResult {
     const saved = this.toSavedTextFile(projectRoot, filePath, bytes, fileStats)
-    this.localHistoryStore.capture(projectRoot, request.path, saved.content, {
+    this.localHistoryStore.capture(projectRoot, saved.path, saved.content, {
       minIntervalMs: request.localHistoryMinIntervalMs,
+      format: { encoding: saved.encoding, eol: saved.eol },
     })
     return saved
   }

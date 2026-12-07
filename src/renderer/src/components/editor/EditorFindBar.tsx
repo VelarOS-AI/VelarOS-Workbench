@@ -229,22 +229,31 @@ export function EditorFindBar({
         </div>
         {replaceOpen && (
           <div className={styles.editorFindRow}>
-            <Input
-              ref={replaceInputRef}
-              size="sm"
-              value={replace}
-              disabled={readOnly}
-              placeholder={t('workbench.findReplacePlaceholder')}
-              className={styles.editorFindReplaceInput}
-              onChange={(event) => onReplaceChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (handleSharedKeys(event)) return
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                if (isApplePlatform ? event.metaKey : event.ctrlKey) onReplaceAll()
-                else onReplace()
-              }}
-            />
+            <div className={styles.editorFindSearchField}>
+              <div
+                className="velar-search-field"
+                data-size="sm"
+                data-disabled={readOnly || undefined}
+              >
+                <Input
+                  ref={replaceInputRef}
+                  variant="ghost"
+                  size="sm"
+                  value={replace}
+                  disabled={readOnly}
+                  placeholder={t('workbench.findReplacePlaceholder')}
+                  className="velar-search-field-input"
+                  onChange={(event) => onReplaceChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (handleSharedKeys(event)) return
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    if (isApplePlatform ? event.metaKey : event.ctrlKey) onReplaceAll()
+                    else onReplace()
+                  }}
+                />
+              </div>
+            </div>
             <Button size="sm" variant="ghost" disabled={!canReplace} onClick={onReplace}>
               {t('workbench.findReplace')}
             </Button>

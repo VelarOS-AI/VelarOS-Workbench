@@ -135,6 +135,15 @@ async function verifyPackagedWorkbench({
   await waitForPackagedApp(paths.appArchive)
   if (platformName === 'win32') {
     await verifyWindowsX64Executable(appOutDir)
+    const recycleHelper = path.join(
+      paths.resourcesRoot,
+      'windows-execution',
+      'workbench-recycle.exe'
+    )
+    assert(
+      (await stat(recycleHelper)).isFile(),
+      `Packaged Recycle Bin helper is missing: ${recycleHelper}`
+    )
     const filename = 'velaros-process-host.exe'
     const source = path.join(
       projectDir,

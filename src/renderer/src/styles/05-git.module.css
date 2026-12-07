@@ -442,21 +442,13 @@
 
 .gitSearchBar {
   @apply flex shrink-0 items-center gap-2;
+  --workbench-search-field-bg: transparent;
   min-height: 42px;
   padding: 6px 10px;
-  background: var(--workbench-toolbar);
 }
 
 .gitSearchField {
   @apply min-w-0 flex-1;
-}
-
-.gitSearchField :global(.velar-search-field) {
-  background: var(--workbench-control-bg);
-}
-
-.gitSearchField :global(.velar-search-field:not(:focus-within)) {
-  border-color: transparent;
 }
 
 .gitLogScope,
@@ -794,13 +786,13 @@
 
 .gitCommitStats strong,
 .gitCommitFileList strong {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
   font-weight: 500;
 }
 
 .gitCommitStats em,
 .gitCommitFileList em {
-  color: var(--status-red);
+  color: var(--workbench-git-untracked-fg);
   font-style: normal;
 }
 
@@ -1233,11 +1225,11 @@
 }
 
 .gitLineStats span:first-child {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .gitLineStats span:last-child {
-  color: var(--status-red);
+  color: var(--workbench-git-untracked-fg);
 }
 
 .gitBranchBox {
@@ -1385,16 +1377,16 @@
 
 .gitChangeItem[data-git-tone="added"] .gitChangeName,
 .gitChangeItem[data-git-tone="added"] .gitChangeName [data-slot="text"] {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .gitChangeItem[data-git-tone="added"] .gitChangeMain svg {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .gitChangeItem[data-git-tone="added"] .gitChangeStatus,
 .gitChangeItem[data-git-tone="added"] .gitChangeStatus [data-slot="text"] {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .gitChangeItem[data-git-tone="modified"] .gitChangeName,

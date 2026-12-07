@@ -1,107 +1,57 @@
-import { type CSSProperties, type ReactElement } from 'react'
-
-import { Text } from '@velaros-ai/ui/primitives/display/Text'
-import { isPresent, toOptional } from '@velaros-ai/velaros/core'
+import { type MouseEvent, type ReactElement } from 'react'
 
 import styles from '../../styles/workbenchPageStyles'
 
-export interface HistoryTimelineItem {
+interface HistoryTimelineItem {
   id: string
   title: string
   subtitle?: LooseOptional<string>
   meta?: LooseOptional<string>
-  timestamp?: LooseOptional<number>
   special?: boolean
-  badges?: LooseOptional<string[]>
-  /** 悬停在这一行上显示的全文（行里的字可能被截断）。 */
-  tooltip?: LooseOptional<string>
-}
-
-export type HistoryTimelineBucket = 'today' | 'week' | 'month' | 'older'
-export type HistoryTimelinePalette = Record<HistoryTimelineBucket, string>
-
-const DefaultTimelinePalette: HistoryTimelinePalette = {
-  today: 'var(--workbench-theme-color)',
-  week: 'var(--workbench-text-secondary)',
-  month: 'var(--workbench-text-muted)',
-  older: 'var(--workbench-text-muted)',
-}
-const DayMs = 86_400_000
-
-function resolveTimelineBucket(timestamp: number, now: number): HistoryTimelineBucket {
-  const elapsed = now - timestamp
-  if (elapsed < DayMs) return 'today'
-  if (elapsed < 7 * DayMs) return 'week'
-  if (elapsed < 30 * DayMs) return 'month'
-  return 'older'
+  tooltip?: string
 }
 
 export function HistoryTimeline({
   items,
   selectedId,
   onSelect,
-  palette,
+  onContextMenu,
 }: {
   items: HistoryTimelineItem[]
   selectedId: Nullable<string>
   onSelect: (id: string) => void
-  palette?: Partial<HistoryTimelinePalette>
+  onContextMenu: (id: string, event: MouseEvent<HTMLButtonElement>) => void
 }): ReactElement {
-  const now = Date.now()
-  const colors = { ...DefaultTimelinePalette, ...palette }
-
   return (
     <ol className={styles.historyTimeline}>
       {items.map((item) => {
-        const color = isPresent(item.timestamp)
-          ? colors[resolveTimelineBucket(item.timestamp, now)]
-          : DefaultTimelinePalette.today
+        const active = selectedId === item.id
         return (
-          <li
-            key={item.id}
-            className={styles.historyTimelineItem}
-            style={{ '--timeline-node-color': color } as CSSProperties}
-          >
+          <li key={item.id} className={styles.historyTimelineItem}>
             <button
               type="button"
-              className={styles.historyTimelineRow}
-              title={toOptional(item.tooltip)}
-              data-active={selectedId === item.id}
-              aria-current={selectedId === item.id ? 'true' : undefined}
+              className={`${styles.gitGraphRow} ${styles.historyTimelineRow}`}
+              title={[item.title, item.tooltip].filter(Boolean).join('\n')}
+              data-active={active}
+              aria-current={active ? 'true' : undefined}
+              aria-haspopup="menu"
               onClick={() => onSelect(item.id)}
+              onContextMenu={(event) => onContextMenu(item.id, event)}
             >
               <span className={styles.historyTimelineRail} aria-hidden>
-                <span
-                  className={styles.historyTimelineDot}
-                  data-special={item.special ? 'true' : undefined}
-                />
+                <span className={styles.historyTimelineDot} data-head={item.special || undefined} />
               </span>
-              <span className={styles.historyTimelineBody}>
-                <span className={styles.historyTimelinePrimaryRow}>
-                  {item.badges?.map((badge) => (
-                    <span key={badge} className={styles.historyTimelineBadge}>
-                      {badge}
-                    </span>
-                  ))}
-                  <Text truncate className={styles.historyTimelinePrimary}>
-                    {item.title}
-                  </Text>
+              <span className={styles.gitGraphSubject}>{item.title}</span>
+              {!!item.subtitle && (
+                <span className={styles.gitGraphAuthor} title={item.subtitle}>
+                  {item.subtitle}
                 </span>
-                {(!!item.subtitle || !!item.meta) && (
-                  <span className={styles.historyTimelineMetaRow}>
-                    {!!item.subtitle && (
-                      <Text truncate className={styles.historyTimelineSecondary}>
-                        {item.subtitle}
-                      </Text>
-                    )}
-                    {!!item.meta && (
-                      <Text truncate className={styles.historyTimelineMeta}>
-                        {item.meta}
-                      </Text>
-                    )}
-                  </span>
-                )}
-              </span>
+              )}
+              {!!item.meta && (
+                <span className={styles.gitGraphDate} title={item.meta}>
+                  {item.meta}
+                </span>
+              )}
             </button>
           </li>
         )

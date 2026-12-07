@@ -674,6 +674,18 @@
   display: none;
 }
 
+.editorTabWindowDragArea {
+  flex: 1 0 0;
+}
+
+:is(
+    :global(.workbench-native-window[data-full-screen="false"]) [data-workbench-titlebar],
+    [data-workbench-titlebar][data-mac-title-inset="true"]
+  ):not(:has(.editorTab[data-dragging="true"]))
+  .editorTabWindowDragArea {
+  -webkit-app-region: drag;
+}
+
 /* 另一组拖过来的标签停在这条标签栏的空白处：松手加到这一组的末尾。 */
 .editorTabScroller[data-drop-target="true"] {
   box-shadow: inset 0 -2px 0 0 var(--workbench-tab-accent-line);
@@ -873,9 +885,10 @@
 
 .editorTabListMenu {
   @apply fixed z-50 flex flex-col border bg-card shadow-lg;
-  width: min(288px, calc(100vw - 16px));
+  width: min(224px, calc(100vw - 16px));
   max-height: min(64vh, 520px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-color: var(--workbench-border);
   border-radius: var(--workbench-radius-lg);
   padding: 4px;
@@ -885,7 +898,6 @@
 .editorTabListItem {
   @apply flex min-w-0 items-center;
   min-height: 32px;
-  border-radius: var(--workbench-radius);
 }
 
 .editorTabListItem[data-active="true"] {
@@ -903,13 +915,13 @@
   background: var(--workbench-selection-bg);
 }
 
-/* 标签列表的条目与关闭按钮是共享 Button 原语：间距、收缩系数、圆角与默认配色随它。 */
 .editorTabListMain {
   @apply flex min-w-0 items-center border-0 bg-transparent text-left;
   gap: 6px;
   flex-grow: 1;
   flex-basis: 0%;
   height: 32px;
+  border-radius: 0;
   padding-inline: 8px 4px;
   font-size: 12px;
 }
@@ -919,7 +931,13 @@
 }
 
 .editorTabListMain .editorTabName {
-  @apply min-w-0 flex-1 overflow-hidden whitespace-nowrap;
+  @apply min-w-0 overflow-hidden whitespace-nowrap;
+  text-overflow: ellipsis;
+}
+
+.editorTabListMain .editorTabDescription {
+  @apply min-w-0 shrink overflow-hidden;
+  max-width: 50%;
   text-overflow: ellipsis;
 }
 
@@ -931,14 +949,12 @@
 
 .editorTabListClose {
   @apply flex shrink-0 items-center justify-center border-0 bg-transparent;
-  width: 26px;
-  height: 26px;
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 50%;
   margin-right: 3px;
-}
-
-.editorTabListClose:hover {
-  color: var(--workbench-text);
-  background: var(--workbench-hover);
 }
 
 .editorTabContextMenu {
@@ -1036,16 +1052,6 @@
 }
 
 .editorFindSearchField {
-  @apply min-w-0 flex-1;
-}
-
-.editorFindSearchField [data-slot="input"],
-.editorFindReplaceInput {
-  height: 26px;
-  font-size: 12px;
-}
-
-.editorFindReplaceInput {
   @apply min-w-0 flex-1;
 }
 
@@ -1780,27 +1786,130 @@
   box-shadow: inset 0 0 0 1.5px var(--workbench-text-muted);
 }
 
-/*
- * Git 追溯栏在最左边（行号之前）：每段连着的同一个提交只在第一行写「日期 作者」，淡色小字，悬停看提交说明。
- */
-.codeMirrorEditor :global(.cm-workbenchBlameGutter) {
-  /* 固定宽度：容得下「日期 + 十来个字的作者名」，更长的名字省略；结果回来前后栏宽不跳。 */
-  width: calc(var(--workbench-editor-font-size) * 12.5);
-  border-right: 1px solid var(--workbench-border);
+:global(.cm-workbenchBlameGutter) {
+  box-sizing: content-box;
+  border-inline-end: 1px solid var(--workbench-border-soft);
+  background: var(--workbench-editor-gutter-bg);
 }
 
-.codeMirrorEditor :global(.cm-workbenchBlameGutter .cm-gutterElement) {
-  padding-inline: 10px 8px;
-  cursor: default;
+:global(.cm-workbenchBlameGutter .cm-gutterElement) {
+  padding: 0;
 }
 
-.codeMirrorEditor :global(.cm-workbenchBlameLine) {
+:global(.cm-workbenchBlameLine) {
+  --blame-tone: transparent;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 0;
+  min-width: 100%;
+  height: 100%;
+  padding-inline: 6px 4px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--blame-tone) 46%, transparent);
   overflow: hidden;
-  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--blame-tone) 8%, transparent);
+  color: var(--workbench-text-secondary);
   font-family: var(--font-sans, system-ui, sans-serif);
-  font-size: calc(var(--workbench-editor-font-size) * 0.85);
-  text-overflow: ellipsis;
+  font-size: clamp(11.5px, calc(var(--workbench-editor-font-size) * 0.76), 14px);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+:global(.cm-workbenchBlameLine [data-blame-field="author"]) {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--workbench-text);
+}
+
+:global(.cm-workbenchBlameLine [data-blame-field="revision"]) {
+  flex: none;
+  color: var(--workbench-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+:global(.cm-workbenchBlameLine[data-tone="0"]) {
+  --blame-tone: var(--status-blue);
+}
+:global(.cm-workbenchBlameLine[data-tone="1"]) {
+  --blame-tone: var(--status-teal);
+}
+:global(.cm-workbenchBlameLine[data-tone="2"]) {
+  --blame-tone: var(--status-green);
+}
+:global(.cm-workbenchBlameLine[data-tone="3"]) {
+  --blame-tone: var(--status-amber);
+}
+:global(.cm-workbenchBlameLine[data-tone="4"]) {
+  --blame-tone: var(--status-orange);
+}
+:global(.cm-workbenchBlameLine[data-tone="5"]) {
+  --blame-tone: var(--status-violet);
+}
+
+:global(.cm-workbenchBlameLine:hover) {
+  background: color-mix(
+    in srgb,
+    var(--workbench-theme-color) 18%,
+    var(--workbench-editor-gutter-bg)
+  );
+  color: var(--workbench-text);
+}
+
+.editorBlameTooltip {
+  position: fixed;
+  z-index: 80;
+  display: grid;
+  gap: 4px;
+  max-width: min(352px, calc(100vw - 16px));
+  padding: 7px 10px;
+  border: 1px solid var(--workbench-tooltip-border);
+  border-radius: var(--workbench-radius);
+  background: var(--workbench-tooltip-bg);
+  color: var(--workbench-tooltip-fg);
+  box-shadow: var(--workbench-overlay-shadow);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.editorBlameTooltipMetadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  color: var(--workbench-text-muted);
+  font-size: 11px;
+}
+
+.editorBlameTooltip strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.editorBlameTooltip code {
+  color: var(--status-blue);
+}
+
+.editorBlameRevisionDialog[data-slot="dialog-content"] {
+  inset: 0;
+  margin: auto;
+  transform: none;
+  display: flex;
+  flex-direction: column;
+  width: min(960px, calc(100vw - 32px));
+  height: min(640px, calc(100dvh - 32px));
+  overflow: visible;
+}
+
+.editorBlameRevisionDialog .editorHistoryCodeViewer {
+  flex: 1;
+  min-height: 0;
 }
 
 /*
@@ -2817,7 +2926,7 @@
 
 :global(.cm-workbench-semantic .cm-workbenchSemantic-parameter),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-parameter *) {
-  color: var(--workbench-code-token-variable) !important;
+  color: var(--workbench-code-token-parameter) !important;
 }
 
 :global(.cm-workbench-semantic .cm-workbenchSemantic-variable),

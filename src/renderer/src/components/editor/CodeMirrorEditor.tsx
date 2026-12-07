@@ -225,7 +225,9 @@ import {
 } from '@renderer/models/editor/workbenchEditorKeymap'
 import type { WorkbenchEditorVimHostCommand } from '@renderer/models/editor/workbenchEditorVim'
 import {
+  DefaultWorkbenchBlameDisplay,
   setWorkbenchGitBlame,
+  type WorkbenchBlameHandlers,
   workbenchGitBlameGutter,
 } from '@renderer/models/editor/workbenchGitBlame'
 import {
@@ -306,7 +308,11 @@ import {
 
 import { useWorkbenchEditorRunDebugExtension } from '../../hooks/useWorkbenchEditorRunDebug'
 import { useWorkbenchEditorVimExtension } from '../../hooks/useWorkbenchEditorVim'
-import type { WorkbenchEditorGitBlame } from '../../hooks/useWorkbenchGitBlame'
+import type {
+  WorkbenchBlameOptions,
+  WorkbenchEditorGitBlame,
+} from '../../hooks/useWorkbenchGitBlame'
+import { EditorGitBlameOverlay } from './EditorGitBlameOverlay'
 import type { WorkbenchGitHeadContent } from '../../hooks/useWorkbenchGitHeadContent'
 import styles from '../../styles/workbenchPageStyles'
 import { useLatest, useMemoizedFn, useTimerScope } from '../../support/genericHooks'
@@ -374,6 +380,9 @@ interface CodeMirrorEditorProps {
   gitBlame?: Nullable<WorkbenchEditorGitBlame>
   /** 右键菜单里开关追溯栏；不给就没有这一项。 */
   onToggleGitBlame?: () => void
+  gitBlameOptions?: WorkbenchBlameOptions
+  onGitBlameOptionsChange?: (options: WorkbenchBlameOptions) => void
+  onInspectBlameCommit?: (sha: string, diffPath?: string) => void
   /**
    * 各个打开文件的编辑器状态（撤销历史、光标、折叠、滚动位置）。由宿主持有，编辑器卸载再挂载也不丢；
    * 不传时只在这个编辑器实例里记着。
@@ -1183,6 +1192,9 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       gitHeadContent = null,
       gitBlame = null,
       onToggleGitBlame,
+      gitBlameOptions,
+      onGitBlameOptionsChange,
+      onInspectBlameCommit,
       fileStates,
       onChange,
       onReady,
@@ -1288,6 +1300,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     )
     const languageSupportRef = useLatest(languageSupport)
     const languageExtension = languageSupport.extension
+    const csharp = languageSupport.languageId === 'csharp'
     const basicLanguageExtension = useMemo(
       () => createWorkbenchBasicSyntaxExtension(languageSupport.languageId),
       [languageSupport.languageId]
@@ -1451,8 +1464,8 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       [workbenchTheme]
     )
     const editorPaletteStyle = useMemo(
-      () => getWorkbenchCodeTokenCssVariables(workbenchTheme) as CSSProperties,
-      [workbenchTheme]
+      () => getWorkbenchCodeTokenCssVariables(workbenchTheme, csharp) as CSSProperties,
+      [workbenchTheme, csharp]
     )
     const editorMetricsExtension = useMemo(
       () => createWorkbenchCodeMirrorMetricsExtension(editorMetrics),
@@ -1460,7 +1473,8 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     )
     const syntaxThemeExtension = getWorkbenchCodeMirrorTheme(
       workbenchTheme,
-      usesWorkbenchTypeScriptLanguageService(path)
+      usesWorkbenchTypeScriptLanguageService(path),
+      csharp
     )
     const readOnlyExtension = useMemo(
       () => buildWorkbenchReadOnlyExtensions(readOnly, disabled),
@@ -1547,9 +1561,18 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     const keymapPreset = useWorkbenchKeymapPreset()
     const keymapPresetRef = useLatest(keymapPreset)
     const gitBlameVisible = gitBlame !== null
+    const [blameDisplay, setBlameDisplay] = useState(DefaultWorkbenchBlameDisplay)
+    const blameHandlers = useRef<WorkbenchBlameHandlers>(null)
     const gitBlameExtension = useMemo(
-      () => (gitBlameVisible ? workbenchGitBlameGutter(locale) : []),
-      [gitBlameVisible, locale]
+      () =>
+        gitBlameVisible
+          ? workbenchGitBlameGutter(locale, blameDisplay, {
+              onContextMenu: (menu) => blameHandlers.current?.onContextMenu(menu),
+              onHover: (hover) => blameHandlers.current?.onHover(hover),
+              onSelect: (annotation) => blameHandlers.current?.onSelect(annotation),
+            })
+          : [],
+      [blameDisplay, gitBlameVisible, locale]
     )
     const [contextMenu, setContextMenu] = useState<Nullable<EditorContextMenuState>>(null)
     const [symbolLocationsAnchor, setSymbolLocationsAnchor] =
@@ -1814,7 +1837,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
                   return result.ok && result.data.path === path ? result.data.tokens : null
                 },
               }),
-              getWorkbenchSemanticTokenTheme(workbenchTheme),
+              getWorkbenchSemanticTokenTheme(workbenchTheme, csharp),
             ]
           : [],
         createWorkbenchTokenOccurrenceHighlightExtension(
@@ -1879,6 +1902,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           : [],
       ]
     }, [
+      csharp,
       hostRuntime,
       language,
       languageServiceContext,
@@ -2450,6 +2474,20 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       if (!view) return
 
       event.preventDefault()
+      if (event.target instanceof Element && event.target.closest('.cm-workbenchBlameGutter'))
+        return
+      if (
+        onToggleGitBlame &&
+        event.target instanceof Element &&
+        event.target.closest('.cm-gutters')
+      ) {
+        blameHandlers.current?.onContextMenu({
+          x: event.clientX,
+          y: event.clientY,
+          annotation: null,
+        })
+        return
+      }
       const position = view.posAtCoords({ x: event.clientX, y: event.clientY })
       const word = !isPresent(position) ? null : getIdentifierAt(view.state, position)
       const x = Math.min(event.clientX, window.innerWidth - 236)
@@ -3294,10 +3332,13 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     useEffect(() => {
       reconfigureCompartment(viewRef.current, gitBlameCompartment, gitBlameExtension)
     }, [gitBlameCompartment, gitBlameExtension])
-    const gitBlameForFile = gitBlame?.path === path ? gitBlame.blame : null
     useEffect(() => {
-      viewRef.current?.dispatch({ effects: setWorkbenchGitBlame.of(gitBlameForFile) })
-    }, [gitBlameExtension, gitBlameForFile, path])
+      const view = viewRef.current
+      if (!view) return
+      const forFile = gitBlame?.path === path ? gitBlame : null
+      if (forFile?.content !== undefined && forFile.content !== view.state.doc.toString()) return
+      view.dispatch({ effects: setWorkbenchGitBlame.of(forFile?.blame ?? null) })
+    }, [gitBlame, gitBlameExtension, path])
 
     const workbenchComments = useWorkbenchComments(projectRoot)
     const syncWorkbenchComments = useMemoizedFn((view: EditorView) =>
@@ -3503,6 +3544,21 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
             />,
             containerRef.current
           )}
+        {!!onToggleGitBlame && (
+          <EditorGitBlameOverlay
+            key={path}
+            ref={blameHandlers}
+            projectRoot={projectRoot}
+            display={blameDisplay}
+            options={gitBlameOptions}
+            visible={gitBlameVisible}
+            theme={workbenchTheme}
+            onDisplayChange={setBlameDisplay}
+            onOptionsChange={onGitBlameOptionsChange}
+            onInspectCommit={onInspectBlameCommit}
+            onToggle={onToggleGitBlame}
+          />
+        )}
         {!!contextMenu && (
           <div
             ref={contextMenuRef}

@@ -11,6 +11,7 @@ import {
   EditorSelection,
   type EditorState,
   type Extension,
+  type SelectionRange,
   StateEffect,
   StateField,
 } from '@codemirror/state'
@@ -57,12 +58,44 @@ function insideFindScope(_match: string, state: EditorState, from: number, to: n
   return !scope || (from >= scope.from && to <= scope.to)
 }
 
+const FindScrollMarginPx = 24
+
+function scrollToFindMatch(range: SelectionRange, view: EditorView) {
+  const window = view.dom.ownerDocument.defaultView
+  // Check after CodeMirror has applied the scroll and measured the new viewport.
+  window?.requestAnimationFrame(() =>
+    window.requestAnimationFrame(() => {
+      if (!view.dom.isConnected || !range.eq(view.state.selection.main)) return
+      const block = view.lineBlockAt(range.head)
+      const match = view.coordsAtPos(range.head, -1) ?? {
+        top: view.documentTop + block.top,
+        bottom: view.documentTop + block.bottom,
+      }
+      const scroller = view.scrollDOM
+      const viewportTop = scroller.getBoundingClientRect().top
+      const covered = Math.max(
+        0,
+        ...view.state.facet(EditorView.scrollMargins).map((margin) => margin(view)?.bottom ?? 0)
+      )
+      const top = viewportTop + FindScrollMarginPx
+      const bottom = viewportTop + scroller.clientHeight - covered - FindScrollMarginPx
+      if (match.top < top) scroller.scrollTop += match.top - top
+      else if (match.bottom > bottom) scroller.scrollTop += match.bottom - bottom
+    })
+  )
+  return EditorView.scrollIntoView(range, {
+    yMargin: FindScrollMarginPx,
+    xMargin: FindScrollMarginPx,
+  })
+}
+
 /**
  * 查找用 CodeMirror 自带的搜索状态和命令：高亮全部匹配、下一处、替换、全部替换都是它的。界面是编辑区自己的查找栏，
  * 所以面板只挂一个不显示的空壳——搜索状态只在面板「开着」时高亮匹配。
  */
 export const workbenchEditorFindExtension: Extension = [
   search({
+    scrollToMatch: scrollToFindMatch,
     createPanel: () => {
       const dom = document.createElement('div')
       dom.className = 'cm-workbenchFindPanel'
@@ -132,7 +165,7 @@ export function selectWorkbenchEditorFindMatchFrom(view: EditorView, from: numbe
   if (next.done) return
   view.dispatch({
     selection: EditorSelection.single(next.value.from, next.value.to),
-    effects: EditorView.scrollIntoView(next.value.from, { y: 'center' }),
+    effects: scrollToFindMatch(EditorSelection.range(next.value.from, next.value.to), view),
     userEvent: 'select.search',
   })
 }

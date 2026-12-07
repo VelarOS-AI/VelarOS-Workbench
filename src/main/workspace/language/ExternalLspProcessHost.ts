@@ -1,5 +1,7 @@
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
 import { isMainThread, type MessagePort } from 'node:worker_threads'
 
 import { Log } from '@velaros-ai/velaros/core'
@@ -24,6 +26,18 @@ import {
 } from './ExternalLspTransport'
 
 const log = Log.tag('ExternalLspProcessHost')
+const require = createRequire(import.meta.url)
+
+function findWindowsProcessHost(): string | undefined {
+  if (process.platform !== 'win32') return undefined
+  const name = 'velaros-process-host.exe'
+  const installed = process.resourcesPath && join(process.resourcesPath, 'windows-execution', name)
+  if (installed && existsSync(installed)) return installed
+
+  const packageRoot = dirname(require.resolve('@velaros-ai/velaros/package.json'))
+  const bundled = join(packageRoot, 'execution', 'native', `win32-${process.arch}`, name)
+  return existsSync(bundled) ? bundled : undefined
+}
 
 class NativeLspTransport extends ExternalLspTransport {
   public readonly spawned: Promise<void>
@@ -35,11 +49,17 @@ class NativeLspTransport extends ExternalLspTransport {
   private readonly terminationCommands = new Map<ChildProcess, Promise<void>>()
   private readonly pumping = new Set<'stdout' | 'stderr'>()
 
-  public constructor(launch: ExternalLspLaunchSpec) {
+  public constructor(launch: ExternalLspLaunchSpec, windowsProcessHost?: string) {
     super()
     const command =
       process.platform === 'win32' && launch.shell ? `"${launch.command}"` : launch.command
-    this.child = spawn(command, launch.args, {
+    // The Windows Job closes when the server exits, including MSBuild children
+    // that keep the project's working directory open after csharp-ls has gone.
+    const host = launch.shell ? undefined : windowsProcessHost
+    const args = host
+      ? ['--parent-pid', String(process.pid), '--', command, ...launch.args]
+      : launch.args
+    this.child = spawn(host ?? command, args, {
       cwd: launch.cwd,
       env: launch.env,
       detached: shouldDetachExternalLspProcess(),
@@ -174,6 +194,7 @@ interface ProcessEntry {
 
 /** main 唯一的进程/项目代际 owner；本地消费者也必须显式使用它。 */
 export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
+  private readonly windowsProcessHost = findWindowsProcessHost()
   private readonly projects = new Map<string, ExternalLspProjectLease>()
   private readonly projectReleases = new Set<Promise<void>>()
   private readonly entries = new Set<ProcessEntry>()
@@ -244,7 +265,7 @@ export class ExternalLspProcessHost implements ExternalLspLauncherGroup {
           )
         this.assertProject(lease)
         scope?.assertActive(lease)
-        const transport = new NativeLspTransport(launch)
+        const transport = new NativeLspTransport(launch, this.windowsProcessHost)
         entry.transport = transport
         void transport.finished.then((exit) => {
           this.entries.delete(entry)

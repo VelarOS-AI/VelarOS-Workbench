@@ -273,6 +273,10 @@ function parseBlame(input: unknown): WorkbenchGitBlameRequest {
   return {
     workspaceRoot: input['workspaceRoot'] as string,
     path: input['path'] as string,
+    commitSha: optionalWhen(isString, input['commitSha']),
+    ignoreWhitespace: input['ignoreWhitespace'] === true,
+    detectMoves: input['detectMoves'] === true,
+    detectCopies: input['detectCopies'] === true,
     content: optionalWhen(isString, input['content']),
     encoding: isWorkbenchTextEncoding(encoding) ? encoding : undefined,
     eol: isWorkbenchTextEol(eol) ? eol : undefined,

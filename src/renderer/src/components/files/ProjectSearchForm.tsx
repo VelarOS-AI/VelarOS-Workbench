@@ -122,8 +122,8 @@ export function ProjectSearchForm({
         <CaretRightIcon size={12} />
       </IconButton>
       <div className={styles.projectSearchRows}>
-        <div className={styles.projectSearchField} data-invalid={!!engine.regexError || undefined}>
-          <MagnifyingGlassIcon size={14} className={styles.projectSearchFieldIcon} aria-hidden />
+        <div className={`velar-search-field ${styles.projectSearchField}`} data-size="sm">
+          <MagnifyingGlassIcon size={14} className="velar-search-field-icon" aria-hidden />
           <Input
             data-workbench-agent-control
             ref={queryInputRef}
@@ -134,7 +134,7 @@ export function ProjectSearchForm({
             placeholder={t('workbench.projectSearchPlaceholder')}
             aria-label={t('workbench.projectSearchPlaceholder')}
             aria-invalid={!!engine.regexError || undefined}
-            className={styles.projectSearchInput}
+            className="velar-search-field-input"
             onChange={(event) => onQueryChange(event.target.value)}
             onKeyDown={(event) => {
               if (handleSharedKeys(event, true)) return
@@ -178,7 +178,7 @@ export function ProjectSearchForm({
           </Text>
         )}
         {panel.replaceOpen && (
-          <div className={styles.projectSearchField}>
+          <div className={`velar-search-field ${styles.projectSearchField}`} data-size="sm">
             <Input
               ref={replaceInputRef}
               variant="ghost"
@@ -186,7 +186,7 @@ export function ProjectSearchForm({
               value={panel.replacement}
               placeholder={t('workbench.findReplacePlaceholder')}
               aria-label={t('workbench.findReplacePlaceholder')}
-              className={styles.projectSearchInput}
+              className="velar-search-field-input"
               onChange={(event) => panel.setReplacement(event.target.value)}
               onKeyDown={(event) => {
                 if (handleSharedKeys(event, false)) return
@@ -209,26 +209,26 @@ export function ProjectSearchForm({
         )}
         {panel.detailsOpen && (
           <>
-            <div className={styles.projectSearchField}>
+            <div className="velar-search-field" data-size="sm">
               <Input
                 variant="ghost"
                 size="sm"
                 value={panel.include}
                 placeholder={t('workbench.projectSearchInclude')}
                 aria-label={t('workbench.projectSearchInclude')}
-                className={styles.projectSearchInput}
+                className="velar-search-field-input"
                 onChange={(event) => panel.setInclude(event.target.value)}
                 onKeyDown={(event) => void handleSharedKeys(event, false)}
               />
             </div>
-            <div className={styles.projectSearchField}>
+            <div className="velar-search-field" data-size="sm">
               <Input
                 variant="ghost"
                 size="sm"
                 value={panel.exclude}
                 placeholder={t('workbench.projectSearchExclude')}
                 aria-label={t('workbench.projectSearchExclude')}
-                className={styles.projectSearchInput}
+                className="velar-search-field-input"
                 onChange={(event) => panel.setExclude(event.target.value)}
                 onKeyDown={(event) => void handleSharedKeys(event, false)}
               />

@@ -70,17 +70,23 @@ describe('Workbench semantic color system', () => {
         expect(tokens['--workbench-bg']).toBe(getWorkbenchNativeAppearance(theme).backgroundColor)
         expect(tokens['--workbench-test-fg']).toBe(tokens['--status-orange']!)
         expect(tokens['--workbench-run-fg']).toBe(tokens['--status-green']!)
-        const filePalette = isWorkbenchDarkTheme(theme)
-          ? getWorkbenchColorTokens('light-modern', accent)
-          : tokens
+        for (const role of ['--workbench-git-added-fg', '--workbench-git-untracked-fg']) {
+          for (const surface of [...surfaces, '--workbench-hover', '--workbench-active'])
+            expect(workbenchColorContrast(tokens[role]!, tokens[surface]!)).toBeGreaterThanOrEqual(
+              4.5
+            )
+        }
+        if (isWorkbenchDarkTheme(theme)) {
+          for (const surface of [...surfaces, '--workbench-hover', '--workbench-active'])
+            expect(
+              workbenchColorContrast(tokens['--workbench-text-muted']!, tokens[surface]!)
+            ).toBeGreaterThanOrEqual(5.5)
+        }
         for (const [role, ink] of Object.entries(tokens)) {
           if (!role.startsWith('--workbench-file-')) continue
-          expect(ink).toBe(filePalette[role]!)
+          expect(workbenchColorContrast(ink, tokens['--workbench-bg']!)).toBeGreaterThanOrEqual(4.5)
           expect(
-            workbenchColorContrast(ink, filePalette['--workbench-bg']!)
-          ).toBeGreaterThanOrEqual(4.5)
-          expect(
-            workbenchColorContrast(ink, filePalette['--workbench-surface-muted']!)
+            workbenchColorContrast(ink, tokens['--workbench-surface-muted']!)
           ).toBeGreaterThanOrEqual(4.5)
         }
       })

@@ -9,6 +9,7 @@ import {
   type WorkbenchHistoryRestoreResult,
   WorkbenchHistoryWindowChannels,
   type WorkbenchHistoryWindowFile,
+  type WorkbenchHistoryWindowRestore,
   type WorkbenchHistoryWindowState,
   type WorkbenchHistoryWindowSync,
 } from '../../shared/workbenchHistoryWindow'
@@ -34,6 +35,14 @@ interface HistoryWindowsOptions {
   loadWindow: (window: BrowserWindow) => void
 }
 
+function isHistoryRelativePath(path: unknown): path is string {
+  return (
+    typeof path === 'string' &&
+    !/^[a-z]:|[\\\u0000]/iu.test(path) &&
+    path.split('/').every((part) => !!part && part !== '.' && part !== '..')
+  )
+}
+
 /** A modeless history viewer belongs to its editor, not a second project workspace. */
 export class WorkbenchHistoryWindows {
   private readonly records = new Map<number, HistoryWindowRecord>()
@@ -52,6 +61,14 @@ export class WorkbenchHistoryWindows {
       !file.path ||
       typeof file.currentContent !== 'string' ||
       typeof file.editable !== 'boolean' ||
+      (file.directory !== undefined &&
+        (typeof file.directory !== 'boolean' ||
+          (file.directory &&
+            (file.mode !== 'local' ||
+              file.missing ||
+              (file.path !== '.' && !isHistoryRelativePath(file.path)))))) ||
+      (file.missing !== undefined &&
+        (typeof file.missing !== 'boolean' || file.mode !== 'local')) ||
       (file.mode !== 'local' && file.mode !== 'git')
     )
       throw new TypeError('Invalid history window file')
@@ -109,6 +126,7 @@ export class WorkbenchHistoryWindows {
       return
     }
     if (update.id !== record.state.id) return
+    if (record.state.directory) return
     if (
       (update.currentContent !== null && typeof update.currentContent !== 'string') ||
       typeof update.editable !== 'boolean'
@@ -132,17 +150,35 @@ export class WorkbenchHistoryWindows {
 
   public async restore(
     sender: WebContents,
-    request: { id: string; expectedContent: string; content: string }
+    request: WorkbenchHistoryWindowRestore
   ): Promise<WorkbenchHistoryRestoreResult> {
     const record = this.childRecord(sender)
     if (
       !request ||
       typeof request.content !== 'string' ||
-      typeof request.expectedContent !== 'string'
+      typeof request.expectedContent !== 'string' ||
+      (request.snapshotId !== undefined && typeof request.snapshotId !== 'string')
     )
       throw new TypeError('Invalid history restore request')
-    if (request.id !== record.state.id || request.expectedContent !== record.state.currentContent)
+    const { state } = record
+    if (request.id !== state.id) return { ok: false, reason: 'stale' }
+    let path = state.path
+    let missing = state.missing
+    if (state.directory) {
+      const target = request.target
+      if (
+        !target ||
+        !isHistoryRelativePath(target.path) ||
+        typeof target.missing !== 'boolean' ||
+        (state.path !== '.' && !target.path.startsWith(state.path + '/')) ||
+        !request.snapshotId
+      )
+        return { ok: false, reason: 'unavailable' }
+      path = target.path
+      missing = target.missing
+    } else if (request.expectedContent !== state.currentContent) {
       return { ok: false, reason: 'stale' }
+    }
     if (!record.state.available) return { ok: false, reason: 'closed' }
     if (!record.state.editable) return { ok: false, reason: 'read-only' }
     if (record.pending) return { ok: false, reason: 'unavailable' }
@@ -166,9 +202,11 @@ export class WorkbenchHistoryWindows {
       const message: WorkbenchHistoryRestoreRequest = {
         requestId: id,
         projectRoot: record.state.projectRoot,
-        path: record.state.path,
+        path,
         expectedContent: request.expectedContent,
         content: request.content,
+        ...(missing ? { missing: true, snapshotId: request.snapshotId } : {}),
+        ...(state.directory ? { directory: true } : {}),
       }
       record.owner.webContents.send(WorkbenchHistoryWindowChannels.restoreRequested, message)
     })

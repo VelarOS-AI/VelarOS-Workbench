@@ -19,6 +19,7 @@ import {
   type WorkbenchCreateEntryRequest,
   type WorkbenchDeleteEntryRequest,
   type WorkbenchDeleteEntryResult,
+  type WorkbenchDirectoryHistoryEntry,
   type WorkbenchEntryMutationResult,
   type WorkbenchFindExistingFilesRequest,
   type WorkbenchFindExistingFilesResult,
@@ -72,6 +73,8 @@ export const WorkbenchFsChannels = {
   restoreDeletedEntry: 'workbench-app:fs:restore-deleted-entry',
   restoreMissingFile: 'workbench-app:fs:restore-missing-file',
   listLocalHistory: 'workbench-app:history:list',
+  listDirectoryLocalHistory: 'workbench-app:history:list-directory',
+  captureLocalHistoryDraft: 'workbench-app:history:capture-draft',
   readLocalHistorySnapshot: 'workbench-app:history:read-snapshot',
   searchEntries: 'workbench-app:search:entries',
   searchContent: 'workbench-app:search:content',
@@ -139,6 +142,17 @@ export interface WorkbenchFsBridge {
   listLocalHistory: (
     request: WorkbenchListLocalHistoryRequest
   ) => Promise<WorkbenchFsCallResult<WorkbenchListLocalHistoryResult>>
+  listDirectoryLocalHistory: (
+    request: WorkbenchListLocalHistoryRequest
+  ) => Promise<WorkbenchFsCallResult<WorkbenchDirectoryHistoryEntry[]>>
+  captureLocalHistoryDraft: (
+    request: WorkbenchListLocalHistoryRequest & {
+      content: string
+      checkpoint?: boolean
+      encoding?: WorkbenchSaveFileRequest['encoding']
+      eol?: WorkbenchSaveFileRequest['eol']
+    }
+  ) => Promise<WorkbenchFsCallResult<void>>
   readLocalHistorySnapshot: (
     request: WorkbenchReadLocalHistorySnapshotRequest
   ) => Promise<WorkbenchFsCallResult<WorkbenchReadLocalHistorySnapshotResult>>

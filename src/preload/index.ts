@@ -146,6 +146,10 @@ const fsBridge: WorkbenchFsBridge = {
   restoreMissingFile: (request) =>
     ipcRenderer.invoke(WorkbenchFsChannels.restoreMissingFile, request),
   listLocalHistory: (request) => ipcRenderer.invoke(WorkbenchFsChannels.listLocalHistory, request),
+  listDirectoryLocalHistory: (request) =>
+    ipcRenderer.invoke(WorkbenchFsChannels.listDirectoryLocalHistory, request),
+  captureLocalHistoryDraft: (request) =>
+    ipcRenderer.invoke(WorkbenchFsChannels.captureLocalHistoryDraft, request),
   readLocalHistorySnapshot: (request) =>
     ipcRenderer.invoke(WorkbenchFsChannels.readLocalHistorySnapshot, request),
   searchEntries: (request) => ipcRenderer.invoke(WorkbenchFsChannels.searchEntries, request),

@@ -168,6 +168,39 @@ void test('stale, closed and readonly drafts are never overwritten', async () =>
   controller.dispose()
 })
 
+void test('directory restore routes only a selected descendant to the owner', async () => {
+  const { owner, child, controller } = fixture()
+  controller.open(owner.sender(), { ...file, path: 'src', directory: true })
+  const state = controller.getState(child.sender())
+  const request = {
+    id: state.id,
+    expectedContent: '',
+    content: 'historical content',
+    snapshotId: 'historic-id',
+  }
+  for (const path of ['src', 'src-other/file.ts', 'src/../main.ts', 'src\\file.ts']) {
+    assert.deepEqual(
+      await controller.restore(child.sender(), { ...request, target: { path, missing: true } }),
+      { ok: false, reason: 'unavailable' }
+    )
+  }
+  const pending = controller.restore(child.sender(), {
+    ...request,
+    target: { path: 'src/deep/file.ts', missing: true },
+  })
+  const [channel, message] = owner.messages.at(-1)! as [string, Record<string, unknown>]
+  assert.equal(channel, channels.restoreRequested)
+  assert.equal(message.path, 'src/deep/file.ts')
+  assert.equal(message.snapshotId, request.snapshotId)
+  assert.equal(message.missing, true)
+  controller.resolveRestore(owner.sender(), {
+    requestId: String(message.requestId),
+    result: { ok: true },
+  })
+  assert.deepEqual(await pending, { ok: true })
+  controller.dispose()
+})
+
 void test('closing or crashing the owner settles pending restores and releases the viewer', async () => {
   const { owner, child, controller } = fixture()
   const state = controller.getState(child.sender())

@@ -4,7 +4,7 @@ import { build, stop } from 'esbuild'
 
 afterAll(() => stop())
 
-test('a folder toggles on one click and opening search does not remount the file tree', async () => {
+test('the file tree retains its rows during search and deletes the selected context-menu batch', async () => {
   const bundle = await build({
     stdin: {
       contents: `
@@ -17,13 +17,17 @@ test('a folder toggles on one click and opening search does not remount the file
 
         const root = { path: 'src', name: 'src', type: 'directory', hasChildren: true }
         const child = { path: 'src/main.ts', name: 'main.ts', type: 'file', hasChildren: false }
+        const readme = { path: 'README.md', name: 'README.md', type: 'file', hasChildren: false }
+        const other = { path: 'other.txt', name: 'other.txt', type: 'file', hasChildren: false }
         const childrenByPath = new Map([['src', [child]]])
         const noop = () => {}
+        window.deletedBatches = []
         installWorkbenchHost({
           kernel: { project: { onWorkbenchContentSearchProgress: () => noop } },
         })
         function Harness() {
           const [expandedPaths, setExpandedPaths] = useState(new Set(['.']))
+          const [selectedEntryPath, setSelectedEntryPath] = useState(null)
           const [searchQuery, setSearchQuery] = useState('')
           const projectSearch = useWorkbenchProjectSearchPanel({
             onQueryChange: setSearchQuery,
@@ -32,13 +36,13 @@ test('a folder toggles on one click and opening search does not remount the file
           return createElement(FilePanel, {
             tree: {
               project: { id: 'audit-project', name: 'Audit', rootPath: '/project' },
-              rootEntries: [root],
+              rootEntries: [root, readme, other],
               childrenByPath,
               expandedPaths,
               gitDecorations: new Map(),
               isLoadingTree: false,
               isMutatingTree: false,
-              selectedEntryPath: null,
+              selectedEntryPath,
               revealRevision: 0,
             },
             search: {
@@ -46,8 +50,11 @@ test('a folder toggles on one click and opening search does not remount the file
               openTabs: [], replaceOpenTabContents: noop, onOpenMatch: noop,
             },
             handlers: {
-              onSelectEntryPath: noop, onCreateEntry: noop, onRenameEntry: noop,
-              onDeleteEntries: noop, onUndoDeleteEntries: noop, onMoveEntries: noop,
+              onSelectEntryPath: setSelectedEntryPath, onCreateEntry: noop, onRenameEntry: noop,
+              onDeleteEntries: async (entries) => {
+                window.deletedBatches.push(entries.map(entry => entry.path).sort())
+              },
+              onUndoDeleteEntries: noop, onMoveEntries: noop,
               onSearchQueryChange: setSearchQuery, onRefreshProject: noop, onOpenSearchEntry: noop,
               onSelectFile: noop, onOpenFile: noop,
               onSetDirectoryOpen(path, open) {
@@ -111,6 +118,32 @@ test('a folder toggles on one click and opening search does not remount the file
     await arrow.click()
     await expect(arrow).toHaveAttribute('aria-expanded', 'false')
     await expect(file).toHaveCount(0)
+
+    const directory = page.locator('[data-tree-path="src"]')
+    const readme = page.locator('[data-tree-path="README.md"]')
+    const other = page.locator('[data-tree-path="other.txt"]')
+    const deleteItem = page.getByRole('menuitem', { name: 'workbench.deleteEntry' })
+    async function selectFileAndFolder(): Promise<void> {
+      await readme.click()
+      await directory.getByText('src', { exact: true }).click({ modifiers: ['Control'] })
+      await expect(
+        page.getByRole('treeitem', { selected: true }).filter({ has: directory })
+      ).toBeVisible()
+      await expect(
+        page.getByRole('treeitem', { selected: true }).filter({ has: readme })
+      ).toBeVisible()
+    }
+
+    await selectFileAndFolder()
+    await directory.click({ button: 'right' })
+    await deleteItem.click()
+    await selectFileAndFolder()
+    await other.click({ button: 'right' })
+    await deleteItem.click()
+    expect(await page.evaluate(() => Reflect.get(window, 'deletedBatches'))).toEqual([
+      ['README.md', 'src'],
+      ['other.txt'],
+    ])
   } finally {
     await browser.close()
   }

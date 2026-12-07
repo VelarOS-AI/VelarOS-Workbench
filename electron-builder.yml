@@ -8,6 +8,7 @@ directories:
 
 files:
   - build/electron/**/*
+  - "!build/electron/main/workbench-recycle.exe"
   - package.json
   - LICENSE
   - "!node_modules/@velaros-ai/**/*.{ts,tsx,mts,cts,tsbuildinfo}"
@@ -80,6 +81,8 @@ dmg:
 win:
   icon: resources/icons/icon.ico
   extraResources:
+    - from: build/electron/main/workbench-recycle.exe
+      to: windows-execution/workbench-recycle.exe
     - from: node_modules/@velaros-ai/velaros/execution/native/win32-${arch}
       to: windows-execution
       filter:

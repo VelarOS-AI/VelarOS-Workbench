@@ -85,6 +85,7 @@ export interface ConversationWorkspaceOptions {
    * 时间窗关闭之前调用。
    */
   projectFilesEdited?(root: string, paths: readonly string[]): void
+  captureProjectHistory?(root: string, paths: readonly string[]): Promise<void>
   /** 这一轮接的长期记忆作用域；没有就不挂记忆。 */
   memory?: MemoryScopeApi
   /** 网上查资料（`velaros:web`）的无头页面与搜索引擎；没有就不挂这个模块。 */

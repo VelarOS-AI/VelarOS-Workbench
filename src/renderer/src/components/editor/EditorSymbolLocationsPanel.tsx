@@ -24,6 +24,7 @@ import styles from '../../styles/workbenchPageStyles'
 import { useDismissOnWindowInteract } from '../../support/useDismissOnWindowInteract'
 import { handleWorkbenchMenuKeyDown } from '../chrome/WorkbenchContextMenu'
 import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
+import { WorkbenchCodeSnippet } from './WorkbenchCodeSnippet'
 
 interface EditorSymbolLocationsPanelProps {
   anchor: { left: number; top: number; bottom: number }
@@ -227,9 +228,11 @@ export function EditorSymbolLocationsPanel({
                       title={locationLabel(projectRoot, item.location)}
                       onClick={() => onNavigate(item.location)}
                     >
-                      <span className={styles.editorSymbolLocationPreview}>
-                        {item.location.preview ?? state.symbol}
-                      </span>
+                      <WorkbenchCodeSnippet
+                        className={styles.editorSymbolLocationPreview}
+                        path={item.location.path}
+                        text={item.location.preview ?? state.symbol}
+                      />
                       {item.kind === 'definition' && (
                         <span className={styles.editorSymbolLocationKind}>
                           {t('workbench.symbolLocationsDefinition')}

@@ -562,6 +562,21 @@ export function StandaloneWorkbenchPagePresentation({
     },
     editor: {
       ...baseEmbeddedKernelModel.editor,
+      groups: baseEmbeddedKernelModel.editor.groups.map((group) => ({
+        ...group,
+        workspace: {
+          ...group.workspace,
+          onInspectBlameCommit(sha: string, diffPath?: string) {
+            setBranchLogRequest({
+              workspaceRoot: workbench.activeProject.rootPath,
+              branch: '',
+              compare: false,
+              commit: { sha, diffPath },
+            })
+            model.surface.openBottomTool('git')
+          },
+        },
+      })),
       diff: {
         ...baseEmbeddedKernelModel.editor.diff,
         auxiliaryTabs: [
@@ -786,6 +801,7 @@ export function StandaloneWorkbenchPagePresentation({
         data-host-platform={hostPlatform}
         data-right-tool-open={surface.isRightToolOpen}
         data-command-panel-open={isCommandPanelOpen}
+        data-bottom-tool={isCommandPanelOpen ? surface.activeBottomTool : undefined}
         data-workbench-theme={workbenchPreferences.preferences.theme}
         data-velar-theme-scope={workbenchPreferences.preferences.theme}
         data-workbench-density={workbenchPreferences.preferences.density}

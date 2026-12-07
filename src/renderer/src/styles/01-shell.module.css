@@ -10,6 +10,22 @@
   @apply flex h-full min-h-0 flex-col;
 }
 
+:global(.velar-search-field[data-size]) {
+  background: var(
+    --workbench-search-field-bg,
+    var(--workbench-control-bg, var(--control-themed-bg))
+  );
+}
+
+:global(.velar-search-field:focus-within:not([data-disabled="true"])) {
+  border-color: var(--workbench-focus);
+  box-shadow: none;
+}
+
+:global(.velar-search-field:has(input[aria-invalid="true"])) {
+  border-color: var(--status-red);
+}
+
 .managerShell {
   @apply mx-auto w-full;
   max-width: 1280px;
@@ -156,7 +172,6 @@
 /* UI palettes are authored in shared/workbenchAppearance.ts. Root-only aliases
  * let shells and body portals inherit one palette without local token resets. */
 :global(:root) {
-  --workbench-git-untracked-fg: var(--status-red);
   /* 编辑区行号旁的 Git 改动标记，与 Git 面板的新增 / 修改配色一致。 */
   --workbench-file-typescript: #3178c6;
   --workbench-file-velarscript: #1d4ed8;
@@ -300,6 +315,18 @@
   --workbench-terminal-ansi-white: #806e5c;
   --workbench-terminal-ansi-bright-black: #806e5c;
   color-scheme: light;
+}
+
+:global(
+  :is(
+      [data-workbench-theme="dark-modern"],
+      [data-workbench-theme="midnight-blue"],
+      [data-velar-theme-scope="dark-modern"],
+      [data-velar-theme-scope="midnight-blue"]
+    )
+    img[data-tree-icon]
+) {
+  content: var(--workbench-dark-file-icon, normal);
 }
 
 :global([data-workbench-theme="dark-modern"]),
@@ -470,7 +497,9 @@
 }
 
 .workspaceProjectDragArea {
-  display: none;
+  flex: 1 1 0;
+  align-self: stretch;
+  -webkit-app-region: no-drag;
 }
 
 :is(
@@ -479,9 +508,6 @@
     .workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
   )
   .workspaceProjectDragArea {
-  display: block;
-  flex: 0 0 48px;
-  align-self: stretch;
   -webkit-app-region: drag;
 }
 

@@ -59,10 +59,10 @@ void describe('pre-split Workbench shell parity', () => {
     )
     assert.doesNotMatch(searchView, /tree: ReactNode|tree=\{treeContent\}/)
     assert.match(searchView, /<>\n\s*<ProjectSearchForm/)
-    // 查找框是表单自己的一框（开关收在框里），里面一格不画边框的搜索输入；没有另做的清除按钮。
+    // 项目搜索沿用统一搜索外框，匹配选项仍收在框内。
     assert.match(
       searchForm,
-      /className=\{styles\.projectSearchField\}[\s\S]*?<Input[\s\S]*?variant="ghost"[\s\S]*?type="search"/
+      /velar-search-field \$\{styles\.projectSearchField\}[\s\S]*?<Input[\s\S]*?variant="ghost"[\s\S]*?type="search"/
     )
     assert.doesNotMatch(searchForm, /searchInputClearButton|<SearchField/)
   })
@@ -582,7 +582,8 @@ void describe('pre-split Workbench shell parity', () => {
     assert.doesNotMatch(tree, /selectionOriginRef/)
     assert.doesNotMatch(treeActions, /selectionOriginRef/)
     assert.match(tree, /\[revealRevision, selectedPath, treeData, treeSize\.measured\]/)
-    assert.match(tree, /selectionAlreadyMatches/)
+    assert.match(tree, /!visibleTree\.selectedIds\.has\(selectedPath\)/)
+    assert.match(tree, /else if \(pendingReveal\) void visibleTree\.scrollTo\(selectedPath\)/)
   })
 
   void test('mounts the virtual tree only after the shell has a measured size', () => {

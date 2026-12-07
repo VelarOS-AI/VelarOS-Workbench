@@ -1,5 +1,5 @@
 /**
- * 文件树的删除：一律移到系统废纸篓（Electron `shell.trashItem`），那里是找回删除内容的正路。
+ * 文件树的删除：一律移到系统废纸篓，那里是找回删除内容的正路。
  *
  * 应用内撤销（⌘Z / Ctrl+Z）只给小东西：删除前量一量，总大小与条目数都在上限内的，
  * 先在数据目录里留一份私有副本，撤销时从副本放回原处（废纸篓里那份不动，由用户自己清）。
@@ -16,7 +16,7 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
-/** 把一项移到系统废纸篓：应用里是 Electron 的 `shell.trashItem`，测试换成假的。 */
+/** 把一项移到当前平台的系统废纸篓。 */
 export type WorkbenchMoveToTrash = (absolutePath: string) => Promise<void>
 
 export interface WorkbenchDeleteUndoLimits {

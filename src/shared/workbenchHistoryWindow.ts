@@ -18,6 +18,8 @@ export interface WorkbenchHistoryWindowFile {
   mode: 'local' | 'git'
   currentContent: string
   editable: boolean
+  missing?: boolean
+  directory?: boolean
 }
 
 export interface WorkbenchHistoryWindowState extends WorkbenchHistoryWindowFile {
@@ -36,12 +38,23 @@ export interface WorkbenchHistoryRestoreRequest {
   path: string
   expectedContent: string
   content: string
+  missing?: boolean
+  snapshotId?: string
+  directory?: boolean
 }
 
 export interface WorkbenchHistoryWindowSync {
   id: string
   currentContent: string | null
   editable: boolean
+}
+
+export interface WorkbenchHistoryWindowRestore {
+  id: string
+  expectedContent: string
+  content: string
+  snapshotId?: string
+  target?: { path: string; missing: boolean }
 }
 
 export interface WorkbenchHistoryWindowBridge {
@@ -51,11 +64,7 @@ export interface WorkbenchHistoryWindowBridge {
   onOpened: (listener: (state: WorkbenchHistoryWindowState | null) => void) => () => void
   synchronize: (state: WorkbenchHistoryWindowSync | null) => Promise<void>
   close: () => Promise<void>
-  restore: (request: {
-    id: string
-    expectedContent: string
-    content: string
-  }) => Promise<WorkbenchHistoryRestoreResult>
+  restore: (request: WorkbenchHistoryWindowRestore) => Promise<WorkbenchHistoryRestoreResult>
   onRestoreRequested: (listener: (request: WorkbenchHistoryRestoreRequest) => void) => () => void
   resolveRestore: (response: {
     requestId: string

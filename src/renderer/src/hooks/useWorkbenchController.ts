@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { WorkbenchLanguageServiceWorkspaceEditRequest } from '@renderer/models/editor/workbenchCodeActions'
-import { getWorkbenchEditorFocusedPath } from '@renderer/models/editor/workbenchEditorGroups'
+import {
+  findWorkbenchEditorGroupIndex,
+  getWorkbenchEditorFocusedPath,
+} from '@renderer/models/editor/workbenchEditorGroups'
 import {
   createWorkbenchImportUpdater,
   type WorkbenchEntryMove,
@@ -51,7 +54,7 @@ import { useWorkbenchTreeController } from './useWorkbenchTreeController'
 interface UseWorkbenchControllerOptions {
   project: WorkbenchProject
   sessionKey: Nullable<string>
-  /** 「预览标签」这项设置：关着时单击文件、点搜索结果都开普通标签。 */
+  /** 是否允许跳转到定义、问题等导航操作使用预览标签。 */
   previewTabsEnabled?: boolean
   sessionCursorByPathRef: React.MutableRefObject<Record<string, { line: number; column: number }>>
   /** 打开着的文件（或它所在的目录）被改名 / 移动：跟着文件走的状态（如 AI 选区）换到新路径。 */
@@ -145,14 +148,26 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
       editor.selectFile(path, options)
   )
 
-  // 会话恢复分别还原编辑器和树的选择。之后切换活动文件时，树再跟随编辑器。
-  const previousFileScopeRef = useRef(openedSessionKey)
+  // 会话恢复分别还原编辑器和树的选择。关闭标签后沿用的已打开文件也不改变树的位置。
+  const editorLayout = editor.editorLayout
+  const previousEditorRef = useRef({ openedSessionKey, editorLayout })
   useEffect(() => {
-    const previous = previousFileScopeRef.current
-    previousFileScopeRef.current = openedSessionKey
-    if (!openedSessionKey || previous !== openedSessionKey || !editor.selectedFilePath) return
-    void tree.revealEntryPath(editor.selectedFilePath, { quiet: true })
-  }, [editor.selectedFilePath, openedSessionKey, tree.revealEntryPath])
+    const previous = previousEditorRef.current
+    previousEditorRef.current = { openedSessionKey, editorLayout }
+    if (!openedSessionKey || previous.openedSessionKey !== openedSessionKey) return
+
+    const path = getWorkbenchEditorFocusedPath(editorLayout)
+    const previousPath = getWorkbenchEditorFocusedPath(previous.editorLayout)
+    if (!path || path === previousPath) return
+    if (
+      previousPath &&
+      findWorkbenchEditorGroupIndex(editorLayout, previousPath) < 0 &&
+      findWorkbenchEditorGroupIndex(previous.editorLayout, path) >= 0
+    )
+      return
+
+    void tree.revealEntryPath(path, { quiet: true })
+  }, [editorLayout, openedSessionKey, tree.revealEntryPath])
 
   const moveOpenEntryPath = useMemoizedFn(
     (previousPath: string, nextPath: string, modifiedAt?: LooseOptional<number>): void => {
@@ -578,6 +593,9 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     setEditorContent: editor.setEditorContent,
     readEditorContent: editor.readEditorContent,
     getOpenTab: editor.getOpenTab,
+    openFileHistory: editor.openFileHistory,
+    openDirectoryHistory: editor.openDirectoryHistory,
+    captureHistoryDraft: editor.captureHistoryDraft,
     saveOpenTabForAgent: editor.saveOpenTabForAgent,
     setTreeActionName: mutation.setTreeActionName,
     setSearchQuery: search.setSearchQuery,
@@ -596,10 +614,8 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     openSearchEntry,
     selectFile,
     closeOpenFile: editor.closeOpenFile,
-    closeOtherOpenFiles: editor.closeOtherOpenFiles,
     closeAllOpenFiles: editor.closeAllOpenFiles,
     closeUnmodifiedOpenFiles: editor.closeUnmodifiedOpenFiles,
-    closeOpenFilesToRight: editor.closeOpenFilesToRight,
     /** 取出最近关掉、此刻没打开着的标签路径，供「重新打开关闭的标签」用。 */
     takeRecentlyClosedTabPath: editor.takeRecentlyClosedTabPath,
     closeRequest: editor.closeRequest,

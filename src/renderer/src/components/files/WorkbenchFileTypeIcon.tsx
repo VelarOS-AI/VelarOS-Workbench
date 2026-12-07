@@ -19,9 +19,12 @@ import {
   FileVideoIcon,
   FileXlsIcon,
   GitDiffIcon,
+  HammerIcon,
   type Icon,
   type IconProps,
+  PackageIcon,
   ProhibitIcon,
+  StackSimpleIcon,
 } from '@phosphor-icons/react'
 import {
   resolveWorkbenchFilePresentation,
@@ -32,7 +35,7 @@ import {
   getWorkbenchJetBrainsIcon,
 } from '@renderer/models/workbenchJetBrainsIcons'
 import ReactOriginal from 'devicons-react/icons/ReactOriginal'
-import type { ReactElement } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 
 import type { LooseOptional } from '@velaros-ai/ui/utility-types'
 
@@ -44,6 +47,7 @@ interface WorkbenchFileTypeIconProps extends Omit<IconProps, 'children'> {
 const BuiltinFileIcons: Partial<Record<WorkbenchBuiltinFilePresentationVariant, Icon>> = {
   archive: FileArchiveIcon,
   audio: FileAudioIcon,
+  build: HammerIcon,
   code: FileCodeIcon,
   config: FileIniIcon,
   css: FileCssIcon,
@@ -59,8 +63,10 @@ const BuiltinFileIcons: Partial<Record<WorkbenchBuiltinFilePresentationVariant, 
   patch: GitDiffIcon,
   pdf: FilePdfIcon,
   presentation: FilePptIcon,
+  project: PackageIcon,
   sass: FileCssIcon,
   scss: FileCssIcon,
+  solution: StackSimpleIcon,
   spreadsheet: FileXlsIcon,
   text: FileTextIcon,
   video: FileVideoIcon,
@@ -97,6 +103,7 @@ const BuiltinFileIconColors: Partial<Record<WorkbenchBuiltinFilePresentationVari
   patch: 'var(--workbench-file-patch)',
   sass: 'var(--workbench-file-scss)',
   scss: 'var(--workbench-file-scss)',
+  solution: 'var(--status-violet)',
   tsx: 'var(--workbench-file-tsx)',
   typescript: 'var(--workbench-file-typescript)',
   velarscript: 'var(--workbench-file-velarscript)',
@@ -158,7 +165,11 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         aria-label={iconProps['aria-label']}
         aria-hidden={iconProps['aria-hidden'] ?? (!iconProps['aria-label'] && !alt)}
         draggable={false}
-        style={transform ? { ...style, transform } : style}
+        style={{
+          ...style,
+          transform,
+          '--workbench-dark-file-icon': `url("${getWorkbenchJetBrainsIcon(asset, true)}")`,
+        } as CSSProperties}
       />
     )
 

@@ -1,10 +1,14 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { dirname, relative, resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
+import type { Plugin } from 'vite'
 
 import {
   isolateLinkedPackageWatcher,
@@ -55,9 +59,41 @@ const rendererAliases = [
   { find: /^@shared\/(.+)$/, replacement: source('shared', '$1') },
 ]
 
+const workbenchRecycleHelper: Plugin = {
+  name: 'workbench-windows-recycle-helper',
+  buildStart() {
+    if (process.platform !== 'win32') return
+
+    const sourcePath = join(repoRoot, 'resources/installation/WorkbenchRecycle.cs')
+    const compiler = join(
+      process.env['SystemRoot'] ?? 'C:\\Windows',
+      'Microsoft.NET/Framework/v4.0.30319/csc.exe'
+    )
+    this.addWatchFile(sourcePath)
+    const scratch = mkdtempSync(join(tmpdir(), 'workbench-recycle-build-'))
+    const filename = 'workbench-recycle.exe'
+    const executable = join(scratch, filename)
+    try {
+      execFileSync(
+        compiler,
+        ['/nologo', '/target:exe', '/optimize+', `/out:${executable}`, sourcePath],
+        {
+          windowsHide: true,
+          stdio: 'inherit',
+        }
+      )
+      this.emitFile({ type: 'asset', fileName: filename, source: readFileSync(executable) })
+    } finally {
+      // The helper is the only output in this temporary directory.
+      rmSync(executable, { force: true })
+      rmdirSync(scratch)
+    }
+  },
+}
+
 export default defineConfig(({ mode }) => ({
   main: {
-    plugins: [isolateLinkedPackageWatcher(linkedPackageIgnore)],
+    plugins: [isolateLinkedPackageWatcher(linkedPackageIgnore), workbenchRecycleHelper],
     build: {
       outDir: resolve(repoRoot, 'build/electron/main'),
       externalizeDeps: false,

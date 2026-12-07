@@ -21,12 +21,12 @@ export interface WorkbenchFileHistoryRecord {
   subtitle?: LooseOptional<string>
   /** 尾部元信息：git 相对时间。 */
   meta?: LooseOptional<string>
-  /** 版本时间戳（ms）：本地=savedAt，git=authoredAt；用于时间线按时间段着色。 */
-  timestamp?: LooseOptional<number>
-  /** 定点特殊节点（最新版本 = 当前/HEAD），时间线渲染成靶心。 */
+  /** 最新版本，使用空心节点。 */
   special?: boolean
   /** git：文件在这个提交里的路径，与现在的路径不同（改名、挪位置之前）才有。 */
   formerPath?: string
+  /** 目录时间线里的条目指向各自的文件及版本。 */
+  file?: { path: string; snapshotId: string }
 }
 
 export interface WorkbenchFileHistorySource {
@@ -48,12 +48,14 @@ export function useWorkbenchFileHistory({
   path,
   locale,
   enabled,
+  directory = false,
 }: {
   mode: WorkbenchFileHistoryMode
   projectRoot: string
   path: Nullable<string>
   locale: AppLocale
   enabled: boolean
+  directory?: boolean
 }): WorkbenchFileHistorySource {
   const hostRuntime = useWorkbenchHostRuntime()
   const [records, setRecords] = useState<WorkbenchFileHistoryRecord[]>([])
@@ -63,6 +65,7 @@ export function useWorkbenchFileHistory({
   const generationRef = useRef(0)
   /** Git 历史里每个提交时文件的路径：改名之前的提交要按旧路径读。 */
   const gitPathsRef = useRef<ReadonlyMap<string, string>>(new Map())
+  const directoryFiles = useRef(new Map<string, NonNullable<WorkbenchFileHistoryRecord['file']>>())
 
   useEffect(() => {
     if (!enabled || mode !== 'git') return
@@ -87,8 +90,13 @@ export function useWorkbenchFileHistory({
     void (async () => {
       try {
         if (mode === 'local') {
-          const nextRecords = await loadLocalRecords(hostRuntime, projectRoot, path, locale)
+          const nextRecords = directory
+            ? await loadDirectoryRecords(projectRoot, path, locale)
+            : await loadLocalRecords(hostRuntime, projectRoot, path, locale)
           if (generation !== generationRef.current) return
+          directoryFiles.current = new Map(
+            nextRecords.flatMap(({ id, file }) => (file ? [[id, file]] : []))
+          )
           setRecords(nextRecords)
           return
         }
@@ -104,17 +112,22 @@ export function useWorkbenchFileHistory({
         if (generation === generationRef.current) setIsLoadingList(false)
       }
     })()
-  }, [enabled, hostRuntime, locale, mode, path, projectRoot, reloadRevision])
+    return () => {
+      generationRef.current += 1
+    }
+  }, [directory, enabled, hostRuntime, locale, mode, path, projectRoot, reloadRevision])
 
   const loadContent = useCallback(
     async (id: string): Promise<string> => {
       if (!path) return ''
       if (mode === 'local') {
+        const file = directory ? directoryFiles.current.get(id) : undefined
+        if (directory && !file) return ''
         const result = Result.unwrap(
           await hostRuntime.kernel.project.readWorkbenchLocalHistorySnapshot({
             projectRoot,
-            path,
-            id,
+            path: file?.path ?? path,
+            id: file?.snapshotId ?? id,
           })
         )
         return result.content
@@ -127,7 +140,7 @@ export function useWorkbenchFileHistory({
       )
       return result.content
     },
-    [hostRuntime, mode, path, projectRoot]
+    [directory, hostRuntime, mode, path, projectRoot]
   )
 
   return {
@@ -137,6 +150,23 @@ export function useWorkbenchFileHistory({
     isGitMissing: mode === 'git' && listError?.code === 'NOT_FOUND',
     loadContent,
   }
+}
+
+async function loadDirectoryRecords(
+  projectRoot: string,
+  path: string,
+  locale: AppLocale
+): Promise<WorkbenchFileHistoryRecord[]> {
+  const result = await window.velarosWorkbenchFs.listDirectoryLocalHistory({ projectRoot, path })
+  if (!result.ok) throw new AppError(result.code ?? 'UNAVAILABLE', result.message)
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'medium' })
+  return result.value.map((entry, index) => ({
+    id: entry.path + '\u0000' + entry.id,
+    title: path === '.' ? entry.path : entry.path.slice(path.length + 1),
+    meta: format.format(entry.savedAt),
+    special: index === 0,
+    file: { path: entry.path, snapshotId: entry.id },
+  }))
 }
 
 async function loadLocalRecords(
@@ -151,7 +181,6 @@ async function loadLocalRecords(
   return result.entries.map((entry, index) => ({
     id: entry.id,
     title: new Date(entry.savedAt).toLocaleString(locale),
-    timestamp: entry.savedAt,
     special: index === 0,
   }))
 }
@@ -174,7 +203,6 @@ async function loadGitRecords(
       title: commit.subject,
       subtitle: commit.authorName,
       meta: formatWorkbenchGitCommitDate(locale, commit),
-      timestamp: commit.authoredAt,
       special: index === 0,
       formerPath: toOptional(resolveWorkbenchGitHistoryFormerPath(commit, path)),
     })),

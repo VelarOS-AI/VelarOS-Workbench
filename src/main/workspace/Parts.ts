@@ -36,7 +36,7 @@ interface WorkbenchAppParts {
 }
 
 interface WorkbenchAppPartsDependencies {
-  /** 删除时把条目移到系统废纸篓：应用里是 Electron 的 `shell.trashItem`，测试换成假的。 */
+  /** 把条目移到当前平台的系统废纸篓。 */
   moveToTrash: WorkbenchMoveToTrash
   /** 与 Git、Agent 共用的登录环境；终端与 CLI 解析在同一份快照上工作。 */
   loginEnvironment?: () => Promise<NodeJS.ProcessEnv>

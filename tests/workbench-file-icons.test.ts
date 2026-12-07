@@ -21,7 +21,7 @@ void describe('Workbench file icon surface', () => {
     // JSON 写的配置用 JSON 图标，不显示成 INI。
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'tsconfig.json' }), 'json')
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: '.eslintrc.json' }), 'json')
-    assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'pom.xml' }), 'code')
+    assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'pom.xml' }), 'build')
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'bun.lock' }), 'lock')
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'package.json' }), 'json')
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'change.patch' }), 'patch')
@@ -40,6 +40,27 @@ void describe('Workbench file icon surface', () => {
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'schema.yaml' }), 'yaml')
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'electron-builder.yml' }), 'yaml')
     assert.equal(getWorkbenchFilePresentationVariant({ fileName: 'settings.ini' }), 'config')
+  })
+
+  void test('gives projects, solutions and build files distinct shared icons', () => {
+    for (const [fileName, variant] of [
+      ['Game/Engine.CSPROJ', 'project'],
+      ['Library.fsproj', 'project'],
+      ['Native.vcxproj', 'project'],
+      ['Game.sln', 'solution'],
+      ['Game.slnx', 'solution'],
+      ['Native.slnf', 'solution'],
+      ['Directory.Build.props', 'build'],
+      ['Directory.Build.targets', 'build'],
+      ['CMakeLists.txt', 'build'],
+      ['Makefile', 'build'],
+      ['build.gradle.kts', 'build'],
+      ['Cargo.lock', 'lock'],
+      ['uv.lock', 'lock'],
+    ] as const) {
+      const markup = renderToStaticMarkup(createElement(WorkbenchFileTypeIcon, { fileName }))
+      assert.ok(markup.includes('data-file-icon-kind="' + variant + '"'), fileName)
+    }
   })
 
   void test('renders stylesheet files with the shared CSS file icon', () => {

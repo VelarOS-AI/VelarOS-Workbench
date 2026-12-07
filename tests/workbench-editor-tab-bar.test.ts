@@ -44,8 +44,6 @@ function render(props: Partial<TabBarProps>): string {
     selectedFile: null,
     hasUnsavedChanges: false,
     canEditSelectedFile: true,
-    isSavingFile: false,
-    dirtyTabCount: 0,
     gitDecorations: new Map(),
     tabContextMenu: null,
     onOpenTabContextMenu: noop,
@@ -56,13 +54,12 @@ function render(props: Partial<TabBarProps>): string {
     onUnpinOpenFile: noop,
     onMoveTabToGroup: noop,
     onCloseOpenFile: noop,
-    onCloseOtherOpenFiles: noop,
+    onRevealOpenFile: noop,
     onCloseAllOpenFiles: noop,
     onCloseUnmodifiedOpenFiles: noop,
-    onCloseOpenFilesToRight: noop,
     onRevertOpenFile: noop,
+    onAddFileToChat: noop,
     onReorderOpenTabs: noop,
-    onSaveAllOpenFiles: noop,
     ...props,
   })
   return renderToStaticMarkup(
@@ -159,21 +156,34 @@ void describe('editor tab bar', () => {
     )
     assert.match(menu, /^<div role="menu" aria-label="workbench\.editorTabActions"/u)
     const buttons = [...menu.matchAll(/<button[^>]*>/gu)].map((match) => match[0])
-    assert.ok(buttons.length >= 5)
+    assert.ok(buttons.length >= 4)
     for (const button of buttons) assert.match(button, /role="menuitem"/u)
   })
 
-  void test('close to the right is only offered when an unpinned tab sits to the right', () => {
-    const closeToRightDisabled = (path: string, pinnedTabCount: number): boolean =>
-      /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*workbench\.closeEditorTabsToRight/u.test(
-        contextMenu(
-          render({ openTabs: tabs, pinnedTabCount, tabContextMenu: { path, x: 10, y: 10 } })
-        )
-      )
-    assert.equal(closeToRightDisabled('src/b.ts', 0), false)
-    assert.equal(closeToRightDisabled('src/c.ts', 0), true)
-    // 右边剩下的都是固定标签：没有可关的。
-    assert.equal(closeToRightDisabled('src/a.ts', 3), true)
-    assert.equal(closeToRightDisabled('src/a.ts', 2), false)
+  void test('the tab menu offers reveal in folder', () => {
+    const menu = contextMenu(
+      render({ openTabs: tabs, tabContextMenu: { path: 'src/b.ts', x: 10, y: 10 } })
+    )
+    assert.match(menu, /workbench\.revealEditorTabInFolder/u)
+    assert.doesNotMatch(
+      menu,
+      /workbench\.(closeOtherEditorTabs|closeEditorTabsToRight|closeAllEditorTabs)/u
+    )
+  })
+
+  void test('the tab menu puts organization first and file actions last', () => {
+    const menu = contextMenu(
+      render({ openTabs: tabs, tabContextMenu: { path: 'src/b.ts', x: 10, y: 10 } })
+    )
+    assert.deepEqual(
+      [...menu.matchAll(/>(workbench\.\w+)</gu)].map((match) => match[1]),
+      [
+        'workbench.pinEditorTab',
+        'workbench.splitEditorTabRight',
+        'workbench.revealEditorTabInFolder',
+        'workbench.revertEditorTab',
+        'workbench.editorContextAddToChat',
+      ]
+    )
   })
 })

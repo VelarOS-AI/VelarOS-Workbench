@@ -684,6 +684,9 @@ export function useWorkbenchAgentActions({
                   path: tab.path,
                 }
               : undefined
+            await workbench.captureHistoryDraft(tab, true)
+            signal.throwIfAborted()
+            requireDocument(target)
             const background = !(view?.show ?? preferences.agentFollowEditor)
             if (background && !visibleCodeEditor(tab.path)) {
               signal.throwIfAborted()
@@ -742,6 +745,8 @@ export function useWorkbenchAgentActions({
           const { playWorkbenchAgentDemonstration } = await import(
             '../models/editor/workbenchCodeMirrorAgentEdits'
           )
+          await workbench.captureHistoryDraft(tab, true)
+          signal.throwIfAborted()
           const result = await editInVisibleView(tab, signal, (element) => {
             signal.throwIfAborted()
             requireDocument(target)

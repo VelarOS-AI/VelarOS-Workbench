@@ -105,10 +105,14 @@ export function workbenchColorContrast(first: string, second: string): number {
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05)
 }
 
-function readable(colors: readonly string[], backgrounds: readonly string[]): string {
+function readable(
+  colors: readonly string[],
+  backgrounds: readonly string[],
+  contrast = 4.5
+): string {
   return (
     colors.find((color) =>
-      backgrounds.every((background) => workbenchColorContrast(color, background) >= 4.5)
+      backgrounds.every((background) => workbenchColorContrast(color, background) >= contrast)
     ) ?? colors.at(-1)!
   )
 }
@@ -172,7 +176,8 @@ export function getWorkbenchColorTokens(
   const secondary = neutral[10]!
   const muted = readable(
     [...Array.from({ length: 11 }, (_, index) => mix(neutral[9]!, secondary, index / 10)), ink],
-    [background, panel, neutral[2]!]
+    dark ? [background, panel, elevated, hover, color[3]!] : [background, panel, neutral[2]!],
+    dark ? 5.5 : 4.5
   )
   const accentInk = readableInk(color, [background, panel, color[2]!, color[3]!])
   const solid = accentInk
@@ -305,8 +310,6 @@ export function getWorkbenchColorTokens(
     tokens[`--workbench-accent-${name}-contrast`] = readable(['#ffffff', '#111113'], [foreground])
   }
   tokens['--workbench-test-fg'] = tokens['--status-orange']!
-  // Keep file-type colors on the light palette in the dark themes as well.
-  const filePalette = dark ? getWorkbenchColorTokens('light-modern', accent) : tokens
   const fileFamilies = {
     archive: 'violet',
     csv: 'teal',
@@ -347,22 +350,32 @@ export function getWorkbenchColorTokens(
     patch: 'teal',
   } as const
   for (const [name, family] of Object.entries(fileFamilies))
-    tokens[`--workbench-file-${name}`] = filePalette[`--status-${family}`]!
-  tokens['--workbench-file-vue'] = '#227b5c'
-  tokens['--workbench-file-media'] = filePalette['--destructive']!
-  tokens['--workbench-file-presentation'] = filePalette['--status-amber']!
-  tokens['--workbench-file-muted'] = filePalette['--workbench-text-muted']!
+    tokens[`--workbench-file-${name}`] = tokens[`--status-${family}`]!
+  tokens['--workbench-file-vue'] = dark ? tokens['--status-green']! : '#227b5c'
+  tokens['--workbench-file-media'] = tokens['--status-red']!
+  tokens['--workbench-file-presentation'] = tokens['--status-amber']!
+  tokens['--workbench-file-muted'] = muted
   for (const name of ['javascript', 'typescript'] as const) {
     const base = tokens[`--workbench-file-${name}`]!
-    tokens[`--workbench-file-${name}`] = mix(base, filePalette['--foreground-secondary']!, 0.14)
+    tokens[`--workbench-file-${name}`] = mix(base, secondary, 0.14)
   }
   tokens['--workbench-run-fg'] = tokens['--status-green']!
   tokens['--status-blue-selection-bg'] = palettes.blue[mode][3]!
   tokens['--status-blue-selection-inactive'] = neutral[3]!
   tokens['--status-emerald'] = tokens['--status-teal']!
   tokens['--status-emerald-soft'] = tokens['--status-teal-soft']!
-  tokens['--workbench-editor-git-added'] = tokens['--status-green']!
+  // Use Rider's VCS hues with enough contrast on selected rows in both schemes.
+  const gitSurfaces = [background, panel, hover, color[3]!]
+  tokens['--workbench-git-added-fg'] = readable(
+    dark ? ['#7dbb68', '#9cd28a'] : ['#0a7700', '#086700'],
+    gitSurfaces
+  )
+  tokens['--workbench-git-untracked-fg'] = readable(
+    dark ? ['#d1675a', '#e38376'] : ['#a43d33', '#94362d'],
+    gitSurfaces
+  )
+  tokens['--workbench-editor-git-added'] = tokens['--workbench-git-added-fg']!
   tokens['--workbench-editor-git-modified'] = tokens['--status-teal']!
-  tokens['--workbench-editor-git-deleted'] = tokens['--status-red']!
+  tokens['--workbench-editor-git-deleted'] = tokens['--workbench-git-untracked-fg']!
   return tokens
 }

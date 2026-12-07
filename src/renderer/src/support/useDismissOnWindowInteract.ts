@@ -10,8 +10,10 @@ export interface UseDismissOnWindowInteractOptions {
   scroll?: boolean
   /** @default true */
   escapeKey?: boolean
-  /** 为真时鼠标按下不会触发关闭；滚动和退出键行为不变。 */
+  /** 为真时，忽略这次鼠标按下。 */
   ignoreMouseDown?: (event: globalThis.MouseEvent) => boolean
+  /** 为真时，忽略这次滚动。 */
+  ignoreScroll?: (event: Event) => boolean
 }
 
 /**
@@ -25,14 +27,21 @@ export function useDismissOnWindowInteract({
   scroll = true,
   escapeKey = true,
   ignoreMouseDown,
+  ignoreScroll,
 }: UseDismissOnWindowInteractOptions): void {
   const invokeDismiss = useMemoizedFn(() => {
     onDismiss()
   })
   const ignoreMouseDownLatest = useLatest(ignoreMouseDown)
+  const ignoreScrollLatest = useLatest(ignoreScroll)
 
   const handleDismissMouseDown = useMemoizedFn((event: globalThis.MouseEvent): void => {
     if (ignoreMouseDownLatest.current?.(event)) return
+    invokeDismiss()
+  })
+
+  const handleDismissScroll = useMemoizedFn((event: Event): void => {
+    if (ignoreScrollLatest.current?.(event)) return
     invokeDismiss()
   })
 
@@ -45,7 +54,7 @@ export function useDismissOnWindowInteract({
 
   useEventListener('mousedown', handleDismissMouseDown, { enable: enabled && mouseDown })
 
-  useEventListener('scroll', invokeDismiss, {
+  useEventListener('scroll', handleDismissScroll, {
     capture: true,
     enable: enabled && scroll,
   })

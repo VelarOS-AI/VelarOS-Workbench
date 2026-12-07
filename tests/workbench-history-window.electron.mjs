@@ -1,7 +1,7 @@
 // Native source test: node tests/workbench-history-window.electron.mjs --show-window [packaged-application.exe]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -28,6 +28,7 @@ await writeFile(
   'export const otherFile = "leave this file alone"\n'
 )
 await writeFile(path.join(projectRoot, 'script.js'), 'export const javascriptFile = true\n')
+await writeFile(path.join(projectRoot, 'src/draft.txt'), 'existing file\n')
 const git = (...args) =>
   execFileSync(
     'git',
@@ -127,10 +128,16 @@ try {
   await openMain()
   if ((await owner.locator('.cm-content[contenteditable="true"]').count()) === 0)
     await owner.getByRole('button', { name: /^只读模式|^Read.only mode/ }).click()
-  async function openHistory() {
+  async function openHistory(label = '本地历史', fromTree = false) {
     const opened = app.waitForEvent('window')
-    await owner.locator('.cm-content').click({ button: 'right', position: { x: 100, y: 12 } })
-    await owner.getByRole('menuitem', { name: '本地历史', exact: true }).click()
+    void opened.catch(() => {})
+    if (fromTree) {
+      await owner.bringToFront()
+      await owner.locator('[data-tree-path="src/main.ts"]').click({ button: 'right' })
+    } else {
+      await owner.locator('.cm-content').click({ button: 'right', position: { x: 100, y: 12 } })
+    }
+    await owner.getByRole('menuitem', { name: label, exact: true }).click({ timeout: 10_000 })
     const history = await opened
     history.on('pageerror', (e) => errors.push(e.message))
     await expect(history.locator('.wb_fileHistoryRoot')).toBeVisible({ timeout: 15000 })
@@ -156,7 +163,18 @@ try {
   assert.ok(Math.abs(nameBox.x - iconBox.x - iconBox.width - 6) < 0.5)
   console.info('PASS JS/TS marks shrink inside the original slots and retain the 6px tab gap')
   const rows = () => history.locator('.wb_historyTimelineRow')
+  const historyAction = (name) => history.getByRole('menuitem', { name, exact: true })
   await expect(rows()).toHaveCount(3)
+  await expect(history.locator('.wb_fileHistoryListHeading')).toHaveCount(0)
+  await expect(history.locator('.wb_fileHistoryPreviewHeader')).toHaveCount(0)
+  await expect(history.locator('.wb_gitSearchBar')).toBeVisible()
+  await expect(history.locator('.wb_gitGraphRow')).toHaveCount(3)
+  const fileHeader = await history
+    .locator('.wb_fileHistoryFile')
+    .evaluate((header) =>
+      [...header.children].map((element) => element.getBoundingClientRect().bottom)
+    )
+  assert.ok(Math.abs(fileHeader[0] - fileHeader[1]) <= 3, JSON.stringify(fileHeader))
   await expect(owner.locator('.cm-content')).toContainText('current:')
   await expect(owner.locator('.wb_fileHistoryRoot')).toHaveCount(0)
   assert.ok(
@@ -177,8 +195,8 @@ try {
   await expect(history.locator('.cm-content')).toContainText('revised:')
   await search.fill('')
   await expect(rows()).toHaveCount(3)
-  await rows().last().click()
-  await history.getByRole('button', { name: '差异', exact: true }).click()
+  await rows().last().click({ button: 'right' })
+  await historyAction('差异').click()
   await expect(history.locator('.cm-diffLineDel').first()).toContainText('original:')
   await expect(history.locator('.cm-diffLineAdd').first()).toContainText('current:')
   console.info('PASS historical content search and syntax-highlighted comparison')
@@ -250,15 +268,23 @@ try {
   )
   console.info('PASS all four editor themes synchronize and the compact window fits its viewport')
 
-  await history.getByRole('button', { name: 'Git 历史', exact: true }).click()
+  await expect(history.getByRole('button', { name: 'Git 历史', exact: true })).toHaveCount(0)
+  await (await app.browserWindow(history)).evaluate((window) => window.close())
+  await expect.poll(() => history.isClosed()).toBe(true)
+  history = await openHistory('Git 历史', true)
+  await expect.poll(() => history.title()).toContain('Git 历史')
   await expect(rows()).toHaveCount(2)
-  await history.getByRole('button', { name: '本地历史', exact: true }).click()
+  await (await app.browserWindow(history)).evaluate((window) => window.close())
+  await expect.poll(() => history.isClosed()).toBe(true)
+  history = await openHistory('本地历史', true)
+  await expect.poll(() => history.title()).toContain('本地历史')
   await expect(rows()).toHaveCount(3)
   await rows().last().click()
   await owner.getByText('other.ts', { exact: true }).first().dblclick()
   await expect(owner.locator('.cm-content')).toContainText('leave this file alone')
   await expect(history.locator('.wb_fileHistoryFileName')).toHaveText('main.ts')
-  await history.getByRole('button', { name: '恢复此版本', exact: true }).click()
+  await rows().last().click({ button: 'right' })
+  await historyAction('恢复此版本').click()
   await expect.poll(() => history.isClosed()).toBe(true)
   await expect(owner.locator('.cm-content')).toContainText('leave this file alone')
   await openMain()
@@ -289,11 +315,84 @@ try {
     .filter({ hasText: 'main.ts' })
     .locator('.wb_editorTabClose')
     .click()
-  await expect(history.getByRole('button', { name: '恢复此版本', exact: true })).toBeDisabled()
   await expect(history.getByRole('status')).toContainText('原文件已关闭')
+  await rows().first().click({ button: 'right' })
+  await expect(historyAction('恢复此版本')).toBeDisabled()
+  await history.keyboard.press('Escape')
+  await expect(history.getByRole('menu')).toHaveCount(0)
   await openMain()
-  await expect(history.getByRole('button', { name: '恢复此版本', exact: true })).toBeEnabled()
+  await expect(history.getByRole('status').filter({ hasText: '原文件已关闭' })).toHaveCount(0)
+  await rows().first().click({ button: 'right' })
+  await expect(historyAction('恢复此版本')).toBeEnabled()
   console.info('PASS stale drafts are protected and closed-file state recovers when reopened')
+  await (await app.browserWindow(history)).evaluate((window) => window.close())
+  await expect.poll(() => history.isClosed()).toBe(true)
+
+  await owner.bringToFront()
+  await owner.locator('[data-tree-path="src/draft.txt"]').click()
+  await expect(owner.locator('.cm-content')).toContainText('existing file')
+  await owner.locator('.cm-content').click()
+  await owner.keyboard.press('Control+End')
+  await owner.keyboard.type('unsaved recovery')
+  const draftPath = 'src/draft.txt'
+  await expect
+    .poll(
+      async () =>
+        owner.evaluate(
+          async ({ projectRoot, path }) => {
+            const result = await window.velarosWorkbenchFs.listLocalHistory({ projectRoot, path })
+            const id = result.ok ? result.value.entries[0]?.id : undefined
+            if (!id) return ''
+            const snapshot = await window.velarosWorkbenchFs.readLocalHistorySnapshot({
+              projectRoot,
+              path,
+              id,
+            })
+            return snapshot.ok ? snapshot.value.content : ''
+          },
+          { projectRoot, path: draftPath }
+        ),
+      { timeout: 2500 }
+    )
+    .toContain('unsaved recovery')
+  assert.equal(await readFile(path.join(projectRoot, draftPath), 'utf8'), 'existing file\n')
+  await unlink(path.join(projectRoot, draftPath))
+  const recoveredHistory = app.waitForEvent('window')
+  await owner.locator('[data-tree-path="src"]').click({ button: 'right' })
+  await owner.getByRole('menuitem', { name: '本地历史', exact: true }).click()
+  history = await recoveredHistory
+  history.on('pageerror', (error) => errors.push(error.message))
+  await expect(history.locator('.wb_fileHistoryRoot')).toHaveAttribute('data-directory', 'true')
+  await expect(rows().filter({ hasText: 'main.ts' }).first()).toBeVisible()
+  await rows().filter({ hasText: 'main.ts' }).first().click()
+  await expect(history.locator('.cm-content')).toContainText('export function greet')
+  const draftRow = rows().filter({ hasText: 'draft.txt' }).first()
+  await draftRow.click()
+  await expect(history.locator('.cm-content')).toContainText('unsaved recovery')
+  await draftRow.click({ button: 'right' })
+  await historyAction('恢复此版本').click()
+  await expect.poll(() => history.isClosed()).toBe(true)
+  assert.equal(
+    await readFile(path.join(projectRoot, draftPath), 'utf8'),
+    'existing file\nunsaved recovery'
+  )
+  console.info(
+    'PASS an unsaved checkpoint is recovered through folder history after an external deletion'
+  )
+  const finalOpened = app.waitForEvent('window', { timeout: 10_000 })
+  void finalOpened.catch(() => {})
+  await owner.evaluate(
+    (root) =>
+      window.velarosWorkbenchHistoryWindow.open({
+        projectRoot: root,
+        path: 'src/main.ts',
+        mode: 'local',
+        currentContent: '',
+        editable: false,
+      }),
+    projectRoot
+  )
+  history = await finalOpened
   await ownerWindow.evaluate((window) => window.destroy())
   await expect.poll(() => history.isClosed()).toBe(true)
   assert.deepEqual(errors, [])

@@ -143,7 +143,7 @@ void describe('Workbench navigation surface', () => {
     assert.match(panel, /revealRevision=\{revealRevision\}/u)
     assert.match(
       tree,
-      /if \(!selectionAlreadyMatches\) tree\.select\(selectedPath, \{ focus: false \}\)\n\s*else if \(scrolledRevealRevisionRef\.current !== revealRevision\)\s*void tree\.scrollTo\(selectedPath\)/u
+      /return whenTreeEntryVisible\(treeRef, selectedPath, \(visibleTree\) => \{[\s\S]*?visibleTree\.select\(selectedPath, \{ focus: false \}\)\n\s*else if \(pendingReveal\) void visibleTree\.scrollTo\(selectedPath\)/u
     )
     assert.match(tree, /\}, \[revealRevision, selectedPath, treeData, treeSize\.measured\]\)/u)
   })

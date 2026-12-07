@@ -81,6 +81,16 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
   }
 
   const packageManager = inferPackageManagerCommand(workbench.rootEntries)
+  const openFile = (path: string): void => {
+    model.actions.showEditorSurface()
+    void editorNavigation.selectFile(path)
+  }
+  const revealFile = (path: string): void => {
+    model.projectSearch.closePanel()
+    model.surface.setActiveLeftTool('project')
+    if (!model.surface.isFilePanelOpen) model.surface.toggleFilePanel()
+    void workbench.revealEntryPath(path)
+  }
 
   /**
    * 编辑区里一组的面板输入。动作都落在这一组正在显示的文件上（带着它的路径）：在哪一组的编辑器里按的
@@ -122,11 +132,10 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         onPinOpenFile: workbench.pinOpenFile,
         onUnpinOpenFile: workbench.unpinOpenFile,
         onCloseOpenFile: workbench.closeOpenFile,
-        onCloseOtherOpenFiles: workbench.closeOtherOpenFiles,
+        onRevealOpenFile: revealFile,
         // 标签栏上的「关闭全部 / 未修改」只管自己这一组。
         onCloseAllOpenFiles: () => workbench.closeAllOpenFiles(group.index),
         onCloseUnmodifiedOpenFiles: () => void workbench.closeUnmodifiedOpenFiles(group.index),
-        onCloseOpenFilesToRight: workbench.closeOpenFilesToRight,
         onRevertOpenFile: (path) => workbench.revertOpenFiles([path]),
         onReorderOpenTabs: workbench.reorderOpenTabs,
         closeActiveTabRequestId: model.closeActiveEditorTabRequestId,
@@ -149,6 +158,7 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
           if (activePath) workbench.setEditorContent(content, activePath, defer)
         },
         readEditorContent: workbench.readEditorContent,
+        onOpenFileHistory: workbench.openFileHistory,
         onOpenDirectory: (path) => void workbench.openDirectory(path),
         onRevealSelectedFile: () => {
           if (activePath) void workbench.revealEntryPath(activePath)
@@ -229,15 +239,14 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         onOpenProjectTerminal: model.actions.openProjectTerminal,
         onOpenSearchEntry: (entry, intent) => void workbench.openSearchEntry(entry, intent),
         onSetDirectoryOpen: (path, open) => void workbench.setDirectoryOpen(path, open),
-        // 单击文件开预览标签，双击（和新建的文件）开普通标签。
-        onSelectFile: (path) => {
-          model.actions.showEditorSurface()
-          void editorNavigation.selectFile(path, { preview: true })
+        onSelectFile: openFile,
+        onOpenFile: openFile,
+        onOpenFileHistory: async (path, mode) => {
+          const openedPath =
+            workbench.getOpenTab(path)?.path ?? (await editorNavigation.selectFile(path))
+          if (openedPath) await workbench.openFileHistory(openedPath, mode)
         },
-        onOpenFile: (path) => {
-          model.actions.showEditorSurface()
-          void editorNavigation.selectFile(path)
-        },
+        onOpenDirectoryHistory: workbench.openDirectoryHistory,
         onRunFile: (path) => {
           const command = buildWorkbenchVelarRunCommand(path, packageManager)
           void workbench.launchRunSession(command.command, undefined, command.launch)

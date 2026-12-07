@@ -40,7 +40,6 @@ import {
   getWorkbenchEditorLineCount,
   parseWorkbenchGoToLineInput,
 } from '@renderer/models/editor/workbenchEditorModel'
-import { isDirtyTab } from '@renderer/models/editor/workbenchEditorTabs'
 import type { WorkbenchEditorVimHostCommand } from '@renderer/models/editor/workbenchEditorVim'
 import {
   isWorkbenchGitBlameVisible,
@@ -84,7 +83,7 @@ import { resolveWorkbenchTextOffset } from '@shared/workbenchSearchText'
 import { type WorkbenchTextFormat } from '@shared/workbenchTextFormat'
 import { DefaultWorkbenchTextFormat } from '@shared/workbenchTextFormat'
 
-import { useWorkbenchGitBlame } from '../../hooks/useWorkbenchGitBlame'
+import { type WorkbenchBlameOptions, useWorkbenchGitBlame } from '../../hooks/useWorkbenchGitBlame'
 import { useWorkbenchGitHeadContent } from '../../hooks/useWorkbenchGitHeadContent'
 import { useStableWorkbenchMessageTranslate } from '../../runtime/useStableWorkbenchMessaging'
 import styles from '../../styles/workbenchPageStyles'
@@ -153,11 +152,10 @@ export interface WorkbenchEditorPanelTabsProps {
   onUnpinOpenFile?: (path: string) => void
   /** 关标签；有未保存改动的先问「保存 / 不保存 / 取消」。 */
   onCloseOpenFile: (path: string) => void
-  onCloseOtherOpenFiles: (path: string) => void
+  onRevealOpenFile: (path: string) => void
   onCloseAllOpenFiles: () => void
   onCloseUnmodifiedOpenFiles: () => void
   /** 关掉这个标签右边的所有标签。 */
-  onCloseOpenFilesToRight: (path: string) => void
   /** 放弃这个标签里没保存的改动，回到磁盘上的版本。 */
   onRevertOpenFile: (path: string) => void
   onReorderOpenTabs: (fromPath: string, toPath: string) => void
@@ -230,6 +228,8 @@ export interface WorkbenchEditorPanelWorkspaceProps {
   onResolveExternalFileConflict: (resolution: 'external' | 'local') => void
   onEditorContentChange: (content: string, defer?: boolean) => void
   readEditorContent?: (path: Nullable<string>) => string | undefined
+  onOpenFileHistory?: (path: string, mode: 'local' | 'git') => void | Promise<void>
+  onInspectBlameCommit?: (sha: string, diffPath?: string) => void
   onOpenDirectory: (path: string) => void
   onRevealSelectedFile: () => void
   onGoToDefinition: (path: string, line: number, column?: number) => void
@@ -324,10 +324,9 @@ export function EditorPanel({
     onPinOpenFile,
     onUnpinOpenFile,
     onCloseOpenFile,
-    onCloseOtherOpenFiles,
+    onRevealOpenFile,
     onCloseAllOpenFiles,
     onCloseUnmodifiedOpenFiles,
-    onCloseOpenFilesToRight,
     onRevertOpenFile,
     onReorderOpenTabs,
     closeActiveTabRequestId = 0,
@@ -341,6 +340,8 @@ export function EditorPanel({
     onResolveExternalFileConflict,
     onEditorContentChange,
     readEditorContent,
+    onOpenFileHistory,
+    onInspectBlameCommit,
     onGoToDefinition,
     onApplyLanguageServiceRename,
     onApplyLanguageServiceEdit,
@@ -566,7 +567,6 @@ export function EditorPanel({
     () => parseWorkbenchGoToLineInput(goToLineInput, editorLineCount),
     [editorLineCount, goToLineInput]
   )
-  const dirtyTabCount = useMemo(() => allOpenTabs.filter(isDirtyTab).length, [allOpenTabs])
   const selectedTab = useMemo(
     () => toNullable(openTabs.find((tab) => tab.path === selectedFilePath)),
     [openTabs, selectedFilePath]
@@ -578,7 +578,9 @@ export function EditorPanel({
     subscribeWorkbenchGitBlameVisible,
     isWorkbenchGitBlameVisible
   )
+  const [gitBlameOptions, setGitBlameOptions] = useState<WorkbenchBlameOptions>({})
   const gitBlame = useWorkbenchGitBlame({
+    options: gitBlameOptions,
     projectRoot,
     path:
       gitBlameVisible && selectedFile && !selectedFile.truncated && !selectedImagePreview
@@ -980,8 +982,6 @@ export function EditorPanel({
       canEditSelectedFile={hasEditorOverlayTab ? false : canEditSelectedFile}
       selectedFileEditMode={hasEditorOverlayTab ? null : selectedFileEditMode}
       onToggleSelectedFileEditMode={onToggleSelectedFileEditMode}
-      isSavingFile={isSavingFile}
-      dirtyTabCount={dirtyTabCount}
       autosaveFailures={autosaveFailures}
       gitDecorations={gitDecorations}
       lightTabItem={isolatedTabGroup ? null : lightTab?.item || null}
@@ -994,16 +994,14 @@ export function EditorPanel({
       onPinOpenFile={onPinOpenFile}
       onUnpinOpenFile={onUnpinOpenFile}
       onCloseOpenFile={onCloseOpenFile}
-      onCloseOtherOpenFiles={onCloseOtherOpenFiles}
+      onRevealOpenFile={onRevealOpenFile}
       onCloseAllOpenFiles={onCloseAllOpenFiles}
       onCloseUnmodifiedOpenFiles={onCloseUnmodifiedOpenFiles}
-      onCloseOpenFilesToRight={onCloseOpenFilesToRight}
       onRevertOpenFile={onRevertOpenFile}
       onAddFileToChat={onAddFilesToChat ? (path) => onAddFilesToChat([path]) : undefined}
       onReorderOpenTabs={onReorderOpenTabs}
       onSelectLightTab={lightTab?.onSelect}
       onCloseLightTab={lightTab?.onClose}
-      onSaveAllOpenFiles={onSaveAllOpenFiles}
       markdownPreviewAvailable={markdownPreviewAvailable}
       markdownPreviewActive={markdownPreviewActive}
       onToggleMarkdownPreview={toggleMarkdownPreview}
@@ -1254,6 +1252,9 @@ export function EditorPanel({
                         externalRevision={externalRevision}
                         gitHeadContent={gitHeadContent}
                         gitBlame={gitBlame}
+                        gitBlameOptions={gitBlameOptions}
+                        onGitBlameOptionsChange={setGitBlameOptions}
+                        onInspectBlameCommit={onInspectBlameCommit}
                         onToggleGitBlame={toggleWorkbenchGitBlameVisible}
                         fileStates={group.fileStates}
                         onChange={onEditorContentChange}
@@ -1276,22 +1277,11 @@ export function EditorPanel({
                         onApplyLanguageServiceRename={onApplyLanguageServiceRename}
                         onApplyLanguageServiceEdit={onApplyLanguageServiceEdit}
                         onRunPackageScript={onRunPackageScript}
-                        onOpenFileHistory={(mode) => {
-                          if (!selectedFile) return
-                          void window.velarosWorkbenchHistoryWindow
-                            .open({
-                              projectRoot,
-                              path: selectedFile.path,
-                              mode,
-                              currentContent: editorContent,
-                              editable: canEditSelectedFile,
-                            })
-                            .catch(() =>
-                              messageLatest.current.error({
-                                title: t('workbench.fileHistoryRestoreUnavailable'),
-                              })
-                            )
-                        }}
+                        onOpenFileHistory={
+                          onOpenFileHistory
+                            ? (mode) => void onOpenFileHistory(selectedFile.path, mode)
+                            : undefined
+                        }
                         onAddToChat={
                           onAddFilesToChat ? () => onAddFilesToChat([selectedFile.path]) : undefined
                         }

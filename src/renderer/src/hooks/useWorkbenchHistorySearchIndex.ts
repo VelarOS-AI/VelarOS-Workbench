@@ -1,84 +1,65 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { isEmpty, Log } from '@velaros-ai/velaros/core'
+import { Log } from '@velaros-ai/velaros/core'
 
 const log = Log.tag('workbench-history-search')
+const SearchDelayMs = 180
+const ReadBatchSize = 3
 
-export interface WorkbenchHistorySearchIndex {
-  /** record.id → 该版本文件内容；仅在 active（用户开始搜索）后按需加载。 */
-  contents: ReadonlyMap<string, string>
-  isIndexing: boolean
+interface HistorySearchResult {
+  query: string
+  source: (id: string) => Promise<string>
+  records: ReadonlyArray<{ id: string }>
+  matches: ReadonlySet<string>
 }
 
-/**
- * 为「按文件内容搜索」惰性加载全部历史版本内容并缓存，本地历史与 Git 历史通用。
- * 数据源差异被 loadContent 抹平；loadContent 身份变化（切模式/文件）即重置缓存。
- * 按 id 缓存，切换搜索词不会重复请求。
- */
+/** Keep only the ids that match. Read snapshot text in small batches after the search pauses. */
 export function useWorkbenchHistorySearchIndex({
   records,
   loadContent,
-  active,
+  query,
 }: {
   records: ReadonlyArray<{ id: string }>
   loadContent: (id: string) => Promise<string>
-  active: boolean
-}): WorkbenchHistorySearchIndex {
-  const [contents, setContents] = useState<ReadonlyMap<string, string>>(new Map())
-  const [isIndexing, setIsIndexing] = useState(false)
-  const cacheRef = useRef<{ key: unknown; map: Map<string, string> }>({ key: null, map: new Map() })
-  const generationRef = useRef(0)
+  query: string
+}): { matches: ReadonlySet<string>; isIndexing: boolean } {
+  const [result, setResult] = useState<HistorySearchResult | null>(null)
+  const pending = useRef(Promise.resolve())
+  const needle = query.toLowerCase()
 
   useEffect(() => {
-    const generation = ++generationRef.current
-    if (cacheRef.current.key !== loadContent) {
-      cacheRef.current = { key: loadContent, map: new Map() }
-      setContents(cacheRef.current.map)
-    }
-    const cache = cacheRef.current
+    if (!needle || !records.length) return
 
-    if (!active || isEmpty(records)) {
-      setIsIndexing(false)
-      return
-    }
-
-    const missing = records.filter((record) => !cache.map.has(record.id))
-    if (isEmpty(missing)) {
-      setContents(new Map(cache.map))
-      setIsIndexing(false)
-      return
-    }
-
-    setIsIndexing(true)
-
-    void (async () => {
-      try {
-        await Promise.all(
-          missing.map(async (record) => {
-            try {
-              const content = await loadContent(record.id)
-              if (generation === generationRef.current && cacheRef.current === cache) {
-                cache.map.set(record.id, content)
+    let active = true
+    const timer = setTimeout(() => {
+      pending.current = pending.current.then(async () => {
+        const matches = new Set<string>()
+        for (let start = 0; active && start < records.length; start += ReadBatchSize) {
+          await Promise.all(
+            records.slice(start, start + ReadBatchSize).map(async ({ id }) => {
+              try {
+                const content = await loadContent(id)
+                if (active && content.toLowerCase().includes(needle)) matches.add(id)
+              } catch (error) {
+                if (active) log.debug('读取历史版本内容用于搜索失败', { id, error })
               }
-            } catch (error) {
-              if (generation !== generationRef.current || cacheRef.current !== cache) return
-              // 单条读取失败不阻断其它，缺失的记录搜索时视为不命中。
-              log.warn('读取历史版本内容用于搜索失败', { id: record.id, error })
-            }
-          })
-        )
-      } finally {
-        if (generation === generationRef.current && cacheRef.current === cache) {
-          setContents(new Map(cache.map))
-          setIsIndexing(false)
+            })
+          )
         }
-      }
-    })()
-
+        if (active) setResult({ query: needle, source: loadContent, records, matches })
+      })
+    }, SearchDelayMs)
     return () => {
-      generationRef.current += 1
+      active = false
+      clearTimeout(timer)
     }
-  }, [active, loadContent, records])
+  }, [loadContent, needle, records])
 
-  return { contents, isIndexing }
+  const matches =
+    result?.query === needle && result.source === loadContent && result.records === records
+      ? result.matches
+      : EmptyMatches
+  return { matches, isIndexing: !!needle && records.length > 0 && matches === EmptyMatches }
 }
+
+const EmptyMatches: ReadonlySet<string> = new Set()

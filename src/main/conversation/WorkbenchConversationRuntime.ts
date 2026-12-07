@@ -113,6 +113,7 @@ interface WorkbenchConversationRuntimeOptions {
   runChanges?: Pick<WorkbenchChatRunChangeStore, 'write'>
   /** Agent 的一次项目编辑写完了这些文件（相对项目根）：告诉语言服务，不等文件监听。 */
   projectFilesEdited?(ref: WorkbenchConversationRef, paths: readonly string[]): void
+  captureProjectHistory?(root: string, paths: readonly string[]): Promise<void>
   /** 这一轮接的长期记忆（`workspace` 是项目根的真实路径）；请求里关了记忆时不问。 */
   memory?(workspace: string): MemoryScopeApi
   /** 网上查资料（`velaros:web`）的无头页面；搜索引擎按这一轮请求里的设置。不给就不挂这个模块。 */
@@ -638,6 +639,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         },
         projectFilesEdited: (projectRoot, paths) =>
           this.options.projectFilesEdited?.({ ...request, projectRoot }, paths),
+        captureProjectHistory: this.options.captureProjectHistory,
         memory,
         browser: this.options.browser?.conversation(request),
         workbenchAgentEnabled: request.workbenchAgent === true || Boolean(resumeEventId),

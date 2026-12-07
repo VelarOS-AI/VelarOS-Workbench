@@ -42,8 +42,13 @@
 }
 
 .workspaceProjectToolbar {
+  gap: 0;
   padding-left: 0;
   border-bottom: 0;
+}
+
+.workspaceProjectToolbar .filePanelHeaderControls {
+  flex: 0 1 auto;
 }
 
 .filePanelViewTitle {
@@ -475,7 +480,7 @@
 .projectSearchRow[data-git-tone="added"] .projectSearchName,
 .projectSearchRow[data-git-tone="added"] .projectSearchName [data-slot="text"],
 .editorTabName[data-git-tone="added"] {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .treeRow[data-git-tone="modified"] .treeName,
@@ -624,59 +629,7 @@
 }
 
 .projectSearchField {
-  @apply flex min-w-0 items-center;
-  gap: 2px;
-  height: 28px;
-  padding-inline: 8px 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-control-sm, 6px);
-  background: transparent;
-  color: var(--muted-foreground);
-  transition:
-    border-color var(--ui-transition-fast, 120ms ease),
-    box-shadow var(--ui-transition-fast, 120ms ease);
-}
-
-.projectSearchField:hover {
-  border-color: var(--border-strong);
-}
-
-.projectSearchField:focus-within {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.08);
-}
-
-.projectSearchField[data-invalid] {
-  border-color: var(--status-red);
-}
-
-.projectSearchFieldIcon {
-  flex: none;
-  margin-right: 5px;
-}
-
-.projectSearchField .projectSearchInput {
-  @apply min-w-0 flex-1;
-  height: 24px;
-  padding: 0;
-  font-size: 12px;
-}
-
-/* 边框、底色、聚焦态都由外面那一框表达：里面这格输入框自己什么都不画。 */
-.workbenchShell .projectSearchField .projectSearchInput,
-.workbenchShell .projectSearchField .projectSearchInput:hover,
-.workbenchShell .projectSearchField .projectSearchInput:focus,
-.workbenchShell .projectSearchField .projectSearchInput:focus-visible {
-  border: 0;
-  border-radius: 0;
-  outline: none;
-  background: transparent;
-  box-shadow: none;
-}
-
-/* type=search 自带的清除叉：框里已经有自己的开关，不要它。 */
-.projectSearchInput::-webkit-search-cancel-button {
-  display: none;
+  padding-inline-end: 3px;
 }
 
 .projectSearchFieldToggle {

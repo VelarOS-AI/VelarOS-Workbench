@@ -49,6 +49,49 @@ body {
   color: var(--foreground);
 }
 
+.workbench-notifications[data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--workbench-surface, var(--card));
+  --normal-border: var(--workbench-border, var(--border));
+  --normal-text: var(--workbench-text, var(--foreground));
+}
+
+.workbench-notifications [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--workbench-text-muted, var(--muted-foreground));
+}
+
+.workbench-copy-error {
+  display: block;
+  max-width: 100%;
+  cursor: pointer;
+  text-align: start;
+}
+
+.workbench-copy-error > span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.workbench-notifications [data-title] .workbench-copy-error > span {
+  -webkit-line-clamp: 2;
+}
+
+.workbench-copy-error:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.workbench-notifications [data-sonner-toast][data-styled="true"] [data-close-button] {
+  border-color: var(--normal-border);
+  color: var(--normal-text);
+}
+
+.workbench-notifications [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
+  background: var(--workbench-hover, var(--muted));
+  border-color: var(--normal-border);
+}
+
 /* Keep every native Workbench scroller quiet and compact across panels and editors. */
 * {
   scrollbar-width: thin;

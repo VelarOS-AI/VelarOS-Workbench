@@ -111,6 +111,10 @@ export interface WorkbenchGitImageRequest extends WorkbenchGitRootRequest {
  */
 export interface WorkbenchGitBlameRequest extends WorkbenchGitRootRequest {
   path: string
+  commitSha?: string
+  ignoreWhitespace?: boolean
+  detectMoves?: boolean
+  detectCopies?: boolean
   content?: string
   encoding?: WorkbenchTextEncoding
   eol?: WorkbenchTextEol

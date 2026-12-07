@@ -20,13 +20,49 @@ export interface WorkbenchCodeTokenPalette {
   monospace: string
   number: string
   operator: string
+  parameter: string
   property: string
   string: string
   type: string
   variable: string
 }
 
-export function getWorkbenchCodeTokenPalette(theme: WorkbenchThemeId): WorkbenchCodeTokenPalette {
+export function getWorkbenchCodeTokenPalette(
+  theme: WorkbenchThemeId,
+  csharp = false
+): WorkbenchCodeTokenPalette {
+  const palette = getDefaultCodeTokenPalette(theme)
+  if (!csharp) return palette
+  if (isWorkbenchDarkTheme(theme))
+    return {
+      ...palette,
+      comment: '#a0a8b3',
+      decorator: '#d8c478',
+      escape: '#e5a06b',
+      function: '#ffd08a',
+      keyword: '#e5a06b',
+      number: '#86c8ef',
+      operator: '#c5cdd8',
+      parameter: '#b4c5de',
+      property: '#c6a0df',
+      string: '#a9c58c',
+      type: '#80c3d8',
+    }
+  return {
+    ...palette,
+    comment: '#68625b',
+    decorator: '#785920',
+    function: '#815300',
+    keyword: '#0033b3',
+    number: '#1750c0',
+    parameter: '#334b6b',
+    property: '#871094',
+    string: '#067d17',
+    type: '#006d85',
+  }
+}
+
+function getDefaultCodeTokenPalette(theme: WorkbenchThemeId): WorkbenchCodeTokenPalette {
   switch (theme) {
     case 'warm-paper':
       return {
@@ -42,6 +78,7 @@ export function getWorkbenchCodeTokenPalette(theme: WorkbenchThemeId): Workbench
         monospace: '#8b5e1a',
         number: '#b45309',
         operator: '#5b4635',
+        parameter: '#3d3025',
         property: '#9d174d',
         string: '#557a1f',
         type: '#0f766e',
@@ -61,6 +98,7 @@ export function getWorkbenchCodeTokenPalette(theme: WorkbenchThemeId): Workbench
         monospace: '#f78c6c',
         number: '#f78c6c',
         operator: '#89ddff',
+        parameter: '#d6deeb',
         property: '#f07178',
         string: '#addb67',
         type: '#89ddff',
@@ -80,6 +118,7 @@ export function getWorkbenchCodeTokenPalette(theme: WorkbenchThemeId): Workbench
         monospace: '#ce9178',
         number: '#2aacb8',
         operator: '#bfc7d5',
+        parameter: '#d8dee9',
         property: '#e394dc',
         string: '#6aab73',
         type: '#4ec9b0',
@@ -99,6 +138,7 @@ export function getWorkbenchCodeTokenPalette(theme: WorkbenchThemeId): Workbench
         monospace: '#a04b00',
         number: '#1750eb',
         operator: '#000000',
+        parameter: '#202124',
         property: '#a31574',
         string: '#067d17',
         type: '#007f73',
@@ -107,26 +147,30 @@ export function getWorkbenchCodeTokenPalette(theme: WorkbenchThemeId): Workbench
   }
 }
 
-const highlightSpecsByTheme = new Map<WorkbenchThemeId, readonly TagStyle[]>()
+const highlightSpecsByTheme = new Map<string, readonly TagStyle[]>()
 
 /**
  * 语法着色规则（标签 → 颜色、粗细、斜体、下划线）：编辑器按它生成 HighlightStyle，搜索结果里的代码片段也按它
  * 着色，两边颜色一致。
  */
-export function getWorkbenchCodeHighlightSpecs(theme: WorkbenchThemeId): readonly TagStyle[] {
-  const cached = highlightSpecsByTheme.get(theme)
+export function getWorkbenchCodeHighlightSpecs(
+  theme: WorkbenchThemeId,
+  csharp = false
+): readonly TagStyle[] {
+  const key = `${theme}:${csharp}`
+  const cached = highlightSpecsByTheme.get(key)
   if (cached) return cached
-  const specs = createWorkbenchHighlightSpecs(theme)
-  highlightSpecsByTheme.set(theme, specs)
+  const specs = createWorkbenchHighlightSpecs(theme, csharp)
+  highlightSpecsByTheme.set(key, specs)
   return specs
 }
 
-function createWorkbenchHighlightStyle(theme: WorkbenchThemeId): HighlightStyle {
-  return HighlightStyle.define([...getWorkbenchCodeHighlightSpecs(theme)])
+function createWorkbenchHighlightStyle(theme: WorkbenchThemeId, csharp = false): HighlightStyle {
+  return HighlightStyle.define([...getWorkbenchCodeHighlightSpecs(theme, csharp)])
 }
 
-function createWorkbenchHighlightSpecs(theme: WorkbenchThemeId): TagStyle[] {
-  const palette = getWorkbenchCodeTokenPalette(theme)
+function createWorkbenchHighlightSpecs(theme: WorkbenchThemeId, csharp: boolean): TagStyle[] {
+  const palette = getWorkbenchCodeTokenPalette(theme, csharp)
   return [
     {
       tag: [
@@ -191,6 +235,16 @@ function createWorkbenchHighlightSpecs(theme: WorkbenchThemeId): TagStyle[] {
       tag: [tags.variableName, tags.name],
       color: palette.variable,
     },
+    ...(csharp
+      ? [
+          {
+            tag: [tags.special(tags.variableName), tags.labelName],
+            color: palette.parameter,
+          },
+          { tag: tags.standard(tags.typeName), color: palette.keyword },
+          { tag: tags.function(tags.className), color: palette.function },
+        ]
+      : []),
     {
       tag: [tags.meta, tags.annotation, tags.processingInstruction, tags.macroName],
       color: palette.decorator,
@@ -239,9 +293,12 @@ const deferredSyntaxThemes: Record<WorkbenchThemeId, Extension> = {
 }
 
 /** 只把编辑器当前主题的色值传给样式表。 */
-export function getWorkbenchCodeTokenCssVariables(theme: WorkbenchThemeId): Record<string, string> {
+export function getWorkbenchCodeTokenCssVariables(
+  theme: WorkbenchThemeId,
+  csharp = false
+): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(getWorkbenchCodeTokenPalette(theme)).map(([role, color]) => [
+    Object.entries(getWorkbenchCodeTokenPalette(theme, csharp)).map(([role, color]) => [
       `--workbench-code-token-${role}`,
       color,
     ])
@@ -258,10 +315,20 @@ export function getWorkbenchCodeMirrorLintTheme(theme: WorkbenchThemeId): Extens
   ]
 }
 
+const csharpSyntaxThemes = new Map<WorkbenchThemeId, Extension>()
+
 export function getWorkbenchCodeMirrorTheme(
   theme: WorkbenchThemeId,
-  deferTyping = false
+  deferTyping = false,
+  csharp = false
 ): Extension {
+  if (csharp) {
+    const cached = csharpSyntaxThemes.get(theme)
+    if (cached) return cached
+    const extension = syntaxHighlighting(createWorkbenchHighlightStyle(theme, true))
+    csharpSyntaxThemes.set(theme, extension)
+    return extension
+  }
   if (deferTyping) return deferredSyntaxThemes[theme]
   switch (theme) {
     case 'warm-paper':

@@ -23,6 +23,7 @@ export interface WorkbenchGitBranchLogRequest {
   workspaceRoot: string
   branch: string
   compare: boolean
+  commit?: { sha: string; diffPath?: string }
 }
 
 /**

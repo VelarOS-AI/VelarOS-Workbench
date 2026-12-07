@@ -170,7 +170,7 @@ void describe('Workbench window and chat chrome details', () => {
     assert.match(readSource('src/main/index.ts'), /installWorkbenchWindowState\(settings\)/u)
   })
 
-  void test('uses native settings window controls and keeps file history inside the editor', () => {
+  void test('uses native settings and history windows', () => {
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')
     const settingsDialog = readSource(
       'src/renderer/src/components/settings/WorkbenchSettingsDialog.tsx'
@@ -196,7 +196,11 @@ void describe('Workbench window and chat chrome details', () => {
 
     // 文件历史使用独立原生窗口；内容头部不重复实现窗口关闭与拖拽区。
     assert.doesNotMatch(editorPanel, /<FileHistoryView|fileHistoryMode/u)
-    assert.match(editorPanel, /velarosWorkbenchHistoryWindow\s*\.open/u)
+    assert.match(editorPanel, /onOpenFileHistory\(selectedFile\.path, mode\)/u)
+    assert.match(
+      readSource('src/renderer/src/hooks/useWorkbenchEditorController.ts'),
+      /velarosWorkbenchHistoryWindow\s*\.open/u
+    )
     assert.match(
       readSource('src/renderer/src/app/StandaloneWorkbenchHistoryWindow.tsx'),
       /<FileHistoryView/u

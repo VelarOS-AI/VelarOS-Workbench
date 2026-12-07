@@ -405,12 +405,13 @@ export const ReadOnlyDiffCodeMirror = forwardRef<
     anchorsRef.current = paneLayout.anchors
     cursorRef.current = -1
 
+    const language = resolveWorkbenchCodeMirrorLanguage(path, '')
     const extensions: Extension[] = [
-      resolveWorkbenchCodeMirrorLanguage(path, '').extension,
+      language.extension,
       editorMetricsCompartment.of(
         createWorkbenchCodeMirrorMetricsExtension(editorMetricsRef.current)
       ),
-      getWorkbenchCodeMirrorTheme(workbenchTheme),
+      getWorkbenchCodeMirrorTheme(workbenchTheme, false, language.languageId === 'csharp'),
     ]
     const hosts = panes.length > 1 ? [secondaryHost, primaryHost] : [primaryHost]
     const views = panes.map((pane, index) =>

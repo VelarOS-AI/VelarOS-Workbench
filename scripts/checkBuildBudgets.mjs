@@ -11,7 +11,8 @@ const limits = Object.freeze({
   mainJavaScript: 6_500_000,
   rendererStartup: 2_000_000,
   // UI 1.1.22 首次测得 19.01 MB。总量包含按需加载的语法包和 Mermaid，启动另有独立上限。
-  rendererJavaScript: 19_100_000,
+  // Git blame includes the revision reader and annotation controls.
+  rendererJavaScript: 19_112_000,
   rendererStyles: 850_000,
   rendererLargestAsset: 2_300_000,
 })

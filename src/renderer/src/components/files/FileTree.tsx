@@ -209,23 +209,22 @@ export function FileTree({
   }, [expandedPaths, treeData, treeSize.measured])
 
   // 树要等测到真实尺寸才挂载（见 FileTreeSize.measured）；依赖带上 measured，挂上后补一次选中同步与滚动。
-  // 定位的祖先目录还在加载时节点还不在树里：等 treeData 带上它再选中、滚动。
+  // 祖先刚打开时，Arborist 可能要到下一帧才把目标加入可见节点。
   const scrolledRevealRevisionRef = useRef(revealRevision)
   useEffect(() => {
     const tree = treeRef.current
     if (!tree) return
 
     if (selectedPath) {
-      if (!tree.get(selectedPath)) return
-      // 选中项已经在当前选择里（含 ⌘/Shift 多选：selectedPath 是最后点的那一项）就不动它。
-      // 以前要求选择恰好只有这一项，多选刚形成就被这里收回成单选，多选删除、多选「添加到聊天」都用不上。
-      const selectionAlreadyMatches = tree.selectedIds.has(selectedPath)
-      // select 自带滚动；选中项没变时，只有新的定位请求才滚。
-      if (!selectionAlreadyMatches) tree.select(selectedPath, { focus: false })
-      else if (scrolledRevealRevisionRef.current !== revealRevision)
-        void tree.scrollTo(selectedPath)
-      scrolledRevealRevisionRef.current = revealRevision
-      return
+      const pendingReveal = scrolledRevealRevisionRef.current !== revealRevision
+      if (!pendingReveal && !tree.get(selectedPath)) return
+      return whenTreeEntryVisible(treeRef, selectedPath, (visibleTree) => {
+        // 保留包含当前项的多选。select 自带滚动；已选中的项只在收到定位请求时滚动。
+        if (!visibleTree.selectedIds.has(selectedPath))
+          visibleTree.select(selectedPath, { focus: false })
+        else if (pendingReveal) void visibleTree.scrollTo(selectedPath)
+        scrolledRevealRevisionRef.current = revealRevision
+      })
     }
 
     if (tree.selectedIds.size > 0) tree.deselectAll()
@@ -269,8 +268,7 @@ export function FileTree({
   )
 }
 
-/** 新建之后等新行出现在树里（父目录刚展开、刚读完）的最多帧数。 */
-const CREATED_TREE_ENTRY_EDIT_MAX_FRAMES = 30
+const TREE_ENTRY_VISIBILITY_MAX_FRAMES = 30
 
 interface CreateTreeEntryOptions {
   treeRef: { readonly current: Nullable<FileTreeApi> }
@@ -311,8 +309,7 @@ export async function createTreeEntry({
 
 /**
  * 新行要等父目录重新读完才进树：出现后聚焦并进入改名。改完按改后的名字选中并打开（取消改名就是原来
- * 那一项）——改了名，原来的路径就不在树里了，选它会把选择清空、打开也落空。新建的文件开成普通标签
- * （`onOpenFile`），不是单击那样的预览标签：用户接着就要往里写；目录照常展开。
+ * 那一项）——改了名，原来的路径就不在树里了，选它会把选择清空、打开也落空。新建文件会打开标签，新建目录会展开。
  */
 function editTreeEntryWhenVisible(
   treeRef: { readonly current: Nullable<FileTreeApi> },
@@ -337,17 +334,24 @@ function editTreeEntryWhenVisible(
 function whenTreeEntryVisible(
   treeRef: { readonly current: Nullable<FileTreeApi> },
   path: string,
-  run: (tree: FileTreeApi) => void,
-  remainingFrames = CREATED_TREE_ENTRY_EDIT_MAX_FRAMES
-): void {
-  const tree = treeRef.current
-  if (tree?.get(path)) {
-    run(tree)
-    return
+  run: (tree: FileTreeApi) => void
+): (() => void) | undefined {
+  let frame: number | undefined
+  function wait(remainingFrames: number): void {
+    const tree = treeRef.current
+    if (tree?.get(path)) {
+      run(tree)
+    } else if (remainingFrames > 0) {
+      frame = requestAnimationFrame(() => wait(remainingFrames - 1))
+    }
   }
 
-  if (remainingFrames <= 0) return
-  requestAnimationFrame(() => whenTreeEntryVisible(treeRef, path, run, remainingFrames - 1))
+  wait(TREE_ENTRY_VISIBILITY_MAX_FRAMES)
+  return frame === undefined
+    ? undefined
+    : () => {
+        if (frame !== undefined) cancelAnimationFrame(frame)
+      }
 }
 
 export function renameSelectedTreeEntry(tree: Nullable<FileTreeApi>): void {

@@ -42,38 +42,6 @@
   @apply min-w-0;
 }
 
-/* 差异视图工具条：旧版本→当前 标签 + 差异计数 + 上/下一处导航。 */
-.editorHistoryDiffPane {
-  @apply flex min-h-0 min-w-0 flex-1 flex-col;
-}
-
-.editorHistoryDiffToolbar {
-  @apply flex shrink-0 items-center gap-2 border-b;
-  padding: 3px 6px 3px 10px;
-  border-color: var(--workbench-border);
-  background: var(--workbench-editor-bg, var(--card));
-}
-
-/* 两端标签是共享 Text 原语，字号与配色随它的默认色阶。 */
-.editorHistoryDiffLabel {
-  @apply truncate;
-  max-width: 240px;
-}
-
-.editorHistoryDiffArrow {
-  @apply shrink-0 text-muted-foreground;
-  font-size: 11px;
-}
-
-.editorHistoryDiffSpacer {
-  @apply flex-1;
-}
-
-.editorHistoryDiffCount {
-  @apply shrink-0 whitespace-nowrap text-muted-foreground;
-  font-size: 11px;
-}
-
 /* The native history window shares the editor's tokens, controls and code viewer. */
 .fileHistoryWindow {
   min-width: 0;
@@ -101,8 +69,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  min-height: 62px;
-  padding: 10px 16px;
+  min-height: 38px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--workbench-border-soft);
   background: var(--workbench-editor-bg);
 }
@@ -116,8 +84,8 @@
 
 .fileHistoryFile {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -139,104 +107,22 @@
   min-height: 0;
 }
 
+.fileHistoryRoot[data-directory="true"] .fileHistoryBody {
+  grid-template-columns: clamp(260px, 34%, 400px) minmax(0, 1fr);
+}
+
+.fileHistoryRoot[data-directory="true"] .historyTimelineRow > :last-child {
+  width: auto;
+}
+
 .fileHistorySidebar {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--workbench-border-soft);
-  background: var(--workbench-surface-muted);
 }
 
-.fileHistoryListHeading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px 2px;
-  color: var(--workbench-text-secondary);
-  font-size: 11px;
-}
-
-.fileHistoryListHeading > span {
-  font-size: inherit;
-  color: inherit;
-}
-.fileHistoryRecordCount {
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--workbench-hover);
-  font-variant-numeric: tabular-nums;
-}
-
-.fileHistorySidebar .editorHistorySearch {
-  padding: 8px 10px;
-  border: 0;
-}
-
-.fileHistoryRoot :global(.velar-search-field) {
-  border-color: var(--workbench-border-soft);
-  border-radius: 6px;
-  background: var(--workbench-control-bg);
-  box-shadow: none;
-}
-
-.fileHistoryRoot :global(.velar-search-field:focus-within) {
-  border-color: var(--workbench-border);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--workbench-text) 6%, transparent);
-}
-
-.fileHistoryRoot :global(.velar-search-field-icon) {
-  color: var(--workbench-text-muted);
-}
-
-.fileHistoryRoot :global(.velar-segmented-control) {
-  flex-shrink: 0;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--workbench-control-bg);
-}
-.fileHistoryRoot :global(.velar-segmented-control-item) {
-  min-height: 26px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--workbench-text-secondary);
-}
-.fileHistoryRoot :global(.velar-segmented-control-active) {
-  background: var(--workbench-editor-bg);
-  color: var(--workbench-text);
-  box-shadow: 0 1px 3px color-mix(in oklab, var(--workbench-text) 9%, transparent);
-}
-
-.fileHistoryPreviewHeader {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--workbench-border-soft);
-  background: var(--workbench-editor-bg);
-}
-.fileHistorySelectedVersion {
-  flex: 1;
-  min-width: 0;
-  font-size: 11px;
-  color: var(--workbench-text-secondary);
-}
-.fileHistoryRestoreButton {
-  height: 28px;
-  gap: 6px;
-  border: 0;
-  border-radius: 5px;
-  background: var(--workbench-selection-bg);
-  color: var(--workbench-theme-color);
-  font-size: 11px;
-}
-.fileHistoryRestoreButton:hover {
-  background: var(--workbench-hover);
-}
 .fileHistoryNotice {
   margin: 0;
   padding: 7px 12px;
@@ -244,61 +130,6 @@
   background: var(--workbench-surface-muted);
   font-size: 11px;
 }
-.fileHistoryRoot .historyTimeline {
-  padding: 2px 6px 8px;
-}
-.fileHistoryRoot .historyTimelineRow {
-  padding: 5px 8px 5px 4px;
-  border-radius: 5px;
-}
-.fileHistoryRoot .historyTimelineRow:hover {
-  background: var(--workbench-hover);
-}
-.fileHistoryRoot .historyTimelineRow[data-active="true"] {
-  background: var(--workbench-selection-bg);
-}
-.fileHistoryRoot .historyTimelinePrimary {
-  color: var(--workbench-text);
-  font-size: 12px;
-  font-weight: 400;
-}
-.fileHistoryRoot .historyTimelineRow[data-active="true"] .historyTimelinePrimary {
-  color: var(--workbench-theme-color);
-  font-weight: 500;
-}
-.fileHistoryRoot .historyTimelineSecondary,
-.fileHistoryRoot .historyTimelineMeta {
-  color: var(--workbench-text-muted);
-  font-size: 11px;
-}
-.fileHistoryRoot .historyTimelineRail::before {
-  width: 1px;
-  background: var(--workbench-border);
-}
-.fileHistoryRoot .historyTimelineDot {
-  box-shadow: 0 0 0 3px var(--workbench-surface-muted);
-}
-.fileHistoryRoot .historyTimelineRow[data-active="true"] .historyTimelineDot {
-  --timeline-node-color: var(--workbench-theme-color);
-}
-.fileHistoryRoot .historyTimelineDot[data-special="true"] {
-  background: var(--workbench-surface-muted);
-}
-.fileHistoryRoot .editorHistoryDiffLabel {
-  color: var(--workbench-text-secondary);
-  font-size: 11px;
-}
-
-@media (max-width: 850px) {
-  .fileHistoryBody {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-  .fileHistoryPreviewHeader {
-    gap: 6px;
-    padding-inline: 8px;
-  }
-}
-
 .editorHistoryCodeViewer {
   @apply min-h-0 flex-1 overflow-hidden;
   background: var(--workbench-editor-bg, var(--card));
@@ -480,10 +311,8 @@
   cursor: default;
 }
 
-/* ── 左侧时间线组件 ── */
 .historyTimeline {
-  @apply m-0 flex list-none flex-col p-0;
-  padding-block: 4px;
+  @apply m-0 list-none p-0;
 }
 
 .historyTimelineItem {
@@ -491,116 +320,50 @@
 }
 
 .historyTimelineRow {
-  @apply flex w-full min-w-0 cursor-pointer items-stretch gap-2 border-0 bg-transparent text-left;
-  padding: 2px 10px 2px 4px;
+  @apply w-full border-0 bg-transparent text-left;
+  padding-left: 0;
 }
 
-.historyTimelineRow:hover,
-.historyTimelineRow[data-active="true"] {
-  background: var(--workbench-selection-bg);
+.historyTimelineRow:focus-visible {
+  outline: 1px solid var(--workbench-theme-color);
+  outline-offset: -1px;
 }
 
 .historyTimelineRail {
-  @apply relative flex flex-none justify-center;
-  width: 18px;
+  @apply relative grid h-full w-6 shrink-0 place-items-center;
 }
 
-/* 连接线取当前节点颜色的淡化版，形成按时间段渐变的 git-graph 轨道。 */
 .historyTimelineRail::before {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  transform: translateX(-50%);
-  background: color-mix(
-    in oklab,
-    var(--timeline-node-color, var(--workbench-border)) 45%,
-    transparent
-  );
+  inset: 0 auto;
+  width: 1.6px;
+  background: var(--git-graph-lane-0);
 }
 
 .historyTimelineItem:first-child .historyTimelineRail::before {
-  top: 10px;
+  top: 50%;
 }
 
 .historyTimelineItem:last-child .historyTimelineRail::before {
-  bottom: calc(100% - 10px);
+  bottom: 50%;
 }
 
 .historyTimelineDot {
-  position: relative;
   z-index: 1;
-  align-self: flex-start;
-  margin-top: 6px;
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: var(--timeline-node-color, var(--status-violet));
-  box-shadow: 0 0 0 3px var(--workbench-editor-bg, var(--card));
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--git-graph-lane-0);
 }
 
-.historyTimelineRow[data-active="true"] .historyTimelineDot {
-  box-shadow:
-    0 0 0 3px var(--workbench-editor-bg, var(--card)),
-    0 0 0 6px color-mix(in oklab, var(--timeline-node-color, var(--status-violet)) 26%, transparent);
+.historyTimelineDot[data-head="true"] {
+  border: 2px solid var(--git-graph-lane-0);
+  background: var(--workbench-surface);
 }
 
-/* 定点特殊节点（当前/HEAD）：靶心——外圈描边 + 中心实点。 */
-.historyTimelineDot[data-special="true"] {
-  margin-top: 5px;
-  width: 12px;
-  height: 12px;
-  background: var(--workbench-editor-bg, var(--card));
-  border: 2px solid var(--timeline-node-color, var(--status-violet));
-}
-
-.historyTimelineDot[data-special="true"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--timeline-node-color, var(--status-violet));
-}
-
-.historyTimelineBody {
-  @apply flex min-w-0 flex-col gap-0.5;
-  padding-block: 4px;
-}
-
-.historyTimelinePrimaryRow {
-  @apply flex min-w-0 items-center gap-1.5;
-}
-
-.historyTimelinePrimary {
-  @apply truncate font-medium;
-  font-size: 12px;
-}
-
-.historyTimelineBadge {
-  @apply flex-none truncate;
-  max-width: 140px;
-  padding: 1px 5px;
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--status-green);
-  background: color-mix(in oklab, var(--status-green) 12%, transparent);
-}
-
-.historyTimelineMetaRow {
-  @apply flex min-w-0 items-center gap-2;
-}
-
-/* 次要信息与时间是共享 Text 原语，字号与配色随它的默认色阶。 */
-.historyTimelineSecondary,
-.historyTimelineMeta {
-  @apply truncate;
-}
-
-.historyTimelineMeta {
-  @apply flex-none;
+@media (max-width: 850px) {
+  .fileHistoryBody {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
 }

@@ -83,6 +83,7 @@ const WorkbenchCSharpLanguage = csharpLanguage.configure({
   props: [
     styleTags({
       'Attribute/TypeName Attribute/ScopedTypeName!': tags.annotation,
+      'Parameter/Definition': tags.special(tags.variableName),
       'FieldDeclaration/VariableDeclarator/Definition EventFieldDeclaration/VariableDeclarator/Definition RecordDeclaration/ParameterList/Parameter/Definition':
         tags.definition(tags.propertyName),
     }),

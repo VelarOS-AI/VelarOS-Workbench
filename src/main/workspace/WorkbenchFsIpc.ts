@@ -330,6 +330,35 @@ export function registerWorkbenchFsIpc(
     })
   )
 
+  ipcMain.handle(WorkbenchFsChannels.listDirectoryLocalHistory, (event, request: unknown) =>
+    callWithEnvelope(async () => {
+      const parsed = parseListLocalHistoryRequest(request)
+      if (!parsed) return invalidRequest()
+      windowManager.assertProjectForWebContents(event.sender, parsed.projectRoot)
+      return parts.files.listDirectoryLocalHistory(parsed)
+    })
+  )
+
+  ipcMain.handle(WorkbenchFsChannels.captureLocalHistoryDraft, (event, request: unknown) =>
+    callWithEnvelope(async () => {
+      if (!hasStringFields(request, ['projectRoot', 'path', 'content'])) return invalidRequest()
+      const parsed = parseListLocalHistoryRequest(request)
+      if (!parsed) return invalidRequest()
+      const format = parseTextFormat(request)
+      if (!format) return invalidRequest()
+      windowManager.assertProjectForWebContents(event.sender, parsed.projectRoot)
+      await parts.files.captureLocalHistoryDraft({
+        ...parsed,
+        content: request['content'] as string,
+        ...optionalBoolean(request, 'checkpoint'),
+        format:
+          format.encoding && format.eol
+            ? { encoding: format.encoding, eol: format.eol }
+            : undefined,
+      })
+    })
+  )
+
   ipcMain.handle(WorkbenchFsChannels.searchEntries, (event, request: unknown) =>
     callWithEnvelope(() => {
       const parsed = parseSearchEntriesRequest(request)
@@ -603,6 +632,8 @@ function parseRestoreMissingFileRequest(
     projectRoot: input['projectRoot'] as string,
     path: input['path'] as string,
     content: input['content'] as string,
+    ...optionalBoolean(input, 'createParents'),
+    ...optionalString(input, 'localHistorySnapshotId'),
     ...textFormat,
   }
 }

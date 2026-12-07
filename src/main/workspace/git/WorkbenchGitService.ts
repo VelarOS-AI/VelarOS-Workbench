@@ -478,8 +478,13 @@ export class WorkbenchGitService {
     const rootPath = await this.resolveRoot(workspaceRoot)
     const path = this.normalizePathspec(rootPath, options.path)
     const args = ['blame', '--incremental']
+    if (options.ignoreWhitespace) args.push('-w')
+    if (options.detectMoves) args.push('-M')
+    if (options.detectCopies) args.push('-C')
     let input: Uint8Array | undefined
-    if (options.content !== undefined) {
+    if (options.commitSha) {
+      args.push(this.assertRevision(options.commitSha))
+    } else if (options.content !== undefined) {
       input = this.encodeBlameContents(options.content, {
         encoding: options.encoding ?? DefaultWorkbenchTextFormat.encoding,
         eol: options.eol ?? DefaultWorkbenchTextFormat.eol,
@@ -494,7 +499,8 @@ export class WorkbenchGitService {
         return { rootPath, commits: [], lines: [] }
       this.throwGitFailure(args, result)
     }
-    return { rootPath, ...parseWorkbenchGitBlame(result.stdout) }
+    const { prefix } = await this.openRepository(rootPath)
+    return { rootPath, ...parseWorkbenchGitBlame(result.stdout, prefix) }
   }
 
   /** 正文里有这种编码写不出的字符（保存时也会被拦下）时按 UTF-8 给 git：那些行本来也算没提交的改动。 */

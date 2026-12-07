@@ -73,6 +73,42 @@ void describe('Git blame for the editor', () => {
     })
   })
 
+  void test('parses revision paths across renames within a nested workspace', () => {
+    const sha = 'a'.repeat(40)
+    const parent = 'b'.repeat(40)
+    const blame = parseWorkbenchGitBlame(
+      [
+        `${sha} 20 3 2`,
+        'author Alice',
+        'author-time 1700000000',
+        'summary rename',
+        `previous ${parent} project/old name.ts`,
+        'filename project/new name.ts',
+        `${sha} 8 1 1`,
+        'filename project/new name.ts',
+        `${'c'.repeat(40)} 1 2 1`,
+        'filename sibling/outside.ts',
+      ].join('\n'),
+      'project/'
+    )
+    assert.deepEqual(blame.origins, [
+      {
+        line: 3,
+        sourceLine: 20,
+        count: 2,
+        path: 'new name.ts',
+        previous: { sha: parent, path: 'old name.ts' },
+      },
+      {
+        line: 1,
+        sourceLine: 8,
+        count: 1,
+        path: 'new name.ts',
+        previous: { sha: parent, path: 'old name.ts' },
+      },
+    ])
+  })
+
   void test('attributes each line to its commit, and unsaved editor text to no commit', async () => {
     await withRepository(async (root) => {
       const service = createGitService()

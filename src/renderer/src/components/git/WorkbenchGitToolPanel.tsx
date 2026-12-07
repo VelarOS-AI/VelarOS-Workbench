@@ -159,7 +159,9 @@ export function WorkbenchGitToolPanel({
     )
   const [lastLogRequest, setLastLogRequest] = useState(branchLogRequest)
   const [logSearch, setLogSearch] = useState('')
-  const [selectedCommitSha, setSelectedCommitSha] = useState<Nullable<string>>(null)
+  const [selectedCommitSha, setSelectedCommitSha] = useState<Nullable<string>>(
+    branchLogRequest?.commit?.sha ?? null
+  )
   /** 选中的贮藏：选着它时右侧看的是它，不是日志里选中的提交。 */
   const [selectedStashSha, setSelectedStashSha] = useState<Nullable<string>>(null)
   const [pendingStashAction, setPendingStashAction] =
@@ -173,7 +175,8 @@ export function WorkbenchGitToolPanel({
   const isSelectionAvailable = selectedBranch === '' || !!selectedRef
   const logBranch = (isSelectionAvailable ? selectedBranch : currentBranch) ?? ''
   const comparing = !!selectedRef && !!logSelection?.compare
-  const logRevision = selectedRef?.ref ?? logBranch
+  const requestedCommit = logSelection?.workspaceRoot === workspaceRoot ? logSelection.commit : null
+  const logRevision = requestedCommit?.sha ?? selectedRef?.ref ?? logBranch
   const log = useWorkbenchGitLog({
     workspaceRoot,
     branch: comparing ? `HEAD..${logRevision}` : logRevision,
@@ -186,7 +189,7 @@ export function WorkbenchGitToolPanel({
   if (branchLogRequest !== lastLogRequest) {
     setLastLogRequest(branchLogRequest)
     setLogSelection(branchLogRequest)
-    setSelectedCommitSha(null)
+    setSelectedCommitSha(branchLogRequest?.commit?.sha ?? null)
     setSelectedStashSha(null)
     setLogSearch('')
   }
@@ -235,12 +238,13 @@ export function WorkbenchGitToolPanel({
 
   // 选中的提交还在日志里就留着（日志原地刷新、往后翻页都不动它），不在了选最新的那个。
   useEffect(() => {
+    if (log.isLoading) return
     setSelectedCommitSha((current) =>
       current && commits.some((commit) => commit.sha === current)
         ? current
         : (commits[0]?.sha ?? null)
     )
-  }, [commits])
+  }, [commits, log.isLoading])
 
   /**
    * 应用、弹出会改写工作区里的文件（编辑器里有没保存的内容时先提醒保存）；删除之后里面的改动取不回来，
@@ -606,6 +610,9 @@ export function WorkbenchGitToolPanel({
             <WorkbenchGitDetailsPane
               workspaceRoot={workspaceRoot}
               target={detailsTarget}
+              revealPath={
+                requestedCommit?.sha === selectedCommitSha ? requestedCommit?.diffPath : undefined
+              }
               actions={
                 selectedStash && (
                   <div className={styles.gitDetailActions}>

@@ -2,48 +2,45 @@ import { useEffect, useRef, useState } from 'react'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 
-export interface WorkbenchHistoryRecordContent {
-  content: Nullable<string>
+export interface WorkbenchHistoryRecordContent<T> {
+  content: Nullable<T>
   isLoading: boolean
   error: Nullable<string>
 }
 
 /** 读取当前选中历史记录（本地快照 / git 提交）的文件内容。 */
-export function useWorkbenchHistoryRecordContent({
+export function useWorkbenchHistoryRecordContent<T>({
   loadContent,
   selectedId,
 }: {
-  loadContent: (id: string) => Promise<string>
+  loadContent: (id: string) => Promise<T>
   selectedId: Nullable<string>
-}): WorkbenchHistoryRecordContent {
-  const [content, setContent] = useState<Nullable<string>>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<Nullable<string>>(null)
+}): WorkbenchHistoryRecordContent<T> {
+  const [loaded, setLoaded] = useState<{
+    id: string
+    source: typeof loadContent
+    content: Nullable<T>
+    error: Nullable<string>
+  } | null>(null)
   const generationRef = useRef(0)
 
   useEffect(() => {
     const generation = ++generationRef.current
-    if (!selectedId) {
-      setContent(null)
-      setError(null)
-      setIsLoading(false)
-      return
-    }
-
-    setIsLoading(true)
-    setError(null)
+    if (!selectedId) return
 
     void (async () => {
       try {
         const next = await loadContent(selectedId)
         if (generation !== generationRef.current) return
-        setContent(next)
+        setLoaded({ id: selectedId, source: loadContent, content: next, error: null })
       } catch (loadError) {
         if (generation !== generationRef.current) return
-        setContent(null)
-        setError(AppError.getMessage(loadError))
-      } finally {
-        if (generation === generationRef.current) setIsLoading(false)
+        setLoaded({
+          id: selectedId,
+          source: loadContent,
+          content: null,
+          error: AppError.getMessage(loadError),
+        })
       }
     })()
 
@@ -52,5 +49,8 @@ export function useWorkbenchHistoryRecordContent({
     }
   }, [loadContent, selectedId])
 
-  return { content, isLoading, error }
+  if (loaded && loaded.id === selectedId && loaded.source === loadContent) {
+    return { content: loaded.content, error: loaded.error, isLoading: false }
+  }
+  return { content: null, error: null, isLoading: !!selectedId }
 }

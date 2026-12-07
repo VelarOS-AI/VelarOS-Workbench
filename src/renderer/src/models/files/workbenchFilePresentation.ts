@@ -9,6 +9,7 @@ import {
 
 export type WorkbenchBuiltinFilePresentationVariant =
   | FilePresentationKind
+  | 'build'
   | 'config'
   | 'css'
   | 'gitignore'
@@ -18,8 +19,10 @@ export type WorkbenchBuiltinFilePresentationVariant =
   | 'less'
   | 'lock'
   | 'patch'
+  | 'project'
   | 'sass'
   | 'scss'
+  | 'solution'
   | 'tsx'
   | 'typescript'
   | 'velarscript'
@@ -66,9 +69,26 @@ const FileIconContributions = new Map<string, WorkbenchFileIconContribution>()
 const LockFileNames = new Set([
   'bun.lock',
   'bun.lockb',
+  'cargo.lock',
   'package-lock.json',
+  'pipfile.lock',
   'pnpm-lock.yaml',
+  'poetry.lock',
+  'pubspec.lock',
+  'uv.lock',
   'yarn.lock',
+])
+
+const ProjectFileExtensions = new Set(['csproj', 'fsproj', 'vbproj', 'vcxproj', 'shproj'])
+const SolutionFileExtensions = new Set(['sln', 'slnf', 'slnx'])
+const BuildFileExtensions = new Set(['gradle', 'proj', 'props', 'targets', 'cmake'])
+const BuildFileNames = new Set([
+  'cmakelists.txt',
+  'gnumakefile',
+  'makefile',
+  'gradle.properties',
+  'gradle-wrapper.properties',
+  'pom.xml',
 ])
 
 const ConfigFileNames = new Set([
@@ -97,6 +117,21 @@ function resolveBuiltinFilePresentation(
 
   if (name === '.gitignore') return { variant: 'gitignore' }
   if (LockFileNames.has(name)) return { variant: 'lock' }
+  if (ProjectFileExtensions.has(extension)) {
+    return {
+      variant: 'project',
+      color: extension === 'csproj' ? 'var(--workbench-file-csharp)' : undefined,
+    }
+  }
+  if (SolutionFileExtensions.has(extension)) return { variant: 'solution' }
+  if (
+    BuildFileExtensions.has(extension) ||
+    BuildFileNames.has(name) ||
+    name.endsWith('.gradle.kts') ||
+    name.endsWith('.vcxproj.filters')
+  )
+    return { variant: 'build' }
+  if (name === 'go.mod' || name === 'go.work' || name === 'pipfile') return { variant: 'project' }
   if (extension === 'yaml' || extension === 'yml') return { variant: 'yaml' }
   if (
     ConfigFileNames.has(name) ||

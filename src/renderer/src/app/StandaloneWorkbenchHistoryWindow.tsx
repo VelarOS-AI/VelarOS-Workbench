@@ -53,10 +53,14 @@ function HistorySurface(): ReactElement {
     }
   }, [bridge])
   useEffect(() => {
-    document.title = state
-      ? t('workbench.fileHistoryTitle', { file: state.path.split('/').at(-1) ?? state.path })
-      : t('workbench.editorContextLocalHistory')
-  }, [state?.path, t])
+    const label = t(
+      state?.mode === 'git'
+        ? 'workbench.editorContextGitHistory'
+        : 'workbench.editorContextLocalHistory'
+    )
+    const file = state?.path.split('/').at(-1)
+    document.title = file ? `${label} · ${file}` : label
+  }, [state?.mode, state?.path, t])
   const failureMessages = {
     stale: t('workbench.fileHistoryRestoreStale'),
     closed: t('workbench.fileHistoryRestoreClosed'),
@@ -73,7 +77,8 @@ function HistorySurface(): ReactElement {
           key={state.id}
           projectRoot={state.projectRoot}
           path={state.path}
-          initialMode={state.mode}
+          mode={state.mode}
+          directory={state.directory}
           currentContent={state.currentContent}
           workbenchTheme={preferences.preferences.theme}
           restoreDisabledReason={
@@ -83,9 +88,15 @@ function HistorySurface(): ReactElement {
                 ? failureMessages['read-only']
                 : undefined
           }
-          onRestore={async (content) => {
+          onRestore={async (content, recordId, target) => {
             const result = await bridge
-              .restore({ id: state.id, content, expectedContent: state.currentContent })
+              .restore({
+                id: state.id,
+                content,
+                expectedContent: target?.expectedContent ?? state.currentContent,
+                snapshotId: state.missing || target ? recordId : undefined,
+                target: target ? { path: target.path, missing: target.missing } : undefined,
+              })
               .catch(() => ({ ok: false as const, reason: 'unavailable' as const }))
             if (!result.ok) throw new Error(failureMessages[result.reason])
             await bridge.close()

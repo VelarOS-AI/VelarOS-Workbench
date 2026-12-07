@@ -116,7 +116,7 @@
 }
 
 .commitGroupCheckbox[data-checked="true"] {
-  border-color: color-mix(in oklab, var(--workbench-theme-color) 46%, transparent);
+  border-color: transparent;
   background: var(--workbench-active-soft);
 }
 
@@ -185,11 +185,11 @@
 }
 
 .commitFileRow[data-git-tone="added"] .commitFileName {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .commitFileRow[data-git-tone="added"] .commitFileStatus {
-  color: var(--status-green);
+  color: var(--workbench-git-added-fg);
 }
 
 .commitFileRow[data-git-tone="modified"] .commitFileName {
@@ -283,7 +283,7 @@
 }
 
 .commitFileCheckbox[data-checked="true"] {
-  border-color: color-mix(in oklab, var(--workbench-theme-color) 46%, transparent);
+  border-color: transparent;
   background: var(--workbench-active-soft);
 }
 

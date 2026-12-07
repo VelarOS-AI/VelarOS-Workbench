@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import type {
+  WorkbenchHistoryRestoreRequest,
   WorkbenchHistoryRestoreResult,
   WorkbenchHistoryWindowState,
 } from '@shared/workbenchHistoryWindow'
@@ -19,6 +20,7 @@ export function useWorkbenchHistoryWindowOwner(options: {
   openTabs: readonly WorkbenchOpenEditorTab[]
   editModes: ReadonlyMap<string, WorkbenchEditorEditMode>
   getOpenTab: (path: string) => WorkbenchOpenEditorTab | undefined
+  openFile: (path: string) => Promise<string | null>
   restore: (content: string, path: string) => void
 }): void {
   const bridge = window.velarosWorkbenchHistoryWindow
@@ -29,20 +31,43 @@ export function useWorkbenchHistoryWindowOwner(options: {
     if (!bridge) return undefined
     const removeOpened = bridge.onOpened(setBinding)
     const removeRestore = bridge.onRestoreRequested((request) => {
-      const current = latest.current
-      const tab = current.getOpenTab(request.path)
-      let result: WorkbenchHistoryRestoreResult
-      if (current.projectRoot !== request.projectRoot) result = { ok: false, reason: 'unavailable' }
-      else if (!tab) result = { ok: false, reason: 'closed' }
-      else if (!isWorkbenchFileEditable(tab.file, current.editModes.get(tab.path)))
-        result = { ok: false, reason: 'read-only' }
-      else if (tab.content !== request.expectedContent) result = { ok: false, reason: 'stale' }
-      else {
-        current.restore(normalizeWorkbenchTextEol(request.content), request.path)
-        result = { ok: true }
-      }
-      void bridge.resolveRestore({ requestId: request.requestId, result }).catch(console.warn)
+      void applyRestore(request)
+        .catch(() => ({ ok: false as const, reason: 'unavailable' as const }))
+        .then((result) => bridge.resolveRestore({ requestId: request.requestId, result }))
+        .catch(console.warn)
     })
+
+    async function applyRestore(
+      request: WorkbenchHistoryRestoreRequest
+    ): Promise<WorkbenchHistoryRestoreResult> {
+      if (latest.current.projectRoot !== request.projectRoot)
+        return { ok: false, reason: 'unavailable' }
+
+      if (request.missing) {
+        const restored = await window.velarosWorkbenchFs.restoreMissingFile({
+          projectRoot: request.projectRoot,
+          path: request.path,
+          content: request.content,
+          createParents: true,
+          localHistorySnapshotId: request.snapshotId,
+        })
+        return restored.ok ? { ok: true } : { ok: false, reason: 'unavailable' }
+      }
+
+      if (request.directory && !latest.current.getOpenTab(request.path))
+        await latest.current.openFile(request.path)
+
+      const current = latest.current
+      if (current.projectRoot !== request.projectRoot) return { ok: false, reason: 'unavailable' }
+      const tab = current.getOpenTab(request.path)
+      if (!tab) return { ok: false, reason: 'closed' }
+      if (!isWorkbenchFileEditable(tab.file, current.editModes.get(tab.path)))
+        return { ok: false, reason: 'read-only' }
+      if (tab.content !== request.expectedContent) return { ok: false, reason: 'stale' }
+
+      current.restore(normalizeWorkbenchTextEol(request.content), request.path)
+      return { ok: true }
+    }
     return () => {
       removeOpened()
       removeRestore()
@@ -57,6 +82,7 @@ export function useWorkbenchHistoryWindowOwner(options: {
       return undefined
     }
     const tab = options.openTabs.find((item) => item.path === binding.path)
+    if (binding.missing || binding.directory) return undefined
     const synchronize = (): void => {
       void bridge
         .synchronize({

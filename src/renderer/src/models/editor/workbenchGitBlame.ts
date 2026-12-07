@@ -14,12 +14,50 @@ import {
   StateField,
   type Text,
 } from '@codemirror/state'
-import { gutter, GutterMarker } from '@codemirror/view'
+import { EditorView, gutter, GutterMarker } from '@codemirror/view'
 
 import type { WorkbenchGitBlame, WorkbenchGitBlameCommit } from '@shared/workbenchGitBlame'
 
 /** 换上一份追溯结果；null 是收起。 */
 export const setWorkbenchGitBlame = StateEffect.define<Nullable<WorkbenchGitBlame>>()
+
+export interface WorkbenchBlameRevision {
+  sha: string
+  path: string
+  line?: number
+}
+
+export interface WorkbenchBlameAnnotation {
+  commit: WorkbenchGitBlameCommit
+  source?: WorkbenchBlameRevision
+  previous?: WorkbenchBlameRevision
+}
+
+export interface WorkbenchBlameDisplay {
+  author: boolean
+  date: boolean
+  revision: boolean
+  colors: 'age' | 'author' | 'none'
+}
+
+export const DefaultWorkbenchBlameDisplay: WorkbenchBlameDisplay = {
+  author: true,
+  date: true,
+  revision: false,
+  colors: 'age',
+}
+
+export interface WorkbenchBlameInteraction {
+  x: number
+  y: number
+  annotation: Nullable<WorkbenchBlameAnnotation>
+}
+
+export interface WorkbenchBlameHandlers {
+  onContextMenu: (interaction: WorkbenchBlameInteraction) => void
+  onHover: (interaction: Nullable<WorkbenchBlameInteraction>) => void
+  onSelect: (annotation: WorkbenchBlameAnnotation) => void
+}
 
 class BlameLine extends RangeValue {
   // 跟着行首后面的那个字符走：在行首前插入整行时标记随这一行下移，这一行被删掉时标记也没了。
@@ -28,7 +66,11 @@ class BlameLine extends RangeValue {
   override endSide = 1
   override mapMode = MapMode.TrackAfter
 
-  constructor(readonly commit: number) {
+  constructor(
+    readonly commit: number,
+    readonly source?: Omit<WorkbenchBlameRevision, 'sha'>,
+    readonly previous?: WorkbenchBlameRevision
+  ) {
     super()
   }
 
@@ -39,15 +81,28 @@ class BlameLine extends RangeValue {
 
 interface WorkbenchGitBlameState {
   commits: readonly WorkbenchGitBlameCommit[]
+  ages: ReadonlyMap<string, number>
   lines: RangeSet<BlameLine>
 }
 
-function buildBlameLines(doc: Text, lines: readonly number[]): RangeSet<BlameLine> {
+function buildBlameLines(doc: Text, { lines, origins }: WorkbenchGitBlame): RangeSet<BlameLine> {
   const ranges = []
+  const blocks = origins?.toSorted((left, right) => left.line - right.line) ?? []
+  let blockIndex = 0
   for (let number = 1; number <= Math.min(doc.lines, lines.length); number += 1) {
-    const commit = lines[number - 1]
-    if (commit !== undefined && commit >= 0)
-      ranges.push(new BlameLine(commit).range(doc.line(number).from))
+    const index = lines[number - 1]
+    if (index === undefined || index < 0) continue
+    while (blocks[blockIndex] && number >= blocks[blockIndex]!.line + blocks[blockIndex]!.count)
+      blockIndex += 1
+    const block = blocks[blockIndex]
+    const origin = block && number >= block.line ? block : undefined
+    ranges.push(
+      new BlameLine(
+        index,
+        origin ? { path: origin.path, line: origin.sourceLine + number - origin.line } : undefined,
+        origin?.previous
+      ).range(doc.line(number).from)
+    )
   }
   return RangeSet.of(ranges)
 }
@@ -57,12 +112,16 @@ export const workbenchGitBlameField = StateField.define<Nullable<WorkbenchGitBla
   update(value, transaction) {
     for (const effect of transaction.effects) {
       if (!effect.is(setWorkbenchGitBlame)) continue
-      return effect.value
-        ? {
-            commits: effect.value.commits,
-            lines: buildBlameLines(transaction.state.doc, effect.value.lines),
-          }
-        : null
+      if (!effect.value) return null
+      const { commits } = effect.value
+      const ranked = commits.toSorted((left, right) => right.authorTime - left.authorTime)
+      return {
+        commits,
+        ages: new Map(
+          ranked.map((commit, index) => [commit.sha, Math.floor((index * 6) / ranked.length)])
+        ),
+        lines: buildBlameLines(transaction.state.doc, effect.value),
+      }
     }
     if (!value || !transaction.docChanged) return value
 
@@ -81,7 +140,7 @@ export const workbenchGitBlameField = StateField.define<Nullable<WorkbenchGitBla
       const to = wholeLines ? toB - 1 : doc.lineAt(toB).to
       lines = lines.update({ filterFrom: from, filterTo: to, filter: () => false })
     })
-    return { commits: value.commits, lines }
+    return { ...value, lines }
   },
 })
 
@@ -92,84 +151,172 @@ export function workbenchGitBlameAtLine(
 ): Nullable<WorkbenchGitBlameCommit> {
   const blame = state.field(workbenchGitBlameField, false)
   if (!blame || lineNumber < 1 || lineNumber > state.doc.lines) return null
-  const index = commitIndexAt(blame, state.doc.line(lineNumber).from)
-  return index === null ? null : (blame.commits[index] ?? null)
+  return annotationAt(blame, state.doc.line(lineNumber).from)?.commit ?? null
 }
 
-function commitIndexAt(blame: WorkbenchGitBlameState, lineStart: number): Nullable<number> {
-  let found: Nullable<number> = null
+function blameLineAt(blame: WorkbenchGitBlameState, lineStart: number): Nullable<BlameLine> {
+  let found: Nullable<BlameLine> = null
   blame.lines.between(lineStart, lineStart, (_from, _to, value) => {
-    found = value.commit
+    found = value
     return false
   })
   return found
 }
 
+function annotationAt(
+  blame: Nullable<WorkbenchGitBlameState> | undefined,
+  lineStart: number
+): Nullable<WorkbenchBlameAnnotation> {
+  const line = blame ? blameLineAt(blame, lineStart) : null
+  const commit = line ? blame?.commits[line.commit] : null
+  if (!line || !commit) return null
+  return {
+    commit,
+    source: line.source ? { ...line.source, sha: commit.sha } : undefined,
+    previous: line.previous,
+  }
+}
+
 class BlameMarker extends GutterMarker {
   constructor(
-    private readonly label: string,
-    private readonly title: string
+    private readonly date: string,
+    private readonly author: string,
+    private readonly revision: string,
+    private readonly tone: string
   ) {
     super()
   }
 
   public override eq(other: GutterMarker): boolean {
-    return other instanceof BlameMarker && other.label === this.label && other.title === this.title
+    return (
+      other instanceof BlameMarker &&
+      other.date === this.date &&
+      other.author === this.author &&
+      other.revision === this.revision &&
+      other.tone === this.tone
+    )
   }
 
-  public override toDOM(): HTMLElement {
-    const element = document.createElement('div')
+  public override toDOM(view: EditorView): HTMLElement {
+    const element = view.dom.ownerDocument.createElement('div')
     element.className = 'cm-workbenchBlameLine'
-    element.textContent = this.label
-    element.title = this.title
+    element.dataset.tone = this.tone
+    for (const [kind, text] of [
+      ['date', this.date],
+      ['author', this.author],
+      ['revision', this.revision],
+    ]) {
+      if (!text) continue
+      const label = view.dom.ownerDocument.createElement('span')
+      label.dataset.blameField = kind
+      label.textContent = text
+      element.append(label)
+    }
     return element
   }
 }
 
-const MaxAuthorLength = 14
-
 /**
- * 追溯栏。`locale` 决定日期怎么写。同一个提交连着的几行只在第一行写「日期 作者」，其余行留空（悬停仍能看到）。
+ * 相邻的同一提交合用一段颜色，首行显示元数据。交互从当前行读取，编辑后仍指向历史中的原始位置。
  */
-export function workbenchGitBlameGutter(locale: string): Extension {
+export function workbenchGitBlameGutter(
+  locale: string,
+  display: WorkbenchBlameDisplay,
+  handlers: WorkbenchBlameHandlers
+): Extension {
   const dateFormat = new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
+    year: '2-digit',
     month: '2-digit',
     day: '2-digit',
   })
-  const dateTimeFormat = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
-  const describe = (commit: WorkbenchGitBlameCommit, first: boolean): BlameMarker => {
-    const when = new Date(commit.authorTime * 1000)
-    const author =
-      commit.author.length > MaxAuthorLength
-        ? `${commit.author.slice(0, MaxAuthorLength - 1)}…`
-        : commit.author
+  const describe = (commit: WorkbenchGitBlameCommit, age: number, first: boolean): BlameMarker => {
+    const authorColor =
+      display.colors === 'author'
+        ? [...commit.author].reduce((color, char) => (color * 31 + char.charCodeAt(0)) % 6, 0)
+        : age
     return new BlameMarker(
-      first ? `${dateFormat.format(when)} ${author}` : '',
-      `${commit.summary}\n${commit.author} · ${dateTimeFormat.format(when)}\n${commit.sha.slice(0, 8)}`
+      first && display.date ? dateFormat.format(commit.authorTime * 1000) : '',
+      first && display.author ? commit.author : '',
+      first && display.revision ? commit.sha.slice(0, 8) : '',
+      display.colors === 'none' ? 'none' : String(authorColor)
     )
   }
+  let hoveredFrom: Nullable<number> = null
+  const width =
+    12 + (display.date ? 56 : 0) + (display.author ? 64 : 0) + (display.revision ? 62 : 0)
 
   return [
     workbenchGitBlameField,
     gutter({
       class: 'cm-workbenchBlameGutter',
+      initialSpacer() {
+        return new (class extends GutterMarker {
+          override toDOM(view: EditorView) {
+            const spacer = view.dom.ownerDocument.createElement('div')
+            spacer.style.width = `${width}px`
+            return spacer
+          }
+        })()
+      },
       lineMarker(view, line) {
         const blame = view.state.field(workbenchGitBlameField, false)
         if (!blame) return null
-        const index = commitIndexAt(blame, line.from)
-        const commit = index === null ? undefined : blame.commits[index]
-        if (index === null || !commit) return null
+        const annotation = annotationAt(blame, line.from)
+        if (!annotation) return null
         const previous =
-          line.from > 0 ? commitIndexAt(blame, view.state.doc.lineAt(line.from - 1).from) : null
-        return describe(commit, previous !== index)
+          line.from > 0 ? annotationAt(blame, view.state.doc.lineAt(line.from - 1).from) : null
+        const { commit } = annotation
+        return describe(
+          commit,
+          blame.ages.get(commit.sha) ?? 0,
+          previous?.commit.sha !== commit.sha
+        )
       },
       lineMarkerChange: (update) =>
         update.startState.field(workbenchGitBlameField, false) !==
         update.state.field(workbenchGitBlameField, false),
+      domEventHandlers: {
+        mousemove(view, line, event) {
+          if (hoveredFrom === line.from || !(event instanceof MouseEvent)) return false
+          hoveredFrom = line.from
+          const annotation = annotationAt(
+            view.state.field(workbenchGitBlameField, false),
+            line.from
+          )
+          handlers.onHover(
+            annotation ? { annotation, x: event.clientX + 12, y: event.clientY + 16 } : null
+          )
+          return false
+        },
+        mouseout(_view, _line, event) {
+          if (
+            event instanceof MouseEvent &&
+            event.relatedTarget instanceof Element &&
+            event.relatedTarget.closest('.cm-workbenchBlameGutter')
+          )
+            return false
+          hoveredFrom = null
+          handlers.onHover(null)
+          return false
+        },
+        click(view, line) {
+          const annotation = annotationAt(
+            view.state.field(workbenchGitBlameField, false),
+            line.from
+          )
+          if (annotation) handlers.onSelect(annotation)
+          return !!annotation
+        },
+        contextmenu(view, line, event) {
+          if (!(event instanceof MouseEvent)) return false
+          handlers.onContextMenu({
+            x: event.clientX,
+            y: event.clientY,
+            annotation: annotationAt(view.state.field(workbenchGitBlameField, false), line.from),
+          })
+          return true
+        },
+      },
     }),
   ]
 }

@@ -5,24 +5,34 @@
  * 项目根+文件相对路径哈希得到；index 里 entries 按新→旧排列，超过上限自动裁剪。
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { isFiniteNumber, isObject, isString, Log } from '@velaros-ai/velaros/core'
+import { isFiniteNumber, isPlainObject, isString, Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
+import { writeJsonFileAtomicallySync } from '@velaros-ai/velaros/core/utils/FilePersistence'
 
 import {
+  type WorkbenchDirectoryHistoryEntry,
   type WorkbenchListLocalHistoryResult,
   type WorkbenchLocalHistoryEntry,
   type WorkbenchReadLocalHistorySnapshotResult,
 } from '@shared/contracts/workbench'
+import {
+  isWorkbenchTextEncoding,
+  isWorkbenchTextEol,
+  type WorkbenchTextFormat,
+} from '@shared/workbenchTextFormat'
 
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
 import type { WorkbenchAppStoragePaths } from './StoragePaths'
 
-const MAX_SNAPSHOTS_PER_FILE = 50
+const MAX_RECENT_SNAPSHOTS = 100
+const DAILY_RETENTION_DAYS = 30
+const MAX_BYTES_PER_FILE = 32 * 1024 * 1024
+const DAY_MS = 86_400_000
 /** 超过该大小的文件不进入本地历史，避免快照区膨胀。 */
 const MAX_SNAPSHOT_CHARS = 2_000_000
 const INDEX_FILE_NAME = 'index.json'
@@ -32,6 +42,9 @@ const INDEX_SCAN_BATCH = 64
 
 interface StoredLocalHistoryEntry extends WorkbenchLocalHistoryEntry {
   hash: string
+  draft?: boolean
+  bytes?: number
+  format?: WorkbenchTextFormat
 }
 
 interface LocalHistoryIndex {
@@ -42,7 +55,10 @@ interface LocalHistoryIndex {
 class WorkbenchLocalHistoryStore {
   private readonly log = Log.tag('WorkbenchLocalHistoryStore')
 
-  constructor(private readonly storagePaths: WorkbenchAppStoragePaths) {}
+  constructor(
+    private readonly storagePaths: WorkbenchAppStoragePaths,
+    private readonly now: () => number = Date.now
+  ) {}
 
   /**
    * 保存成功后调用：为文件追加一份快照（与上一份相同则跳过）。绝不因失败影响保存。
@@ -54,32 +70,58 @@ class WorkbenchLocalHistoryStore {
     projectRoot: string,
     path: string,
     content: string,
-    options: { minIntervalMs?: number } = {}
+    options: {
+      minIntervalMs?: number
+      draft?: boolean
+      onlyIfEmpty?: boolean
+      format?: WorkbenchTextFormat
+    } = {}
   ): void {
     if (content.length > MAX_SNAPSHOT_CHARS) return
 
     try {
       const bucketDir = this.bucketDir(projectRoot, path)
       const index = this.readIndex(bucketDir, path)
+      const previous = index.entries.find((entry) => !entry.draft)
+      if (options.onlyIfEmpty && previous) return
       const hash = this.hashContent(content)
-      if (index.entries[0]?.hash === hash) return
+      const draft = index.entries.find((entry) => entry.draft)
+      const latest = options.draft ? (draft ?? previous) : previous
+      if (latest?.hash === hash) {
+        if (
+          options.format &&
+          (latest.format?.encoding !== options.format.encoding ||
+            latest.format?.eol !== options.format.eol)
+        ) {
+          latest.format = options.format
+          this.commitIndex(bucketDir, path, index.entries)
+        }
+        return
+      }
 
       const minIntervalMs = options.minIntervalMs ?? 0
-      if (
-        minIntervalMs > 0 &&
-        index.entries[0] &&
-        Date.now() - index.entries[0].savedAt < minIntervalMs
-      )
-        return
+      const now = this.now()
+      if (!options.draft && previous && now - previous.savedAt < minIntervalMs) return
 
       mkdirSync(bucketDir, { recursive: true })
-      const id = this.createSnapshotId()
-      writeFileSync(join(bucketDir, `${id}.snap`), content, 'utf8')
-
-      index.entries.unshift({ id, savedAt: Date.now(), size: content.length, hash })
-      const expired = index.entries.splice(MAX_SNAPSHOTS_PER_FILE)
-      writeFileSync(join(bucketDir, INDEX_FILE_NAME), JSON.stringify(index), 'utf8')
-      this.removeSnapshots(bucketDir, expired)
+      const promoteDraft = !options.draft && draft?.hash === hash
+      const id = promoteDraft ? draft.id : this.createSnapshotId(now)
+      if (!promoteDraft)
+        writeFileSync(join(bucketDir, `${id}.snap`), content, { encoding: 'utf8', flag: 'wx' })
+      const entry = {
+        id,
+        savedAt: now,
+        size: content.length,
+        bytes: Buffer.byteLength(content),
+        hash,
+        draft: options.draft || undefined,
+        format: options.format,
+      }
+      const entries = index.entries.filter(
+        (item) => item !== draft || (!promoteDraft && !options.draft)
+      )
+      this.commitIndex(bucketDir, path, [entry, ...entries])
+      if (options.draft && draft) this.removeSnapshots(bucketDir, [draft])
     } catch (error) {
       this.log.warn('写入本地历史快照失败', { projectRoot, path, error })
     }
@@ -120,21 +162,50 @@ class WorkbenchLocalHistoryStore {
     return { path, entries }
   }
 
-  public read(
+  public async listDirectory(
+    projectRoot: string,
+    directory: string
+  ): Promise<WorkbenchDirectoryHistoryEntry[]> {
+    const records: WorkbenchDirectoryHistoryEntry[] = []
+    for await (const { path, entries } of this.scanDirectoryIndexes(projectRoot, directory)) {
+      for (const { id, savedAt, size } of entries) records.push({ path, id, savedAt, size })
+    }
+    return records.sort(
+      (left, right) =>
+        right.savedAt - left.savedAt ||
+        left.path.localeCompare(right.path) ||
+        right.id.localeCompare(left.id)
+    )
+  }
+
+  public async read(
     projectRoot: string,
     path: string,
-    id: string
-  ): WorkbenchReadLocalHistorySnapshotResult {
+    id: string,
+    includeFormat = false
+  ): Promise<WorkbenchReadLocalHistorySnapshotResult> {
     if (!SNAPSHOT_ID_PATTERN.test(id)) {
       throw new AppError('VALIDATION', workbenchMainText('history.snapshotIdInvalid'))
     }
 
     const snapshotPath = join(this.bucketDir(projectRoot, path), `${id}.snap`)
-    if (!existsSync(snapshotPath)) {
-      throw new AppError('NOT_FOUND', workbenchMainText('history.snapshotGone'))
+    const content = await readFile(snapshotPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT')
+        throw new AppError('NOT_FOUND', workbenchMainText('history.snapshotGone'))
+      throw error
+    })
+    if (!includeFormat) return { path, id, content }
+    const format = this.readIndex(this.bucketDir(projectRoot, path), path).entries.find(
+      (entry) => entry.id === id
+    )?.format
+    return {
+      path,
+      id,
+      content,
+      ...(isWorkbenchTextEncoding(format?.encoding) && isWorkbenchTextEol(format?.eol)
+        ? format
+        : {}),
     }
-
-    return { path, id, content: readFileSync(snapshotPath, 'utf8') }
   }
 
   /**
@@ -142,26 +213,40 @@ class WorkbenchLocalHistoryStore {
    * 的哈希对得上，别的项目里同名的相对路径不算。
    */
   private async findDescendantPaths(projectRoot: string, directory: string): Promise<string[]> {
-    const root = this.storagePaths.getWorkbenchLocalHistoryDir()
-    const prefix = `${directory}/`
-    const names = await readdir(root).catch(() => [])
     const found: string[] = []
+    for await (const { path } of this.scanDirectoryIndexes(projectRoot, directory)) found.push(path)
+    return found
+  }
+
+  private async *scanDirectoryIndexes(
+    projectRoot: string,
+    directory: string
+  ): AsyncGenerator<LocalHistoryIndex> {
+    const root = this.storagePaths.getWorkbenchLocalHistoryDir()
+    const prefix = directory === '.' ? '' : `${directory}/`
+    const names = await readdir(root).catch(() => [])
     for (let start = 0; start < names.length; start += INDEX_SCAN_BATCH) {
-      const paths = await Promise.all(
+      const indexes = await Promise.all(
         names.slice(start, start + INDEX_SCAN_BATCH).map(async (name) => {
-          const path = await readFile(join(root, name, INDEX_FILE_NAME), 'utf8')
-            .then((text) => (JSON.parse(text) as Partial<LocalHistoryIndex>).path)
-            .catch(() => undefined)
-          return isString(path) &&
-            path.startsWith(prefix) &&
-            this.bucketKey(projectRoot, path) === name
-            ? path
-            : null
+          try {
+            const text = await readFile(join(root, name, INDEX_FILE_NAME), 'utf8')
+            const index = JSON.parse(text) as Partial<LocalHistoryIndex>
+            const path = index?.path
+            if (
+              !isString(path) ||
+              !path.startsWith(prefix) ||
+              this.bucketKey(projectRoot, path) !== name
+            )
+              return null
+            const entries = this.validEntries(index.entries)
+            return entries.length ? { path, entries } : null
+          } catch {
+            return null
+          }
         })
       )
-      for (const path of paths) if (path) found.push(path)
+      for (const index of indexes) if (index) yield index
     }
-    return found
   }
 
   /** 把一个文件的快照桶挪到新路径的桶里；新桶里已有的快照留着，两边按时间合并。 */
@@ -179,14 +264,51 @@ class WorkbenchLocalHistoryStore {
     for (const entry of incoming) {
       await copyFile(join(sourceDir, `${entry.id}.snap`), join(targetDir, `${entry.id}.snap`))
     }
-    const merged: LocalHistoryIndex = {
-      path: to,
-      entries: [...incoming, ...target.entries].sort((left, right) => right.savedAt - left.savedAt),
+    const latestTarget = this.readIndex(targetDir, to)
+    const latestSource = this.readIndex(sourceDir, from)
+    const fromIds = new Set(source.entries.map((entry) => entry.id))
+    const toIds = new Set(latestTarget.entries.map((entry) => entry.id))
+    const movable = latestSource.entries.filter((entry) => fromIds.has(entry.id))
+    this.commitIndex(
+      targetDir,
+      to,
+      [...movable.filter((entry) => !toIds.has(entry.id)), ...latestTarget.entries].sort(
+        (a, b) => b.savedAt - a.savedAt
+      )
+    )
+    const remaining = latestSource.entries.filter((entry) => !fromIds.has(entry.id))
+    if (remaining.length) {
+      this.commitIndex(sourceDir, from, remaining)
+      this.removeSnapshots(sourceDir, movable)
+    } else {
+      const retired = `${sourceDir}.retired-${randomBytes(8).toString('hex')}`
+      renameSync(sourceDir, retired)
+      await rm(retired, { recursive: true, force: true })
     }
-    const expired = merged.entries.splice(MAX_SNAPSHOTS_PER_FILE)
-    await writeFile(join(targetDir, INDEX_FILE_NAME), JSON.stringify(merged), 'utf8')
-    this.removeSnapshots(targetDir, expired)
-    await rm(sourceDir, { recursive: true, force: true })
+  }
+
+  private commitIndex(bucketDir: string, path: string, entries: StoredLocalHistoryEntry[]): void {
+    const keep: StoredLocalHistoryEntry[] = []
+    const expired: StoredLocalHistoryEntry[] = []
+    const days = new Set<number>()
+    const cutoff = this.now() - DAILY_RETENTION_DAYS * DAY_MS
+    let bytes = 0
+    let hasDraft = false
+    for (const entry of entries) {
+      const day = Math.floor(entry.savedAt / DAY_MS)
+      const size = entry.bytes ?? entry.size * 3
+      const withinRetention = entry.draft
+        ? !hasDraft
+        : keep.length < MAX_RECENT_SNAPSHOTS || (entry.savedAt > cutoff && !days.has(day))
+      if (withinRetention && bytes + size <= MAX_BYTES_PER_FILE) {
+        keep.push(entry)
+        bytes += size
+        if (entry.draft) hasDraft = true
+        else days.add(day)
+      } else expired.push(entry)
+    }
+    writeJsonFileAtomicallySync(join(bucketDir, INDEX_FILE_NAME), { path, entries: keep })
+    this.removeSnapshots(bucketDir, expired)
   }
 
   private removeSnapshots(bucketDir: string, entries: readonly StoredLocalHistoryEntry[]): void {
@@ -205,24 +327,27 @@ class WorkbenchLocalHistoryStore {
 
     try {
       const parsed = JSON.parse(readFileSync(indexPath, 'utf8')) as Partial<LocalHistoryIndex>
-      const entries = Array.isArray(parsed.entries)
-        ? parsed.entries.filter(
-            (entry): entry is StoredLocalHistoryEntry =>
-              isObject(entry) &&
-              isString(entry.id) &&
-              SNAPSHOT_ID_PATTERN.test(entry.id) &&
-              isFiniteNumber(entry.savedAt) &&
-              isFiniteNumber(entry.size) &&
-              Number.isSafeInteger(entry.size) &&
-              entry.size >= 0 &&
-              isString(entry.hash)
-          )
-        : []
-      return { path, entries }
+      return { path, entries: this.validEntries(parsed.entries) }
     } catch (error) {
       this.log.warn('读取本地历史索引失败，按空历史处理', { path, error })
       return { path, entries: [] }
     }
+  }
+
+  private validEntries(input: unknown): StoredLocalHistoryEntry[] {
+    return Array.isArray(input)
+      ? input.filter(
+          (entry): entry is StoredLocalHistoryEntry =>
+            isPlainObject(entry) &&
+            isString(entry.id) &&
+            SNAPSHOT_ID_PATTERN.test(entry.id) &&
+            isFiniteNumber(entry.savedAt) &&
+            isFiniteNumber(entry.size) &&
+            Number.isSafeInteger(entry.size) &&
+            entry.size >= 0 &&
+            isString(entry.hash)
+        )
+      : []
   }
 
   private bucketDir(projectRoot: string, path: string): string {
@@ -237,8 +362,8 @@ class WorkbenchLocalHistoryStore {
     return createHash('sha1').update(content).digest('hex')
   }
 
-  private createSnapshotId(): string {
-    return `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
+  private createSnapshotId(now: number): string {
+    return `${now.toString(36)}-${randomBytes(4).toString('hex')}`
   }
 }
 

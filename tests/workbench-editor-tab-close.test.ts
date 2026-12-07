@@ -178,7 +178,7 @@ void describe('closing editor tabs', () => {
     }
   })
 
-  void test('reopening, closing to the right and middle-click are wired to the tabs', () => {
+  void test('reopening and middle-click close are wired to the tabs', () => {
     const controller = readSource('src/renderer/src/hooks/useWorkbenchEditorController.ts')
     const pageModel = readSource('src/renderer/src/hooks/useStandaloneWorkbenchPageModel.tsx')
     const tabBar = readSource('src/renderer/src/components/editor/EditorTabBar.tsx')
@@ -208,10 +208,8 @@ void describe('closing editor tabs', () => {
     assert.match(reopen, /line: cursor\.line, column: cursor\.column/u)
     assert.match(pageModel, /onReopenClosedTab: \(\) => void reopenClosedEditorTab\(\)/u)
 
-    assert.match(tabBar, /onCloseOpenFilesToRight\(tabContextMenu\.path\)/u)
-    assert.match(tabBar, /disabled=\{!contextTabHasTabsToRight\}/u)
-    // 文件、差异、轻量预览、辅助标签都能中键关。
-    assert.equal(tabBar.match(/\{\.\.\.middleClickCloseHandlers\(/gu)?.length, 4)
+    // 文件、轻量预览和辅助标签都能中键关。
+    assert.equal(tabBar.match(/\{\.\.\.middleClickCloseHandlers\(/gu)?.length, 3)
     assert.match(tabBar, /event\.button !== 1 \|\| !onClose/u)
   })
 
@@ -219,11 +217,10 @@ void describe('closing editor tabs', () => {
     const controller = readSource('src/renderer/src/hooks/useWorkbenchEditorController.ts')
     const closing = sliceBetween(controller, 'const commitCloseOpenFiles', 'async function saveTab')
 
-    // 关单个、关其他、关全部都先经过同一个确认；不再只弹「有未保存改动」的警告。
+    // 关单个、关全部都先经过同一个确认；不再只弹「有未保存改动」的警告。
     assert.doesNotMatch(closing, /warnUnsavedChanges\(\)/u)
     assert.match(closing, /const closeOpenFile = [\s\S]*?requestCloseOpenFiles\(\[path\]\)/u)
     assert.match(closing, /const closeAllOpenFiles = [\s\S]*?requestCloseOpenFiles\(/u)
-    assert.match(closing, /const closeOtherOpenFiles = [\s\S]*?requestCloseOpenFiles\(/u)
     assert.match(closing, /setCloseRequest\(\{[\s\S]*?kind: 'tabs',[\s\S]*?dirtyPaths,/u)
 
     const resolving = sliceBetween(controller, 'const resolveCloseRequest', 'return {')
@@ -287,7 +284,7 @@ void describe('closing editor tabs', () => {
     assert.match(tabBar, /onRevertOpenFile\(tabContextMenu\.path\)/u)
     assert.match(tabBar, /disabled=\{!contextTabIsDirty\}/u)
     // 选了还没存下去的格式转换也算改动；因为编码写不出字符被拒的，确认框里写明原因。
-    assert.match(tabBar, /contextTabIsDirty = !!contextTab && isDirtyTab\(contextTab\)/u)
+    assert.match(tabBar, /contextTabIsDirty = !!contextTab\?\.file && isDirtyTab\(contextTab\)/u)
     assert.match(dialog, /request\?\.reasons\?\.\[path\] \?\? tab\?\.unencodableSaveError/u)
   })
 })

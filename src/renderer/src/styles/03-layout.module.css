@@ -409,6 +409,28 @@
   box-shadow: 0 -8px 20px color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
+.workbenchShell[data-bottom-tool="git"] > .bottomToolWindowSlot {
+  overscroll-behavior: contain;
+}
+
+/* The file tree's scroll viewport ends where the bottom Git panel starts. */
+.workbenchShell[data-bottom-tool="git"] > .ideBody,
+.workbenchShell[data-bottom-tool="git"] > .ideBody > .embeddedKernelRoot,
+.workbenchShell[data-bottom-tool="git"]
+  > .ideBody
+  > .embeddedKernelRoot
+  > :is(.embeddedFilePane, .embeddedFileResizeHandle) {
+  --workbench-command-panel-height: inherit;
+}
+
+.workbenchShell[data-bottom-tool="git"] .embeddedKernelRoot > .embeddedFilePane {
+  margin-bottom: var(--workbench-command-panel-height);
+}
+
+.workbenchShell[data-bottom-tool="git"] .embeddedKernelRoot > .embeddedFileResizeHandle {
+  bottom: var(--workbench-command-panel-height);
+}
+
 .workbenchShell[data-standalone="true"] .terminalToolHeader {
   border-bottom: none;
   background: var(--workbench-toolbar);

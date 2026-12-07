@@ -39,10 +39,7 @@ import {
   isWorkbenchEditorTabSavable,
   mergeWorkbenchEditorSavedTab,
 } from '../models/editor/workbenchEditorSaving'
-import {
-  collectWorkbenchEditorTabsToRight,
-  collectWorkbenchEditorUnsavedPaths,
-} from '../models/editor/workbenchEditorTabClose'
+import { collectWorkbenchEditorUnsavedPaths } from '../models/editor/workbenchEditorTabClose'
 import { isDirtyTab } from '../models/editor/workbenchEditorTabs'
 import {
   buildWorkbenchStatusBarTextFormat,
@@ -105,7 +102,6 @@ function LightFileSurface(): ReactElement {
   const file = tab?.file
   const openTabs = entries.flatMap((entry) => (entry.tab ? [entry.tab] : []))
   const dirtyPaths = collectWorkbenchEditorUnsavedPaths(openTabs)
-  const isSaving = savingIds.size > 0
   const selectedSaving = !!selected && savingIds.has(selected.id)
   const editMode =
     file && selected ? resolveWorkbenchEditorEditMode(file, editModes.get(selected.id)) : null
@@ -419,8 +415,6 @@ function LightFileSurface(): ReactElement {
         }
         hasUnsavedChanges={!!tab && isDirtyTab(tab)}
         canEditSelectedFile={editable}
-        isSavingFile={isSaving}
-        dirtyTabCount={dirtyPaths.length}
         gitDecorations={EmptyGitDecorations}
         tabContextMenu={tabMenu}
         onOpenTabContextMenu={openTabMenu}
@@ -432,13 +426,15 @@ function LightFileSurface(): ReactElement {
         onPinOpenFile={(path) => pinTab(path, true)}
         onUnpinOpenFile={(path) => pinTab(path, false)}
         onCloseOpenFile={(path) => requestCloseTabs([path])}
-        onCloseOtherOpenFiles={(path) =>
-          requestCloseTabs(
-            entries
-              .filter((entry) => entry.path !== path && !pinnedIds.has(entry.id))
-              .map((entry) => entry.path)
-          )
-        }
+        onRevealOpenFile={(path) => {
+          const title = t('workbench.revealInSystemFailed')
+          void window.velarosWorkbenchProjectHub
+            .revealSystemPath(path)
+            .then((result) => {
+              if (!result.opened) showFailure(title, result.error ?? path)
+            })
+            .catch((reason: unknown) => showFailure(title, String(reason)))
+        }}
         onCloseAllOpenFiles={() =>
           requestCloseTabs(entries.filter(({ id }) => !pinnedIds.has(id)).map(({ path }) => path))
         }
@@ -447,16 +443,6 @@ function LightFileSurface(): ReactElement {
             entries
               .filter(({ id, tab }) => !pinnedIds.has(id) && (!tab || !isDirtyTab(tab)))
               .map(({ path }) => path)
-          )
-        }
-        onCloseOpenFilesToRight={(path) =>
-          requestCloseTabs(
-            collectWorkbenchEditorTabsToRight(
-              entries.map((entry) => entry.path),
-              path
-            ).filter(
-              (target) => !entries.some((entry) => entry.path === target && pinnedIds.has(entry.id))
-            )
           )
         }
         onReorderOpenTabs={(from, to) =>
@@ -469,7 +455,6 @@ function LightFileSurface(): ReactElement {
             return { ...tabs, entries: ordered }
           })
         }
-        onSaveAllOpenFiles={() => void saveAll()}
         markdownPreviewAvailable={markdownAvailable}
         markdownPreviewActive={markdownActive}
         onToggleMarkdownPreview={

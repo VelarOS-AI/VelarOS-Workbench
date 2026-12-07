@@ -814,6 +814,8 @@ export interface WorkbenchRestoreMissingFileRequest {
   projectRoot: string
   path: string
   content: string
+  createParents?: boolean
+  localHistorySnapshotId?: string
   /** 文件被删前的编码与换行符；省略时按新文件处理（UTF-8、LF）。 */
   encoding?: WorkbenchTextEncoding
   eol?: WorkbenchTextEol
@@ -838,6 +840,10 @@ export interface WorkbenchListLocalHistoryResult {
   entries: WorkbenchLocalHistoryEntry[]
 }
 
+export interface WorkbenchDirectoryHistoryEntry extends WorkbenchLocalHistoryEntry {
+  path: string
+}
+
 export interface WorkbenchReadLocalHistorySnapshotRequest {
   projectRoot: string
   path: string
@@ -848,6 +854,8 @@ export interface WorkbenchReadLocalHistorySnapshotResult {
   path: string
   id: string
   content: string
+  encoding?: WorkbenchTextEncoding
+  eol?: WorkbenchTextEol
 }
 
 export interface WorkbenchCreateEntryRequest {

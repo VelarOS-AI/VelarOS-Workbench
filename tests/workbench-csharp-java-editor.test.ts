@@ -21,14 +21,14 @@ import {
 import { highlightWorkbenchCodeSnippet } from '../src/renderer/src/models/editor/workbenchCodeSnippetHighlight'
 
 const theme = 'dark-modern'
-const palette = getWorkbenchCodeTokenPalette(theme)
 
 function editorState(path: string, doc: string): EditorState {
+  const language = resolveWorkbenchCodeMirrorLanguage(path, '')
   const state = EditorState.create({
     doc,
     extensions: [
-      resolveWorkbenchCodeMirrorLanguage(path, '').extension,
-      getWorkbenchCodeMirrorTheme(theme),
+      language.extension,
+      getWorkbenchCodeMirrorTheme(theme, false, language.languageId === 'csharp'),
       indentUnit.of('  '),
     ],
   })
@@ -177,7 +177,7 @@ test('Java syntax and editing support records, annotations, generics and sealed 
   expect(getIndentation(state, state.doc.line(10).from)).toBe(2)
 })
 
-test('C# and Java colours are shared by fenced code and search snippets', () => {
+test('C# and Java fenced code parses and search snippets use the file language palette', () => {
   const state = editorState(
     'README.md',
     '```csharp\nrecord CSharpRecord(int Count);\n```\n\n```java\nrecord JavaRecord(int count) {}\n```'
@@ -192,7 +192,7 @@ test('C# and Java colours are shared by fenced code and search snippets', () => 
     expect(tokens.find((token) => token.match)).toEqual({
       text: 'Sample',
       match: true,
-      style: { color: palette.type },
+      style: { color: getWorkbenchCodeTokenPalette(theme, path.endsWith('.cs')).type },
     })
   }
 })

@@ -346,29 +346,25 @@ void describe('preview tab wiring', () => {
     'src/renderer/src/components/embedded/workbenchEmbeddedKernelAdapter.ts'
   )
 
-  void test('a single click previews, a double click or Enter opens a normal tab', () => {
+  void test('opening from the file tree or search results uses regular tabs', () => {
     const row = readSource('src/renderer/src/components/files/FileTreeRow.tsx')
     const results = readSource('src/renderer/src/components/files/FileSearchResults.tsx')
     const searchView = readSource('src/renderer/src/components/files/ProjectSearchView.tsx')
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')
 
-    // 文件树：单击（onActivate）预览，双击普通；改名输入框里的双击不算。
+    // 文件树：单击和双击都打开普通标签。
+    assert.match(adapter, /onSelectFile: openFile,\s*onOpenFile: openFile,/u)
     assert.match(
       adapter,
-      /onSelectFile: \(path\) => \{\s*model\.actions\.showEditorSurface\(\)\s*void editorNavigation\.selectFile\(path, \{ preview: true \}\)/u
-    )
-    assert.match(
-      adapter,
-      /onOpenFile: \(path\) => \{\s*model\.actions\.showEditorSurface\(\)\s*void editorNavigation\.selectFile\(path\)\s*\}/u
+      /const openFile = \(path: string\): void => \{\s*model\.actions\.showEditorSurface\(\)\s*void editorNavigation\.selectFile\(path\)\s*\}/u
     )
     assert.match(
       row,
       /onDoubleClick=\{\s*entry\.type === 'file' && !node\.isEditing \? \(\) => onOpenFile\(entry\) : undefined\s*\}/u
     )
-    // 搜索结果：单击预览；双击与查找框里的回车不带预览。
-    assert.match(results, /onOpenEntry\(row\.entry, \{ preview: true \}\)/u)
-    assert.match(results, /onOpenMatch\(row\.file, row\.match, \{ preview: true \}\)/u)
-    assert.match(results, /onDoubleClick=\{\(\) => handleDoubleClick\(row\)\}/u)
+    // 搜索结果：单击与查找框里的回车都打开普通标签。
+    assert.match(results, /onOpenEntry\(row\.entry\)/u)
+    assert.match(results, /onOpenMatch\(row\.file, row\.match\)/u)
     assert.match(
       searchView,
       /function openRow[\s\S]*?onOpenEntry\(row\.entry\)\s*else if \(row\.kind === 'match'\) engine\.openMatch\(row\.file, row\.match\)\s*\}/u
@@ -493,14 +489,6 @@ void describe('pinned tab wiring', () => {
     assert.match(
       controller,
       /const closeUnmodifiedOpenFiles = [\s\S]*?listWorkbenchEditorUnpinnedTabs\(layoutRef\.current, groupIndex\)\.filter\(/u
-    )
-    assert.match(
-      controller,
-      /requestCloseOpenFiles\(listWorkbenchEditorTabsToCloseOthers\(layoutRef\.current, path\)\)/u
-    )
-    assert.match(
-      controller,
-      /requestCloseOpenFiles\(listWorkbenchEditorTabsToCloseToRight\(layoutRef\.current, path\)\)/u
     )
   })
 })

@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Compartment, EditorState } from '@codemirror/state'
+import { Compartment, EditorState, type Extension, type StateEffect } from '@codemirror/state'
 import { EditorView, lineNumbers } from '@codemirror/view'
 import { useWorkbenchEditorMetrics } from '@renderer/hooks/useWorkbenchPreferences'
 import { buildReadOnlyCodeSearchHighlight } from '@renderer/models/editor/readOnlyCodeSearchHighlight'
@@ -21,6 +21,7 @@ export function ReadOnlyWorkbenchCode({
   initialLine,
   showLineNumbers = true,
   compact = false,
+  annotations,
 }: {
   content: string
   path: Nullable<string>
@@ -29,6 +30,7 @@ export function ReadOnlyWorkbenchCode({
   initialLine?: number
   showLineNumbers?: boolean
   compact?: boolean
+  annotations?: { extension: Extension; effect: StateEffect<unknown> }
 }): ReactElement {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<Nullable<EditorView>>(null)
@@ -51,16 +53,18 @@ export function ReadOnlyWorkbenchCode({
       state: EditorState.create({
         doc: content,
         extensions: [
+          annotations?.extension ?? [],
           ...(showLineNumbers ? [lineNumbers()] : []),
           EditorView.editable.of(false),
           EditorState.readOnly.of(true),
           language.extension,
           editorMetricsCompartment.of(createWorkbenchCodeMirrorMetricsExtension(editorMetrics)),
-          getWorkbenchCodeMirrorTheme(workbenchTheme),
+          getWorkbenchCodeMirrorTheme(workbenchTheme, false, language.languageId === 'csharp'),
           buildReadOnlyCodeSearchHighlight(highlightQuery),
         ],
       }),
     })
+    if (annotations) view.dispatch({ effects: annotations.effect })
     if (initialLine) {
       const line = view.state.doc.line(Math.max(1, Math.min(initialLine, view.state.doc.lines)))
       view.dispatch({
@@ -74,6 +78,7 @@ export function ReadOnlyWorkbenchCode({
       viewRef.current = null
     }
   }, [
+    annotations,
     content,
     editorMetricsCompartment,
     highlightQuery,

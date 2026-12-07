@@ -550,7 +550,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     onQueryChange: workbench.setSearchQuery,
     onResetQuery: workbench.resetSearch,
   })
-  /** 打开搜索结果里的一处匹配：经 `navigate` 打开文件并选中匹配。单击是预览标签，双击、回车是普通标签。 */
+  /** 打开搜索结果里的一处匹配：经 `navigate` 打开文件并选中匹配。 */
   const openProjectSearchMatch = useMemoizedFn(
     (
       path: string,

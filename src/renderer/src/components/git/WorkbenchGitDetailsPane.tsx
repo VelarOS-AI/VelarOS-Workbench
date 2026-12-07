@@ -42,6 +42,7 @@ interface WorkbenchGitDetailsPaneProps {
   target: Nullable<WorkbenchGitDetailsTarget>
   /** 标题下面的一排操作（贮藏的应用、弹出、删除）。 */
   actions?: ReactNode
+  revealPath?: string
 }
 
 const DetailDiffMaxChars = 120_000
@@ -60,6 +61,7 @@ export function WorkbenchGitDetailsPane({
   workspaceRoot,
   target,
   actions,
+  revealPath,
 }: WorkbenchGitDetailsPaneProps): ReactElement {
   const { locale, t } = useWorkbenchI18n()
   const [loaded, setLoaded] = useState<Nullable<{ key: string; diff: string }>>(null)
@@ -71,7 +73,10 @@ export function WorkbenchGitDetailsPane({
   const stashSha = target?.kind === 'stash' ? target.stash.sha : null
 
   useEffect(() => {
-    setSelectedDiffPath(null)
+    setSelectedDiffPath(revealPath ?? null)
+  }, [key, revealPath])
+
+  useEffect(() => {
     if (!key) {
       setLoaded(null)
       return
@@ -101,10 +106,12 @@ export function WorkbenchGitDetailsPane({
   // 换了一个提交、贮藏时，上一个的补丁不拿来顶着显示。
   const diff = loaded?.key === key ? loaded.diff : ''
   const diffFiles = useMemo(() => parseWorkbenchGitCommitDiff(diff), [diff])
-  const selectedDiffFile = useMemo(
-    () => diffFiles.find((file) => file.path === selectedDiffPath) ?? null,
-    [diffFiles, selectedDiffPath]
-  )
+  const selectedDiffFile = useMemo(() => {
+    const exact = diffFiles.find((file) => file.path === selectedDiffPath)
+    if (exact || !selectedDiffPath) return exact ?? null
+    const suffixMatches = diffFiles.filter((file) => file.path.endsWith(`/${selectedDiffPath}`))
+    return suffixMatches.length === 1 ? suffixMatches[0]! : null
+  }, [diffFiles, selectedDiffPath])
   const diffStats = useMemo(
     () =>
       diffFiles.reduce(

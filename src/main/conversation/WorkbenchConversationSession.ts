@@ -258,7 +258,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
             confirm(message, signal ?? options.signal, detail),
           awaitConfirmationDecision: (message, signal, detail) =>
             decide(message, signal ?? options.signal, detail),
-        }
+        },
+        options.captureProjectHistory
       )
       const features = createWorkbenchFeatureModule({
         root,
