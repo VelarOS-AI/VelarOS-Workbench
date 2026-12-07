@@ -251,7 +251,6 @@ const VsCodeEditorKeys: WorkbenchEditorKeymapTable = {
  * JetBrains 方案：照 IntelliJ 平台的默认键位（macOS 键位表；Windows / Linux 是 `$default`）。没写的命令与
  * Workbench 同键——要么 JetBrains 就是这个键（重命名 ⇧F6、格式化 ⌥⌘L、调用层次 ⌃⌥H、重构 ⌃T……），要么它
  * 没有对应的命令、没有默认键，或者它的键在这里按不到：
- *  - 替换 ⌘R / Ctrl+R：应用菜单的「重新加载」占着；
  *  - 折叠 / 展开 ⌘- / ⌘+（Ctrl+- / Ctrl+=）与带 Shift 的全部折叠 / 展开：应用菜单的编辑区缩放占着；
  *  - 在上面 / 下面克隆光标：要连按两下修饰键再按方向键。
  */
@@ -259,6 +258,7 @@ const JetBrainsEditorKeys: WorkbenchEditorKeymapTable = {
   ...WorkbenchEditorKeys,
   // 转到声明 ⌘B / Ctrl+B。
   'go-to-definition': ['Mod+B'],
+  replace: ['Mod+R'],
   // 查找用法 ⌥F7 / Alt+F7，显示用法 ⌥⌘F7 / Ctrl+Alt+F7（这里是同一个面板）。
   'find-references': ['Alt+F7', 'Mod+Alt+F7'],
   // 显示上下文操作 ⌥↩ / Alt+Enter（⌘. 是 VS Code 的键）。
@@ -294,12 +294,12 @@ const JetBrainsEditorKeys: WorkbenchEditorKeymapTable = {
   // 重复行 ⌘D / Ctrl+D 是往下复制。往上复制没有对应的动作，它在 Workbench 里的键给了上移行：没有键。
   'copy-line-up': [],
   'copy-line-down': ['Mod+D'],
-  // 删除行：macOS 上 ⌘⌫，Linux 上 Ctrl+Y。Windows 上 Ctrl+Y 是应用菜单的「重做」，留 Workbench 的键。
-  'delete-line': { mac: ['Mod+Backspace'], other: ['Mod+Shift+K'], linux: ['Mod+Y'] },
+  // 删除行：⌘⌫ / Ctrl+Shift+K。
+  'delete-line': { mac: ['Mod+Backspace'], other: ['Mod+Shift+K'] },
   // 开始新行 ⇧↩ / Shift+Enter。
   'insert-blank-line': ['Shift+Enter'],
-  // 重做 ⇧⌘Z / Ctrl+Shift+Z（Ctrl+Y 在 JetBrains 里是删除行）。
-  redo: ['Mod+Shift+Z'],
+  // Windows 和 Linux 的 Ctrl+Y 保持重做，同时支持 Ctrl+Shift+Z。
+  redo: { mac: ['Mod+Shift+Z'], other: ['Mod+Y', 'Mod+Shift+Z'] },
   // 添加下一个匹配项的选区：macOS 上 ⌃G，Windows / Linux 上 Alt+J。
   'select-next-occurrence': { mac: ['Ctrl+G'], other: ['Alt+J'] },
   // 选择所有匹配项：macOS 上 ⌃⌘G，Windows / Linux 上 Ctrl+Alt+Shift+J。

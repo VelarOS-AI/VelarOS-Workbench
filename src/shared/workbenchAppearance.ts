@@ -196,6 +196,7 @@ export function getWorkbenchColorTokens(
     '--workbench-seam-strong': neutral[6]!,
     '--workbench-card-border': neutral[5]!,
     '--workbench-hover': hover,
+    '--workbench-menu-hover': dark ? neutral[4]! : hover,
     '--workbench-text': ink,
     '--workbench-text-secondary': secondary,
     '--workbench-text-muted': muted,

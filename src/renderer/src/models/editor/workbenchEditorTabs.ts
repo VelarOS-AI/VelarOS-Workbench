@@ -21,10 +21,14 @@ export const WORKBENCH_EDITOR_READ_MAX_CHARS = 300_000
 
 /**
  * 这批文件事件会不会改变语言服务的结论（依赖文件、配置都算，不只是打开的那几个）：
- * 只有版本库内部状态（`.git/…`）变了不算。
+ * 忽略版本库状态和 .NET 生成目录里的写入，避免设计时构建再次触发诊断。
  */
 export function mayAffectWorkbenchDiagnostics(event: SystemWorkspaceFilesChangedEvent): boolean {
-  return event.paths.some((path) => path !== '.git' && !path.startsWith('.git/'))
+  return event.paths.some((path) => {
+    const parts = path.toLowerCase().split('/')
+    if (parts[0] === '.git' || parts.includes('.vs') || parts.includes('obj')) return false
+    return !parts.includes('bin') || /\.(?:csx?|csproj|[cm]?[jt]sx?|py|go|rs)$/iu.test(path)
+  })
 }
 
 /** 标签内容与磁盘版本不一致、或选了还没存下去的格式转换，即视为脏（未保存）。 */

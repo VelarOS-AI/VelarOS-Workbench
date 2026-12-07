@@ -118,12 +118,16 @@
 .workbenchShell .panelActions button:hover:not([data-active="true"]),
 .workbenchShell .editorTabActionButton:hover,
 .workbenchShell .editorTabActionButton[aria-expanded="true"],
-.workbenchShell .editorTabClose:hover,
-.workbenchShell .workbenchContextMenuItem:hover,
-.workbenchShell .treeOptionsMenu button:hover,
-.workbenchShell .editorTabContextMenu button:hover {
+.workbenchShell .editorTabClose:hover {
   color: var(--workbench-text);
   background: var(--workbench-hover);
+}
+
+.workbenchShell
+  .workbenchContextMenuItem:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled),
+.workbenchShell .treeOptionsMenu button:hover:not(:disabled),
+.workbenchShell .editorTabContextMenu button:hover:not(:disabled) {
+  background: var(--workbench-menu-hover);
 }
 
 .workbenchShell .panelActions [data-active="true"] {

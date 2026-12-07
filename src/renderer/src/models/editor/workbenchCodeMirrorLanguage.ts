@@ -84,7 +84,11 @@ const WorkbenchCSharpLanguage = csharpLanguage.configure({
     styleTags({
       'Attribute/TypeName Attribute/ScopedTypeName!': tags.annotation,
       'Parameter/Definition': tags.special(tags.variableName),
-      'FieldDeclaration/VariableDeclarator/Definition EventFieldDeclaration/VariableDeclarator/Definition RecordDeclaration/ParameterList/Parameter/Definition':
+      'StructDeclaration/Definition EnumDeclaration/Definition DelegateDeclaration/Definition':
+        tags.special(tags.typeName),
+      'EventDeclaration/Definition EventFieldDeclaration/VariableDeclarator/Definition':
+        tags.special(tags.propertyName),
+      'FieldDeclaration/VariableDeclarator/Definition RecordDeclaration/ParameterList/Parameter/Definition':
         tags.definition(tags.propertyName),
     }),
   ],

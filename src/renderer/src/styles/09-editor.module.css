@@ -971,8 +971,8 @@
   font-size: 12px;
 }
 
-.editorTabContextMenu button:hover {
-  background: var(--workbench-hover);
+.editorTabContextMenu button:hover:not(:disabled) {
+  background: var(--workbench-menu-hover);
 }
 
 .editorTabContextMenu button:disabled {
@@ -2150,8 +2150,8 @@
   font-size: var(--ui-font-body-sm);
 }
 
-.editorContextMenu button:hover {
-  background: var(--workbench-hover);
+.editorContextMenu button:hover:not(:disabled) {
+  background: var(--workbench-menu-hover);
 }
 
 .editorContextMenu button:disabled {
@@ -2878,16 +2878,18 @@
 :global(.cm-workbench-semantic .cm-workbenchSemantic-class *),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-interface),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-interface *),
-:global(.cm-workbench-semantic .cm-workbenchSemantic-struct),
-:global(.cm-workbench-semantic .cm-workbenchSemantic-struct *),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-typeParameter),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-typeParameter *) {
   color: var(--workbench-code-token-type) !important;
 }
 
 :global(.cm-workbench-semantic .cm-workbenchSemantic-enum),
-:global(.cm-workbench-semantic .cm-workbenchSemantic-enum *) {
-  color: var(--workbench-code-token-type) !important;
+:global(.cm-workbench-semantic .cm-workbenchSemantic-enum *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-struct),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-struct *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-delegate),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-delegate *) {
+  color: var(--workbench-code-token-valueType) !important;
 }
 
 :global(.cm-workbench-semantic .cm-workbenchSemantic-builtinType),
@@ -2919,9 +2921,14 @@
 
 :global(.cm-workbench-semantic .cm-workbenchSemantic-property),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-property *),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-field),
+:global(.cm-workbench-semantic .cm-workbenchSemantic-field *) {
+  color: var(--workbench-code-token-property) !important;
+}
+
 :global(.cm-workbench-semantic .cm-workbenchSemantic-event),
 :global(.cm-workbench-semantic .cm-workbenchSemantic-event *) {
-  color: var(--workbench-code-token-property) !important;
+  color: var(--workbench-code-token-event) !important;
 }
 
 :global(.cm-workbench-semantic .cm-workbenchSemantic-parameter),

@@ -232,7 +232,7 @@ interface ExternalLspLaunch {
 const DiagnosticWaitTimeoutMs = 4_000
 const DefaultRequestTimeoutMs = 15_000
 const HoverDefinitionTimeoutMs = 600
-const ColdTypeScriptAnalysisTimeoutMs = 45_000
+const ColdAnalysisTimeoutMs = 45_000
 const MaxLspHeaderBytes = 8 * 1024
 const MaxLspMessageBytes = 16 * 1024 * 1024
 const LspHeaderSeparator = '\r\n\r\n'
@@ -556,6 +556,52 @@ function hasProjectRootMarker(
   return false
 }
 
+function csharpSolutionRoot(
+  projectDirectory: string,
+  boundary: string,
+  descriptor: WorkbenchLanguageServiceDescriptor
+): string {
+  const projects = readdirSync(projectDirectory, { withFileTypes: true })
+    .filter((entry) => /\.csproj$/iu.test(entry.name) && entry.isFile())
+    .map((entry) => join(projectDirectory, entry.name))
+  for (const directory of ancestorDirectories(projectDirectory, boundary)) {
+    try {
+      const solutions = readdirSync(directory, { withFileTypes: true }).filter(
+        (entry) => /\.slnx?$/iu.test(entry.name) && entry.isFile()
+      )
+      // csharp-ls selects the solution from its working directory. Do not
+      // change ownership when that selection would be ambiguous.
+      if (solutions.length !== 1) continue
+      const path = join(directory, solutions[0]!.name)
+      if (!isExistingPathInside(boundary, path)) {
+        throw new AppError(
+          'PERMISSION',
+          workbenchMainText('language.rootMarkerOutsideWorkspace', { server: descriptor.label })
+        )
+      }
+      const content = readFileSync(path, 'utf8')
+      const entries = path.toLowerCase().endsWith('.slnx')
+        ? [...content.matchAll(/<Project\s+[^>]*?\bPath="([^"]+\.csproj)"/giu)]
+        : [...content.matchAll(/^Project\("[^"]+"\)\s*=\s*"[^"]*",\s*"([^"]+\.csproj)"/gimu)]
+      const listedProjects = new Set(
+        entries.map((entry) =>
+          normalizeCSharpProjectPath(resolve(directory, entry[1]!.replaceAll('\\', '/')))
+        )
+      )
+      if (projects.some((project) => listedProjects.has(normalizeCSharpProjectPath(project))))
+        return directory
+    } catch (error) {
+      if (error instanceof AppError) throw error
+      // Inaccessible or removed metadata falls back to the nearest project.
+    }
+  }
+  return projectDirectory
+}
+
+function normalizeCSharpProjectPath(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path
+}
+
 /**
  * Resolves the runtime root owned by an external language contribution without
  * allowing its marker/toolchain search to leave the Workbench workspace.
@@ -579,7 +625,10 @@ export function resolveExternalLspRuntimeRoot(
   const stop =
     isPathInsideRoot(boundary, scope) && isPathInsideRoot(scope, start) ? scope : boundary
   for (const directory of ancestorDirectories(start, stop)) {
-    if (hasProjectRootMarker(directory, boundary, descriptor)) return directory
+    if (hasProjectRootMarker(directory, boundary, descriptor))
+      return descriptor.id === 'csharp'
+        ? csharpSolutionRoot(directory, stop, descriptor)
+        : directory
     if (hasLocalProjectToolchain(directory, descriptor, boundary)) return directory
   }
   return stop
@@ -1288,13 +1337,12 @@ export class ExternalLspClient {
   public async getDiagnostics(path: string, content: string): Promise<ExternalLspDiagnostic[]> {
     const document = await this.synchronize(path, content)
     if (this.usesPullDiagnostics()) {
-      // A cold Vue project must load dependency declarations once. Cancelling that
-      // first pass at the normal interactive deadline repeatedly discards its work.
+      // A cold Vue or C# project must load its dependencies before the first analysis.
       const timeoutMs =
         !this.hasCompletedAnalysis &&
-        this.descriptor.initializationTypeScriptSdk &&
+        (this.descriptor.initializationTypeScriptSdk || this.descriptor.id === 'csharp') &&
         this.requestTimeoutMs === DefaultRequestTimeoutMs
-          ? ColdTypeScriptAnalysisTimeoutMs
+          ? ColdAnalysisTimeoutMs
           : this.requestTimeoutMs
       const report = objectValue(
         await this.request(

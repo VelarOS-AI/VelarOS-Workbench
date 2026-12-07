@@ -102,10 +102,13 @@ export function listWorkbenchMenuRoles(): string[] {
 export function listWorkbenchMenuKeys(platform: KeymapTestPlatform): WorkbenchMenuKey[] {
   const source = menuSource()
   const keys: Array<readonly [item: string, accelerator: string]> = [
-    ...[...source.matchAll(/accelerator: (?:lightFocused \? undefined : )?'([^']+)'/gu)].map(
-      ([, accelerator]) => [accelerator!, accelerator!] as const
-    ),
+    ...[
+      ...source.matchAll(
+        /(?:(?:role: '([^']+)',\s*)?)accelerator: (?:lightFocused \? undefined : )?'([^']+)'/gu
+      ),
+    ].map(([, role, accelerator]) => [role ?? accelerator!, accelerator!] as const),
     ...listWorkbenchMenuRoles().flatMap((role) => {
+      if (source.includes(`role: '${role}', accelerator:`)) return []
       const roleKeys = RoleAccelerators[role]
       if (!roleKeys)
         throw new Error(`Menu role "${role}" has no accelerator entry in the test helper`)

@@ -852,11 +852,11 @@
   font-size: 12px;
 }
 
-.workbenchContextMenuItem:hover,
+.workbenchContextMenuItem:hover:not(:disabled),
 .workbenchContextMenuItem[aria-expanded="true"],
 .workbenchContextMenuItem:focus-visible {
   outline: none;
-  background: var(--workbench-hover);
+  background: var(--workbench-menu-hover);
 }
 
 .workbenchContextMenuItem:disabled {
@@ -895,8 +895,8 @@
   font-size: 12px;
 }
 
-.treeOptionsMenu button:hover {
-  background: var(--workbench-hover);
+.treeOptionsMenu button:hover:not(:disabled) {
+  background: var(--workbench-menu-hover);
 }
 
 .treeOptionsMenu button:disabled {

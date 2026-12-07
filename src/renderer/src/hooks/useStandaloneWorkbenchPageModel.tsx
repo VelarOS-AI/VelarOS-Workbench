@@ -588,6 +588,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     enabled: true,
     isQuickOpenOpen: surface.isQuickOpenOpen,
     keymap: workbenchKeymap.keymap,
+    preset: workbenchKeymap.preset,
     onCloseRightTool: surface.closeRightTool,
     onFindInFiles: () => void navigate({ target: 'search', seed: readProjectSearchSeed() }),
     onFocusEditorGroup: (groupIndex) => focusEditorGroup(groupIndex, { takeKeyboardFocus: true }),

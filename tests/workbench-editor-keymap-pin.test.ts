@@ -315,7 +315,8 @@ void describe('the Workbench keymap preset is that table', () => {
         assert.equal(
           resolveWorkbenchEditorKeymapCommand(
             pinnedKeyEvent(chord, platform),
-            platformName(platform)
+            platformName(platform),
+            'workbench'
           ),
           expected,
           `${platform} ${name}`

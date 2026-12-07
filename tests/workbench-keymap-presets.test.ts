@@ -115,7 +115,7 @@ void describe('keymap presets: app-wide shortcuts', () => {
         'navigate-forward': 'Alt+ArrowRight',
       })
 
-    // 设置里的排列顺序没变；默认的那张表就是 Workbench 方案在当前平台上的键。
+    // 设置里的排列顺序没变；新用户使用 JetBrains 的键位。
     assert.deepEqual(Actions, [
       'quick-open',
       'command-palette',
@@ -142,7 +142,7 @@ void describe('keymap presets: app-wide shortcuts', () => {
     ])
     assert.deepEqual(
       DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
-      getWorkbenchKeymapPresetShortcuts('workbench')
+      getWorkbenchKeymapPresetShortcuts('jetbrains')
     )
     for (const definition of WORKBENCH_KEYBOARD_SHORTCUT_DEFINITIONS)
       assert.equal(
@@ -188,6 +188,7 @@ void describe('keymap presets: app-wide shortcuts', () => {
       'go-to-symbol': 'Mod+F12',
       'navigate-back': 'Mod+[',
       'navigate-forward': 'Mod+]',
+      'run-last-command': 'Mod+F5',
       ...debugKeys,
       'toggle-problems': 'Mod+6',
       'toggle-changes': 'Mod+9',
@@ -195,7 +196,7 @@ void describe('keymap presets: app-wide shortcuts', () => {
     })
     for (const platform of [Windows, Linux])
       assert.deepEqual(differences('jetbrains', platform), {
-        // Ctrl+Shift+N（转到文件）是应用菜单的「新建项目」：快速打开留着 Ctrl+P。
+        'quick-open': 'Mod+Shift+N',
         'command-palette': 'Mod+Shift+A',
         'go-to-symbol': 'Mod+F12',
         'navigate-back': 'Mod+Alt+ArrowLeft',
@@ -287,7 +288,7 @@ void describe('keymap presets: stored settings', () => {
       assert.deepEqual(normalizeWorkbenchKeymapSettings({ preset }), { preset, overrides: {} })
     // 不认识的方案名（手改的、别的版本写的）：用默认方案，不去猜它是哪一个。
     for (const preset of ['VSCode', 'vs-code', 'intellij', 'emacs', '', 3, null])
-      assert.equal(normalizeWorkbenchKeymapSettings({ preset }).preset, 'workbench')
+      assert.equal(normalizeWorkbenchKeymapSettings({ preset }).preset, 'jetbrains')
     assert.equal(normalizeWorkbenchKeymapPreset('jetbrains'), 'jetbrains')
 
     assert.deepEqual(
@@ -403,7 +404,7 @@ void describe('keymap presets: the user keys on top of a preset', () => {
       'Mod+E',
       Mac
     )
-    assert.deepEqual(changed, { preset: 'workbench', overrides: { 'quick-open': 'Mod+E' } })
+    assert.deepEqual(changed, { preset: 'jetbrains', overrides: { 'quick-open': 'Mod+E' } })
 
     for (const preset of WORKBENCH_KEYMAP_PRESET_IDS) {
       const keymap = resolveWorkbenchKeyboardShortcutMap({ ...changed, preset }, Mac)
@@ -445,7 +446,7 @@ void describe('keymap presets: the user keys on top of a preset', () => {
         'Mod+Shift+M',
         Mac
       ),
-      { preset: 'workbench', overrides: { 'toggle-problems': 'Mod+Shift+M' } }
+      { preset: 'jetbrains', overrides: { 'toggle-problems': 'Mod+Shift+M' } }
     )
     // 解析不了的键不收。
     assert.equal(setWorkbenchKeymapShortcut(changed, 'quick-open', 'Mod+', Mac), changed)

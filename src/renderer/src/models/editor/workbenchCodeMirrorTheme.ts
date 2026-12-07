@@ -25,6 +25,44 @@ export interface WorkbenchCodeTokenPalette {
   string: string
   type: string
   variable: string
+  valueType?: string
+  event?: string
+}
+
+// C# token colors from JetBrains RiderLight.xml and RiderDark.xml:
+// https://github.com/JetBrains/rider-theme-pack/tree/b4209211062d1700292cb015f4bc29c2e5aa930b/src/main/resources/colorSchemes
+const RiderCSharpLight = {
+  comment: '#248700',
+  decorator: '#6b2fba',
+  escape: '#941290',
+  event: '#ab2f6b',
+  function: '#00855f',
+  keyword: '#0f54d6',
+  number: '#ab2f6b',
+  operator: '#383838',
+  parameter: '#383838',
+  property: '#0093a1',
+  string: '#8c6c41',
+  type: '#6b2fba',
+  valueType: '#300073',
+  variable: '#383838',
+}
+
+const RiderCSharpDark = {
+  comment: '#85c46c',
+  decorator: '#c191ff',
+  escape: '#d688d4',
+  event: '#ed94c0',
+  function: '#39cc9b',
+  keyword: '#6c95eb',
+  number: '#ed94c0',
+  operator: '#bdbdbd',
+  parameter: '#bdbdbd',
+  property: '#66c3cc',
+  string: '#c9a26d',
+  type: '#c191ff',
+  valueType: '#e1bfff',
+  variable: '#bdbdbd',
 }
 
 export function getWorkbenchCodeTokenPalette(
@@ -33,33 +71,37 @@ export function getWorkbenchCodeTokenPalette(
 ): WorkbenchCodeTokenPalette {
   const palette = getDefaultCodeTokenPalette(theme)
   if (!csharp) return palette
-  if (isWorkbenchDarkTheme(theme))
+  if (theme === 'warm-paper')
     return {
       ...palette,
-      comment: '#a0a8b3',
-      decorator: '#d8c478',
-      escape: '#e5a06b',
-      function: '#ffd08a',
-      keyword: '#e5a06b',
-      number: '#86c8ef',
-      operator: '#c5cdd8',
-      parameter: '#b4c5de',
-      property: '#c6a0df',
-      string: '#a9c58c',
-      type: '#80c3d8',
+      ...RiderCSharpLight,
+      comment: '#367a21',
+      function: '#08734f',
+      keyword: '#1b51bd',
+      property: '#007984',
+      string: '#805d36',
+      type: '#6735a5',
+      decorator: '#6735a5',
+      operator: '#40382f',
+      parameter: '#40382f',
+      variable: '#40382f',
     }
-  return {
-    ...palette,
-    comment: '#68625b',
-    decorator: '#785920',
-    function: '#815300',
-    keyword: '#0033b3',
-    number: '#1750c0',
-    parameter: '#334b6b',
-    property: '#871094',
-    string: '#067d17',
-    type: '#006d85',
-  }
+  if (theme === 'midnight-blue')
+    return {
+      ...palette,
+      ...RiderCSharpDark,
+      comment: '#96c77c',
+      function: '#51d1a5',
+      keyword: '#87a7f2',
+      property: '#79cbd7',
+      string: '#d7ad79',
+      type: '#cba4ff',
+      decorator: '#cba4ff',
+      operator: '#c4cbd7',
+      parameter: '#c4cbd7',
+      variable: '#c4cbd7',
+    }
+  return { ...palette, ...(isWorkbenchDarkTheme(theme) ? RiderCSharpDark : RiderCSharpLight) }
 }
 
 function getDefaultCodeTokenPalette(theme: WorkbenchThemeId): WorkbenchCodeTokenPalette {
@@ -241,8 +283,15 @@ function createWorkbenchHighlightSpecs(theme: WorkbenchThemeId, csharp: boolean)
             tag: [tags.special(tags.variableName), tags.labelName],
             color: palette.parameter,
           },
-          { tag: tags.standard(tags.typeName), color: palette.keyword },
-          { tag: tags.function(tags.className), color: palette.function },
+          {
+            tag: [tags.standard(tags.typeName), tags.bool, tags.null],
+            color: palette.keyword,
+          },
+          { tag: tags.function(tags.className), color: palette.type },
+          { tag: tags.special(tags.typeName), color: palette.valueType },
+          { tag: tags.special(tags.propertyName), color: palette.event },
+          { tag: tags.punctuation, color: palette.operator },
+          { tag: tags.special(tags.string), color: palette.type },
         ]
       : []),
     {
@@ -267,7 +316,7 @@ function createWorkbenchHighlightSpecs(theme: WorkbenchThemeId, csharp: boolean)
   ]
 }
 
-export const workbenchCodeMirrorRiderTheme: Extension = syntaxHighlighting(
+export const workbenchCodeMirrorLightTheme: Extension = syntaxHighlighting(
   createWorkbenchHighlightStyle('light-modern')
 )
 
@@ -297,11 +346,13 @@ export function getWorkbenchCodeTokenCssVariables(
   theme: WorkbenchThemeId,
   csharp = false
 ): Record<string, string> {
+  const palette = getWorkbenchCodeTokenPalette(theme, csharp)
   return Object.fromEntries(
-    Object.entries(getWorkbenchCodeTokenPalette(theme, csharp)).map(([role, color]) => [
-      `--workbench-code-token-${role}`,
-      color,
-    ])
+    Object.entries({
+      ...palette,
+      valueType: palette.valueType ?? palette.type,
+      event: palette.event ?? palette.property,
+    }).map(([role, color]) => [`--workbench-code-token-${role}`, color])
   )
 }
 
@@ -338,6 +389,6 @@ export function getWorkbenchCodeMirrorTheme(
     case 'dark-modern':
       return workbenchCodeMirrorDarculaTheme
     default:
-      return workbenchCodeMirrorRiderTheme
+      return workbenchCodeMirrorLightTheme
   }
 }

@@ -140,6 +140,7 @@ void describe('editor keymap: the presets', () => {
   void test('the JetBrains preset changes these commands', () => {
     const common: Chords = {
       'go-to-definition': ['Mod+B'],
+      replace: ['Mod+R'],
       'find-references': ['Alt+F7', 'Mod+Alt+F7'],
       'quick-fix': ['Alt+Enter'],
       'organize-imports': ['Ctrl+Alt+O'],
@@ -176,14 +177,15 @@ void describe('editor keymap: the presets', () => {
       'navigate-back': [],
       'navigate-forward': [],
       'toggle-block-comment': ['Mod+Shift+/'],
-      redo: ['Mod+Shift+Z'],
       'select-next-occurrence': ['Alt+J'],
       'select-all-occurrences': ['Ctrl+Alt+Shift+J'],
       'jump-to-bracket': ['Mod+Shift+M'],
     }
-    // Windows 上 Ctrl+Y（删除行）是应用菜单的「重做」：删除行留着 Workbench 的键。
-    assert.deepEqual(differences('jetbrains', Windows), other)
-    assert.deepEqual(differences('jetbrains', Linux), { ...other, 'delete-line': ['Mod+Y'] })
+    assert.deepEqual(differences('jetbrains', Windows), {
+      ...other,
+      redo: ['Mod+Y', 'Mod+Shift+Z'],
+    })
+    assert.deepEqual(differences('jetbrains', Linux), other)
   })
 
   void test('the Vim preset uses the Workbench table', () => {
@@ -223,10 +225,11 @@ void describe('editor keymap: the presets', () => {
     assert.equal(resolve('Mod+L', Mac, 'vscode'), 'select-line')
     assert.equal(resolve('Mod+L', Mac, 'jetbrains'), 'go-to-line')
     assert.equal(resolve('Mod+L', Windows, 'jetbrains'), 'find-next')
-    // Ctrl+Y：重做；JetBrains 在 Linux 上是删除行，在 Windows 上编辑器不占（菜单的「重做」）。
+    // Ctrl+Y 在所有方案里保持重做。
     assert.equal(resolve('Mod+Y', Windows, 'workbench'), 'redo')
-    assert.equal(resolve('Mod+Y', Linux, 'jetbrains'), 'delete-line')
-    assert.equal(resolve('Mod+Y', Windows, 'jetbrains'), null)
+    assert.equal(resolve('Mod+Y', Linux, 'jetbrains'), 'redo')
+    assert.equal(resolve('Mod+Y', Windows, 'jetbrains'), 'redo')
+    assert.equal(resolve('Mod+Shift+K', Windows, 'jetbrains'), 'delete-line')
     assert.equal(resolve('Mod+Shift+Z', Windows, 'jetbrains'), 'redo')
     // ⌥↑：上移一行，JetBrains 在 macOS 上是扩大选区（上移行是 ⇧⌥↑，Workbench 里那是往上复制一行）。
     assert.equal(resolve('Alt+ArrowUp', Mac, 'workbench'), 'move-line-up')
@@ -448,8 +451,7 @@ void describe('editor keymap: keys that belong to the application menu', () => {
     for (const signature of [
       'Meta+w',
       'Meta+o',
-      'Meta+Shift+n',
-      'Meta+r',
+      'Alt+Meta+Shift+r',
       'Meta+-',
       'Meta+=',
       'Meta+0',
@@ -457,17 +459,13 @@ void describe('editor keymap: keys that belong to the application menu', () => {
     ])
       assert.ok(macKeys.includes(signature), signature)
     const linuxKeys = listWorkbenchMenuKeys(Linux).map(({ signature }) => signature)
-    for (const signature of [
-      'Ctrl+w',
-      'Ctrl+Shift+n',
-      'Ctrl+Shift+r',
-      'Ctrl+Shift+i',
-      'Ctrl+Shift+z',
-      'F11',
-    ])
+    for (const signature of ['Ctrl+w', 'Alt+Ctrl+Shift+r', 'Ctrl+Shift+i', 'Ctrl+Shift+z', 'F11'])
       assert.ok(linuxKeys.includes(signature), signature)
-    assert.ok(listWorkbenchMenuKeys(Windows).some(({ signature }) => signature === 'Ctrl+y'))
-    assert.ok(!linuxKeys.includes('Ctrl+y'))
+    assert.ok(
+      listWorkbenchMenuKeys(Windows).some(
+        ({ signature, item }) => signature === 'Ctrl+y' && item === 'redo'
+      )
+    )
   })
 
   void test('no preset puts a command on a menu key', () => {
@@ -538,20 +536,20 @@ void describe('editor keymap: keys that belong to the application menu', () => {
           .filter(Boolean)
           .map((shortcut) => keymapTestSignature(shortcut, platform)),
       ])
-    // VS Code：重构 Ctrl+Shift+R（强制重新加载）、Linux 上格式化 Ctrl+Shift+I（开发者工具）。
+    // Linux 上格式化 Ctrl+Shift+I 仍由开发者工具占用。
     assert.ok(!chords('vscode', Windows).has('Ctrl+Shift+r'))
     assert.ok(!chords('vscode', Linux).has('Ctrl+Shift+i'))
     assert.ok(chords('vscode', Mac).has('Ctrl+Shift+r'))
-    // JetBrains：转到文件 Ctrl+Shift+N（新建项目）、替换 ⌘R / Ctrl+R 与 macOS 上的重新运行 ⌘R（重新加载）、
-    // 扩展选区 Ctrl+W（关闭编辑器）、折叠 ⌘- / Ctrl+- 与展开 ⌘+ / Ctrl+=（编辑区缩放）、Windows 上删除行 Ctrl+Y（重做）。
+    // 项目文件和替换的按键归编辑器，关闭和缩放仍由窗口菜单处理。
     for (const platform of [Windows, Linux] as const) {
-      for (const signature of ['Ctrl+Shift+n', 'Ctrl+r', 'Ctrl+w', 'Ctrl+-', 'Ctrl+='])
+      for (const signature of ['Ctrl+w', 'Ctrl+-', 'Ctrl+='])
         assert.ok(!chords('jetbrains', platform).has(signature), `${platform} ${signature}`)
+      for (const signature of ['Ctrl+Shift+n', 'Ctrl+r'])
+        assert.ok(chords('jetbrains', platform).has(signature), `${platform} ${signature}`)
     }
-    for (const signature of ['Meta+r', 'Meta+-', 'Meta+=', 'Meta+Shift+-', 'Meta+Shift+='])
+    for (const signature of ['Meta+-', 'Meta+=', 'Meta+Shift+-', 'Meta+Shift+='])
       assert.ok(!chords('jetbrains', Mac).has(signature), signature)
-    assert.ok(!chords('jetbrains', Windows).has('Ctrl+y'))
-    assert.ok(chords('jetbrains', Linux).has('Ctrl+y'))
+    assert.ok(chords('jetbrains', Mac).has('Meta+r'))
   })
 })
 
@@ -598,7 +596,7 @@ void describe('editor keymap: keys that CodeMirror keeps', () => {
 
 void describe('editor keymap: which key was pressed', () => {
   const workbench = (event: ReturnType<typeof key>, platform: string) =>
-    resolveWorkbenchEditorKeymapCommand(event, platform)
+    resolveWorkbenchEditorKeymapCommand(event, platform, 'workbench')
 
   void test('modifiers must match exactly', () => {
     assert.equal(workbench(key('KeyD', 'd', { meta: true }), Mac), 'select-next-occurrence')

@@ -88,3 +88,31 @@ test('uses the editor palette for types and uppercase parameter names in C# hove
   expect(color('Name')).toBe(palette.parameter)
   expect(color('"x"')).toBe(palette.string)
 })
+
+test.each([
+  ['light-modern', '#0f54d6', '#00855f', '#6b2fba', '#8c6c41'],
+  ['warm-paper', '#1b51bd', '#08734f', '#6735a5', '#805d36'],
+  ['dark-modern', '#6c95eb', '#39cc9b', '#c191ff', '#c9a26d'],
+  ['midnight-blue', '#87a7f2', '#51d1a5', '#cba4ff', '#d7ad79'],
+] as const)(
+  'applies the C# palette in %s to code previews and signatures',
+  (theme, keyword, method, type, string) => {
+    const snippets = highlightWorkbenchCodeSnippet({
+      path: 'Example.cs',
+      text: 'class Example {}',
+      theme,
+    })
+    expect(snippets.find((token) => token.text === 'class')?.style?.color).toBe(keyword)
+    expect(snippets.find((token) => token.text === 'Example')?.style?.color).toBe(type)
+
+    const signature = highlightWorkbenchTooltipCode(
+      'string Lookup(bool required = true, string name = "x")',
+      'csharp',
+      theme,
+      true
+    )
+    expect(signature.find((token) => token.text === 'Lookup')?.style?.color).toBe(method)
+    expect(signature.find((token) => token.text === 'true')?.style?.color).toBe(keyword)
+    expect(signature.find((token) => token.text === '"x"')?.style?.color).toBe(string)
+  }
+)

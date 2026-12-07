@@ -94,7 +94,8 @@ void describe('editor command hints', () => {
     assert.equal(hint('go-to-line', 'jetbrains', Windows), 'Ctrl+G')
     assert.equal(hint('copy-line-down', 'jetbrains', Mac), '⌘D')
     assert.equal(hint('delete-line', 'jetbrains', Mac), '⌘⌫')
-    assert.equal(hint('delete-line', 'jetbrains', Linux), 'Ctrl+Y')
+    assert.equal(hint('delete-line', 'jetbrains', Linux), 'Ctrl+Shift+K')
+    assert.equal(hint('redo', 'jetbrains', Windows), 'Ctrl+Y')
     assert.equal(hint('move-line-down', 'jetbrains', Windows), 'Alt+Shift+↓')
 
     // Vim 方案的键位与 Workbench 相同。
@@ -201,7 +202,7 @@ void describe('command palette hints', () => {
     assert.equal(jetbrainsMac['debug-step-over'], 'F8')
 
     const jetbrainsWindows = paletteHints('jetbrains', Windows)
-    assert.equal(jetbrainsWindows['go-to-file'], 'Ctrl+P')
+    assert.equal(jetbrainsWindows['go-to-file'], 'Ctrl+Shift+N')
     assert.equal(jetbrainsWindows['navigate-back'], 'Ctrl+Alt+←')
     assert.equal(jetbrainsWindows['run-last-command'], 'Ctrl+F5')
     assert.equal(jetbrainsWindows['toggle-git'], 'Alt+9')

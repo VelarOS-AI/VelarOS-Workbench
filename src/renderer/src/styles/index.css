@@ -152,6 +152,22 @@ body {
   max-height: min(420px, var(--radix-select-content-available-height, calc(100dvh - 24px)));
 }
 
+:root[data-workbench-theme]
+  :is(.velar-select-content, .velar-dialog-content, .velar-text-select-menu) {
+  color: var(--popover-foreground);
+  background-color: var(--popover);
+  border-color: var(--workbench-border);
+  box-shadow: var(--workbench-overlay-shadow);
+}
+
+:root[data-workbench-theme]
+  :is(
+    .velar-select-item:is(:hover, [data-highlighted]):not([data-disabled]),
+    .velar-text-select-option:is(:hover, :focus-visible):not(:disabled)
+  ) {
+  background-color: var(--workbench-menu-hover);
+}
+
 /*
  * Radix Select 的 Presence 会根据 animation-name 判断关闭动画是否结束。共享 Select
  * 在 open / closed 两个状态都声明 rise-in，关闭时因此等不到新的 animationend，连带

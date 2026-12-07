@@ -11,6 +11,7 @@ import {
   mergeWorkbenchDiagnosticsByPath,
   omitWorkbenchPendingDiagnostics,
   retainWorkbenchProjectDiagnostics,
+  updateWorkbenchFileDiagnostics,
 } from '@renderer/models/editor/workbenchLanguageServiceInsightsModel'
 import {
   getWorkbenchLanguageServiceDiagnostics,
@@ -145,9 +146,14 @@ export function useWorkbenchLanguageServiceInsights({
       pendingPathsRef.current = pendingPaths
       setDiagnosticsPendingPaths(pendingPaths)
     }
-    if (rootChanged || revisionChanged) setDiagnosticsByPath(new Map())
-    else if (changedPaths.size > 0)
-      setDiagnosticsByPath((current) => omitWorkbenchPendingDiagnostics(current, changedPaths))
+    if (rootChanged) setDiagnosticsByPath(new Map())
+    else {
+      const removedPaths = new Set(
+        [...previousContentByPath.keys()].filter((path) => !contentByPath.has(path))
+      )
+      if (removedPaths.size > 0)
+        setDiagnosticsByPath((current) => omitWorkbenchPendingDiagnostics(current, removedPaths))
+    }
 
     const activeNeedsDiagnostics = activePath !== null && pendingPaths.has(activePath)
     // 关闭或切回检查过的标签时保留现有分析，只重试上一轮未完成的文件。
@@ -185,11 +191,9 @@ export function useWorkbenchLanguageServiceInsights({
           const diagnostics = result.data.diagnostics.filter(
             (diagnostic) => diagnostic.path === path
           )
-          setDiagnosticsByPath((current) => {
-            const next = new Map([...current].filter(([file]) => contentByPath.has(file)))
-            next.set(path, diagnostics)
-            return next
-          })
+          setDiagnosticsByPath((current) =>
+            updateWorkbenchFileDiagnostics(current, path, diagnostics)
+          )
         } else if (result.error.code === 'UNAVAILABLE') {
           // A healthy file can coexist with a missing server elsewhere in the workspace.
           const serviceId =
@@ -258,7 +262,6 @@ export function useWorkbenchLanguageServiceInsights({
   )
   const projectPassRef = useRef({
     root: null as Nullable<string>,
-    revision: 0,
     anchors: [] as string[],
     completion: null as Nullable<Promise<void>>,
   })
@@ -273,10 +276,6 @@ export function useWorkbenchLanguageServiceInsights({
     if (pass.root !== root) {
       pass.root = root
       pass.anchors = []
-      setProjectDiagnosticsByPath(new Map())
-    }
-    if (pass.revision !== externalRevision) {
-      pass.revision = externalRevision
       setProjectDiagnosticsByPath(new Map())
     }
     // 关掉所有 TypeScript 标签后仍按上次的锚点查，问题面板里已经发现的问题不因此消失。

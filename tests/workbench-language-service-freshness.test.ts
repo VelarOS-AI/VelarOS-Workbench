@@ -409,6 +409,11 @@ void describe('editor re-checks diagnostics when the workspace changes outside t
     assert.equal(mayAffectWorkbenchDiagnostics(event(['.git'])), false)
     assert.equal(mayAffectWorkbenchDiagnostics(event(['.git/index', 'src/dependency.ts'])), true)
     assert.equal(mayAffectWorkbenchDiagnostics(event(['.gitignore'])), true)
+    assert.equal(
+      mayAffectWorkbenchDiagnostics(event(['Game/obj/x.g.cs', 'Game/bin/Debug/x.dll'])),
+      false
+    )
+    assert.equal(mayAffectWorkbenchDiagnostics(event(['Engine/Generation/Generator.cs'])), true)
     assert.equal(mayAffectWorkbenchDiagnostics(event([])), false)
   })
 
@@ -431,10 +436,8 @@ void describe('editor re-checks diagnostics when the workspace changes outside t
     assert.match(editor, /effect\.is\(externalWorkspaceChange\)/u)
     assert.match(editor, /externalWorkspaceChange\.of\(externalRevision\)/u)
     const insights = readSource('src/renderer/src/hooks/useWorkbenchLanguageServiceInsights.ts')
-    assert.match(
-      insights,
-      /if \(rootChanged \|\| revisionChanged\) setDiagnosticsByPath\(new Map\(\)\)/u
-    )
+    assert.match(insights, /if \(rootChanged\) setDiagnosticsByPath\(new Map\(\)\)/u)
+    assert.match(insights, /revisionChanged \? contentByPath\.keys\(\) : changedPaths/u)
     const panel = readSource('src/renderer/src/components/editor/EditorPanel.tsx')
     assert.match(panel, /diagnostics=\{selectedFileDiagnostics\}/u)
   })

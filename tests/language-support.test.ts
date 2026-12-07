@@ -72,7 +72,7 @@ import {
 } from '../src/renderer/src/models/editor/workbenchCodeMirrorLanguageService'
 import { mapWorkbenchLanguageServiceCompletionToCodeMirror } from '../src/renderer/src/models/editor/workbenchCodeMirrorLanguageServiceCompletions'
 import { buildWorkbenchSemanticTokenDecorations } from '../src/renderer/src/models/editor/workbenchCodeMirrorSemanticTokens'
-import { workbenchCodeMirrorRiderTheme } from '../src/renderer/src/models/editor/workbenchCodeMirrorTheme'
+import { workbenchCodeMirrorLightTheme } from '../src/renderer/src/models/editor/workbenchCodeMirrorTheme'
 import { buildWorkbenchSemanticOccurrenceDecorations } from '../src/renderer/src/models/editor/workbenchCodeMirrorTokenOccurrenceHighlight'
 import {
   registerWorkbenchEditorLanguage,
@@ -564,7 +564,7 @@ void describe('focused Workbench language surface', () => {
     const javaScriptLanguage = resolveWorkbenchCodeMirrorLanguage('src/example.js', '')
     const javaScriptState = EditorState.create({
       doc: javaScriptSource,
-      extensions: [javaScriptLanguage.extension, workbenchCodeMirrorRiderTheme],
+      extensions: [javaScriptLanguage.extension, workbenchCodeMirrorLightTheme],
     })
     const javaScriptTree = javascriptLanguage.parser.parse(javaScriptSource)
     const javaScriptHighlighter: Highlighter = {
@@ -577,7 +577,7 @@ void describe('focused Workbench language surface', () => {
 
     const velarState = EditorState.create({
       doc: velarSource,
-      extensions: [velarScript(), workbenchCodeMirrorRiderTheme],
+      extensions: [velarScript(), workbenchCodeMirrorLightTheme],
     })
     const embeddedDecorations = buildVelarEmbeddedJavaScriptHighlightDecorations(velarState)
     const embeddedClasses = new Map<string, string>()
@@ -1749,7 +1749,7 @@ void describe('shared external LSP client', () => {
     }
   })
 
-  void test('C# sources use their nearest named project while loose files keep the solution root', async () => {
+  void test('C# projects listed in a solution share its server, other projects keep their own roots', async () => {
     const workspace = await realpath(await mkdtemp(join(tmpdir(), 'workbench-csharp-roots-')))
     const core = join(workspace, 'Game', 'Core')
     const tools = join(workspace, 'Tools')
@@ -1757,12 +1757,15 @@ void describe('shared external LSP client', () => {
     try {
       await mkdir(join(core, 'Blocks'), { recursive: true })
       await mkdir(tools)
-      await writeFile(join(workspace, 'Game.sln'), '')
+      await writeFile(
+        join(workspace, 'Game.sln'),
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Game.Core", "Game\\Core\\Game.Core.csproj", "{81C2128B-9062-4670-BE59-00AABDCBA099}"\r\nEndProject\r\n'
+      )
       await writeFile(join(core, 'Game.Core.csproj'), '')
       await writeFile(join(tools, 'Tool.CSPROJ'), '')
       assert.equal(
         resolveExternalLspRuntimeRoot(workspace, join(core, 'Blocks', 'Brick.cs'), descriptor),
-        core
+        workspace
       )
       assert.equal(
         resolveExternalLspRuntimeRoot(workspace, join(tools, 'Utility.cs'), descriptor),

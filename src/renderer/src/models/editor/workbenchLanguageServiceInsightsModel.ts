@@ -5,6 +5,44 @@ export interface WorkbenchFileDiagnosticView {
   isPending: boolean
 }
 
+function sameDiagnostic(
+  left: WorkbenchLanguageServiceDiagnostic,
+  right: WorkbenchLanguageServiceDiagnostic
+): boolean {
+  return (
+    left.message === right.message &&
+    left.severity === right.severity &&
+    left.source === right.source &&
+    left.code === right.code &&
+    left.range.startLine === right.range.startLine &&
+    left.range.startColumn === right.range.startColumn &&
+    left.range.endLine === right.range.endLine &&
+    left.range.endColumn === right.range.endColumn
+  )
+}
+
+function fileDiagnosticsChanged(
+  previous: readonly WorkbenchLanguageServiceDiagnostic[],
+  diagnostics: readonly WorkbenchLanguageServiceDiagnostic[]
+): boolean {
+  return (
+    previous.length !== diagnostics.length ||
+    !previous.every((diagnostic, index) => sameDiagnostic(diagnostic, diagnostics[index]!))
+  )
+}
+
+export function updateWorkbenchFileDiagnostics(
+  current: ReadonlyMap<string, readonly WorkbenchLanguageServiceDiagnostic[]>,
+  path: string,
+  diagnostics: readonly WorkbenchLanguageServiceDiagnostic[]
+): ReadonlyMap<string, readonly WorkbenchLanguageServiceDiagnostic[]> {
+  if (!fileDiagnosticsChanged(current.get(path) ?? [], diagnostics)) return current
+  const next = new Map(current)
+  if (diagnostics.length > 0) next.set(path, diagnostics)
+  else next.delete(path)
+  return next
+}
+
 export function omitWorkbenchPendingDiagnostics(
   diagnosticsByPath: ReadonlyMap<string, readonly WorkbenchLanguageServiceDiagnostic[]>,
   diagnosticsPendingPaths: ReadonlySet<string>
@@ -27,13 +65,19 @@ export function applyWorkbenchProjectDiagnosticsBatch(
     diagnostics: readonly WorkbenchLanguageServiceDiagnostic[]
   }
 ): ReadonlyMap<string, readonly WorkbenchLanguageServiceDiagnostic[]> {
-  const next = new Map(current)
-  for (const path of batch.checkedPaths) next.delete(path)
+  const byPath = new Map<string, WorkbenchLanguageServiceDiagnostic[]>()
+  for (const path of batch.checkedPaths) byPath.set(path, [])
   for (const diagnostic of batch.diagnostics) {
-    if (!batch.checkedPaths.includes(diagnostic.path)) continue
-    next.set(diagnostic.path, [...(next.get(diagnostic.path) ?? []), diagnostic])
+    byPath.get(diagnostic.path)?.push(diagnostic)
   }
-  return next
+  let next: Map<string, readonly WorkbenchLanguageServiceDiagnostic[]> | undefined
+  for (const [path, diagnostics] of byPath) {
+    if (!fileDiagnosticsChanged(current.get(path) ?? [], diagnostics)) continue
+    next ??= new Map(current)
+    if (diagnostics.length > 0) next.set(path, diagnostics)
+    else next.delete(path)
+  }
+  return next ?? current
 }
 
 /** 整项目检查查完一轮：这一轮没查到的文件（删掉了、不在项目里了）不再挂着旧问题。 */

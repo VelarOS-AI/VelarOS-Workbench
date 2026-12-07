@@ -37,6 +37,7 @@ export interface WorkbenchProblemLocation {
   source: WorkbenchProblemLocationSource
   /** Language-native diagnostic code when available (e.g. 2552 or VEL5016). */
   code?: number | string
+  diagnosticSource?: string
   isUnused?: boolean
 }
 
@@ -246,7 +247,11 @@ export function formatWorkbenchProblemDisplayMessage(problem: WorkbenchProblemLo
   const message = problem.excerpt.trim()
   if (!isPresent(problem.code)) return message
 
-  const codePrefix = `TS${problem.code}:`
+  const code =
+    problem.diagnosticSource === 'typescript' && typeof problem.code === 'number'
+      ? `TS${problem.code}`
+      : problem.code
+  const codePrefix = `${code}:`
   if (message.startsWith(codePrefix)) return message
 
   return `${codePrefix} ${message}`
@@ -597,6 +602,7 @@ function buildLanguageServiceProblemLocations({
         excerpt: truncate(diagnostic.message, COMMAND_MESSAGE_LIMIT),
         source: 'editor',
         code: diagnostic.code,
+        diagnosticSource: diagnostic.source,
         isUnused: isWorkbenchUnusedVariableDiagnosticCode(diagnostic.code),
       })
     }

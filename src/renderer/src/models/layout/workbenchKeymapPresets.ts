@@ -1,7 +1,7 @@
 /**
  * 键位方案：设置里选一种，全局快捷键和编辑器里的按键一起跟着换。
  *
- *  - `workbench`：工作台自己的一套（默认），VS Code 与 JetBrains 的混合；
+ *  - `workbench`：工作台原有的混合键位；
  *  - `vscode`：VS Code 的默认键位（Default Keyboard Shortcuts，macOS / Windows / Linux 各一份）；
  *  - `jetbrains`：IntelliJ 平台的默认键位（macOS 键位表，Windows / Linux 是 `$default`）；
  *  - `vim`：键位照 `workbench`，另在文件编辑器里加 Vim 的模式编辑。
@@ -21,7 +21,7 @@ export const WORKBENCH_KEYMAP_PRESET_IDS: readonly WorkbenchKeymapPresetId[] = [
   'vim',
 ]
 
-export const DEFAULT_WORKBENCH_KEYMAP_PRESET: WorkbenchKeymapPresetId = 'workbench'
+export const DEFAULT_WORKBENCH_KEYMAP_PRESET: WorkbenchKeymapPresetId = 'jetbrains'
 
 /** 存下来的方案名不认识（手改过、别的版本写的）就用默认的。 */
 export function normalizeWorkbenchKeymapPreset(value: unknown): WorkbenchKeymapPresetId {

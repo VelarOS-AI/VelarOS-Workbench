@@ -57,7 +57,6 @@ function buildApplicationMenu(windows: WorkbenchWindowManager): Menu {
       submenu: [
         {
           label: workbenchMainText('menu.newProject'),
-          accelerator: 'CmdOrCtrl+Shift+N',
           click: () => {
             windows.sendMenuCommand('new-project')
           },
@@ -104,8 +103,8 @@ function buildApplicationMenu(windows: WorkbenchWindowManager): Menu {
     {
       label: workbenchMainText('menu.view'),
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
+        { role: 'reload', accelerator: 'CmdOrCtrl+Alt+Shift+R' },
+        { role: 'forceReload', accelerator: 'CmdOrCtrl+Alt+Shift+F5' },
         { role: 'toggleDevTools' },
         { type: 'separator' },
         {

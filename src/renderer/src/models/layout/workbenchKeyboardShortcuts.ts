@@ -209,9 +209,8 @@ const WorkbenchKeyboardShortcutPresets: Record<
     'close-right-tool': 'Escape',
   },
   jetbrains: {
-    // 「转到文件」：macOS 上 ⇧⌘O。Windows / Linux 上是 Ctrl+Shift+N——应用菜单的「新建项目」占着，留 Workbench
-    // 的 Ctrl+P。（「随处搜索」要连按两下 Shift，这里按不出来。）
-    'quick-open': { mac: 'Mod+Shift+O', other: 'Mod+P' },
+    // 转到文件：⇧⌘O / Ctrl+Shift+N。
+    'quick-open': { mac: 'Mod+Shift+O', other: 'Mod+Shift+N' },
     // 「查找操作」⇧⌘A / Ctrl+Shift+A。这个键在 Workbench 里是 AI 聊天，见下面的 `toggle-actions`。
     'command-palette': 'Mod+Shift+A',
     // 「文件结构」⌘F12 / Ctrl+F12。
@@ -230,8 +229,7 @@ const WorkbenchKeyboardShortcutPresets: Record<
     // 同一个键带着「保存时格式化」），全部保存留 Workbench 的键。
     'save-current': 'Mod+S',
     'save-all': 'Mod+Shift+S',
-    // 「重新运行」：Windows / Linux 上 Ctrl+F5。macOS 上是 ⌘R——应用菜单的「重新加载」占着，留 Workbench 的。
-    'run-last-command': { mac: 'Mod+Enter', other: 'Mod+F5' },
+    'run-last-command': 'Mod+F5',
     // 恢复程序 F9、步过 F8、步入 F7、步出 ⇧F8、停止 ⌘F2 / Ctrl+F2。
     'debug-continue': 'F9',
     'debug-step-over': 'F8',
@@ -277,7 +275,7 @@ export function getWorkbenchKeymapPresetShortcuts(
   return shortcuts
 }
 
-/** Workbench 方案在当前平台上的默认键位。 */
+/** 当前平台上的默认键位。 */
 export const DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP = getWorkbenchKeymapPresetShortcuts(
   DEFAULT_WORKBENCH_KEYMAP_PRESET
 )

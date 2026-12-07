@@ -13,6 +13,7 @@ import {
   DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
   formatWorkbenchShortcutHint,
   getWorkbenchKeyboardShortcut,
+  getWorkbenchKeymapPresetShortcuts,
   isWorkbenchTextEntryTarget,
   shortcutFromWorkbenchKeyboardEvent,
 } from '../src/renderer/src/models/layout/workbenchKeyboardShortcuts'
@@ -56,7 +57,10 @@ function createHandler(platform = Mac) {
     activeRightTool: 'chat',
     enabled: true,
     isQuickOpenOpen: false,
+    keymap: getWorkbenchKeymapPresetShortcuts('workbench', platform),
     platform,
+    onFocusEditorGroup: () => {},
+    onSplitEditorRight: () => {},
     onCloseRightTool: () => calls.push('close-right-tool'),
     onFindInFiles: () => calls.push('find-in-files'),
     onNavigateBack: () => calls.push('navigate-back'),
@@ -215,11 +219,10 @@ void describe('Workbench keyboard shortcuts', () => {
       'src/renderer/src/components/terminal/WorkbenchTerminalFindBar.tsx',
     ]) {
       const source = readFileSync(resolve(process.cwd(), file), 'utf8')
-      assert.match(
-        source,
-        /primary && !event\.altKey && !event\.shiftKey && event\.code === 'KeyF'/u,
-        file
-      )
+      const findKeyHandler = file.endsWith('/EditorFindBar.tsx')
+        ? /command === 'find'/u
+        : /primary && !event\.altKey && !event\.shiftKey && event\.code === 'KeyF'/u
+      assert.match(source, findKeyHandler, file)
     }
     const instances = readFileSync(
       resolve(process.cwd(), 'src/renderer/src/components/terminal/workbenchTerminalInstances.ts'),
@@ -242,14 +245,14 @@ void describe('Workbench keyboard shortcuts', () => {
     )
     assert.equal(
       formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['command-palette'], Mac),
-      '⇧⌘P'
+      '⇧⌘A'
     )
     assert.equal(
       formatWorkbenchShortcutHint(
         DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['command-palette'],
         Linux
       ),
-      'Ctrl+Shift+P'
+      'Ctrl+Shift+A'
     )
   })
 
@@ -264,11 +267,11 @@ void describe('Workbench keyboard shortcuts', () => {
     assert.deepEqual([...calls, ...linuxCalls], ['go-to-symbol', 'go-to-symbol'])
     assert.equal(
       formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['go-to-symbol'], Mac),
-      '⇧⌘O'
+      '⌘F12'
     )
     assert.equal(
       formatWorkbenchShortcutHint(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['go-to-symbol'], Linux),
-      'Ctrl+Shift+O'
+      'Ctrl+F12'
     )
   })
 
@@ -370,7 +373,7 @@ void describe('Workbench keyboard shortcuts', () => {
     assert.equal(
       getWorkbenchKeyboardShortcut(
         keydown('p', { metaKey: true }),
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+        getWorkbenchKeymapPresetShortcuts('workbench', Mac),
         Mac
       ),
       'quick-open'
@@ -378,7 +381,7 @@ void describe('Workbench keyboard shortcuts', () => {
     assert.equal(
       getWorkbenchKeyboardShortcut(
         keydown('p', { ctrlKey: true }),
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+        getWorkbenchKeymapPresetShortcuts('workbench', Linux),
         Linux
       ),
       'quick-open'

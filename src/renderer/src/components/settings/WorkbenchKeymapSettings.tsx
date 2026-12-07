@@ -17,7 +17,6 @@ import {
   type WorkbenchKeymapConflict,
 } from '@renderer/models/layout/workbenchKeyboardShortcuts'
 import {
-  DEFAULT_WORKBENCH_KEYMAP_PRESET,
   WORKBENCH_KEYMAP_PRESET_IDS,
   type WorkbenchKeymapPresetId,
 } from '@renderer/models/layout/workbenchKeymapPresets'
@@ -317,11 +316,7 @@ export function WorkbenchEditorKeysSettings({
       <div className={styles.workbenchSettingsShortcutList}>
         {WORKBENCH_EDITOR_KEYMAP_COMMANDS.map((command) => {
           const chords = getWorkbenchEditorCommandChords(command, preset, platform)
-          const workbenchChords = getWorkbenchEditorCommandChords(
-            command,
-            DEFAULT_WORKBENCH_KEYMAP_PRESET,
-            platform
-          )
+          const workbenchChords = getWorkbenchEditorCommandChords(command, 'workbench', platform)
           const changed = chords.join(' ') !== workbenchChords.join(' ')
 
           return (

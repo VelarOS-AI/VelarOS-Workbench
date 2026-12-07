@@ -12,11 +12,13 @@ import {
   SelectionIcon,
   XIcon,
 } from '@phosphor-icons/react'
+import { useWorkbenchKeymapPreset } from '@renderer/hooks/useWorkbenchKeymapController'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type {
   WorkbenchEditorFindOptions,
   WorkbenchEditorFindStatus,
 } from '@renderer/models/editor/workbenchEditorFindState'
+import { resolveWorkbenchEditorKeymapCommand } from '@renderer/models/editor/workbenchEditorKeymapResolver'
 
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
 import { IconButton } from '@velaros-ai/ui/primitives/buttons/IconButton'
@@ -79,6 +81,7 @@ export function EditorFindBar({
   onClose,
 }: EditorFindBarProps): ReactElement {
   const { t } = useWorkbenchI18n()
+  const keymapPreset = useWorkbenchKeymapPreset()
   const queryInputRef = useRef<HTMLInputElement>(null)
   const replaceInputRef = useRef<HTMLInputElement>(null)
   const hasMatches = status.total > 0
@@ -89,34 +92,30 @@ export function EditorFindBar({
     queryInputRef.current?.select()
   }, [focusRequest])
 
-  // 刚展开替换行就把焦点给它（⌥⌘F / Ctrl+H 打开时）。
+  // 刚展开替换行就把焦点给它。
   const replaceOpenedRef = useRef(replaceOpen)
   useEffect(() => {
     if (replaceOpen && !replaceOpenedRef.current) replaceInputRef.current?.focus()
     replaceOpenedRef.current = replaceOpen
   }, [replaceOpen])
 
-  /**
-   * 两个输入框共用的按键：Esc 关闭、⌘F 回到查找框、⌥⌘F（其它平台 Ctrl+H）展开替换、开关项快捷键。macOS 上 Ctrl+F、
-   * Ctrl+H 是输入框里的移动与删除键，只认 ⌘。
-   */
   const handleSharedKeys = (event: ReactKeyboardEvent<HTMLInputElement>): boolean => {
-    const primary = isApplePlatform ? event.metaKey : event.ctrlKey
+    const command = resolveWorkbenchEditorKeymapCommand(event, navigator.platform, keymapPreset)
     const optionShortcut = isApplePlatform
       ? event.altKey && event.metaKey
       : event.altKey && !event.ctrlKey
     if (event.key === 'Escape') {
       onClose()
-    } else if (primary && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
+    } else if (command === 'find') {
       queryInputRef.current?.focus()
       queryInputRef.current?.select()
-    } else if (
-      isApplePlatform
-        ? primary && event.altKey && event.code === 'KeyF'
-        : primary && event.code === 'KeyH'
-    ) {
+    } else if (command === 'replace') {
       if (replaceOpen) replaceInputRef.current?.focus()
       else onToggleReplace()
+    } else if (command === 'find-next') {
+      onFindNext()
+    } else if (command === 'find-previous') {
+      onFindPrevious()
     } else if (optionShortcut && OptionShortcutCodes[event.code]) {
       onToggleOption(OptionShortcutCodes[event.code]!)
     } else {

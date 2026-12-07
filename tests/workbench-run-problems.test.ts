@@ -16,11 +16,34 @@ import {
 } from '../src/main/workspace/WorkbenchJavaScriptTestResults'
 import type { WorkbenchTerminalSessionView } from '../src/renderer/src/models/commands/workbenchCommandLines'
 import { readWorkbenchRunTestSummary } from '../src/renderer/src/models/commands/workbenchRunTestSummary'
-import { buildWorkbenchProblemLocations } from '../src/renderer/src/models/editor/workbenchCodeInsightModel'
+import {
+  buildWorkbenchProblemLocations,
+  formatWorkbenchProblemDisplayMessage,
+} from '../src/renderer/src/models/editor/workbenchCodeInsightModel'
 import {
   readWorkbenchGoTestSummary,
   readWorkbenchPythonTestSummary,
 } from '../src/shared/workbenchTestOutput'
+
+test('language diagnostics retain their native problem codes', () => {
+  const diagnostic = {
+    severity: 'error' as const,
+    message: 'Unresolved name',
+    range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 },
+  }
+  const problems = buildWorkbenchProblemLocations({
+    openTabs: [],
+    selectedFilePath: 'Example.cs',
+    diagnosticsByPath: new Map([
+      ['Example.cs', [{ ...diagnostic, path: 'Example.cs', code: 'CS0117', source: 'lsp' }]],
+      ['example.ts', [{ ...diagnostic, path: 'example.ts', code: 2552, source: 'typescript' }]],
+    ]),
+  })
+  assert.deepEqual(problems.map(formatWorkbenchProblemDisplayMessage), [
+    'CS0117: Unresolved name',
+    'TS2552: Unresolved name',
+  ])
+})
 
 function finishedRun(
   output: string,

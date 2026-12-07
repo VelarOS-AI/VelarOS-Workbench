@@ -13,7 +13,7 @@ import {
   type WorkbenchPaletteCommandItem,
 } from '../src/renderer/src/models/layout/workbenchCommandPalette'
 import {
-  DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+  getWorkbenchKeymapPresetShortcuts,
   WORKBENCH_KEYBOARD_SHORTCUT_DEFINITIONS,
   type WorkbenchKeyboardShortcutMap,
 } from '../src/renderer/src/models/layout/workbenchKeyboardShortcuts'
@@ -22,7 +22,7 @@ const Mac = 'MacIntel'
 const Linux = 'Linux x86_64'
 
 const KeymapForTests: WorkbenchKeyboardShortcutMap = {
-  ...DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+  ...getWorkbenchKeymapPresetShortcuts('workbench', Mac),
   'navigate-back': 'Ctrl+Minus',
   'navigate-forward': 'Ctrl+Shift+Minus',
 }
@@ -38,6 +38,7 @@ function buildCommands(
   return buildWorkbenchPaletteCommands({
     isAvailable: options.isAvailable ?? (() => true),
     keymap: options.keymap ?? KeymapForTests,
+    preset: 'workbench',
     platform: options.platform ?? Mac,
     translate: (key) => translateWorkbenchAppMessage(locale, key),
     translateAlias: (key) => translateWorkbenchAppMessage('en-US', key),

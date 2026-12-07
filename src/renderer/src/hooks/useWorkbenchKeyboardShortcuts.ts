@@ -5,6 +5,7 @@ import {
   isWorkbenchTextEntryTarget,
   type WorkbenchKeyboardShortcutMap,
 } from '../models/layout/workbenchKeyboardShortcuts'
+import type { WorkbenchKeymapPresetId } from '../models/layout/workbenchKeymapPresets'
 import type {
   WorkbenchBottomTool,
   WorkbenchRightToolWindow,
@@ -15,6 +16,7 @@ export interface UseWorkbenchKeyboardShortcutsOptions {
   enabled: boolean
   isQuickOpenOpen: boolean
   keymap?: WorkbenchKeyboardShortcutMap
+  preset?: WorkbenchKeymapPresetId
   onCloseRightTool: () => void
   /** 打开侧栏的项目搜索（编辑器里选中了一行以内的文字就拿它当查找词）。 */
   onFindInFiles: () => void
@@ -58,7 +60,12 @@ export function createWorkbenchShortcutKeydownHandler(
     // 按键照常归编辑器、菜单和系统。
     if (action.startsWith('debug-')) return
     // 在输入框、文本域、可编辑区里按下的「运行上次命令」是冲着那段文字去的（换行、发送），不去跑命令。
-    if (action === 'run-last-command' && isWorkbenchTextEntryTarget(event.target)) return
+    if (
+      action === 'run-last-command' &&
+      isWorkbenchTextEntryTarget(event.target) &&
+      !/^F\d{1,2}$/u.test(event.key)
+    )
+      return
 
     event.preventDefault()
 
@@ -139,6 +146,7 @@ export function useWorkbenchKeyboardShortcuts({
   enabled,
   isQuickOpenOpen,
   keymap,
+  preset,
   onCloseRightTool,
   onFindInFiles,
   onFocusEditorGroup,
@@ -201,8 +209,50 @@ export function useWorkbenchKeyboardShortcuts({
   useEffect(() => {
     if (!enabled) return
 
-    const handleKeydown = createWorkbenchShortcutKeydownHandler(() => optionsRef.current)
+    const handleShortcut = createWorkbenchShortcutKeydownHandler(() => optionsRef.current)
+    let shiftPressedAt = 0
+    let firstShiftAt = 0
+    const clearShift = () => {
+      shiftPressedAt = firstShiftAt = 0
+    }
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (preset === 'jetbrains') {
+        if (
+          event.key === 'Shift' &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.repeat &&
+          !event.isComposing &&
+          !event.defaultPrevented
+        )
+          shiftPressedAt = event.timeStamp
+        else clearShift()
+      }
+      handleShortcut(event)
+    }
+    const handleKeyup = (event: KeyboardEvent) => {
+      if (event.key !== 'Shift' || event.shiftKey || !shiftPressedAt) return
+      const withinTap = event.timeStamp - shiftPressedAt <= 350
+      shiftPressedAt = 0
+      if (!withinTap) {
+        firstShiftAt = 0
+        return
+      }
+      if (firstShiftAt && event.timeStamp - firstShiftAt <= 350) {
+        firstShiftAt = 0
+        if (!optionsRef.current.isQuickOpenOpen) optionsRef.current.onOpenQuickOpen()
+      } else {
+        firstShiftAt = event.timeStamp
+      }
+    }
     window.addEventListener('keydown', handleKeydown)
-    return () => window.removeEventListener('keydown', handleKeydown)
-  }, [enabled])
+    window.addEventListener('keyup', handleKeyup)
+    window.addEventListener('blur', clearShift)
+    return () => {
+      window.removeEventListener('keydown', handleKeydown)
+      window.removeEventListener('keyup', handleKeyup)
+      window.removeEventListener('blur', clearShift)
+    }
+  }, [enabled, preset])
 }

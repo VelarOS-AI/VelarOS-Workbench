@@ -32,8 +32,8 @@ void test('horizontal highlighting leaves off-screen marks out and preserves bid
   assert.equal(clipWorkbenchHighlightRanges(doc, visible, Infinity), visible)
 })
 
-function semanticThemeRules(theme: WorkbenchThemeId): string {
-  const state = EditorState.create({ extensions: [getWorkbenchSemanticTokenTheme(theme)] })
+function semanticThemeRules(theme: WorkbenchThemeId, csharp = false): string {
+  const state = EditorState.create({ extensions: [getWorkbenchSemanticTokenTheme(theme, csharp)] })
   const attributes = state.facet(EditorView.editorAttributes)[0]
   assert.ok(attributes && typeof attributes !== 'function' && attributes.style)
   const palette = new Map(
@@ -179,6 +179,16 @@ void test('enum members use the same purple property color in every theme', () =
       new RegExp(`cm-workbenchSemantic-property[^\\n]*\\{color: ${propertyColor} !important;`, 'u')
     )
   }
+})
+
+void test('C# semantic tokens use Rider colors for classes, value types, fields and events', () => {
+  const rules = semanticThemeRules('dark-modern', true)
+  assert.equal(colorForSemanticRole(rules, 'class'), '#c191ff')
+  assert.equal(colorForSemanticRole(rules, 'struct'), '#e1bfff')
+  assert.equal(colorForSemanticRole(rules, 'enum'), '#e1bfff')
+  assert.equal(colorForSemanticRole(rules, 'field'), '#66c3cc')
+  assert.equal(colorForSemanticRole(rules, 'event'), '#ed94c0')
+  assert.equal(colorForSemanticRole(rules, 'method'), '#39cc9b')
 })
 
 void test('framework declarations keep their dedicated color across language-server token kinds', () => {
