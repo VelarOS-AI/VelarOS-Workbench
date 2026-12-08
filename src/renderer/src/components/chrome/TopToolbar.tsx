@@ -3,13 +3,11 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
-  type ReactNode,
   useMemo,
   useRef,
   useState,
 } from 'react'
 import {
-  BugIcon,
   CaretDownIcon,
   CheckIcon,
   GearSixIcon,
@@ -17,10 +15,7 @@ import {
   SpinnerGapIcon,
 } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
-import {
-  canDebugWorkbenchRunConfiguration,
-  describeWorkbenchRunConfiguration,
-} from '@renderer/models/commands/workbenchNamedRunConfigurations'
+import { describeWorkbenchRunConfiguration } from '@renderer/models/commands/workbenchNamedRunConfigurations'
 import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
 import { hasWorkbenchGitHead } from '@renderer/models/git/workbenchGitTopBarModel'
 
@@ -188,9 +183,6 @@ function WorkbenchRunAction({
       : activeOption?.description?.trim()
   const configureHint = t('workbench.runRightClickToConfigure')
   const tooltipTitle = activeLabel || placeholder
-  const debugLabel = topRun.activeDebugName
-    ? t('workbench.debuggerDebugConfiguration', { name: topRun.activeDebugName })
-    : t('workbench.debuggerToolWindow')
   const actionLabel = [label, tooltipTitle, activeDescription, configureHint]
     .filter((value) => !!value)
     .join(' · ')
@@ -254,11 +246,6 @@ function WorkbenchRunAction({
     topRun.runConfiguration(configurationId)
   }
 
-  function handleDebugConfiguration(configurationId: string): void {
-    setMenuOpen(false)
-    topRun.debugConfiguration(configurationId)
-  }
-
   /**
    * 菜单里的方向键（与工作台里别的菜单同一套：↑ ↓ 在各项之间走，Home / End 到头尾）。菜单里还有一个输入框：
    * 在它里面 Home / End 是在那段文字里走，↑ ↓ 从它出发到它前面、后面的那一项。
@@ -289,14 +276,6 @@ function WorkbenchRunAction({
 
   return (
     <>
-      <WorkbenchTopIconAction
-        tooltip={debugLabel}
-        label={debugLabel}
-        tooltipSide={tooltipSide}
-        onClick={topRun.canDebugActiveConfiguration ? topRun.debug : openConfig}
-      >
-        <BugIcon size={17} />
-      </WorkbenchTopIconAction>
       <AnchoredPopover
         anchorClassName={styles.topRunTaskAnchor}
         open={menuOpen}
@@ -407,18 +386,6 @@ function WorkbenchRunAction({
                 >
                   <PlayIcon size={12} weight="fill" />
                 </button>
-                {canDebugWorkbenchRunConfiguration(configuration) && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={`${styles.runActionRowButton} ${styles.runActionRowDebugButton}`}
-                    title={t('workbench.runConfigurationDebugNow')}
-                    aria-label={t('workbench.runConfigurationDebugNow')}
-                    onClick={() => handleDebugConfiguration(configuration.id)}
-                  >
-                    <BugIcon size={13} />
-                  </button>
-                )}
               </div>
             )
           })}
@@ -528,42 +495,5 @@ function WorkbenchRunAction({
         </DialogContent>
       </Dialog>
     </>
-  )
-}
-
-function WorkbenchTopIconAction({
-  tooltip,
-  label,
-  tooltipSide = 'top',
-  disabled,
-  onClick,
-  children,
-}: {
-  tooltip: string
-  label: string
-  tooltipSide?: 'bottom' | 'left' | 'right' | 'top'
-  disabled?: boolean
-  onClick?: () => void
-  children: ReactNode
-}): ReactElement {
-  return (
-    <BubbleTooltip
-      content={<span className={styles.runActionTooltipWrapping}>{tooltip}</span>}
-      ariaLabel={tooltip}
-      delayDuration={80}
-      side={tooltipSide}
-      sideOffset={6}
-    >
-      <IconButton
-        variant="ghost"
-        size="icon-sm"
-        className={styles.rightToolButton}
-        label={label}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        {children}
-      </IconButton>
-    </BubbleTooltip>
   )
 }

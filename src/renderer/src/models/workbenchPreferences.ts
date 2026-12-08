@@ -101,7 +101,7 @@ export const DEFAULT_WORKBENCH_PREFERENCES: WorkbenchPreferences = {
   editorShowTypeHints: false,
   editorFormatOnSave: false,
   editorPreviewTabs: true,
-  editorUpdateReferencesOnMove: 'ask',
+  editorUpdateReferencesOnMove: 'always',
   editorUpdateReferencesOnDelete: 'ask',
   agentReviewChanges: true,
   agentFollowEditor: true,

@@ -83,6 +83,13 @@ interface WorkbenchDeleteConfirmation {
   resolve: (confirmed: boolean) => void
 }
 
+export interface WorkbenchTreeMutationProgress {
+  kind: 'move' | 'delete'
+  phase: 'preparing' | 'inspecting' | 'executing'
+  completed: number
+  total: number
+}
+
 const NO_PENDING_DELETES: readonly string[] = []
 
 export function useWorkbenchMutationController({
@@ -117,7 +124,7 @@ export function useWorkbenchMutationController({
   const selectFileLatest = useLatest(selectFile)
   const setSelectedEntryPathLatest = useLatest(setSelectedEntryPath)
   const deleteUndoStackRef = useRef<WorkbenchDeleteUndoBatch[]>([])
-  const deleteInProgressRef = useRef<{ projectId: string; cancelled: boolean } | null>(null)
+  const treeMutationRef = useRef<{ projectId: string; cancelled: boolean } | null>(null)
   const deleteProjectScope = useRef<AbortController>(null)
   const deleteConfirmationRef = useRef<Nullable<WorkbenchDeleteConfirmation>>(null)
   const activeProjectId = activeProject?.id
@@ -125,6 +132,8 @@ export function useWorkbenchMutationController({
   const [pendingTreeAction, setPendingTreeAction] = useState<Nullable<PendingTreeAction>>(null)
   const [treeActionName, setTreeActionName] = useState('')
   const [isMutatingTree, setIsMutatingTree] = useState(false)
+  const [treeMutationProgress, setTreeMutationProgress] =
+    useState<Nullable<WorkbenchTreeMutationProgress>>(null)
   const [pendingDelete, setPendingDelete] = useState<{
     projectId: string
     paths: readonly string[]
@@ -153,12 +162,14 @@ export function useWorkbenchMutationController({
   }
 
   function cancelPendingDelete(): boolean {
-    const operation = deleteInProgressRef.current
+    const operation = treeMutationRef.current
     if (!operation || operation.projectId !== activeProjectRef.current?.id) return false
     operation.cancelled = true
     resolveDeleteConfirmation(false)
     return true
   }
+
+  const cancelTreeMutation = cancelPendingDelete
 
   function resetTreeAction(): void {
     setPendingTreeAction(null)
@@ -524,8 +535,16 @@ export function useWorkbenchMutationController({
       if (!ensureNoUnsavedFilesInPath(entry.path)) return
     }
 
+    const operation = { projectId: owningProjectId, cancelled: false }
+    treeMutationRef.current = operation
     try {
       setIsMutatingTree(true)
+      setTreeMutationProgress({
+        kind: 'move',
+        phase: 'preparing',
+        completed: 0,
+        total: movableEntries.length,
+      })
       const prepared = await prepareReferenceUpdatesLatest.current(
         owningProject.rootPath,
         movableEntries
@@ -538,6 +557,7 @@ export function useWorkbenchMutationController({
         []
       )
       if (
+        operation.cancelled ||
         activeProjectRef.current?.id !== owningProjectId ||
         !movableEntries.every((entry) => ensureNoUnsavedFilesInPath(entry.path))
       )
@@ -554,7 +574,17 @@ export function useWorkbenchMutationController({
               parentPath: targetParentPath,
               name: entry.name,
             })
-          )
+          ),
+        {
+          shouldStop: () => operation.cancelled,
+          onProgress: (completed, total) =>
+            setTreeMutationProgress({
+              kind: 'move',
+              phase: 'executing',
+              completed,
+              total,
+            }),
+        }
       )
 
       if (activeProjectRef.current?.id !== owningProjectId) return
@@ -582,19 +612,21 @@ export function useWorkbenchMutationController({
         resetTreeAction()
         resetSearchLatest.current()
         if (activeProjectRef.current?.id !== owningProjectId) return
-        await onEntriesMovedLatest.current(
-          owningProject.rootPath,
-          succeeded
-            .filter(({ item }) => !item.symlink)
-            .map(({ result }) => ({
-              previousPath: result.previousPath,
-              path: result.entry.path,
-              type: result.entry.type,
-            })),
-          isEmpty(failed) ? prepared : []
-        )
+        if (!operation.cancelled)
+          await onEntriesMovedLatest.current(
+            owningProject.rootPath,
+            succeeded
+              .filter(({ item }) => !item.symlink)
+              .map(({ result }) => ({
+                previousPath: result.previousPath,
+                path: result.entry.path,
+                type: result.entry.type,
+              })),
+            isEmpty(failed) ? prepared : []
+          )
       }
 
+      if (operation.cancelled) return
       if (isEmpty(failed)) {
         messageLatest.current.success({
           title: tLatest.current('workbench.moveSucceeded'),
@@ -611,13 +643,15 @@ export function useWorkbenchMutationController({
 
       notifyTreeMutationError(error)
     } finally {
+      setTreeMutationProgress(null)
+      treeMutationRef.current = null
       setIsMutatingTree(false)
     }
   }
 
   async function deleteTreeEntries(entries: WorkbenchDirectoryEntry[]): Promise<void> {
     const signal = deleteProjectScope.current?.signal
-    if (!activeProject || !signal || isMutatingTree || deleteInProgressRef.current) return
+    if (!activeProject || !signal || isMutatingTree || treeMutationRef.current) return
 
     const owningProject = activeProject
     const owningProjectId = owningProject.id
@@ -630,9 +664,15 @@ export function useWorkbenchMutationController({
     }
 
     const operation = { projectId: owningProjectId, cancelled: false }
-    deleteInProgressRef.current = operation
+    treeMutationRef.current = operation
     try {
       setIsMutatingTree(true)
+      setTreeMutationProgress({
+        kind: 'delete',
+        phase: 'inspecting',
+        completed: 0,
+        total: deletableEntries.length,
+      })
       setPendingDelete({
         projectId: owningProjectId,
         paths: deletableEntries.map(({ path }) => path),
@@ -647,7 +687,17 @@ export function useWorkbenchMutationController({
               projectRoot: owningProject.rootPath,
               path: entry.path,
             })
-          )
+          ),
+        {
+          shouldStop: () => operation.cancelled,
+          onProgress: (completed, total) =>
+            setTreeMutationProgress({
+              kind: 'delete',
+              phase: 'inspecting',
+              completed,
+              total,
+            }),
+        }
       )
       if (operation.cancelled || signal.aborted || activeProjectRef.current?.id !== owningProjectId)
         return
@@ -715,6 +765,12 @@ export function useWorkbenchMutationController({
         !deletePreviews.every(({ entry }) => ensureNoUnsavedFilesInPath(entry.path))
       )
         return
+      setTreeMutationProgress({
+        kind: 'delete',
+        phase: 'executing',
+        completed: 0,
+        total: deletePreviews.length,
+      })
       // 一项一项地移到废纸篓：某一项没成不挡住其余的；移走了的进撤销栈，标签按回执时的草稿处理。
       const deleted = await runTreeMutationPerEntry(
         deletePreviews,
@@ -737,6 +793,16 @@ export function useWorkbenchMutationController({
             commentStore.removeUnderPath(owningProject.rootPath, result.deletedPath)
           }
           return result
+        },
+        {
+          shouldStop: () => operation.cancelled,
+          onProgress: (completed, total) =>
+            setTreeMutationProgress({
+              kind: 'delete',
+              phase: 'executing',
+              completed,
+              total,
+            }),
         }
       )
       failures.push(...deleted.failed.map(({ failure }) => failure))
@@ -783,7 +849,8 @@ export function useWorkbenchMutationController({
       notifyTreeMutationError(error)
     } finally {
       setPendingDelete(null)
-      deleteInProgressRef.current = null
+      treeMutationRef.current = null
+      setTreeMutationProgress(null)
       setIsMutatingTree(false)
     }
   }
@@ -962,6 +1029,7 @@ export function useWorkbenchMutationController({
     pendingTreeAction,
     treeActionName,
     isMutatingTree,
+    treeMutationProgress,
     setTreeActionName,
     beginCreateEntry,
     beginRenameEntry,
@@ -972,6 +1040,7 @@ export function useWorkbenchMutationController({
     copyTreeEntries,
     deleteTreeEntries,
     cancelPendingDelete,
+    cancelTreeMutation,
     pendingDeletePaths:
       pendingDelete?.projectId === activeProjectId
         ? (pendingDelete?.paths ?? NO_PENDING_DELETES)

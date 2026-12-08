@@ -80,6 +80,11 @@ function renderFileTreeNode(props: NodeRendererProps<FileTreeNodeData>): ReactEl
   return <FileTreeRow {...props} />
 }
 
+/** Arborist 的默认拖拽预览会把同一目录再绘制一份，和原行叠在一起时看起来像重复条目。 */
+function renderFileTreeDragPreview(): null {
+  return null
+}
+
 function matchFileTreeSearch(node: NodeApi<FileTreeNodeData>, normalizedTerm: string): boolean {
   if (isBlank(normalizedTerm)) return true
 
@@ -285,6 +290,7 @@ export function FileTree({
             onRename={handleTreeRename}
             onDelete={handleTreeDelete}
             onMove={handleTreeMove}
+            renderDragPreview={renderFileTreeDragPreview}
             className={styles.arboristTreeList}
             rowClassName={styles.arboristTreeVirtualRow}
           >

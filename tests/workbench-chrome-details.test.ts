@@ -318,8 +318,9 @@ void describe('Workbench window and chat chrome details', () => {
     const toolbar = readSource('src/renderer/src/components/chrome/TopToolbar.tsx')
     assert.match(
       toolbar,
-      /function WorkbenchTopIconAction[\s\S]*<IconButton\n\s*variant="ghost"\n\s*size="icon-sm"/u
+      /function WorkbenchRunAction[\s\S]*<IconButton\n\s*variant="ghost"\n\s*size="icon-sm"/u
     )
+    assert.doesNotMatch(toolbar, /BugIcon|debugConfiguration\(/u)
     assert.match(toolbar, /aria-label=\{settingsLabel\}[\s\S]*<WorkbenchRunAction/u)
     assert.match(toolbar, /className=\{styles\.topRunButton\}\n\s*tooltipSide="left"/u)
     assert.doesNotMatch(topStyles, /\.topToolbarIconButton/u)

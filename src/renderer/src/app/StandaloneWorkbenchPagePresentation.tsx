@@ -16,6 +16,7 @@ import {
   useState,
 } from 'react'
 import {
+  BugIcon,
   FolderIcon,
   GitBranchIcon,
   GitCommitIcon,
@@ -464,6 +465,16 @@ export function StandaloneWorkbenchPagePresentation({
             label: t('workbench.commandTabRuns'),
             icon: <PlayIcon size={18} weight="regular" />,
             isRunning: hasRunningRunSession,
+          },
+        ]
+      : []),
+    ...(debugging || surface.activeBottomTool === 'debug'
+      ? [
+          {
+            id: 'debug' as const,
+            label: t('workbench.debuggerToolWindow'),
+            icon: <BugIcon size={18} />,
+            isRunning: debugging,
           },
         ]
       : []),
@@ -1104,6 +1115,8 @@ export function StandaloneWorkbenchPagePresentation({
           projectLoading={projectLoading}
           isIndexingProject={workbench.isIndexingProject}
           projectIndexProgress={workbench.projectIndexProgress}
+          treeMutationProgress={workbench.treeMutationProgress}
+          onCancelTreeMutation={workbench.cancelTreeMutation}
           textFormat={selectedTextFormat}
           indentation={coveringDiffItem || coveringLightTab ? null : editorNavigation.indentation}
           onChangeIndentation={editorNavigation.requestIndentationChange}

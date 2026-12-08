@@ -89,6 +89,32 @@ void describe('Workbench tree partial failures', () => {
     )
   })
 
+  void test('a cancelled mutation stops before starting the next entry and reports progress', async () => {
+    const started: string[] = []
+    const progress: Array<[number, number]> = []
+    let stop = false
+    const outcome = await runTreeMutationPerEntry(
+      ['a.ts', 'b.ts', 'c.ts'],
+      (path) => path,
+      async (path) => {
+        started.push(path)
+        stop = true
+        return path
+      },
+      {
+        shouldStop: () => stop,
+        onProgress: (completed, total) => progress.push([completed, total]),
+      }
+    )
+
+    assert.deepEqual(started, ['a.ts'])
+    assert.deepEqual(
+      outcome.succeeded.map(({ item }) => item),
+      ['a.ts']
+    )
+    assert.deepEqual(progress, [[1, 3]])
+  })
+
   void test('undo keeps what it could not put back unless the record has expired', () => {
     const batch = [undoable('a.ts', 'a'), undoable('b.ts', 'b'), undoable('c.ts', 'c')]
     const failed = [

@@ -1,5 +1,5 @@
 import { type ReactElement, useState, useSyncExternalStore } from 'react'
-import { CaretRightIcon, CheckIcon } from '@phosphor-icons/react'
+import { CaretRightIcon, CheckIcon, XIcon } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import type { WorkbenchEditorCursorStore } from '@renderer/models/editor/workbenchEditorCursorStore'
 import type { WorkbenchStatusBarTextFormat } from '@renderer/models/editor/workbenchEditorTextFormat'
@@ -28,6 +28,13 @@ import { WorkbenchFileTypeIcon } from '../files/WorkbenchFileTypeIcon'
 import { WorkbenchUpdateProgress } from '../WorkbenchUpdateProgress'
 import { WorkbenchLoadingStatus } from './WorkbenchLoadingStatus'
 
+interface WorkbenchTreeMutationProgress {
+  kind: 'move' | 'delete'
+  phase: 'preparing' | 'inspecting' | 'executing'
+  completed: number
+  total: number
+}
+
 interface StatusBarProps {
   projectName?: string
   selectedFilePath: Nullable<string>
@@ -50,6 +57,8 @@ interface StatusBarProps {
   /** 代码编辑器里当前文件的缩进；不在代码编辑器里时不显示。 */
   indentation?: Nullable<WorkbenchIndentation>
   onChangeIndentation?: (change: WorkbenchIndentationChange) => void
+  treeMutationProgress?: Nullable<WorkbenchTreeMutationProgress>
+  onCancelTreeMutation?: () => void
 }
 
 /** 状态栏换行符菜单提供的选择；CR 只显示、不提供（没有编辑器再写它）。 */
@@ -97,6 +106,8 @@ export function StatusBar({
   onChangeEol,
   indentation = null,
   onChangeIndentation,
+  treeMutationProgress = null,
+  onCancelTreeMutation,
 }: StatusBarProps): ReactElement {
   const { t } = useWorkbenchI18n()
   const indexingLabel = t('workbench.indexingProject')
@@ -187,6 +198,45 @@ export function StatusBar({
         </Text>
       )}
       <span className={styles.statusBarSpacer} />
+      {treeMutationProgress && (
+        <div
+          className={styles.statusTreeMutationProgress}
+          role="status"
+          aria-live="polite"
+          aria-label={t(
+            treeMutationProgress.kind === 'move'
+              ? 'workbench.treeMutationMoveProgress'
+              : 'workbench.treeMutationDeleteProgress'
+          )}
+        >
+          <span className={styles.statusTreeMutationLabel}>
+            {t(
+              treeMutationProgress.kind === 'move'
+                ? 'workbench.treeMutationMoveProgress'
+                : 'workbench.treeMutationDeleteProgress'
+            )}
+          </span>
+          <progress
+            className={styles.statusTreeMutationBar}
+            max={treeMutationProgress.total || 1}
+            value={treeMutationProgress.completed}
+          />
+          <span className={styles.statusTreeMutationCount}>
+            {treeMutationProgress.completed}/{treeMutationProgress.total}
+          </span>
+          {onCancelTreeMutation && (
+            <button
+              type="button"
+              className={styles.statusTreeMutationCancel}
+              onClick={onCancelTreeMutation}
+              aria-label={t('workbench.treeMutationCancel')}
+              title={t('workbench.treeMutationCancel')}
+            >
+              <XIcon size={12} weight="bold" />
+            </button>
+          )}
+        </div>
+      )}
       {projectLoading ? (
         <WorkbenchLoadingStatus {...projectLoading} />
       ) : (

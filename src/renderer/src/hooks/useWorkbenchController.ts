@@ -565,6 +565,8 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
     saveRevision: editor.saveRevision,
     externalRevision,
     isMutatingTree: mutation.isMutatingTree,
+    treeMutationProgress: mutation.treeMutationProgress,
+    cancelTreeMutation: mutation.cancelTreeMutation,
     isSearchingEntries: search.isSearchingEntries,
     isIndexingProject: projectIndex.isIndexingProject,
     projectIndexProgress: projectIndex.projectIndexProgress,

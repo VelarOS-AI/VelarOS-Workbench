@@ -117,18 +117,25 @@ export interface WorkbenchTreeMutationOutcome<TItem, TResult> {
 export async function runTreeMutationPerEntry<TItem, TResult>(
   items: readonly TItem[],
   getPath: (item: TItem) => string,
-  run: (item: TItem) => Promise<TResult>
+  run: (item: TItem) => Promise<TResult>,
+  options: {
+    shouldStop?: () => boolean
+    onProgress?: (completed: number, total: number) => void
+  } = {}
 ): Promise<WorkbenchTreeMutationOutcome<TItem, TResult>> {
   const outcome: WorkbenchTreeMutationOutcome<TItem, TResult> = { succeeded: [], failed: [] }
   for (const item of items) {
+    if (options.shouldStop?.()) break
     try {
       outcome.succeeded.push({ item, result: await run(item) })
+      options.onProgress?.(outcome.succeeded.length + outcome.failed.length, items.length)
     } catch (error) {
       const appError = AppError.from(error)
       outcome.failed.push({
         item,
         failure: { path: getPath(item), code: appError.code, message: appError.message },
       })
+      options.onProgress?.(outcome.succeeded.length + outcome.failed.length, items.length)
     }
   }
   return outcome
