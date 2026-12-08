@@ -1,3 +1,4 @@
+import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { type MouseEvent, type ReactElement, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLineUpIcon,
@@ -151,6 +152,7 @@ export function WorkbenchGitToolPanel({
   onCheckoutBranch,
   onOpenCommitTool,
 }: WorkbenchGitToolPanelProps): ReactElement {
+  const confirm = useWorkbenchConfirmation()
   const { t, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   /** null 跟随当前分支；显式选中的空串表示全部分支。 */
   const [logSelection, setLogSelection] =
@@ -265,14 +267,14 @@ export function WorkbenchGitToolPanel({
     const name = getWorkbenchGitStashTitle(stash, tLatest.current)
     if (
       action === 'drop' &&
-      !window.confirm(
+      !(await confirm(
         tLatest.current(
           stash.includesUntracked
             ? 'workbench.gitStashDropUntrackedConfirm'
             : 'workbench.gitStashDropConfirm',
           { name }
         )
-      )
+      ))
     )
       return
 
@@ -329,7 +331,7 @@ export function WorkbenchGitToolPanel({
       const options = ResetModes.find((option) => option.mode === mode)
       if (
         !options ||
-        !window.confirm(tLatest.current(`workbench.${options.confirm}`, { target: displayTarget }))
+        !(await confirm(tLatest.current(`workbench.${options.confirm}`, { target: displayTarget })))
       )
         return
 

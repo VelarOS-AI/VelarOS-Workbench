@@ -211,6 +211,7 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         revealRevision: workbench.revealRevision,
         expandedPaths: workbench.expandedPaths,
         childrenByPath: workbench.childrenByPath,
+        pendingDeletePaths: workbench.pendingDeletePaths,
         isLoadingTree: workbench.isLoadingTree,
         isMutatingTree: workbench.isMutatingTree,
         gitDecorations: gitState.decorations,
@@ -230,6 +231,7 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         onRenameEntry: workbench.renameTreeEntry,
         onDeleteEntries: workbench.deleteTreeEntries,
         onUndoDeleteEntries: workbench.undoLastDeletedEntries,
+        onCancelPendingDelete: workbench.cancelPendingDelete,
         onMoveEntries: (entries, parentEntry, _index) =>
           workbench.moveTreeEntries(entries, parentEntry),
         onSearchQueryChange: workbench.setSearchQuery,
@@ -239,6 +241,7 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         onOpenProjectTerminal: model.actions.openProjectTerminal,
         onOpenSearchEntry: (entry, intent) => void workbench.openSearchEntry(entry, intent),
         onSetDirectoryOpen: (path, open) => void workbench.setDirectoryOpen(path, open),
+        onSetDirectoryBranchOpen: workbench.setDirectoryBranchOpen,
         onSelectFile: openFile,
         onOpenFile: openFile,
         onOpenFileHistory: async (path, mode) => {

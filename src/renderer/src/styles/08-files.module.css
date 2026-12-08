@@ -812,6 +812,13 @@
   visibility: visible;
 }
 
+:is(.treeRow, .projectSearchRow)[data-delete-pending="true"] {
+  cursor: default;
+  opacity: 0.5;
+  filter: grayscale(1);
+  background: transparent;
+}
+
 .workbenchContextMenu {
   @apply fixed z-50 flex flex-col border bg-card shadow-lg;
   width: 208px;

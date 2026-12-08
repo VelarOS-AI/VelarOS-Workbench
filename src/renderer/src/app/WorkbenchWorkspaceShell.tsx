@@ -6,6 +6,7 @@
  */
 import { type ReactElement, useEffect, useState } from 'react'
 import { WorkbenchChatProvider } from '@renderer/composition/WorkbenchChatProvider'
+import { WorkbenchConfirmationProvider } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
 import {
@@ -119,10 +120,9 @@ export function WorkbenchWorkspaceShell({
                 <div className="workbench-workspace-shell">
                   <main className="workbench-workspace-shell__stage">
                     {/* key=项目根：切换项目时整棵 IDE 状态树重建，避免跨项目残留。 */}
-                    <WorkbenchRegisteredProjectStage
-                      key={project.path}
-                      projectHubState={projectHubState}
-                    />
+                    <WorkbenchConfirmationProvider key={project.path}>
+                      <WorkbenchRegisteredProjectStage projectHubState={projectHubState} />
+                    </WorkbenchConfirmationProvider>
                   </main>
                 </div>
               </WorkbenchChatProvider>

@@ -1,3 +1,4 @@
+import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
 /**
  * 项目搜索与替换本身（随搜索面板 `ProjectSearchView` 按需加载）：按面板表单里的条件搜，收结果，替换。
  *
@@ -144,6 +145,7 @@ function specRequest(spec: ProjectSearchSpec): WorkbenchSearchContentRequest {
 }
 
 export function useWorkbenchProjectSearchEngine(options: WorkbenchProjectSearchEngineOptions) {
+  const confirm = useWorkbenchConfirmation()
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const { panel, query, projectRoot } = options
   const [results, setResults] = useState<ProjectSearchResultsState>(() => emptyResults(0))
@@ -502,7 +504,7 @@ export function useWorkbenchProjectSearchEngine(options: WorkbenchProjectSearchE
     if (files.some((file) => file.source === 'editor'))
       lines.push(t('workbench.projectSearchReplaceAllOpenFiles'))
     if (results.truncated) lines.push(t('workbench.projectSearchReplaceAllTruncated'))
-    if (!window.confirm(lines.join('\n\n'))) return
+    if (!(await confirm(lines.join('\n\n')))) return
 
     await replaceTargets(
       files.map((file) => ({ file })),

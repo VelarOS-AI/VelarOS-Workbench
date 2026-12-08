@@ -1,3 +1,4 @@
+import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { type KeyboardEvent, type ReactElement, useEffect, useMemo, useState } from 'react'
 import {
   ArrowUpRightIcon,
@@ -105,6 +106,7 @@ export function WorkbenchCommitPanel({
   onOpenFile,
   onOpenGitTool,
 }: WorkbenchCommitPanelProps): ReactElement {
+  const confirm = useWorkbenchConfirmation()
   const { t, locale, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const { modelSelection: chatModel } = useWorkbenchChatProjectRuntime(workspaceRoot)
   const [commitMessage, setCommitMessage] = useState('')
@@ -457,7 +459,7 @@ export function WorkbenchCommitPanel({
   async function pushChanges(): Promise<void> {
     if (!summary?.repository || busyAction || remoteAction.running) return
     if (warnUnsavedOpenTabs()) return
-    if (!window.confirm(tLatest.current('workbench.gitPushConfirm'))) return
+    if (!(await confirm(tLatest.current('workbench.gitPushConfirm')))) return
     try {
       const result = await remoteAction.run('upload', { privateKeyPath: gitSshKeyPath })
       await onRefresh()

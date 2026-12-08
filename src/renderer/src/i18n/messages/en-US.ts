@@ -1078,6 +1078,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     treeMutationFailureSeparator: '; ',
     treeMutationMoreFailures: 'and {count} more',
     deleteConfirmationTitle: 'Confirm deletion',
+    cancelDeleteEntry: 'Cancel deletion',
+    confirmAction: 'OK',
     fileReferenceUpdateTitle: 'Update imports and exports',
     fileReferenceMovePrompt:
       'Update references in {count} affected files after the move or rename?',
@@ -1096,8 +1098,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
       '“{name}” is too large to undo here. Restore it from the system Trash (Recycle Bin) if you need it back.',
     deleteManyMovedToTrashDescription:
       '{count} of them are too large to undo here. Restore them from the system Trash (Recycle Bin) if you need them back.',
-    treeExpandAll: 'Expand loaded folders',
-    treeCollapseAll: 'Collapse folders',
+    treeExpandAll: 'Expand all',
+    treeCollapseAll: 'Collapse all',
     treeExpandFolder: 'Expand folder',
     treeCollapseFolder: 'Collapse folder',
     treeSymlinkInside: 'Symbolic link to {target}',

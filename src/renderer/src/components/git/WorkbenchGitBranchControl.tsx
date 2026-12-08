@@ -1,3 +1,4 @@
+import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { type FormEvent, type ReactElement, useMemo, useRef, useState } from 'react'
 import { CaretDownIcon, GitBranchIcon, SpinnerGapIcon } from '@phosphor-icons/react'
 import { useWorkbenchGitOperation } from '@renderer/hooks/useWorkbenchGitOperation'
@@ -83,6 +84,7 @@ export function WorkbenchGitBranchControl({
   onOpenCommitTool,
   onInspectBranch,
 }: WorkbenchGitBranchControlProps): Nullable<ReactElement> {
+  const confirm = useWorkbenchConfirmation()
   const { messageLatest, t, tLatest } = useStableWorkbenchMessageTranslate()
   const remoteAction = useWorkbenchGitRemoteAction(workspaceRoot)
   const gitOperation = useWorkbenchGitOperation({
@@ -219,7 +221,7 @@ export function WorkbenchGitBranchControl({
     const source = localBranchName(branch)
     if (edit.action === 'delete') {
       if (branch.current || source === branchName) return false
-      if (!window.confirm(tLatest.current('workbench.gitBranchDeleteConfirm', { branch: source })))
+      if (!(await confirm(tLatest.current('workbench.gitBranchDeleteConfirm', { branch: source }))))
         return false
     }
     setPendingBranch(EditingBranch)
@@ -309,18 +311,18 @@ export function WorkbenchGitBranchControl({
    * 拉取会更新工作区里的文件，推送之前要确认；获取远端只动远端分支的记录，什么都不用问。`branch` 是
    * 列表里点的那个分支（推送它，不是当前分支）。
    */
-  function confirmRemoteAction(
+  async function confirmRemoteAction(
     action: WorkbenchGitRemoteActionItem['action'],
     branch?: string
-  ): boolean {
+  ): Promise<boolean> {
     if (action !== 'fetch' && warnUnsavedOpenTabs()) return false
     if (action === 'sync')
       return (
         !!upstream &&
-        window.confirm(tLatest.current('workbench.gitBranchSyncConfirm', { upstream }))
+        (await confirm(tLatest.current('workbench.gitBranchSyncConfirm', { upstream })))
       )
     if (action === 'upload')
-      return window.confirm(
+      return await confirm(
         branch
           ? tLatest.current('workbench.gitPushBranchConfirm', { branch })
           : tLatest.current('workbench.gitPushConfirm')
@@ -347,7 +349,7 @@ export function WorkbenchGitBranchControl({
     action: WorkbenchGitRemoteActionItem['action'],
     branch?: string
   ): Promise<void> {
-    if (locked || !confirmRemoteAction(action, branch)) return
+    if (locked || !(await confirmRemoteAction(action, branch))) return
     try {
       const result = await remoteAction.run(action, { branch, privateKeyPath: gitSshKeyPath })
       if (action === 'pull' || action === 'sync') await onWorkingTreeChanged()

@@ -55,6 +55,7 @@ export interface ProjectSearchViewProps
   searchActive: boolean
   /** 按文件名找到的条目。 */
   searchResult: Nullable<WorkbenchSearchEntriesResult>
+  isPendingDelete: (path: string) => boolean
   gitDecorations: WorkbenchGitDecorationMap
   selectedEntryPath: Nullable<string>
   onOpenEntry: (entry: WorkbenchDirectoryEntry, intent?: WorkbenchEditorOpenTabIntent) => void
@@ -68,6 +69,7 @@ export function ProjectSearchView({
   onQueryChange,
   searchActive,
   searchResult,
+  isPendingDelete,
   gitDecorations,
   selectedEntryPath,
   onOpenEntry,
@@ -85,24 +87,28 @@ export function ProjectSearchView({
     () => compileWorkbenchSearchPathFilter(panel.include, panel.exclude),
     [panel.exclude, panel.include]
   )
-  const entries = useMemo(
+  const rows = useMemo(() => {
+    const entries = (searchResult?.entries ?? []).filter((entry) =>
+      isWorkbenchSearchPathIncluded(pathFilter, entry.path)
+    )
+    return buildWorkbenchProjectSearchRows({
+      entries,
+      entriesCollapsed: engine.entriesCollapsed,
+      files: engine.files,
+      collapsedPaths: engine.collapsedPaths,
+    })
+  }, [engine.collapsedPaths, engine.entriesCollapsed, engine.files, pathFilter, searchResult])
+  const openableRows = useMemo(
     () =>
-      (searchResult?.entries ?? []).filter((entry) =>
-        isWorkbenchSearchPathIncluded(pathFilter, entry.path)
+      rows.filter(
+        (row) =>
+          isOpenableWorkbenchProjectSearchRow(row) &&
+          !(row.kind === 'entry'
+            ? row.entry.type === 'file' && isPendingDelete(row.entry.path)
+            : row.kind === 'match' && isPendingDelete(row.file.path))
       ),
-    [pathFilter, searchResult]
+    [isPendingDelete, rows]
   )
-  const rows = useMemo(
-    () =>
-      buildWorkbenchProjectSearchRows({
-        entries,
-        entriesCollapsed: engine.entriesCollapsed,
-        files: engine.files,
-        collapsedPaths: engine.collapsedPaths,
-      }),
-    [engine.collapsedPaths, engine.entriesCollapsed, engine.files, entries]
-  )
-  const openableRows = useMemo(() => rows.filter(isOpenableWorkbenchProjectSearchRow), [rows])
   // 挑中的行不在了（新的结果、收起了文件）就回到第一行。
   const activeRow = openableRows.find((row) => row.key === activeRowKey) ?? openableRows[0]
 
@@ -180,6 +186,7 @@ export function ProjectSearchView({
                 activeRowKey={activeRow?.key ?? null}
                 gitDecorations={gitDecorations}
                 selectedEntryPath={selectedEntryPath}
+                isPendingDelete={isPendingDelete}
                 previewReplacement={panel.replaceOpen ? engine.previewReplacement : null}
                 replaceDisabled={!engine.canReplace}
                 onActivateRow={setActiveRowKey}

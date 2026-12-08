@@ -171,7 +171,7 @@ void describe('Workbench tree partial failures', () => {
     assert.doesNotMatch(controller, /for \(const [^)]+\) \{\n\s+const \w+ = Result\.unwrap\(/u)
     // 删掉了的先进撤销栈，再看项目有没有切走。
     const rememberThenCheckProject = new RegExp(
-      String.raw`rememberDeletedEntries\(owningProject, undoable\)\n\n\s+` +
+      String.raw`rememberDeletedEntries\(owningProject, undoable\)\s+\}\s+` +
         String.raw`if \(activeProjectRef\.current\?\.id !== owningProjectId\) return`,
       'u'
     )

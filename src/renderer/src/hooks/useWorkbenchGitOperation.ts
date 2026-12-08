@@ -1,3 +1,4 @@
+import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { useCallback, useSyncExternalStore } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import {
@@ -56,6 +57,7 @@ export function useWorkbenchGitOperation({
   onRefresh,
   onOpenCommitTool,
 }: UseWorkbenchGitOperationOptions): WorkbenchGitOperationController {
+  const confirm = useWorkbenchConfirmation()
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const pending = useSyncExternalStore(subscribeWorkbenchGitPendingOperations, () =>
     readWorkbenchGitPendingOperation(workspaceRoot)
@@ -103,7 +105,7 @@ export function useWorkbenchGitOperation({
       }
       const context = { current: describeWorkbenchGitHead(status, t) ?? '', kind }
       const confirmation = buildWorkbenchGitOperationConfirm(intent, context, t)
-      if (confirmation && !window.confirm(confirmation)) return
+      if (confirmation && !(await confirm(confirmation))) return
       if (!beginWorkbenchGitOperation(workspaceRoot, intent.action)) return
 
       try {
@@ -140,7 +142,7 @@ export function useWorkbenchGitOperation({
         endWorkbenchGitOperation(workspaceRoot)
       }
     },
-    [latest, messageLatest, tLatest, workspaceRoot]
+    [confirm, latest, messageLatest, tLatest, workspaceRoot]
   )
 
   return { pending, run }

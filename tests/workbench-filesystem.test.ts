@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -304,7 +304,8 @@ void describe('Workbench project file tree', () => {
     const parts = createWorkbenchAppParts(dataRoot, { moveToTrash: trash.moveToTrash })
 
     try {
-      await mkdir(join(projectRoot, 'empty'))
+      await mkdir(join(projectRoot, 'empty', 'nested', 'leaf'), { recursive: true })
+      await mkdir(join(projectRoot, 'empty', 'sibling'))
       const emptyPreview = await parts.files.inspectDeleteEntry({
         projectRoot,
         path: 'empty',
@@ -319,6 +320,20 @@ void describe('Workbench project file tree', () => {
         projectRoot,
         restoreId: emptyDelete.restoreId,
       })
+      assert.deepEqual(await readdir(join(projectRoot, 'empty', 'nested', 'leaf')), [])
+      assert.deepEqual((await readdir(join(projectRoot, 'empty'))).sort(), ['nested', 'sibling'])
+
+      await writeFile(join(projectRoot, 'empty', 'nested', 'leaf', '.hidden'), '')
+      await assert.rejects(
+        () => parts.files.deleteEntry({ projectRoot, path: 'empty' }),
+        (error: unknown) => error instanceof AppError && error.code === 'VALIDATION'
+      )
+      assert.equal(
+        await readFile(join(projectRoot, 'empty', 'nested', 'leaf', '.hidden'), 'utf8'),
+        ''
+      )
+      const updatedPreview = await parts.files.inspectDeleteEntry({ projectRoot, path: 'empty' })
+      assert.equal(updatedPreview.requiresConfirmation, true)
 
       await mkdir(join(projectRoot, 'filled', 'nested'), { recursive: true })
       await writeFile(join(projectRoot, 'filled', 'nested', '.hidden'), 'preserved', 'utf8')

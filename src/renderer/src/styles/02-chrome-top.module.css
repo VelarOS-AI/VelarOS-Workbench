@@ -822,6 +822,13 @@
   gap: 2px;
 }
 
+.runActionTooltipWrapping {
+  display: block;
+  max-inline-size: min(260px, calc(100vw - 64px));
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .runActionOptionLabel,
 .runActionTooltipTitle {
   overflow: hidden;

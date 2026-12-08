@@ -50,6 +50,7 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
   const directoryRequests = useMemo(() => new Map<string, object>(), [activeProject?.id])
   const directoryRequestsRef = useLatest(directoryRequests)
   const treeGeneration = useRef(0)
+  const branchExpansion = useRef<{ path: string; controller: AbortController } | null>(null)
 
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set([ROOT_PATH]))
   const [childrenByPath, setChildrenByPath] = useState<Map<string, WorkbenchDirectoryEntry[]>>(
@@ -253,6 +254,7 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
   )
 
   const resetTree = useMemoizedFn((): void => {
+    branchExpansion.current?.controller.abort()
     treeGeneration.current += 1
     directoryRequestsRef.current.clear()
     setExpandedPaths(new Set([ROOT_PATH]))
@@ -307,6 +309,86 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     }
   )
 
+  const cancelBranchExpansion = (path: string): void => {
+    const pending = branchExpansion.current
+    if (pending && (isSameOrChildPath(path, pending.path) || isSameOrChildPath(pending.path, path)))
+      pending.controller.abort()
+  }
+
+  const setDirectoryBranchOpen = useMemoizedFn(
+    async (path: string, open: boolean): Promise<void> => {
+      if (!activeProject) return
+      if (!open) {
+        cancelBranchExpansion(path)
+        setExpandedPaths((current) => {
+          const next = new Set(current)
+          for (const expanded of current) {
+            if (expanded !== ROOT_PATH && isSameOrChildPath(expanded, path)) next.delete(expanded)
+          }
+          return next.size === current.size ? current : next
+        })
+        const selected = selectedEntryPath
+        if (selected && selected !== path && isSameOrChildPath(selected, path))
+          setSelectedEntryPath(path)
+        return
+      }
+
+      branchExpansion.current?.controller.abort()
+      const controller = new AbortController()
+      const { signal } = controller
+      branchExpansion.current = { path, controller }
+      const project = activeProject
+      const generation = treeGeneration.current
+      const isCurrent = () =>
+        !signal.aborted &&
+        treeGeneration.current === generation &&
+        activeProjectRef.current?.id === project.id
+      const queue = [path]
+
+      try {
+        let offset = 0
+        while (offset < queue.length && isCurrent()) {
+          const batch = queue.slice(offset, offset + WORKBENCH_TREE_DIRECTORY_BATCH_SIZE)
+          offset += batch.length
+          const reads = await Promise.all(
+            batch.map((directory) =>
+              childrenByPathRef.current.has(directory)
+                ? null
+                : requestDirectory(project, directory, { signal, quiet: directory !== path })
+            )
+          )
+          if (!isCurrent()) return
+          commitDirectoryResults(reads.filter((read): read is WorkbenchTreeDirectoryRead => !!read))
+          const opened: string[] = []
+          batch.forEach((directory, index) => {
+            const read = reads[index]
+            const entries = read?.isCurrent()
+              ? read.result.entries
+              : childrenByPathRef.current.get(directory)
+            if (!entries?.length) return
+            opened.push(directory)
+            // 子目录链接可能指向祖先。保留手动展开入口，递归只沿真实子目录走。
+            for (const entry of entries) {
+              if (entry.type === 'directory' && entry.hasChildren && !entry.symlink)
+                queue.push(entry.path)
+            }
+          })
+          if (opened.length > 0) {
+            setExpandedPaths((current) =>
+              isCurrent() && opened.some((directory) => !current.has(directory))
+                ? new Set([...current, ...opened])
+                : current
+            )
+          }
+          // 缓存命中的批次也留出一帧，让文件树更新并响应用户的收起操作。
+          if (offset < queue.length) await new Promise<void>((resolve) => setTimeout(resolve, 0))
+        }
+      } finally {
+        if (branchExpansion.current?.controller === controller) branchExpansion.current = null
+      }
+    }
+  )
+
   const toggleDirectory = useMemoizedFn(async (path: string): Promise<void> => {
     if (!activeProject) return
 
@@ -314,6 +396,7 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     const isExpanded = expandedPaths.has(path)
     if (isExpanded) {
       if (isWorkbenchTreeRoot({ path })) return
+      cancelBranchExpansion(path)
       setExpandedPaths((current) => {
         const next = new Set(current)
         next.delete(path)
@@ -333,6 +416,7 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
 
     setSelectedEntryPath(path)
     if (!open) {
+      cancelBranchExpansion(path)
       setExpandedPaths((current) => {
         const next = new Set(current)
         next.delete(path)
@@ -375,7 +459,8 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     }
   )
 
-  const pruneTreeCache = useMemoizedFn((path: string): void => {
+  const pruneTreeCache = useMemoizedFn((path: string, removeEntry = false): void => {
+    cancelBranchExpansion(path)
     for (const requestedPath of directoryRequestsRef.current.keys()) {
       if (isSameOrChildPath(requestedPath, path)) directoryRequestsRef.current.delete(requestedPath)
     }
@@ -385,6 +470,15 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
         if (isSameOrChildPath(key, path)) {
           next.delete(key)
         }
+      }
+      if (removeEntry) {
+        const parentPath = getWorkbenchPathParentDirectory(path)
+        const siblings = next.get(parentPath)
+        if (siblings)
+          next.set(
+            parentPath,
+            siblings.filter((entry) => entry.path !== path)
+          )
       }
       return next
     })
@@ -439,6 +533,7 @@ export function useWorkbenchTreeController({ activeProject }: UseWorkbenchTreeCo
     restoreExpandedPaths,
     toggleDirectory,
     setDirectoryOpen,
+    setDirectoryBranchOpen,
     openDirectory,
     revealEntryPath,
     pruneTreeCache,

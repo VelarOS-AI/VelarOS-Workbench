@@ -54,6 +54,7 @@ interface FileSearchResultsProps {
   activeRowKey: Nullable<string>
   gitDecorations: WorkbenchGitDecorationMap
   selectedEntryPath: Nullable<string>
+  isPendingDelete: (path: string) => boolean
   /**
    * 替换行展开着时给出：一处匹配（传入匹配本身的文字）要换成什么，行里据此预览，行尾给出替换按钮。
    * 没展开为 null。
@@ -89,6 +90,7 @@ export function FileSearchResults({
   activeRowKey,
   gitDecorations,
   selectedEntryPath,
+  isPendingDelete,
   previewReplacement,
   replaceDisabled,
   onActivateRow,
@@ -103,7 +105,7 @@ export function FileSearchResults({
   const { t } = useWorkbenchI18n()
   const { start, end } = useVisibleRowRange(scrollRef, rows.length, rowHeight)
 
-  function renderRow(row: WorkbenchProjectSearchRow): ReactNode {
+  function renderRow(row: WorkbenchProjectSearchRow, deleting: boolean): ReactNode {
     switch (row.kind) {
       case 'entries':
         return (
@@ -147,7 +149,7 @@ export function FileSearchResults({
             {previewReplacement && (
               <RowAction
                 label={t('workbench.projectSearchReplaceFile')}
-                disabled={replaceDisabled}
+                disabled={replaceDisabled || deleting}
                 onClick={() => onReplaceFile(row.file)}
               />
             )}
@@ -177,7 +179,7 @@ export function FileSearchResults({
             {previewReplacement && (
               <RowAction
                 label={t('workbench.findReplace')}
-                disabled={replaceDisabled}
+                disabled={replaceDisabled || deleting}
                 onClick={() => onReplaceMatch(row.file, row.match)}
               />
             )}
@@ -219,20 +221,24 @@ export function FileSearchResults({
       style={{ height: rows.length * rowHeight }}
     >
       {rows.slice(start, end).map((row, offset) => {
-        const path =
-          row.kind === 'entry' ? row.entry.path : row.kind === 'file' ? row.file.path : null
+        const path = row.kind === 'entry' ? row.entry.path : 'file' in row ? row.file.path : null
+        const deleting = path !== null && isPendingDelete(path)
+        const disabled = deleting && !(row.kind === 'entry' && row.entry.type === 'directory')
         const collapsed = row.kind === 'entries' || row.kind === 'file' ? row.collapsed : undefined
         return (
           <div
             key={row.key}
             role="treeitem"
+            aria-disabled={disabled || undefined}
+            data-delete-pending={deleting || undefined}
             aria-level={row.kind === 'entries' || row.kind === 'file' ? 1 : 2}
             aria-expanded={collapsed === undefined ? undefined : !collapsed}
             aria-selected={activeRowKey === row.key}
             className={cx(
               'projectSearchRow',
-              activeRowKey === row.key && 'projectSearchRowActive',
-              row.kind === 'entry' &&
+              !deleting && activeRowKey === row.key && 'projectSearchRowActive',
+              !deleting &&
+                row.kind === 'entry' &&
                 selectedEntryPath === row.entry.path &&
                 'projectSearchRowSelected'
             )}
@@ -244,16 +250,18 @@ export function FileSearchResults({
             }
             data-kind={row.kind}
             data-search-row
-            data-workbench-agent-control
-            data-git-tone={path ? gitDecorations.get(path)?.tone : undefined}
+            data-workbench-agent-control={!deleting || undefined}
+            data-git-tone={
+              path && !deleting && row.kind !== 'match' ? gitDecorations.get(path)?.tone : undefined
+            }
             title={
               row.kind === 'match'
                 ? `${row.file.path}:${row.match.line}:${row.match.column}`
                 : undefined
             }
-            onClick={() => handleClick(row)}
+            onClick={disabled ? undefined : () => handleClick(row)}
             onMouseEnter={
-              row.kind === 'entry' || row.kind === 'match'
+              !deleting && (row.kind === 'entry' || row.kind === 'match')
                 ? () => onActivateRow(row.key)
                 : undefined
             }
@@ -261,7 +269,7 @@ export function FileSearchResults({
               row.kind === 'entry' ? (event) => onContextMenuEntry(row.entry, event) : undefined
             }
           >
-            {renderRow(row)}
+            {renderRow(row, deleting)}
           </div>
         )
       })}

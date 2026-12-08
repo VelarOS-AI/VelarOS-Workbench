@@ -68,6 +68,21 @@ const MAX_COPY_NAME_ATTEMPTS = 1000
 const MAX_TRACKED_COPIED_FILES = 500
 const MAX_DELETE_HISTORY_ENTRIES = 512
 
+/** Empty directory trees contain only real subdirectories. Stop at the first other entry. */
+async function containsOnlyEmptyFolders(root: string): Promise<boolean> {
+  const pending = [root]
+  while (pending.length > 0) {
+    const path = pending.pop()!
+    if (!(await lstat(path)).isDirectory()) return false
+
+    for await (const child of await opendir(path)) {
+      if (!child.isDirectory() || child.name.toLowerCase() === '.git') return false
+      pending.push(join(path, child.name))
+    }
+  }
+  return true
+}
+
 /**
  * 比较条目名时抹掉大小写与 Unicode 组合形式的差别
  * （大小写不敏感、规范化不敏感的文件系统都这么比）。
@@ -540,24 +555,28 @@ class FileOperations {
     )
 
     const targetStats = await lstat(target.entryPath)
-    if (targetStats.isDirectory()) {
-      const entries = await readdir(target.entryPath)
-      if (entries.length > 0 && !request.recursive) {
-        throw new AppError('VALIDATION', workbenchMainText('files.deleteNeedsConfirmation'))
-      }
-    }
+    const requireEmptyFolders = targetStats.isDirectory() && !request.recursive
 
     const parentPath = this.pathResolver.toProjectRelativePath(
       projectRoot,
       dirname(target.requestedPath)
     )
-    await this.captureBeforeDelete(projectRoot, relativePath, target.entryPath, targetStats)
-    const restoreId = await this.deleteUndo.trash({
-      projectRoot,
-      deletedPath: relativePath,
-      parentPath,
-      entryPath: target.entryPath,
-    })
+    if (!requireEmptyFolders)
+      await this.captureBeforeDelete(projectRoot, relativePath, target.entryPath, targetStats)
+    const restoreId = await this.deleteUndo.trash(
+      {
+        projectRoot,
+        deletedPath: relativePath,
+        parentPath,
+        entryPath: target.entryPath,
+      },
+      requireEmptyFolders
+        ? async () => {
+            if (!(await containsOnlyEmptyFolders(target.entryPath)))
+              throw new AppError('VALIDATION', workbenchMainText('files.deleteNeedsConfirmation'))
+          }
+        : undefined
+    )
 
     return {
       projectRoot,
@@ -585,7 +604,8 @@ class FileOperations {
 
     // 符号链接按一项叶子算（删的只是链接），即使它指向目录。
     const type = target.stats.isDirectory() ? 'directory' : 'file'
-    const requiresConfirmation = type === 'file' || (await readdir(target.entryPath)).length > 0
+    const requiresConfirmation =
+      type === 'file' || !(await containsOnlyEmptyFolders(target.entryPath))
 
     return {
       projectRoot,

@@ -117,17 +117,27 @@ export class WorkbenchDeleteUndoStore {
    * 把这一项移到系统废纸篓。小的先留一份私有副本，返回撤销记录的 id；没留副本时返回 null
    * （只能去废纸篓里找回）。移不进废纸篓就原样保留并报错——绝不退回成永久删除。
    */
-  public async trash(entry: WorkbenchDeletedEntry): Promise<Nullable<string>> {
+  public async trash(
+    entry: WorkbenchDeletedEntry,
+    beforeMove?: () => Promise<void>
+  ): Promise<Nullable<string>> {
     const copy = await this.keepCopy(entry.entryPath)
+    let moved = false
     try {
-      await this.moveToTrash(entry.entryPath)
-    } catch (error) {
-      if (copy) await rm(dirname(copy.copyPath), { recursive: true, force: true })
-      throw new AppError(
-        'PLATFORM',
-        workbenchMainText('files.moveToTrashFailed', { reason: AppError.getMessage(error) }),
-        error
-      )
+      await beforeMove?.()
+      try {
+        await this.moveToTrash(entry.entryPath)
+        moved = true
+      } catch (error) {
+        throw new AppError(
+          'PLATFORM',
+          workbenchMainText('files.moveToTrashFailed', { reason: AppError.getMessage(error) }),
+          error
+        )
+      }
+    } finally {
+      if (!moved && copy)
+        await rm(dirname(copy.copyPath), { recursive: true, force: true }).catch(() => undefined)
     }
 
     if (!copy) return null

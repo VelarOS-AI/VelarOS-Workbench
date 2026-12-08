@@ -55,6 +55,7 @@ interface FileTreeProps {
   gitDecorations: WorkbenchGitDecorationMap
   searchTerm?: string
   isMutatingTree: boolean
+  isPendingDelete: (path: string) => boolean
   onTreeApiChange?: (api: Nullable<FileTreeApi>) => void
   onSetDirectoryOpen: (path: string, open: boolean) => void
   onSelectEntryPath: (path: Nullable<string>) => void
@@ -97,6 +98,7 @@ export function FileTree({
   gitDecorations,
   searchTerm = '',
   isMutatingTree,
+  isPendingDelete,
   onTreeApiChange,
   onSetDirectoryOpen,
   onSelectEntryPath,
@@ -127,6 +129,7 @@ export function FileTree({
   } = useFileTreeActions({
     treeRef,
     syncingOpenStateRef,
+    isPendingDelete,
     onTreeApiChange,
     onSetDirectoryOpen,
     onSelectEntryPath,
@@ -167,10 +170,18 @@ export function FileTree({
         ),
       gitDecorations,
       isMutatingTree,
+      isPendingDelete,
       onContextMenuEntry: handleTreeContextMenuEntry,
       onOpenFile: handleTreeOpenFile,
     }),
-    [gitDecorations, handleTreeContextMenuEntry, handleTreeOpenFile, isMutatingTree, t]
+    [
+      gitDecorations,
+      handleTreeContextMenuEntry,
+      handleTreeOpenFile,
+      isMutatingTree,
+      isPendingDelete,
+      t,
+    ]
   )
   const disableTreeEntryMutation = useCallback(
     (data: FileTreeNodeData) => isMutatingTree || data.entry.path === ROOT_PATH,
@@ -188,21 +199,24 @@ export function FileTree({
     }): boolean => isMutatingTree || !canDropTreeEntries(parentNode, dragNodes),
     [isMutatingTree]
   )
+  const syncedExpandedPaths = useRef(expandedPaths)
   useLayoutEffect(() => {
     const tree = treeRef.current
     if (!tree) return
 
     syncingOpenStateRef.current = true
     try {
+      // Use IDs to synchronize descendants even while their parent is closed.
+      for (const path of syncedExpandedPaths.current) {
+        if (!expandedPaths.has(path) && !tree.get(path)) tree.close(path, false)
+      }
       tree.visibleNodes.forEach((node) => {
-        if (node.data.entry.type === 'directory' && node.isOpen && !expandedPaths.has(node.id)) {
-          tree.close(node.id)
-        }
+        if (node.data.entry.type === 'directory' && !expandedPaths.has(node.id))
+          tree.close(node.id, false)
       })
-      expandedPaths.forEach((path) => {
-        const node = tree.get(path)
-        if (node && node.data.entry.type === 'directory' && !node.isOpen) tree.open(path)
-      })
+      expandedPaths.forEach((path) => tree.open(path, false))
+      syncedExpandedPaths.current = expandedPaths
+      tree.redrawList()
     } finally {
       syncingOpenStateRef.current = false
     }
@@ -231,7 +245,21 @@ export function FileTree({
   }, [revealRevision, selectedPath, treeData, treeSize.measured])
 
   return (
-    <div ref={setTreeShell} className={styles.arboristTreeShell}>
+    <div
+      ref={setTreeShell}
+      className={styles.arboristTreeShell}
+      onKeyDownCapture={(event) => {
+        const focused = treeRef.current?.focusedNode
+        if (
+          focused?.data.entry.type === 'file' &&
+          isPendingDelete(focused.id) &&
+          (event.key === 'Enter' || event.key === ' ')
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
+    >
       <FileTreeRowRuntimeContext.Provider value={rowRuntime}>
         {treeSize.measured && (
           <Tree<FileTreeNodeData>

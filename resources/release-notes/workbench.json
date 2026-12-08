@@ -3,6 +3,34 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.79",
+      "releasedAt": "2026-12-08",
+      "title": {
+        "zh": "文件树、删除撤销与 Git 工作流",
+        "en": "File tree, delete undo, and Git workflow"
+      },
+      "added": {
+        "zh": [
+          "文件树支持更完整的选择、搜索、拖放、重命名和项目内链接操作。",
+          "危险文件操作和 Git 操作统一使用工作台确认流程。"
+        ],
+        "en": [
+          "The file tree provides fuller selection, search, drag-and-drop, rename, and project-link workflows.",
+          "Destructive file and Git operations use the Workbench confirmation flow."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进文件删除、撤销恢复和本地历史迁移的一致性。",
+          "改进 Git 分支、提交、搜索和项目文件状态同步。"
+        ],
+        "en": [
+          "Improve consistency for file deletion, undo recovery, and local-history migration.",
+          "Improve Git branch, commit, search, and project-file state synchronization."
+        ]
+      }
+    },
+    {
       "version": "0.4.78",
       "releasedAt": "2026-12-03",
       "title": {

@@ -58,6 +58,7 @@ function useElementSize(): [(node: Nullable<HTMLDivElement>) => void, FileTreeSi
 export interface UseFileTreeActionsParams {
   treeRef: MutableRefObject<Nullable<TreeApi<FileTreeNodeData>>>
   syncingOpenStateRef: MutableRefObject<boolean>
+  isPendingDelete: (path: string) => boolean
   onTreeApiChange?: (api: Nullable<TreeApi<FileTreeNodeData>>) => void
   onSetDirectoryOpen: (path: string, open: boolean) => void
   onSelectEntryPath: (path: Nullable<string>) => void
@@ -78,6 +79,7 @@ export interface UseFileTreeActionsParams {
 export function useFileTreeActions({
   treeRef,
   syncingOpenStateRef,
+  isPendingDelete,
   onTreeApiChange,
   onSetDirectoryOpen,
   onSelectEntryPath,
@@ -125,6 +127,7 @@ export function useFileTreeActions({
   )
 
   const handleTreeActivate = useMemoizedFn((node: NodeApi<FileTreeNodeData>): void => {
+    if (node.data.entry.type === 'file' && isPendingDelete(node.id)) return
     // 链接的目标在工程外或已不存在：只选中链接本身（还能改名、移动、删除），不去打开。
     if (isUnresolvedTreeSymlink(node.data.entry)) {
       onSelectEntryPathLatest.current(node.data.entry.path)

@@ -1,3 +1,4 @@
+import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { type FormEvent, useState } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
@@ -37,6 +38,7 @@ export function useWorkbenchGitChangeActions({
   onCheckoutBranch,
   translate,
 }: UseWorkbenchGitChangeActionsParams) {
+  const confirm = useWorkbenchConfirmation()
   const { t, messageLatest, tLatest } = translate
   const onRefreshLatest = useLatest(onRefresh)
 
@@ -67,7 +69,7 @@ export function useWorkbenchGitChangeActions({
 
     if (
       action === 'discard' &&
-      !window.confirm(tLatest.current('workbench.gitDiscardConfirm', { path: item.path }))
+      !(await confirm(tLatest.current('workbench.gitDiscardConfirm', { path: item.path })))
     )
       return
 

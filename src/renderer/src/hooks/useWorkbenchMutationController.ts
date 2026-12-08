@@ -51,7 +51,7 @@ interface UseWorkbenchMutationControllerOptions {
   handleDeletedEntryPath: (path: string) => void
   setSelectedEntryPath: (path: Nullable<string>) => void
   refreshMutationParent: (parentPath: string) => Promise<void>
-  pruneTreeCache: (path: string) => void
+  pruneTreeCache: (path: string, removeEntry?: boolean) => void
   resetSearch: () => void
   onTreeChanged: () => void
   prepareReferenceUpdates: (
@@ -82,6 +82,8 @@ interface WorkbenchDeleteConfirmation {
   message: string
   resolve: (confirmed: boolean) => void
 }
+
+const NO_PENDING_DELETES: readonly string[] = []
 
 export function useWorkbenchMutationController({
   activeProject,
@@ -115,7 +117,7 @@ export function useWorkbenchMutationController({
   const selectFileLatest = useLatest(selectFile)
   const setSelectedEntryPathLatest = useLatest(setSelectedEntryPath)
   const deleteUndoStackRef = useRef<WorkbenchDeleteUndoBatch[]>([])
-  const deleteInProgressRef = useRef(false)
+  const deleteInProgressRef = useRef<{ projectId: string; cancelled: boolean } | null>(null)
   const deleteProjectScope = useRef<AbortController>(null)
   const deleteConfirmationRef = useRef<Nullable<WorkbenchDeleteConfirmation>>(null)
   const activeProjectId = activeProject?.id
@@ -123,6 +125,10 @@ export function useWorkbenchMutationController({
   const [pendingTreeAction, setPendingTreeAction] = useState<Nullable<PendingTreeAction>>(null)
   const [treeActionName, setTreeActionName] = useState('')
   const [isMutatingTree, setIsMutatingTree] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<{
+    projectId: string
+    paths: readonly string[]
+  } | null>(null)
   const [deleteConfirmation, setDeleteConfirmation] =
     useState<Nullable<WorkbenchDeleteConfirmation>>(null)
 
@@ -144,6 +150,14 @@ export function useWorkbenchMutationController({
 
     deleteConfirmationRef.current = null
     pending.resolve(confirmed && activeProjectRef.current?.id === pending.projectId)
+  }
+
+  function cancelPendingDelete(): boolean {
+    const operation = deleteInProgressRef.current
+    if (!operation || operation.projectId !== activeProjectRef.current?.id) return false
+    operation.cancelled = true
+    resolveDeleteConfirmation(false)
+    return true
   }
 
   function resetTreeAction(): void {
@@ -615,9 +629,14 @@ export function useWorkbenchMutationController({
       if (!ensureNoUnsavedFilesInPath(entry.path)) return
     }
 
-    deleteInProgressRef.current = true
+    const operation = { projectId: owningProjectId, cancelled: false }
+    deleteInProgressRef.current = operation
     try {
       setIsMutatingTree(true)
+      setPendingDelete({
+        projectId: owningProjectId,
+        paths: deletableEntries.map(({ path }) => path),
+      })
       // 先逐项看一眼要不要确认：看不了的（已经被别处删掉之类）记下来最后报，不挡住其余的。
       const inspected = await runTreeMutationPerEntry(
         deletableEntries,
@@ -630,13 +649,19 @@ export function useWorkbenchMutationController({
             })
           )
       )
-      if (signal.aborted || activeProjectRef.current?.id !== owningProjectId) return
+      if (operation.cancelled || signal.aborted || activeProjectRef.current?.id !== owningProjectId)
+        return
 
       const failures = inspected.failed.map(({ failure }) => failure)
       const deletePreviews = inspected.succeeded.map(({ item, result }) => ({
         entry: item,
         preview: result,
       }))
+      if (inspected.failed.length > 0)
+        setPendingDelete({
+          projectId: owningProjectId,
+          paths: deletePreviews.map(({ entry }) => entry.path),
+        })
       if (isEmpty(deletePreviews)) {
         notifyTreeMutationFailures(
           'workbench.deleteFailedEntries',
@@ -674,14 +699,18 @@ export function useWorkbenchMutationController({
           return
       }
 
-      if (signal.aborted || activeProjectRef.current?.id !== owningProjectId) return
+      if (operation.cancelled || signal.aborted || activeProjectRef.current?.id !== owningProjectId)
+        return
 
       const prepared = await prepareReferenceUpdatesLatest.current(
         owningProject.rootPath,
         [],
-        deletePreviews.filter(({ entry }) => !entry.symlink).map(({ entry }) => entry.path)
+        deletePreviews
+          .filter(({ entry, preview }) => !entry.symlink && preview.requiresConfirmation)
+          .map(({ entry }) => entry.path)
       )
       if (
+        operation.cancelled ||
         signal.aborted ||
         !deletePreviews.every(({ entry }) => ensureNoUnsavedFilesInPath(entry.path))
       )
@@ -690,43 +719,59 @@ export function useWorkbenchMutationController({
       const deleted = await runTreeMutationPerEntry(
         deletePreviews,
         ({ entry }) => entry.path,
-        async ({ entry, preview }) =>
-          Result.unwrap(
+        async ({ entry, preview }) => {
+          if (operation.cancelled || signal.aborted) return null
+          const result = Result.unwrap(
             await workbenchHost.kernel.project.deleteWorkbenchEntry({
               projectRoot: owningProject.rootPath,
               path: entry.path,
               recursive: preview.type === 'directory' && preview.requiresConfirmation,
             })
           )
+          if (
+            activeProjectRef.current?.id === owningProjectId &&
+            !(operation.cancelled && result.restoreId)
+          ) {
+            pruneTreeCacheLatest.current(result.deletedPath, true)
+            handleDeletedEntryPathLatest.current(result.deletedPath)
+            commentStore.removeUnderPath(owningProject.rootPath, result.deletedPath)
+          }
+          return result
+        }
       )
       failures.push(...deleted.failed.map(({ failure }) => failure))
-      const deletedResults = deleted.succeeded.map(({ result }) => result)
+      const deletedResults = deleted.succeeded.flatMap(({ result }) => (result ? [result] : []))
       // 移走了的都记进撤销栈：不管有没有别的没成、项目有没有切走（撤销栈按项目记）。
       const { undoable, trashOnly } = partitionDeleteResultsByUndo(deletedResults)
-      rememberDeletedEntries(owningProject, undoable)
+      if (
+        operation.cancelled &&
+        undoable.length > 0 &&
+        activeProjectRef.current?.id === owningProjectId
+      ) {
+        await restoreDeletedBatch(owningProject, {
+          projectId: owningProjectId,
+          projectRoot: owningProject.rootPath,
+          results: undoable,
+        })
+      } else {
+        rememberDeletedEntries(owningProject, undoable)
+      }
 
       if (activeProjectRef.current?.id !== owningProjectId) return
 
       if (!isEmpty(deletedResults)) {
         onTreeChangedLatest.current()
-        const parentsToRefresh = new Set<string>()
-        for (const result of deletedResults) {
-          parentsToRefresh.add(result.parentPath)
-          pruneTreeCacheLatest.current(result.deletedPath)
-          handleDeletedEntryPathLatest.current(result.deletedPath)
-          commentStore.removeUnderPath(owningProject.rootPath, result.deletedPath)
-        }
-
-        await Promise.all(
-          [...parentsToRefresh].map((parentPath) => refreshMutationParentLatest.current(parentPath))
-        )
         setSelectedEntryPathLatest.current(null)
         resetTreeAction()
         resetSearchLatest.current()
+        const parentsToRefresh = new Set(deletedResults.map(({ parentPath }) => parentPath))
+        void Promise.all(
+          [...parentsToRefresh].map((parentPath) => refreshMutationParentLatest.current(parentPath))
+        )
       }
       notifyTrashOnlyDeletes(trashOnly)
       notifyTreeMutationFailures('workbench.deleteFailedEntries', failures, deletableEntries.length)
-      if (!signal.aborted && isEmpty(deleted.failed) && !isEmpty(prepared))
+      if (!operation.cancelled && !signal.aborted && isEmpty(deleted.failed) && !isEmpty(prepared))
         await onEntriesDeletedLatest.current(
           owningProject.rootPath,
           deletedResults.map(({ deletedPath }) => deletedPath),
@@ -737,7 +782,8 @@ export function useWorkbenchMutationController({
 
       notifyTreeMutationError(error)
     } finally {
-      deleteInProgressRef.current = false
+      setPendingDelete(null)
+      deleteInProgressRef.current = null
       setIsMutatingTree(false)
     }
   }
@@ -855,12 +901,20 @@ export function useWorkbenchMutationController({
   }
 
   async function undoLastDeletedEntries(): Promise<void> {
+    if (cancelPendingDelete()) return
     const owningProject = activeProjectRef.current
     if (!owningProject || isMutatingTree) return
 
     const batch = takeLatestDeleteUndoBatch(owningProject)
     if (!batch) return
 
+    await restoreDeletedBatch(owningProject, batch)
+  }
+
+  async function restoreDeletedBatch(
+    owningProject: WorkbenchProject,
+    batch: WorkbenchDeleteUndoBatch
+  ): Promise<void> {
     try {
       setIsMutatingTree(true)
       // 倒着一项一项放回：某一项放不回（原处又有了同名的东西之类）不挡住其余的。放不回而记录还在的
@@ -917,6 +971,11 @@ export function useWorkbenchMutationController({
     moveTreeEntries,
     copyTreeEntries,
     deleteTreeEntries,
+    cancelPendingDelete,
+    pendingDeletePaths:
+      pendingDelete?.projectId === activeProjectId
+        ? (pendingDelete?.paths ?? NO_PENDING_DELETES)
+        : NO_PENDING_DELETES,
     deleteConfirmationMessage:
       deleteConfirmation && deleteConfirmation.projectId === activeProjectId
         ? deleteConfirmation.message

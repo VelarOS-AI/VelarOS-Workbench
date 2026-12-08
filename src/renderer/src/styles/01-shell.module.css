@@ -525,7 +525,7 @@
       .workbenchShell[data-standalone="true"],
     .workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
   )
-  :is(.leftToolButton, .rightToolButton, .statusBar > :not(.statusBarSpacer)) {
+  :is(.leftToolButton, .rightToolStrip button, .statusBar > :not(.statusBarSpacer)) {
   -webkit-app-region: no-drag;
 }
 

@@ -134,32 +134,16 @@ export function WorkbenchTopTrailing({
 }: Pick<TopToolbarProps, 'topRun' | 'isRunningCommand' | 'hasActiveRunCommand'>): ReactElement {
   const { t } = useWorkbenchI18n()
   const runCommandLabel = t('workbench.runCommand')
-  const debugLabel = topRun.activeDebugName
-    ? t('workbench.debuggerDebugConfiguration', { name: topRun.activeDebugName })
-    : null
-
   return (
-    <>
-      <WorkbenchRunAction
-        topRun={topRun}
-        label={runCommandLabel}
-        placeholder={t('workbench.runConfigurationPlaceholder')}
-        className={styles.topRunButton}
-        tooltipSide="left"
-        isRunningCommand={isRunningCommand}
-        hasActiveRunCommand={hasActiveRunCommand}
-      />
-      {!!debugLabel && (
-        <WorkbenchTopIconAction
-          tooltip={debugLabel}
-          label={debugLabel}
-          tooltipSide="left"
-          onClick={topRun.debug}
-        >
-          <BugIcon size={17} />
-        </WorkbenchTopIconAction>
-      )}
-    </>
+    <WorkbenchRunAction
+      topRun={topRun}
+      label={runCommandLabel}
+      placeholder={t('workbench.runConfigurationPlaceholder')}
+      className={styles.topRunButton}
+      tooltipSide="left"
+      isRunningCommand={isRunningCommand}
+      hasActiveRunCommand={hasActiveRunCommand}
+    />
   )
 }
 
@@ -204,6 +188,9 @@ function WorkbenchRunAction({
       : activeOption?.description?.trim()
   const configureHint = t('workbench.runRightClickToConfigure')
   const tooltipTitle = activeLabel || placeholder
+  const debugLabel = topRun.activeDebugName
+    ? t('workbench.debuggerDebugConfiguration', { name: topRun.activeDebugName })
+    : t('workbench.debuggerToolWindow')
   const actionLabel = [label, tooltipTitle, activeDescription, configureHint]
     .filter((value) => !!value)
     .join(' · ')
@@ -302,6 +289,14 @@ function WorkbenchRunAction({
 
   return (
     <>
+      <WorkbenchTopIconAction
+        tooltip={debugLabel}
+        label={debugLabel}
+        tooltipSide={tooltipSide}
+        onClick={topRun.canDebugActiveConfiguration ? topRun.debug : openConfig}
+      >
+        <BugIcon size={17} />
+      </WorkbenchTopIconAction>
       <AnchoredPopover
         anchorClassName={styles.topRunTaskAnchor}
         open={menuOpen}
@@ -553,7 +548,7 @@ function WorkbenchTopIconAction({
 }): ReactElement {
   return (
     <BubbleTooltip
-      content={tooltip}
+      content={<span className={styles.runActionTooltipWrapping}>{tooltip}</span>}
       ariaLabel={tooltip}
       delayDuration={80}
       side={tooltipSide}

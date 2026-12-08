@@ -10,6 +10,8 @@ import {
 } from 'react'
 import {
   ArrowClockwiseIcon,
+  ArrowsInLineVerticalIcon,
+  ArrowsOutLineVerticalIcon,
   ChatCircleTextIcon,
   ClipboardTextIcon,
   ClockCounterClockwiseIcon,
@@ -41,7 +43,7 @@ import {
 } from '@renderer/models/files/workbenchTreeMutation'
 import type { WorkbenchGitDecorationMap } from '@renderer/models/git/workbenchGitModel'
 import type { WorkbenchProject } from '@renderer/models/project/workbenchProjects'
-import { ROOT_PATH } from '@renderer/models/shared/workbenchUtils'
+import { isSameOrChildPath, ROOT_PATH } from '@renderer/models/shared/workbenchUtils'
 
 import { IconButton } from '@velaros-ai/ui/primitives/buttons/IconButton'
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
@@ -93,6 +95,7 @@ export interface WorkbenchFilePanelTreeProps {
   revealRevision: number
   expandedPaths: Set<string>
   childrenByPath: Map<string, WorkbenchDirectoryEntry[]>
+  pendingDeletePaths: readonly string[]
   isLoadingTree: boolean
   isMutatingTree: boolean
   gitDecorations: WorkbenchGitDecorationMap
@@ -125,6 +128,7 @@ export interface WorkbenchFilePanelHandlersProps {
   ) => Promise<Nullable<WorkbenchDirectoryEntry>>
   onDeleteEntries: (entries: WorkbenchDirectoryEntry[]) => Promise<void>
   onUndoDeleteEntries: () => Promise<void>
+  onCancelPendingDelete: () => void
   onMoveEntries: (
     entries: WorkbenchDirectoryEntry[],
     parentEntry: Nullable<WorkbenchDirectoryEntry>,
@@ -138,6 +142,7 @@ export interface WorkbenchFilePanelHandlersProps {
   /** 打开按文件名找到的条目：单击是预览标签，双击、回车是普通标签。 */
   onOpenSearchEntry: (entry: WorkbenchDirectoryEntry, intent?: WorkbenchEditorOpenTabIntent) => void
   onSetDirectoryOpen: (path: string, open: boolean) => void
+  onSetDirectoryBranchOpen: (path: string, open: boolean) => Promise<void>
   /** 单击文件树里的文件：以预览标签打开。 */
   onSelectFile: (path: string) => void
   /** 双击文件、新建文件：打开成普通标签。 */
@@ -196,6 +201,7 @@ export function FilePanel({
     revealRevision,
     expandedPaths,
     childrenByPath,
+    pendingDeletePaths,
     isLoadingTree,
     isMutatingTree,
     gitDecorations,
@@ -215,6 +221,7 @@ export function FilePanel({
     onRenameEntry,
     onDeleteEntries,
     onUndoDeleteEntries,
+    onCancelPendingDelete,
     onMoveEntries,
     onSearchQueryChange,
     onRefreshProject,
@@ -223,6 +230,7 @@ export function FilePanel({
     onOpenProjectTerminal,
     onOpenSearchEntry,
     onSetDirectoryOpen,
+    onSetDirectoryBranchOpen,
     onSelectFile,
     onOpenFile,
     onOpenFileHistory,
@@ -275,6 +283,10 @@ export function FilePanel({
         : new Map(childrenByPath).set(ROOT_PATH, rootEntries),
     [childrenByPath, rootEntries]
   )
+  const isPendingDelete = useCallback(
+    (path: string) => pendingDeletePaths.some((pending) => isSameOrChildPath(path, pending)),
+    [pendingDeletePaths]
+  )
 
   async function renameProject(): Promise<void> {
     if (renameDraft === null || renaming) return
@@ -304,7 +316,11 @@ export function FilePanel({
       entry && !isTreeEntryInMultiSelection(tree, entry.path)
         ? [entry]
         : (tree?.selectedNodes.map((node) => node.data.entry) ?? [])
-    return selectTopLevelTreeEntries(entries.filter((candidate) => candidate.path !== ROOT_PATH))
+    return selectTopLevelTreeEntries(
+      entries.filter(
+        (candidate) => candidate.path !== ROOT_PATH && !isPendingDelete(candidate.path)
+      )
+    )
   }
   const parentDirectoryOf = (entry: WorkbenchDirectoryEntry): WorkbenchDirectoryEntry => {
     const cut = entry.path.lastIndexOf('/')
@@ -458,6 +474,7 @@ export function FilePanel({
         childrenByPath={treeChildren}
         gitDecorations={gitDecorations}
         isMutatingTree={isMutatingTree}
+        isPendingDelete={isPendingDelete}
         onTreeApiChange={handleTreeApiChange}
         onSetDirectoryOpen={onSetDirectoryOpen}
         onSelectEntryPath={onSelectEntryPath}
@@ -519,6 +536,7 @@ export function FilePanel({
             onQueryChange={onSearchQueryChange}
             searchActive={searchActive}
             searchResult={searchResult}
+            isPendingDelete={isPendingDelete}
             projectRoot={project.rootPath}
             openTabs={openTabs}
             replaceOpenTabContents={replaceOpenTabContents}
@@ -532,7 +550,24 @@ export function FilePanel({
         </Suspense>
       )}
       {treeBody}
-      {!!contextMenu && (
+      {!!contextMenu && isPendingDelete(contextMenu.entry.path) && (
+        <WorkbenchContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          ariaLabel={contextMenu.entry.name}
+          compact
+          onDismiss={() => setContextMenu(null)}
+          items={[
+            {
+              id: 'cancel-delete',
+              label: t('workbench.cancelDeleteEntry'),
+              icon: <ClockCounterClockwiseIcon size={14} />,
+              onSelect: onCancelPendingDelete,
+            },
+          ]}
+        />
+      )}
+      {!!contextMenu && !isPendingDelete(contextMenu.entry.path) && (
         <WorkbenchContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
@@ -566,7 +601,9 @@ export function FilePanel({
                     id: 'add-to-chat',
                     label:
                       contextMenu.chatFilePaths.length > 1
-                        ? t('workbench.addFilesToChat', { count: contextMenu.chatFilePaths.length })
+                        ? t('workbench.addFilesToChat', {
+                            count: contextMenu.chatFilePaths.length,
+                          })
                         : t('workbench.editorContextAddToChat'),
                     icon: <ChatCircleTextIcon size={14} />,
                     disabled: !onAddFilesToChat,
@@ -653,6 +690,24 @@ export function FilePanel({
                     label: t('workbench.editorContextGitHistory'),
                     icon: <GitBranchIcon size={14} />,
                     onSelect: () => onOpenFileHistory(contextMenu.entry.path, 'git'),
+                  },
+                ]
+              : []),
+            ...(contextMenu.entry.type === 'directory'
+              ? [
+                  {
+                    id: 'expand-all-folders',
+                    label: t('workbench.treeExpandAll'),
+                    icon: <ArrowsOutLineVerticalIcon size={14} />,
+                    separatorBefore: true,
+                    disabled: isLoadingTree || !contextMenu.entry.hasChildren,
+                    onSelect: () => onSetDirectoryBranchOpen(contextMenu.entry.path, true),
+                  },
+                  {
+                    id: 'collapse-all-folders',
+                    label: t('workbench.treeCollapseAll'),
+                    icon: <ArrowsInLineVerticalIcon size={14} />,
+                    onSelect: () => onSetDirectoryBranchOpen(contextMenu.entry.path, false),
                   },
                 ]
               : []),

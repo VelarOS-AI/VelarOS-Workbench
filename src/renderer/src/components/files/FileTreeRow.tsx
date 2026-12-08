@@ -65,6 +65,7 @@ export interface FileTreeRowRuntime {
   describeSymlink: (symlink: WorkbenchDirectoryEntrySymlink) => string
   gitDecorations: WorkbenchGitDecorationMap
   isMutatingTree: boolean
+  isPendingDelete: (path: string) => boolean
   onContextMenuEntry: (entry: WorkbenchDirectoryEntry, event: MouseEvent) => void
   /** 双击文件：打开成普通标签（单击开出来的预览标签就此留下）。 */
   onOpenFile: (entry: WorkbenchDirectoryEntry) => void
@@ -86,11 +87,13 @@ export const FileTreeRow = memo(function FileTreeRow({
     describeSymlink,
     gitDecorations,
     isMutatingTree,
+    isPendingDelete,
     onContextMenuEntry,
     onOpenFile,
   } = runtime
   const inputRef = useRef<HTMLInputElement>(null)
   const entry = node.data.entry
+  const deleting = isPendingDelete(entry.path)
   const canExpandDirectory = entry.type === 'directory' && entry.hasChildren
   const expanded = canExpandDirectory && node.isOpen
   const gitDecoration = gitDecorations.get(entry.path)
@@ -138,25 +141,32 @@ export const FileTreeRow = memo(function FileTreeRow({
       className={cx(
         'treeRow',
         'arboristTreeRow',
-        node.isSelected && 'treeRowSelected',
-        node.isFocused && 'arboristTreeRowFocused',
+        !deleting && node.isSelected && 'treeRowSelected',
+        !deleting && node.isFocused && 'arboristTreeRowFocused',
         node.isDragging && 'arboristTreeRowDragging',
         node.willReceiveDrop && 'arboristTreeRowDropTarget',
         isGitIgnored && 'treeRowIgnored'
       )}
       data-tree-path={entry.path}
-      data-workbench-agent-control={!node.isEditing || undefined}
+      aria-disabled={(deleting && entry.type === 'file') || undefined}
+      data-delete-pending={deleting || undefined}
+      data-workbench-agent-control={(!node.isEditing && !deleting) || undefined}
       data-workbench-agent-label={entry.path}
       data-tree-kind={entry.type}
       data-tree-root={isTreeRoot || undefined}
       data-test-directory={isTestDirectory || undefined}
-      data-git-tone={entry.type === 'file' ? gitDecoration?.tone : undefined}
+      data-git-tone={entry.type === 'file' && !deleting ? gitDecoration?.tone : undefined}
       data-excluded={isGitIgnored || undefined}
       data-symlink={entry.symlink?.targetState}
       title={entry.symlink ? describeSymlink(entry.symlink) : undefined}
       style={arboristTreeRowOuterStyle(style, entry)}
       onContextMenu={(event) => onContextMenuEntry(entry, event)}
-      onDoubleClick={entry.type === 'file' && !node.isEditing ? () => onOpenFile(entry) : undefined}
+      onClickCapture={(event) => {
+        if (deleting && entry.type === 'file') event.stopPropagation()
+      }}
+      onDoubleClick={
+        entry.type === 'file' && !node.isEditing && !deleting ? () => onOpenFile(entry) : undefined
+      }
     >
       {entry.type === 'directory' ? (
         <>
@@ -164,11 +174,11 @@ export const FileTreeRow = memo(function FileTreeRow({
             <button
               type="button"
               className={styles.treeDisclosureButton}
-              data-workbench-agent-control={!node.isEditing || undefined}
+              data-workbench-agent-control={(!node.isEditing && !deleting) || undefined}
               aria-expanded={expanded}
               aria-label={expanded ? collapseDirectoryLabel : expandDirectoryLabel}
               title={expanded ? collapseDirectoryLabel : expandDirectoryLabel}
-              disabled={isMutatingTree}
+              disabled={isMutatingTree && !deleting}
               onClick={(event) => {
                 event.stopPropagation()
                 node.toggle()

@@ -455,7 +455,7 @@ void describe('Workbench Git operation wiring', () => {
     const hook = readSource('src/renderer/src/hooks/useWorkbenchGitOperation.ts')
     // 顺序：没保存的内容先拦下，再确认，然后才登记、才请求。
     const unsaved = hook.indexOf('if (hasUnsavedOpenTabs) {')
-    const confirm = hook.indexOf('if (confirmation && !window.confirm(confirmation)) return')
+    const confirm = hook.indexOf('if (confirmation && !(await confirm(confirmation))) return')
     const begin = hook.indexOf(
       'if (!beginWorkbenchGitOperation(workspaceRoot, intent.action)) return'
     )
