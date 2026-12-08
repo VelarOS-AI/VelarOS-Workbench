@@ -517,8 +517,9 @@ if (dataRootDir)
           },
         }
         return {
-          call: async (method, input, signal, authorize) => {
-            const call = host.call(client, method, input, signal, authorize)
+          call: async (method, input, signal, authorize, scope) => {
+            const scopedClient = scope ? { ...client, id: client.id + ':' + scope, scope } : client
+            const call = host.call(scopedClient, method, input, signal, authorize)
             calls.add(call)
             try {
               return await call
@@ -526,7 +527,11 @@ if (dataRootDir)
               calls.delete(call)
             }
           },
-          close: () => host.disconnect(client.id),
+          close: () => {
+            host.disconnect(client.id)
+            host.disconnect(client.id + ':display')
+            host.disconnect(client.id + ':workspace')
+          },
           checkpoint: async () => {
             await Promise.allSettled(calls)
             return progress
@@ -547,7 +552,8 @@ if (dataRootDir)
       }),
       environment: () => WorkbenchHostEnvironment,
       runChanges: providers.chatRunChanges,
-      captureProjectHistory: (root, paths) => providers.parts.files.captureProjectHistory(root, paths),
+      captureProjectHistory: (root, paths) =>
+        providers.parts.files.captureProjectHistory(root, paths),
       // Agent 改完的文件当场告诉语言服务，别的文件里的诊断不等文件监听。
       projectFilesEdited: (ref, paths) => syncAgentEdits(ref.projectRoot, paths),
       projectRules: async (projectRoot) =>

@@ -122,6 +122,7 @@ export class WorkbenchDebugSessionController {
   private sentExceptionPause: Nullable<boolean> = null
   /** 同一程序的配置有序确认；旧回执不能越过后一次变更。 */
   private breakpointSync: Promise<void> = Promise.resolve()
+  private presentSession = true
 
   public constructor(private readonly dependencies: WorkbenchDebugSessionDependencies) {}
 
@@ -215,6 +216,7 @@ export class WorkbenchDebugSessionController {
   ): Promise<WorkbenchDebuggerStartResult> {
     // 一次只调试一个：先结束上一个（它的运行卡留着，标成已结束）。
     await this.stop()
+    this.presentSession = options.present !== false
     this.ensureSubscribed()
 
     const breakpoints = this.dependencies.readBreakpoints(options.projectRoot)
@@ -287,8 +289,10 @@ export class WorkbenchDebugSessionController {
         })
         this.dependencies.publishStatus('paused')
         // 单步走出来的停顿不去动底部的面板：用户可能正开着运行卡看输出，一步一步走的时候不把它换走。
-        if (event.reason !== 'step') this.dependencies.openPanel()
-        this.revealFrame(event.frames[selectedFrameIndex])
+        if (this.presentSession) {
+          if (event.reason !== 'step') this.dependencies.openPanel()
+          this.revealFrame(event.frames[selectedFrameIndex])
+        }
         return
       }
       case 'resumed':
@@ -309,7 +313,7 @@ export class WorkbenchDebugSessionController {
         })
         this.dependencies.publishStatus('idle')
         // 没连上检查器：程序也许照常跑着，但断点一个都不会停。把面板带出来，上面写着原因。
-        if (event.reason === 'failed') this.dependencies.openPanel()
+        if (event.reason === 'failed' && this.presentSession) this.dependencies.openPanel()
     }
   }
 

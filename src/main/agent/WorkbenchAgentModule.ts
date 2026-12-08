@@ -13,6 +13,7 @@ import {
   type AgentMethod,
   type AgentProgress,
   type AgentReply,
+  type AgentScope,
   WorkbenchAgentMethodDescriptions,
   WorkbenchAgentMethods,
 } from '../../shared/workbenchAgent'
@@ -24,7 +25,8 @@ export interface WorkbenchAgentPort {
     method: AgentMethod,
     input: unknown,
     signal: AbortSignal,
-    authorize?: AuthorizeWorkbenchActions
+    authorize?: AuthorizeWorkbenchActions,
+    scope?: AgentScope
   ): Promise<AgentReply<unknown>>
   close(): void
   checkpoint?(): Promise<readonly AgentProgress[]>
@@ -33,6 +35,7 @@ export interface WorkbenchAgentPort {
 
 const methods = Object.keys(WorkbenchAgentMethods) as AgentMethod[]
 export const WorkbenchAgentModuleId = 'velaros:workbench'
+export const WorkbenchWorkspaceModuleId = 'velaros:workbench-workspace'
 const mutating = new Set<AgentMethod>(['acquire', 'invoke', 'run', 'release'])
 const withoutInput = new Set<AgentMethod>(['discover', 'acquire', 'release'])
 const declarations: Record<AgentMethod, string> = {
@@ -95,16 +98,22 @@ function operationSchema(method: AgentMethod): OperationSchema {
 export function createWorkbenchAgentModule(
   callWorkbench: WorkbenchAgentPort['call'] | undefined,
   sessionId: string,
-  authorize?: AuthorizeWorkbenchActions
+  authorize: AuthorizeWorkbenchActions | undefined,
+  scope: AgentScope = 'display'
 ) {
+  const background = scope === 'workspace'
+  const specifier = background ? WorkbenchWorkspaceModuleId : WorkbenchAgentModuleId
+  const namespace = background ? 'workspace' : 'workbench'
   const surface: OperationSurface = {
-    specifier: WorkbenchAgentModuleId,
-    namespace: 'workbench',
+    specifier,
+    namespace,
     revision: '1',
     methods,
     declarations: [
-      '/** Operate the current Workbench project with visible, user-revocable control. */',
-      'declare module "velaros:workbench" {',
+      background
+        ? '/** Work with editor buffers and project tasks in the background. */'
+        : '/** Present and control the Workbench window with user approval. */',
+      'declare module "' + specifier + '" {',
       '  type ErrorInfo = { code: string; message: string; recovery: string; details?: object }',
       '  type Reply<T> = { ok: true; value: T; effects?: object[] } | { ok: false; error: ErrorInfo }',
       '  type Ref = { id: string; kind: "panel" | "control" | "group" | "tab" | "document" | "job"; revision: string }',
@@ -119,12 +128,14 @@ export function createWorkbenchAgentModule(
       '}',
     ].join('\n'),
     template: [
-      ...WorkbenchAgentUsage.map((line) => `// ${line}`),
-      "import * as workbench from 'velaros:workbench'",
-      'console.log(await workbench.run({ steps: [',
-      "  { action: 'editor.open', args: { path: 'src/main.ts' } },",
-      "  { action: 'editor.open', args: { path: 'src/preload/index.ts' } },",
-      '] }))',
+      ...(background
+        ? [
+            '// Available by default. Use discover() for editor buffers, search, run jobs and configuration actions.',
+            '// Use invoke for one action. Use acquire and release in a finally block when job references must survive several calls.',
+            "import * as workspace from 'velaros:workbench-workspace'",
+            'console.log(await workspace.inspect({ sections: ["editors"] }))',
+          ]
+        : WorkbenchAgentUsage),
     ].join('\n'),
     operations: Object.fromEntries(
       methods.map((method) => {
@@ -152,10 +163,13 @@ export function createWorkbenchAgentModule(
   async function execute(method: AgentMethod, input: unknown, call: OperationContext) {
     if (!callWorkbench) {
       call.recordEffect('none')
-      return { ok: false, error: agentError('FORBIDDEN', 'Turn on IDE Control for this turn.') }
+      return {
+        ok: false,
+        error: agentError('UNAVAILABLE', 'The Workbench project capability is unavailable.'),
+      }
     }
     call.recordEffect(mutating.has(method) ? 'unknown' : 'none')
-    const result = await callWorkbench(method, input, call.signal, authorize)
+    const result = await callWorkbench(method, input, call.signal, authorize, scope)
     if (result.ok)
       call.recordEffect(
         method === 'invoke' || method === 'run'

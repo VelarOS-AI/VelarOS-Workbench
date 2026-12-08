@@ -45,9 +45,11 @@ import {
   WorkbenchAgentFailure,
 } from '../../shared/workbenchAgent'
 import { DefaultWorkbenchAccessScope } from '../../shared/workbenchConversation'
+import type { AuthorizeWorkbenchActions } from '../agent/WorkbenchAgentHost'
 import {
   createWorkbenchAgentModule,
   WorkbenchAgentModuleId,
+  WorkbenchWorkspaceModuleId,
   type WorkbenchAgentPort,
 } from '../agent/WorkbenchAgentModule'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
@@ -63,6 +65,7 @@ import {
 } from './WorkbenchConversationBinding'
 import { createWorkbenchConversationProject } from './WorkbenchConversationProject'
 import { workbenchProjectWorkflow } from './WorkbenchConversationRules'
+
 import {
   createWorkbenchFeatureLibrary,
   createWorkbenchFeatureModule,
@@ -295,8 +298,12 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       ]
       const { memory, web, browser, sessions } = options
       const callWorkbench: WorkbenchAgentPort['call'] | undefined = options.workbenchAgent
-        ? async (method, input, signal, authorize) => {
-            if (!workbenchAgentEnabled && (method === 'watch' || method === 'release'))
+        ? async (method, input, signal, authorize, scope) => {
+            if (
+              scope === 'display' &&
+              !workbenchAgentEnabled &&
+              (method === 'watch' || method === 'release')
+            )
               return {
                 ok: false,
                 error: agentError(
@@ -304,7 +311,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
                   workbenchMainText('conversation.ideControlInactive')
                 ),
               }
-            if (method !== 'discover') {
+            if (scope === 'display' && method !== 'discover') {
               const refusal = await requestWorkbenchAgent(signal)
               if (refusal) return { ok: false, error: agentError('DENIED', refusal) }
             }
@@ -314,12 +321,10 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
                 ok: false,
                 error: agentError('UNAVAILABLE', workbenchMainText('conversation.notReady')),
               }
-            return port.call(method, input, signal, authorize)
+            return port.call(method, input, signal, authorize, scope)
           }
         : undefined
-      const workbenchModule = createWorkbenchAgentModule(
-        callWorkbench,
-        options.sessionId,
+      const authorizeWorkbench: AuthorizeWorkbenchActions | undefined =
         options.confirmationMode === 'ask-every-time' || sandbox
           ? async (actions, signal) => {
               if (sandbox && actions.some(({ action }) => action === 'console.run'))
@@ -346,8 +351,19 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
                 )
             }
           : undefined
+      const workbenchModule = createWorkbenchAgentModule(
+        callWorkbench,
+        options.sessionId,
+        authorizeWorkbench
+      )
+      const workspaceModule = createWorkbenchAgentModule(
+        callWorkbench,
+        options.sessionId,
+        authorizeWorkbench,
+        'workspace'
       )
       modules.push(workbenchModule)
+      if (callWorkbench) modules.push(workspaceModule)
       if (sessions)
         modules.push(
           createCapabilityModule({
@@ -409,7 +425,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         workflow: (selection) => workbenchProjectWorkflow(selection, sandbox),
         resources: [project.resource],
         node,
-        residentModules: callWorkbench ? [{ module: WorkbenchAgentModuleId, template: true }] : [],
+        residentModules: callWorkbench
+          ? [{ module: WorkbenchWorkspaceModuleId, template: true }]
+          : [],
         instructions: options.instructions,
         environment: () => {
           const environment: Record<string, string> = {
@@ -435,7 +453,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         modules,
         moduleAccess: (id, module) =>
-          module !== WorkbenchAgentModuleId || (id === options.sessionId && Boolean(callWorkbench)),
+          (module !== WorkbenchAgentModuleId && module !== WorkbenchWorkspaceModuleId) ||
+          (id === options.sessionId && Boolean(callWorkbench)),
         limits: { turns: Number.MAX_SAFE_INTEGER },
         modelTools: {
           maxChildren: Number.MAX_SAFE_INTEGER,
@@ -449,7 +468,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
               model: options.model,
               node: true,
               modules: modules
-                .filter((module) => module !== workbenchModule)
+                .filter((module) => module !== workbenchModule && module !== workspaceModule)
                 .map((module) => module.binding.moduleId),
               budget: ModelUsageBudget,
               limits: { turns: Number.MAX_SAFE_INTEGER, timeoutMs: WorkerRunTimeoutMs },
@@ -507,7 +526,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         runtime,
         options.sessionId,
         binding,
-        [WorkbenchAgentModuleId, 'velaros:sandbox', 'velaros:features'],
+        [WorkbenchAgentModuleId, WorkbenchWorkspaceModuleId, 'velaros:sandbox', 'velaros:features'],
         options.signal
       )
       session = await runtime.openSession(options.sessionId)

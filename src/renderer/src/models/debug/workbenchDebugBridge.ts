@@ -32,6 +32,8 @@ export interface WorkbenchDebugStartOptions {
   env?: Record<string, string>
   runtime?: WorkbenchRuntimeSelection
   cols?: number
+  /** Keep backend-owned debug sessions out of the visible panel and editor reveal flow. */
+  present?: boolean
 }
 
 /** 会话停下时要页面做的事。 */

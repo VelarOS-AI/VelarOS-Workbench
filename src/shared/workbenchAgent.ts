@@ -7,6 +7,7 @@ export const WorkbenchAgentChannels = {
   control: 'workbench-app:agent:control',
   resume: 'workbench-app:agent:resume',
   editUndone: 'workbench-app:agent:edit-undone',
+  workspaceReleased: 'workbench-app:agent:workspace-released',
 } as const
 
 const id = z.string().min(1).max(256)
@@ -360,7 +361,7 @@ export const WorkbenchAgentActions = {
   'layout.focusPanel': action(
     'Reveal an existing Workbench panel.',
     z.strictObject({
-      panel: z.enum(['project', 'search', 'problems', 'git', 'terminal', 'run', 'debug']),
+      panel: z.enum(['project', 'search', 'problems', 'git', 'terminal', 'run']),
     }),
     z.strictObject({ panel: z.string() }),
     ['apply'],
@@ -485,9 +486,123 @@ export const WorkbenchAgentActions = {
     [],
     ['window']
   ),
+  'debug.status': action(
+    'Read the current debug session and pause state without opening the debug panel.',
+    z.strictObject({}),
+    z.record(z.string(), z.json()),
+    ['read'],
+    [],
+    []
+  ),
+  'debug.start': action(
+    'Start a background debug session for the current project.',
+    z.strictObject({
+      target: z.record(z.string(), z.json()),
+      cwd: z.string().max(1000).optional(),
+      env: z.record(z.string(), z.string()).optional(),
+      runtime: z.record(z.string(), z.json()).optional(),
+      cols: z.number().int().min(1).max(500).optional(),
+    }),
+    z.record(z.string(), z.json()),
+    ['apply'],
+    [],
+    ['external']
+  ),
+  'debug.control': action(
+    'Continue, pause or step through a background debug session.',
+    z.strictObject({
+      action: z.enum(['continue', 'pause', 'step-into', 'step-out', 'step-over']),
+    }),
+    z.record(z.string(), z.json()),
+    ['apply'],
+    [],
+    ['external']
+  ),
+  'debug.stop': action(
+    'Stop a background debug session and its process tree.',
+    z.strictObject({}),
+    z.record(z.string(), z.json()),
+    ['apply'],
+    [],
+    ['external']
+  ),
+  'debug.variables': action(
+    'Read variables from a paused debug scope.',
+    z.strictObject({ objectId: z.string().min(1).max(512) }),
+    z.record(z.string(), z.json()),
+    ['read'],
+    [],
+    []
+  ),
+  'debug.evaluate': action(
+    'Evaluate an expression in the selected debug frame.',
+    z.strictObject({
+      expression: z.string().trim().min(1).max(10_000),
+      sideEffectFree: z.boolean().optional(),
+    }),
+    z.record(z.string(), z.json()),
+    ['read'],
+    [],
+    []
+  ),
 }
 
 export type AgentAction = keyof typeof WorkbenchAgentActions
+export type AgentScope = 'display' | 'workspace'
+
+const WorkspaceActions: ReadonlySet<AgentAction> = new Set([
+  'editor.open',
+  'editor.read',
+  'editor.applyEdits',
+  'editor.save',
+  'search.start',
+  'search.results',
+  'settings.read',
+  'settings.update',
+  'console.run',
+  'console.output',
+  'console.stop',
+  'runConfigurations.list',
+  'runConfigurations.configure',
+  'debug.status',
+  'debug.start',
+  'debug.control',
+  'debug.stop',
+  'debug.variables',
+  'debug.evaluate',
+])
+
+const WorkspaceSections = new Set(['editors', 'jobs', 'settings'])
+const DisplayActions: ReadonlySet<AgentAction> = new Set([
+  'editor.open',
+  'editor.annotate',
+  'editor.demonstrate',
+  'search.start',
+  'console.run',
+  'settings.reveal',
+  'runConfigurations.reveal',
+  'layout.focusPanel',
+  'ui.perform',
+  'command.dispatch',
+  'search.results',
+  'console.output',
+  'console.stop',
+])
+
+export function workbenchAgentActionInScope(action: AgentAction, scope?: AgentScope): boolean {
+  return scope === 'workspace'
+    ? WorkspaceActions.has(action)
+    : scope === 'display'
+      ? DisplayActions.has(action)
+      : true
+}
+
+export function workbenchAgentSectionInScope(
+  section: z.infer<typeof agentSections>,
+  scope?: AgentScope
+): boolean {
+  return scope !== 'workspace' || WorkspaceSections.has(section)
+}
 export type AgentErrorCode =
   | 'INVALID_ARGUMENT'
   | 'UNSUPPORTED_ACTION'
@@ -563,7 +678,12 @@ export interface AgentStateItem {
   attributes: AgentObject
 }
 
-export type AgentRendererRequest = { token: string; leaseId: string; projectRoot: string } & (
+export type AgentRendererRequest = {
+  token: string
+  leaseId: string
+  projectRoot: string
+  background?: boolean
+} & (
   | { kind: 'show'; clientName: string }
   | { kind: 'inspect'; sections: NonNullable<AgentInput<'inspect'>['sections']> }
   | {
@@ -604,6 +724,7 @@ export interface WorkbenchAgentBridge {
   onRequest(listener: (request: AgentRendererRequest) => void): () => void
   onCancel(listener: (token: string) => void): () => void
   onControl(listener: (state: AgentControlState) => void): () => void
+  onWorkspaceReleased(listener: (leaseId: string) => void): () => void
   reply(token: string, reply: AgentReply<AgentRendererReceipt>): void
   resume(leaseId: string): void
   editUndone(notice: AgentEditUndoNotice): void

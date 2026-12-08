@@ -16,7 +16,6 @@ import {
   useState,
 } from 'react'
 import {
-  BugIcon,
   FolderIcon,
   GitBranchIcon,
   GitCommitIcon,
@@ -465,17 +464,6 @@ export function StandaloneWorkbenchPagePresentation({
             label: t('workbench.commandTabRuns'),
             icon: <PlayIcon size={18} weight="regular" />,
             isRunning: hasRunningRunSession,
-          },
-        ]
-      : []),
-    // 调试面板的按钮：在调试时出现，面板开着时也留着（调试结束之后还能看一眼是怎么结束的）。
-    ...(debugging || surface.activeBottomTool === 'debug'
-      ? [
-          {
-            id: 'debug' as const,
-            label: t('workbench.debuggerToolWindow'),
-            icon: <BugIcon size={18} />,
-            isRunning: debugging,
           },
         ]
       : []),

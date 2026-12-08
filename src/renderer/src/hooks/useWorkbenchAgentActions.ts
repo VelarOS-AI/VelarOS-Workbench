@@ -11,6 +11,7 @@ import {
   WorkbenchAgentActions as Actions,
   WorkbenchAgentFailure,
   WorkbenchAgentSettingKeys,
+  workbenchAgentActionInScope,
 } from '@shared/workbenchAgent'
 
 import type { WorkbenchTerminalSessionView } from '../models/commands/workbenchCommandLines'
@@ -34,11 +35,15 @@ import {
   type WorkbenchPaletteCommandId,
 } from '../models/layout/workbenchCommandPalette'
 import { useWorkbenchCommentStore } from '../models/workbenchCommentStore'
+import { getWorkbenchDebugSession } from '../models/debug/workbenchDebugSession'
+import type { WorkbenchDebugAction } from '../models/debug/workbenchDebugBridge'
 import { readWorkbenchPreferences } from '../models/workbenchPreferences'
 import { WorkbenchAgentControls } from '../runtime/workbenchAgentControls'
 import { readAgentSetting, updateAgentSetting } from '../runtime/workbenchAgentSettings'
 import { useLatest } from '../support/genericHooks'
 import type { WorkbenchOpenEditorTab } from '../types/workbenchTypes'
+import type { WorkbenchDebuggerLaunchTarget } from '@shared/workbenchDebugger'
+import type { WorkbenchRuntimeSelection } from '@shared/workbenchToolchains'
 
 import { useWorkbenchAgentBridge, workbenchAgentPaint } from './useWorkbenchAgentBridge'
 import type { WorkbenchCommandPaletteController } from './useWorkbenchCommandPalette'
@@ -100,14 +105,6 @@ const ExposedCommands = new Set<WorkbenchPaletteCommandId>([
   'toggle-git',
   'toggle-terminal',
   'toggle-git-blame',
-  'toggle-breakpoint',
-  'toggle-debug-panel',
-  'debug-pause',
-  'debug-continue',
-  'debug-step-into',
-  'debug-step-out',
-  'debug-step-over',
-  'debug-stop',
   'open-settings',
 ])
 
@@ -407,15 +404,7 @@ export function useWorkbenchAgentActions({
           }
         }
         if (request.sections.includes('layout')) {
-          for (const panel of [
-            'project',
-            'search',
-            'problems',
-            'git',
-            'terminal',
-            'run',
-            'debug',
-          ] as const)
+          for (const panel of ['project', 'search', 'problems', 'git', 'terminal', 'run'] as const)
             items.push({
               ref: { kind: 'panel', id: panel, revision: '1' },
               label: panel,
@@ -498,7 +487,14 @@ export function useWorkbenchAgentActions({
             })
           }
         }
-        return receipt(items.map((item) => ({ ...item })))
+        return receipt(
+          items.map((item) => ({
+            ...item,
+            actions: request.background
+              ? item.actions.filter((action) => workbenchAgentActionInScope(action, 'workspace'))
+              : item.actions,
+          }))
+        )
       }
       if (request.kind !== 'invoke' || !project)
         fail('UNAVAILABLE', 'The project window is unavailable.')
@@ -512,6 +508,7 @@ export function useWorkbenchAgentActions({
             ? 'run-configurations'
             : null
       if (
+        !request.background &&
         temporary.current &&
         (temporary.current.kind !== kind ||
           view?.show === false ||
@@ -520,6 +517,56 @@ export function useWorkbenchAgentActions({
         restoreSurface()
       const windowEffect = (target: string): AgentEffect[] => [{ kind: 'window', target }]
       switch (action) {
+        case 'debug.status': {
+          const snapshot = getWorkbenchDebugSession().getSnapshot()
+          return receipt({
+            session: snapshot.session,
+            pause: snapshot.pause,
+            breakpoints: [...snapshot.breakpointStatuses.values()],
+            lastEnd: snapshot.lastEnd,
+          } as unknown as AgentJson)
+        }
+        case 'debug.start': {
+          const input = Actions[action].input.parse(args)
+          const result = await getWorkbenchDebugSession().start({
+            projectRoot: project.rootPath,
+            target: input.target as WorkbenchDebuggerLaunchTarget,
+            cwd: input.cwd,
+            env: input.env,
+            runtime: input.runtime as WorkbenchRuntimeSelection | undefined,
+            cols: input.cols,
+            present: false,
+          })
+          return receipt(result as unknown as AgentJson, [
+            { kind: 'process', target: result.sessionId },
+          ])
+        }
+        case 'debug.control': {
+          const input = Actions[action].input.parse(args)
+          getWorkbenchDebugSession().runAction(input.action as WorkbenchDebugAction)
+          return receipt({ action: input.action })
+        }
+        case 'debug.stop': {
+          await getWorkbenchDebugSession().stop()
+          return receipt({ stopped: true })
+        }
+        case 'debug.variables': {
+          const input = Actions[action].input.parse(args)
+          return receipt(
+            ((await getWorkbenchDebugSession().getVariables(input.objectId)) ?? {
+              variables: [],
+              truncated: false,
+            }) as unknown as AgentJson
+          )
+        }
+        case 'debug.evaluate': {
+          const input = Actions[action].input.parse(args)
+          return receipt(
+            (await getWorkbenchDebugSession().evaluate(input.expression, {
+              sideEffectFree: input.sideEffectFree,
+            })) as unknown as AgentJson
+          )
+        }
         case 'editor.open': {
           const input = Actions[action].input.parse(args)
           const groupIndex = input.group && Number(input.group.id)
@@ -530,7 +577,8 @@ export function useWorkbenchAgentActions({
               groupRef(groupIndex!).revision !== input.group.revision)
           )
             fail('STALE_REFERENCE', 'Refresh the Workbench editor groups.', 'refresh')
-          const background = !(view?.show ?? readWorkbenchPreferences().agentFollowEditor)
+          const background =
+            request.background || !(view?.show ?? readWorkbenchPreferences().agentFollowEditor)
           if (!background) revealEditor()
           const options = { preview: input.preview, groupIndex }
           const opened = background
@@ -674,7 +722,7 @@ export function useWorkbenchAgentActions({
             )
             const preferences = readWorkbenchPreferences()
             const undoLabel =
-              (input.review ?? preferences.agentReviewChanges)
+              !request.background && (input.review ?? preferences.agentReviewChanges)
                 ? translate('workbench.agentEditUndo')
                 : undefined
             const source = request.conversationId
@@ -687,8 +735,8 @@ export function useWorkbenchAgentActions({
             await workbench.captureHistoryDraft(tab, true)
             signal.throwIfAborted()
             requireDocument(target)
-            const background = !(view?.show ?? preferences.agentFollowEditor)
-            if (background && !visibleCodeEditor(tab.path)) {
+            const background = request.background || !(view?.show ?? preferences.agentFollowEditor)
+            if (request.background || (background && !visibleCodeEditor(tab.path))) {
               signal.throwIfAborted()
               requireDocument(target)
               const result = workbench.replaceOpenTabContents([
@@ -826,7 +874,8 @@ export function useWorkbenchAgentActions({
             return receipt({ job: ref, ...result }, show ? windowEffect('search') : [])
           } catch (error) {
             searches.delete(ref.id)
-            if (temporary.current?.kind === 'search') restoreSurface()
+            if (temporary.current?.leaseId === leaseId && temporary.current.kind === 'search')
+              restoreSurface()
             throw error
           } finally {
             clearTimeout(job.timer)

@@ -119,6 +119,7 @@ const agentBridge: WorkbenchAgentBridge = {
   onRequest: (listener) => subscribe(WorkbenchAgentChannels.request, listener),
   onCancel: (listener) => subscribe(WorkbenchAgentChannels.cancel, listener),
   onControl: (listener) => subscribe(WorkbenchAgentChannels.control, listener),
+  onWorkspaceReleased: (listener) => subscribe(WorkbenchAgentChannels.workspaceReleased, listener),
   reply: (token, response) => ipcRenderer.send(WorkbenchAgentChannels.reply, token, response),
   resume: (leaseId) => ipcRenderer.send(WorkbenchAgentChannels.resume, leaseId),
   editUndone: (notice) => ipcRenderer.send(WorkbenchAgentChannels.editUndone, notice),

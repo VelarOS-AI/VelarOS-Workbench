@@ -148,7 +148,7 @@ export function registerWorkbenchAgentIpc(
         const target = await window.ready(signal)
         return send(target, { ...request, kind: 'settings', key }, signal)
       }
-      if (request.kind === 'invoke') restoreSettings(ownerId)
+      if (request.kind === 'invoke' && !request.background) restoreSettings(ownerId)
       if (
         request.kind === 'invoke' &&
         (request.view?.show ||
@@ -163,6 +163,9 @@ export function registerWorkbenchAgentIpc(
         owner?.focus()
       }
       return send(sender, request, signal)
+    },
+    releaseWorkspace: ({ ownerId, projectRoot }, leaseId) => {
+      primary(projectRoot, ownerId)?.send(Channels.workspaceReleased, leaseId)
     },
     control: ({ ownerId, projectRoot }, state) => {
       primary(projectRoot, ownerId)?.send(Channels.control, state)

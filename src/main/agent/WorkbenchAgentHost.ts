@@ -24,10 +24,13 @@ import {
   type AgentRendererRequest,
   type AgentReply,
   type AgentSettlement,
+  type AgentScope,
   hasWorkbenchAgentControlCharacters,
   WorkbenchAgentActions,
   WorkbenchAgentFailure,
   WorkbenchAgentMethods,
+  workbenchAgentActionInScope,
+  workbenchAgentSectionInScope,
 } from '../../shared/workbenchAgent'
 import { isPathInsideRoot } from '../workspace/PathContainmentHelper'
 
@@ -51,6 +54,7 @@ interface HostOptions {
     signal: AbortSignal
   ): Promise<AgentRendererReceipt>
   control(window: AgentWindow, state: AgentControlState): void
+  releaseWorkspace?(window: AgentWindow, leaseId: string): void
 }
 
 export interface AgentClient {
@@ -58,6 +62,7 @@ export interface AgentClient {
   name: string
   projectRoot: string
   conversationId?: string
+  scope?: AgentScope
   onPause?(event: AgentPause): void
   onProgress?(progress: AgentProgress): void
   onEditorSave?(save: AgentEditorSave): void
@@ -151,6 +156,7 @@ function offsetFromCursor(cursor: string | undefined, prefix: string): number {
 
 export class WorkbenchAgentHost {
   private readonly active = new Map<number, LeaseState>()
+  private readonly workspace = new Map<number, LeaseState>()
   private readonly leases = new Map<string, LeaseState>()
   private readonly paused = new Map<number, LeaseState>()
 
@@ -171,7 +177,14 @@ export class WorkbenchAgentHost {
       const input = result.data
       switch (method) {
         case 'discover':
-          return { ok: true, value: { actions: Descriptors } }
+          return {
+            ok: true,
+            value: {
+              actions: Descriptors.filter(({ id }) =>
+                workbenchAgentActionInScope(id, client.scope)
+              ),
+            },
+          }
         case 'acquire':
           return {
             ok: true,
@@ -179,6 +192,10 @@ export class WorkbenchAgentHost {
           }
         case 'inspect': {
           const query = input as AgentInput<'inspect'>
+          if (
+            query.sections?.some((section) => !workbenchAgentSectionInScope(section, client.scope))
+          )
+            fail('FORBIDDEN', 'Use Workbench display control to inspect the page.')
           const previous = this.leases.get(client.id)
           if (
             query.after &&
@@ -260,27 +277,32 @@ export class WorkbenchAgentHost {
   public revokeWindow(ownerId: number): void {
     const lease = this.active.get(ownerId)
     if (lease) this.closeLease(lease, 'control.revoked', 'WINDOW_CHANGED')
+    const background = this.workspace.get(ownerId)
+    if (background) this.closeLease(background, 'control.revoked', 'WINDOW_CHANGED')
     this.paused.delete(ownerId)
   }
 
   public disconnect(clientId: string): void {
-    for (const lease of this.active.values()) {
+    for (const lease of [...this.active.values(), ...this.workspace.values()]) {
       if (lease.client.id === clientId)
         this.closeLease(lease, 'control.revoked', 'CLIENT_DISCONNECTED')
     }
   }
 
   public dispose(): void {
-    for (const ownerId of this.active.keys()) this.revokeWindow(ownerId)
+    for (const ownerId of new Set([...this.active.keys(), ...this.workspace.keys()]))
+      this.revokeWindow(ownerId)
     this.paused.clear()
   }
 
   private async acquire(client: AgentClient, signal: AbortSignal, scoped = false) {
     const window = this.options.window(client.projectRoot)
     if (!window) fail('UNAVAILABLE', 'The approved project window is closed.', 'user_action')
-    const paused = this.paused.get(window.ownerId)
+    const background = client.scope === 'workspace'
+    const leases = background ? this.workspace : this.active
+    const paused = background ? undefined : this.paused.get(window.ownerId)
     if (paused?.pause) throw new WorkbenchAgentFailure(this.pauseError(paused.pause))
-    const active = this.active.get(window.ownerId)
+    const active = leases.get(window.ownerId)
     if (active?.client.id === client.id && active.ready && !active.scoped && !scoped) {
       this.touch(active)
       return { active: true }
@@ -300,15 +322,16 @@ export class WorkbenchAgentHost {
       ready: false,
       scoped,
     }
-    this.active.set(window.ownerId, lease)
+    leases.set(window.ownerId, lease)
     this.leases.set(client.id, lease)
     this.touch(lease)
     try {
-      await this.send(
-        lease,
-        { kind: 'show', clientName: client.name },
-        AbortSignal.any([signal, lease.controller.signal, AbortSignal.timeout(5000)])
-      )
+      if (!background)
+        await this.send(
+          lease,
+          { kind: 'show', clientName: client.name },
+          AbortSignal.any([signal, lease.controller.signal, AbortSignal.timeout(5000)])
+        )
       this.requireActive(lease)
       lease.ready = true
       this.emit(lease, { kind: 'control.acquired' })
@@ -325,6 +348,12 @@ export class WorkbenchAgentHost {
     run: (lease: LeaseState) => Promise<T>
   ): Promise<T> {
     signal.throwIfAborted()
+    if (client.scope === 'workspace') {
+      const existing = this.leases.get(client.id)
+      if (existing && !existing.finishedAt) return run(this.activeLease(client))
+      await this.acquire(client, signal, false)
+      return run(this.activeLease(client))
+    }
     const existing = this.leases.get(client.id)
     if (existing && !existing.finishedAt) {
       if (existing.scoped || !existing.ready) fail('BUSY', 'A Workbench run is already active.')
@@ -340,7 +369,9 @@ export class WorkbenchAgentHost {
   }
 
   private async inspect(lease: LeaseState, input: AgentInput<'inspect'>, caller: AbortSignal) {
-    const sections = input.sections ?? ['editors', 'layout', 'focus']
+    const sections =
+      input.sections ??
+      (lease.client.scope === 'workspace' ? ['editors'] : ['editors', 'layout', 'focus'])
     const signal = AbortSignal.any([caller, lease.controller.signal, AbortSignal.timeout(5000)])
     const query = sections.join(',')
     const prefix = `${lease.id}:s:`
@@ -394,7 +425,20 @@ export class WorkbenchAgentHost {
     authorize?: AuthorizeWorkbenchActions
   ): Promise<AgentReply<unknown>> {
     const actions = steps.map((step) => this.prepareAction(step))
-    const paused = this.paused.get(this.options.window(client.projectRoot)?.ownerId ?? -1)?.pause
+    if (actions.some(({ action }) => !workbenchAgentActionInScope(action, client.scope)))
+      fail('FORBIDDEN', 'This action belongs to the other Workbench capability.')
+    if (client.scope === 'display') {
+      for (const step of actions) step.view = { show: true, ...step.view }
+    }
+    if (client.scope === 'workspace') {
+      if (actions.some(({ view }) => view?.show || view?.holdMs))
+        fail('FORBIDDEN', 'Use Workbench display control to present an action.')
+      for (const action of actions) action.view = { show: false }
+    }
+    const paused =
+      client.scope === 'workspace'
+        ? undefined
+        : this.paused.get(this.options.window(client.projectRoot)?.ownerId ?? -1)?.pause
     if (paused) throw new WorkbenchAgentFailure(this.pauseError(paused))
     const writes = actions.filter(
       ({ action, mode }) =>
@@ -598,9 +642,11 @@ export class WorkbenchAgentHost {
       if (hold) await delay(hold, undefined, { signal }).catch(() => undefined)
       let value = receipt.value
       if (id === 'console.output' && 'lines' in output.data) {
-        const lines = output.data.lines.map((line) =>
-          stripVTControlCharacters(line.replace(OscSequence, ''))
-        )
+        const lines = Array.isArray(output.data.lines)
+          ? output.data.lines.map((line) =>
+              stripVTControlCharacters(String(line).replace(OscSequence, ''))
+            )
+          : []
         value = {
           ...output.data,
           lines: lines.map((line) => line.slice(0, 2000)),
@@ -691,7 +737,13 @@ export class WorkbenchAgentHost {
     this.requireActive(lease)
     return this.options.send(
       lease.window,
-      { ...command, token: randomUUID(), leaseId: lease.id, projectRoot: lease.window.projectRoot },
+      {
+        ...command,
+        token: randomUUID(),
+        leaseId: lease.id,
+        projectRoot: lease.window.projectRoot,
+        ...(lease.client.scope === 'workspace' && { background: true }),
+      },
       signal
     )
   }
@@ -703,7 +755,8 @@ export class WorkbenchAgentHost {
   ): void {
     if (lease.finishedAt) return
     lease.finishedAt = Date.now()
-    this.active.delete(lease.window.ownerId)
+    const leases = lease.client.scope === 'workspace' ? this.workspace : this.active
+    leases.delete(lease.window.ownerId)
     clearTimeout(lease.timer)
     lease.controller.abort(
       lease.pause ? this.pauseError(lease.pause) : agentError('CANCELLED', reason)
@@ -714,6 +767,10 @@ export class WorkbenchAgentHost {
         ? { kind, ...lease.pause }
         : { kind: kind === 'control.paused' ? 'control.revoked' : kind, reason }
     )
+    if (lease.client.scope === 'workspace') {
+      this.options.releaseWorkspace?.(lease.window, lease.id)
+      return
+    }
     this.options.control(
       lease.window,
       lease.pause

@@ -6,6 +6,8 @@ import {
   type AgentRendererReceipt,
   type AgentRendererRequest,
   WorkbenchAgentFailure,
+  workbenchAgentActionInScope,
+  workbenchAgentSectionInScope,
 } from '@shared/workbenchAgent'
 
 import { useMemoizedFn } from '../support/genericHooks'
@@ -54,6 +56,7 @@ export function useWorkbenchAgentBridge(
       if (settings) return
       setControl((current) => (current?.leaseId === state.leaseId ? state : current))
     })
+    const offWorkspaceReleased = bridge.onWorkspaceReleased(controlEnd)
     const offCancel = bridge.onCancel((token) => pending.get(token)?.abort())
     const offRequest = bridge.onRequest((request) => {
       if (
@@ -71,7 +74,18 @@ export function useWorkbenchAgentBridge(
           await workbenchAgentPaint(signal)
           return { value: null, effects: [] }
         }
-        if (!settings && active.current !== request.leaseId)
+        if (request.background) {
+          const allowed =
+            request.kind === 'inspect'
+              ? request.sections.every((section) =>
+                  workbenchAgentSectionInScope(section, 'workspace')
+                )
+              : request.kind === 'invoke' &&
+                request.view?.show === false &&
+                workbenchAgentActionInScope(request.action, 'workspace')
+          if (!allowed)
+            throw new WorkbenchAgentFailure(agentError('FORBIDDEN', 'Invalid workspace action.'))
+        } else if (!settings && active.current !== request.leaseId)
           throw new WorkbenchAgentFailure(
             agentError('PAUSED', 'Workbench control has ended.', 'user_action')
           )
@@ -94,6 +108,7 @@ export function useWorkbenchAgentBridge(
         .finally(() => pending.delete(request.token))
     })
     return () => {
+      offWorkspaceReleased()
       offControl()
       offCancel()
       offRequest()
