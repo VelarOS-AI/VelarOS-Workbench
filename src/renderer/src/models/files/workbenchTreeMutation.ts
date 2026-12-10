@@ -111,8 +111,8 @@ export interface WorkbenchTreeMutationOutcome<TItem, TResult> {
 }
 
 /**
- * 多项移动 / 删除 / 撤销一项一项地做：某一项失败不影响其余的，做成的与没成的分开交回，
- * 调用方据此只更新做成了的那些（标签、撤销栈……），再把没成的报出来。按顺序一项接一项，不并发。
+ * 多项移动 / 删除 / 撤销按顺序执行：某一项失败不影响其余的，做成的与没成的分开交回，
+ * 调用方据此只更新做成了的那些（标签、撤销栈……），再把没成的报出来。
  */
 export async function runTreeMutationPerEntry<TItem, TResult>(
   items: readonly TItem[],
@@ -139,6 +139,55 @@ export async function runTreeMutationPerEntry<TItem, TResult>(
     }
   }
   return outcome
+}
+
+/**
+ * 多项删除 / 恢复的受控并发执行器。并发数固定在调用方可接受的范围内，取消只阻止尚未开始的条目，
+ * 已经进入文件系统操作的条目会正常结算，调用方才能据此做完整回滚。
+ */
+export async function runTreeMutationConcurrent<TItem, TResult>(
+  items: readonly TItem[],
+  getPath: (item: TItem) => string,
+  run: (item: TItem) => Promise<TResult>,
+  options: {
+    concurrency?: number
+    shouldStop?: () => boolean
+    onProgress?: (completed: number, total: number) => void
+  } = {}
+): Promise<WorkbenchTreeMutationOutcome<TItem, TResult>> {
+  const succeeded = new Map<number, { item: TItem; result: TResult }>()
+  const failed = new Map<number, { item: TItem; failure: WorkbenchTreeMutationFailure }>()
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? 4, items.length))
+  let nextIndex = 0
+  let completed = 0
+
+  async function worker(): Promise<void> {
+    while (true) {
+      if (options.shouldStop?.()) return
+      const index = nextIndex++
+      const item = items[index]
+      if (item === undefined) return
+
+      try {
+        succeeded.set(index, { item, result: await run(item) })
+      } catch (error) {
+        const appError = AppError.from(error)
+        failed.set(index, {
+          item,
+          failure: { path: getPath(item), code: appError.code, message: appError.message },
+        })
+      } finally {
+        completed += 1
+        options.onProgress?.(completed, items.length)
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()))
+  return {
+    succeeded: [...succeeded].sort(([left], [right]) => left - right).map(([, value]) => value),
+    failed: [...failed].sort(([left], [right]) => left - right).map(([, value]) => value),
+  }
 }
 
 type WorkbenchTreeMutationTranslate = (

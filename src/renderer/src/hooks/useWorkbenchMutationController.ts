@@ -11,6 +11,7 @@ import {
   resolveTreeActionBasePath,
   resolveTreeActionBasePathForEntry,
   resolveTreeCreateParentPath,
+  runTreeMutationConcurrent,
   runTreeMutationPerEntry,
   selectDeleteUndoResultsToKeep,
   selectMovableTreeEntries,
@@ -85,7 +86,7 @@ interface WorkbenchDeleteConfirmation {
 
 export interface WorkbenchTreeMutationProgress {
   kind: 'move' | 'delete'
-  phase: 'preparing' | 'inspecting' | 'executing'
+  phase: 'preparing' | 'inspecting' | 'executing' | 'cancelling' | 'rolling-back'
   completed: number
   total: number
 }
@@ -165,6 +166,14 @@ export function useWorkbenchMutationController({
     const operation = treeMutationRef.current
     if (!operation || operation.projectId !== activeProjectRef.current?.id) return false
     operation.cancelled = true
+    const pending = pendingDelete
+    if (pending && pending.projectId === operation.projectId)
+      setTreeMutationProgress({
+        kind: 'delete',
+        phase: 'cancelling',
+        completed: 0,
+        total: pending.paths.length,
+      })
     resolveDeleteConfirmation(false)
     return true
   }
@@ -678,7 +687,7 @@ export function useWorkbenchMutationController({
         paths: deletableEntries.map(({ path }) => path),
       })
       // 先逐项看一眼要不要确认：看不了的（已经被别处删掉之类）记下来最后报，不挡住其余的。
-      const inspected = await runTreeMutationPerEntry(
+      const inspected = await runTreeMutationConcurrent(
         deletableEntries,
         (entry) => entry.path,
         async (entry) =>
@@ -689,11 +698,12 @@ export function useWorkbenchMutationController({
             })
           ),
         {
+          concurrency: 6,
           shouldStop: () => operation.cancelled,
           onProgress: (completed, total) =>
             setTreeMutationProgress({
               kind: 'delete',
-              phase: 'inspecting',
+              phase: operation.cancelled ? 'cancelling' : 'inspecting',
               completed,
               total,
             }),
@@ -771,8 +781,8 @@ export function useWorkbenchMutationController({
         completed: 0,
         total: deletePreviews.length,
       })
-      // 一项一项地移到废纸篓：某一项没成不挡住其余的；移走了的进撤销栈，标签按回执时的草稿处理。
-      const deleted = await runTreeMutationPerEntry(
+      // 受控并发地移到废纸篓：某一项没成不挡住其余的；移走了的进撤销栈，标签按回执时的草稿处理。
+      const deleted = await runTreeMutationConcurrent(
         deletePreviews,
         ({ entry }) => entry.path,
         async ({ entry, preview }) => {
@@ -795,11 +805,12 @@ export function useWorkbenchMutationController({
           return result
         },
         {
+          concurrency: 4,
           shouldStop: () => operation.cancelled,
           onProgress: (completed, total) =>
             setTreeMutationProgress({
               kind: 'delete',
-              phase: 'executing',
+              phase: operation.cancelled ? 'cancelling' : 'executing',
               completed,
               total,
             }),
@@ -814,11 +825,21 @@ export function useWorkbenchMutationController({
         undoable.length > 0 &&
         activeProjectRef.current?.id === owningProjectId
       ) {
-        await restoreDeletedBatch(owningProject, {
-          projectId: owningProjectId,
-          projectRoot: owningProject.rootPath,
-          results: undoable,
+        setTreeMutationProgress({
+          kind: 'delete',
+          phase: 'rolling-back',
+          completed: 0,
+          total: undoable.length,
         })
+        await restoreDeletedBatch(
+          owningProject,
+          {
+            projectId: owningProjectId,
+            projectRoot: owningProject.rootPath,
+            results: undoable,
+          },
+          operation
+        )
       } else {
         rememberDeletedEntries(owningProject, undoable)
       }
@@ -980,13 +1001,24 @@ export function useWorkbenchMutationController({
 
   async function restoreDeletedBatch(
     owningProject: WorkbenchProject,
-    batch: WorkbenchDeleteUndoBatch
+    batch: WorkbenchDeleteUndoBatch,
+    mutationOperation?: { projectId: string; cancelled: boolean }
   ): Promise<void> {
+    const ownsMutationState = !mutationOperation
+    const operation = mutationOperation ?? { projectId: owningProject.id, cancelled: false }
+    if (ownsMutationState) treeMutationRef.current = operation
     try {
       setIsMutatingTree(true)
+      if (mutationOperation)
+        setTreeMutationProgress({
+          kind: 'delete',
+          phase: 'rolling-back',
+          completed: 0,
+          total: batch.results.length,
+        })
       // 倒着一项一项放回：某一项放不回（原处又有了同名的东西之类）不挡住其余的。放不回而记录还在的
       // 重新放回撤销栈，挪开冲突之后还能再撤销。
-      const { succeeded, failed } = await runTreeMutationPerEntry(
+      const { succeeded, failed } = await runTreeMutationConcurrent(
         [...batch.results].reverse(),
         (result) => result.deletedPath,
         async (result) =>
@@ -995,7 +1027,19 @@ export function useWorkbenchMutationController({
               projectRoot: batch.projectRoot,
               restoreId: result.restoreId,
             })
-          )
+          ),
+        {
+          concurrency: 4,
+          onProgress: mutationOperation
+            ? (completed, total) =>
+                setTreeMutationProgress({
+                  kind: 'delete',
+                  phase: 'rolling-back',
+                  completed,
+                  total,
+                })
+            : undefined,
+        }
       )
       rememberDeletedEntries(owningProject, selectDeleteUndoResultsToKeep(batch.results, failed))
 
@@ -1021,6 +1065,10 @@ export function useWorkbenchMutationController({
 
       notifyTreeMutationError(error)
     } finally {
+      if (ownsMutationState) {
+        treeMutationRef.current = null
+        setTreeMutationProgress(null)
+      }
       setIsMutatingTree(false)
     }
   }

@@ -30,7 +30,7 @@ import { WorkbenchLoadingStatus } from './WorkbenchLoadingStatus'
 
 interface WorkbenchTreeMutationProgress {
   kind: 'move' | 'delete'
-  phase: 'preparing' | 'inspecting' | 'executing'
+  phase: 'preparing' | 'inspecting' | 'executing' | 'cancelling' | 'rolling-back'
   completed: number
   total: number
 }
@@ -125,6 +125,14 @@ export function StatusBar({
   )
   const pathSegments = selectedFilePath?.split('/').filter((value) => !!value) ?? []
   const fileName = pathSegments.at(-1) ?? ''
+  const treeMutationLabelKey =
+    treeMutationProgress?.phase === 'cancelling'
+      ? 'workbench.treeMutationCancelling'
+      : treeMutationProgress?.phase === 'rolling-back'
+        ? 'workbench.treeMutationRollbackProgress'
+        : treeMutationProgress?.kind === 'move'
+          ? 'workbench.treeMutationMoveProgress'
+          : 'workbench.treeMutationDeleteProgress'
 
   return (
     <footer className={styles.statusBar}>
@@ -203,19 +211,9 @@ export function StatusBar({
           className={styles.statusTreeMutationProgress}
           role="status"
           aria-live="polite"
-          aria-label={t(
-            treeMutationProgress.kind === 'move'
-              ? 'workbench.treeMutationMoveProgress'
-              : 'workbench.treeMutationDeleteProgress'
-          )}
+          aria-label={t(treeMutationLabelKey)}
         >
-          <span className={styles.statusTreeMutationLabel}>
-            {t(
-              treeMutationProgress.kind === 'move'
-                ? 'workbench.treeMutationMoveProgress'
-                : 'workbench.treeMutationDeleteProgress'
-            )}
-          </span>
+          <span className={styles.statusTreeMutationLabel}>{t(treeMutationLabelKey)}</span>
           <progress
             className={styles.statusTreeMutationBar}
             max={treeMutationProgress.total || 1}
@@ -224,17 +222,19 @@ export function StatusBar({
           <span className={styles.statusTreeMutationCount}>
             {treeMutationProgress.completed}/{treeMutationProgress.total}
           </span>
-          {onCancelTreeMutation && (
-            <button
-              type="button"
-              className={styles.statusTreeMutationCancel}
-              onClick={onCancelTreeMutation}
-              aria-label={t('workbench.treeMutationCancel')}
-              title={t('workbench.treeMutationCancel')}
-            >
-              <XIcon size={12} weight="bold" />
-            </button>
-          )}
+          {onCancelTreeMutation &&
+            treeMutationProgress.phase !== 'cancelling' &&
+            treeMutationProgress.phase !== 'rolling-back' && (
+              <button
+                type="button"
+                className={styles.statusTreeMutationCancel}
+                onClick={onCancelTreeMutation}
+                aria-label={t('workbench.treeMutationCancel')}
+                title={t('workbench.treeMutationCancel')}
+              >
+                <XIcon size={12} weight="bold" />
+              </button>
+            )}
         </div>
       )}
       {projectLoading ? (

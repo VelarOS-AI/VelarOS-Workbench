@@ -11,6 +11,7 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import { createWorkbenchAppParts } from '../src/main/workspace/Parts'
 import {
   describeTreeMutationFailures,
+  runTreeMutationConcurrent,
   runTreeMutationPerEntry,
   selectDeleteUndoResultsToKeep,
   type WorkbenchUndoableDeleteResult,
@@ -115,6 +116,31 @@ void describe('Workbench tree partial failures', () => {
     assert.deepEqual(progress, [[1, 3]])
   })
 
+  void test('concurrent mutations honor the worker limit and report completed entries', async () => {
+    let active = 0
+    let maximumActive = 0
+    const progress: Array<[number, number]> = []
+    const outcome = await runTreeMutationConcurrent(
+      ['a', 'b', 'c', 'd'],
+      (item) => item,
+      async (item) => {
+        active += 1
+        maximumActive = Math.max(maximumActive, active)
+        await new Promise((resolve) => setTimeout(resolve, item === 'a' ? 12 : 4))
+        active -= 1
+        return item.toUpperCase()
+      },
+      { concurrency: 2, onProgress: (completed, total) => progress.push([completed, total]) }
+    )
+
+    assert.equal(maximumActive, 2)
+    assert.deepEqual(
+      outcome.succeeded.map(({ item }) => item),
+      ['a', 'b', 'c', 'd']
+    )
+    assert.deepEqual(progress.at(-1), [4, 4])
+  })
+
   void test('undo keeps what it could not put back unless the record has expired', () => {
     const batch = [undoable('a.ts', 'a'), undoable('b.ts', 'b'), undoable('c.ts', 'c')]
     const failed = [
@@ -192,8 +218,9 @@ void describe('Workbench tree partial failures', () => {
 
   void test('the tree controller handles every entry and keeps undo for what was deleted', () => {
     const controller = readSource('src/renderer/src/hooks/useWorkbenchMutationController.ts')
-    // 复制、移动、检查、删除、撤销都一项一项地做，没有一项失败就整批放弃的 Result.unwrap 循环。
-    assert.equal(controller.match(/await runTreeMutationPerEntry\(/gu)?.length, 5)
+    // 复制、移动仍按顺序处理，删除检查、删除和撤销使用受控并发，没有一项失败就整批放弃的 Result.unwrap 循环。
+    assert.equal(controller.match(/await runTreeMutationPerEntry\(/gu)?.length, 2)
+    assert.equal(controller.match(/await runTreeMutationConcurrent\(/gu)?.length, 3)
     assert.doesNotMatch(controller, /for \(const [^)]+\) \{\n\s+const \w+ = Result\.unwrap\(/u)
     // 删掉了的先进撤销栈，再看项目有没有切走。
     const rememberThenCheckProject = new RegExp(

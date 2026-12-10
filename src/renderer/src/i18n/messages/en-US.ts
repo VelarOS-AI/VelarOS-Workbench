@@ -1072,6 +1072,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     treeMutationFailed: 'File tree operation failed',
     treeMutationMoveProgress: 'Moving files',
     treeMutationDeleteProgress: 'Deleting files',
+    treeMutationCancelling: 'Stopping deletion',
+    treeMutationRollbackProgress: 'Rolling back deletion',
     treeMutationCancel: 'Cancel operation',
     moveFailedEntries: 'Could not move {count} items',
     copyFailedEntries: 'Could not copy {count} items',

@@ -1020,6 +1020,8 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     treeMutationFailed: '文件树操作失败',
     treeMutationMoveProgress: '正在移动文件',
     treeMutationDeleteProgress: '正在删除文件',
+    treeMutationCancelling: '正在停止删除',
+    treeMutationRollbackProgress: '正在回滚删除',
     treeMutationCancel: '取消操作',
     moveFailedEntries: '{count} 项没能移动',
     copyFailedEntries: '{count} 项没能复制',
