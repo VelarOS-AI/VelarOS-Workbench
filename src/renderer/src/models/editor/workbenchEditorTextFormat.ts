@@ -57,7 +57,7 @@ export function buildWorkbenchStatusBarTextFormat(
 
   return {
     ...resolveWorkbenchTabTextFormat(tab),
-    mixedEol: tab.file.textIssue === 'mixed-eol' && !tab.textConversion,
+    mixedEol: false,
     canChangeEol:
       !tab.file.truncated && !hasWorkbenchEncodingIssue(tab.file) && editMode === 'edit',
   }
@@ -65,12 +65,12 @@ export function buildWorkbenchStatusBarTextFormat(
 
 /**
  * 编辑区提示条：当前文件为什么只读（或者为什么没存下去），以及用户可以明确选择的出路。
- * - `undecodable` / `irreversible` / `unencodable`：只能转换为 UTF-8（先确认，确认后立即保存）；
- * - `mixed-eol`：统一成占多数的换行符。
+ * - `undecodable` / `irreversible` / `unencodable`：只能转换为 UTF-8（先确认，确认后立即保存）。
+ * 混用换行符不提示，也不会在保存时自动统一。
  * 截断的文件、图片没有完整文本，转换不了，不提示；已经选了转换的等保存结果。
  */
 export interface WorkbenchTextFormatNotice extends WorkbenchTextFormat {
-  kind: WorkbenchTextIssue | 'unencodable'
+  kind: Exclude<WorkbenchTextIssue, 'mixed-eol'> | 'unencodable'
   /** `unencodable`：主进程拒绝保存的说明（哪一行哪个字符写不出）。 */
   message?: string
 }
@@ -84,7 +84,7 @@ export function resolveWorkbenchTextFormatNotice(
   const format = { encoding: file.encoding, eol: file.eol }
   if (tab.unencodableSaveError)
     return { kind: 'unencodable', ...format, message: tab.unencodableSaveError }
-  if (!file.textIssue) return null
+  if (!file.textIssue || file.textIssue === 'mixed-eol') return null
 
   return { kind: file.textIssue, ...format }
 }

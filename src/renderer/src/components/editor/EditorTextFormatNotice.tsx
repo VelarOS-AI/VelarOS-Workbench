@@ -15,11 +15,7 @@ import {
   DialogTitle,
 } from '@velaros-ai/ui/primitives/overlays/Dialog'
 
-import {
-  formatWorkbenchTextEncoding,
-  formatWorkbenchTextEol,
-  type WorkbenchTextFormat,
-} from '@shared/workbenchTextFormat'
+import { formatWorkbenchTextEncoding, type WorkbenchTextFormat } from '@shared/workbenchTextFormat'
 
 import styles from '../../styles/workbenchPageStyles'
 
@@ -30,8 +26,8 @@ interface EditorTextFormatNoticeProps {
 }
 
 /**
- * 当前文件不能按原样写回时的提示条：说明为什么只读（或为什么没存下去），给出用户明确选择的出路——
- * 转换为 UTF-8（先确认，确认后立即保存），或把混用的换行符统一成占多数的一种。
+ * 当前文件不能按原样写回时的提示条：说明为什么只读（或为什么没存下去），给出用户明确选择的出路。
+ * 混用换行符由格式模型保留为只读状态，但不在编辑器里提示，也不在保存时自动统一。
  */
 export function EditorTextFormatNotice({
   tab,
@@ -44,23 +40,18 @@ export function EditorTextFormatNotice({
   if (!notice) return null
 
   const encoding = formatWorkbenchTextEncoding(notice.encoding)
-  const eol = formatWorkbenchTextEol(notice.eol)
   const title =
     notice.kind === 'undecodable'
       ? t('workbench.textIssueUndecodableTitle')
       : notice.kind === 'irreversible'
         ? t('workbench.textIssueIrreversibleTitle', { encoding })
-        : notice.kind === 'mixed-eol'
-          ? t('workbench.textIssueMixedEolTitle')
-          : t('workbench.textUnencodableSaveTitle', { encoding })
+        : t('workbench.textUnencodableSaveTitle', { encoding })
   const description =
     notice.kind === 'undecodable'
       ? t('workbench.textIssueUndecodableDescription')
       : notice.kind === 'irreversible'
         ? t('workbench.textIssueIrreversibleDescription', { encoding })
-        : notice.kind === 'mixed-eol'
-          ? t('workbench.textIssueMixedEolDescription', { eol })
-          : (notice.message ?? '')
+        : (notice.message ?? '')
   const convertToUtf8 = (): void => {
     setConfirmOpen(false)
     onConvert?.({ encoding: 'utf-8', eol: notice.eol })
@@ -76,26 +67,16 @@ export function EditorTextFormatNotice({
             {description}
           </Text>
         </div>
-        {!!onConvert &&
-          (notice.kind === 'mixed-eol' ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => onConvert({ encoding: notice.encoding, eol: notice.eol })}
-            >
-              {t('workbench.textNormalizeEol', { eol })}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => setConfirmOpen(true)}
-            >
-              {t('workbench.textConvertToUtf8')}
-            </Button>
-          ))}
+        {!!onConvert && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => setConfirmOpen(true)}
+          >
+            {t('workbench.textConvertToUtf8')}
+          </Button>
+        )}
       </div>
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>

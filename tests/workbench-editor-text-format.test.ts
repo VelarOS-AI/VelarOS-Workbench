@@ -123,7 +123,7 @@ void describe('Workbench editor text format', () => {
       createTab(createFile({ textIssue: 'mixed-eol' })),
       'edit'
     )
-    assert.equal(mixed?.mixedEol, true)
+    assert.equal(mixed?.mixedEol, false)
     assert.equal(mixed?.canChangeEol, true)
     // 选了转换之后显示的是要写成的格式。
     assert.deepEqual(
@@ -169,6 +169,10 @@ void describe('Workbench editor text format', () => {
       resolveWorkbenchTextFormatNotice(
         createTab(createFile({ textIssue: 'mixed-eol', truncated: true }))
       ),
+      null
+    )
+    assert.equal(
+      resolveWorkbenchTextFormatNotice(createTab(createFile({ textIssue: 'mixed-eol' }))),
       null
     )
     assert.equal(
