@@ -111,9 +111,6 @@ export function WorkbenchProjectLoading({ projectName }: { projectName?: string 
               <span className="workbench-project-loading__tool" />
               <span className="workbench-project-loading__tool" />
             </div>
-            <div className={styles.rightToolWindowGroup} data-placement="bottom">
-              <span className="workbench-project-loading__tool" />
-            </div>
           </div>
         </div>
       </div>

@@ -976,6 +976,7 @@ export function StandaloneWorkbenchPagePresentation({
           <aside className={styles.rightToolRail} aria-label={t('workbench.rightToolWindows')}>
             <div className={styles.rightToolStrip}>
               <div className={styles.rightToolWindowGroup}>
+                <WorkbenchSettingsAction onOpenSettings={editorChrome.onOpenSettings} />
                 <WorkbenchAgentRail
                   projectRoot={workbench.activeProject.rootPath}
                   isOpen={surface.isRightToolOpen}
@@ -983,9 +984,6 @@ export function StandaloneWorkbenchPagePresentation({
                   onToggle={() => surface.toggleRightTool('chat')}
                 />
                 <WorkbenchTopTrailing {...editorChrome} />
-              </div>
-              <div className={styles.rightToolWindowGroup} data-placement="bottom">
-                <WorkbenchSettingsAction onOpenSettings={editorChrome.onOpenSettings} />
               </div>
             </div>
           </aside>

@@ -434,6 +434,13 @@
   box-sizing: border-box;
 }
 
+/* macOS/Linux use the same compact IDE row height as Windows. The native titlebar still owns
+ * its safe-area inset, so the traffic-light space does not become an empty second row. */
+.workbenchShell[data-standalone="true"][data-host-platform="macos"],
+.workbenchShell[data-standalone="true"][data-host-platform="linux"] {
+  --workbench-titlebar-row-height: calc(var(--workbench-tab-height) + 1px);
+}
+
 .workbenchShell[data-standalone="true"][data-workbench-theme="dark-modern"],
 .workbenchShell[data-standalone="true"][data-workbench-theme="midnight-blue"] {
 }
@@ -444,8 +451,7 @@
   padding-left: 76px;
 }
 
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]:not([data-workbench-titlebar])
-  .leftToolRailColumn {
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .leftToolRailColumn {
   padding-top: 36px;
 }
 

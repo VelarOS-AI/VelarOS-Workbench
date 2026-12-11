@@ -715,6 +715,7 @@
 .editorTab {
   @apply relative flex shrink-0 items-center border-0;
   height: var(--workbench-tab-height);
+  width: max-content;
   max-width: min(256px, 100%);
   background: transparent;
   color: var(--status-blue-contrast);
@@ -818,7 +819,9 @@
 }
 
 .editorTabMain {
-  @apply flex min-w-0 flex-auto items-center border-0 bg-transparent text-left;
+  @apply flex min-w-0 items-center border-0 bg-transparent text-left;
+  flex: 0 1 auto;
+  width: auto;
   gap: 6px;
   height: 100%;
   padding-left: 10px;

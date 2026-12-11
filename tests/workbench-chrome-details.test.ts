@@ -126,7 +126,7 @@ void describe('Workbench window and chat chrome details', () => {
     )
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset=["']true["']\]:not\(\[data-workbench-titlebar\]\)\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
+      /\[data-mac-title-inset=["']true["']\]\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
     )
     assert.match(
       shellStyles,
@@ -312,7 +312,7 @@ void describe('Workbench window and chat chrome details', () => {
     assert.doesNotMatch(topStyles, /ideUnifiedTopBar/u)
     assert.match(
       presentation,
-      /className=\{styles\.rightToolWindowGroup\}>\s*<WorkbenchAgentRail[\s\S]*?<WorkbenchTopTrailing \{\.\.\.editorChrome\} \/>[\s\S]*?data-placement="bottom">\s*<WorkbenchSettingsAction/u
+      /className=\{styles\.rightToolWindowGroup\}>\s*<WorkbenchSettingsAction[\s\S]*?<WorkbenchAgentRail[\s\S]*?<WorkbenchTopTrailing \{\.\.\.editorChrome\} \/>/u
     )
     // 按钮共用工具条中线和 icon-sm 尺寸；设置不显示悬停气泡。
     const toolbar = readSource('src/renderer/src/components/chrome/TopToolbar.tsx')
