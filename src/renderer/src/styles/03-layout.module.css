@@ -653,10 +653,6 @@
   gap: 4px;
 }
 
-.rightToolWindowGroup[data-placement="bottom"] {
-  margin-top: auto;
-}
-
 .rightToolButton {
   @apply flex shrink-0 items-center justify-center border bg-transparent;
   position: relative;

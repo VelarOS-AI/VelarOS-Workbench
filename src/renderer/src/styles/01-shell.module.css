@@ -451,13 +451,18 @@
   padding-left: 76px;
 }
 
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .leftToolRailColumn {
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]:not([data-workbench-titlebar])
+  .leftToolRailColumn {
   padding-top: 36px;
 }
 
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .filePanelProjectHeader,
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .embeddedFilePane .panelHeader,
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]:not(
+    [data-workbench-titlebar="workspace"]
+  )
+  :is(.filePanelProjectHeader, .embeddedFilePane .panelHeader),
+.workbenchShell[data-standalone="true"][data-mac-title-inset="true"]:not(
+    [data-workbench-titlebar="workspace"]
+  )
   .embeddedKernelRoot[data-file-panel-open="false"]
   .editorTabBar {
   padding-left: calc(76px - var(--workbench-left-rail-width));
@@ -473,7 +478,8 @@
   padding-left: 0;
 }
 
-.workbenchShell[data-standalone="true"][data-mac-title-inset="true"] .workspaceProjectToolbar {
+.workbenchShell[data-workbench-titlebar="workspace"][data-mac-title-inset="true"]
+  .workspaceProjectToolbar {
   padding-left: 76px;
 }
 

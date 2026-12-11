@@ -126,11 +126,11 @@ void describe('Workbench window and chat chrome details', () => {
     )
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset=["']true["']\]\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
+      /\[data-mac-title-inset=["']true["']\]:not\(\[data-workbench-titlebar\]\)\s+\.leftToolRailColumn\s*\{\s*padding-top: 36px;/u
     )
     assert.match(
       shellStyles,
-      /\[data-mac-title-inset=["']true["']\]\s+\.embeddedKernelRoot\[data-file-panel-open=["']false["']\]\s+\.editorTabBar\s*\{\s*padding-left: calc\(76px - var\(--workbench-left-rail-width\)\);/u
+      /\[data-workbench-titlebar="workspace"\]\[data-mac-title-inset="true"\]\s+\.workspaceProjectToolbar\s*\{\s*padding-left: 76px;/u
     )
   })
 
@@ -303,7 +303,7 @@ void describe('Workbench window and chat chrome details', () => {
     )
   })
 
-  void test('places chat and run above settings in the right tool rail without a top bar', () => {
+  void test('places settings above chat and run in the right tool rail without a separate top bar', () => {
     const topStyles = readSource('src/renderer/src/styles/02-chrome-top.module.css')
     const layoutStyles = readSource('src/renderer/src/styles/03-layout.module.css')
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')

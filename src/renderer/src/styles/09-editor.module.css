@@ -804,7 +804,8 @@
 }
 
 .editorTabMain .editorTabDescription {
-  max-width: 40%;
+  flex-shrink: 3;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
