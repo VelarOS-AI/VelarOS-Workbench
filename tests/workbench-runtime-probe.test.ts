@@ -10,6 +10,22 @@ import { test } from 'bun:test'
 
 const exec = promisify(execFile)
 
+void test('builds a probe with a Java source import at the requested output path', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'workbench-probe-build-'))
+  const source = join(directory, 'fixture.ts')
+  const output = join(directory, 'nested', 'probe.mjs')
+  const builder = resolve('scripts/probe/buildElectronRuntimeProbe.mjs')
+  try {
+    await writeFile(join(directory, 'Example.java'), 'class Example {}')
+    await writeFile(source, "import source from './Example.java?raw'\nconsole.log(source)")
+    await exec('bun', [builder, source, output], { timeout: 5_000 })
+    const result = await exec('node', [output], { timeout: 5_000 })
+    assert.equal(result.stdout.trim(), 'class Example {}')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 void test('runtime probes finish cleanup before exiting despite retained native handles', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'workbench-probe-'))
   const probe = join(directory, 'probe.mjs')

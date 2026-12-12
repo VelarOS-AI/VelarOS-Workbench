@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 
 const [entry, outfile] = process.argv.slice(2)
 const result = await Bun.build({
   entrypoints: [entry],
-  outfile,
+  outdir: dirname(outfile),
+  naming: basename(outfile),
   target: 'node',
   format: 'esm',
   conditions: ['source'],

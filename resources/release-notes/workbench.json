@@ -3,7 +3,7 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
-      "version": "0.4.80",
+      "version": "0.4.81",
       "releasedAt": "2026-12-12",
       "title": {
         "zh": "文件操作、窗口布局与 Git 工作流",
