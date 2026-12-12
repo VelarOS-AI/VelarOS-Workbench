@@ -355,7 +355,7 @@ void describe('Workbench file reads and saves keep the file format', () => {
         ...(await expectedStats(join(root, 'restored.txt'))),
       })
       const history = files.listLocalHistory({ projectRoot: root, path: 'restored.txt' })
-      const snapshot = files.readLocalHistorySnapshot({
+      const snapshot = await files.readLocalHistorySnapshot({
         projectRoot: root,
         path: 'restored.txt',
         id: history.entries[0]!.id,

@@ -33,21 +33,17 @@ void describe('Workbench test affordances', () => {
   })
 
   void test('keeps test affordances visually distinct from untracked Git files', () => {
-    const shellStyles = readFileSync(
-      path.resolve('src/renderer/src/styles/01-shell.module.css'),
-      'utf8'
-    )
     const fileStyles = readFileSync(
       path.resolve('src/renderer/src/styles/08-files.module.css'),
       'utf8'
     )
 
-    assert.match(shellStyles, /--workbench-git-untracked-fg:\s*var\(--status-red\)/)
     for (const theme of ['light-modern', 'dark-modern', 'warm-paper', 'midnight-blue'] as const) {
       const colors = getWorkbenchColorTokens(theme, 'green')
       assert.equal(colors['--workbench-test-fg'], colors['--status-orange'])
       assert.equal(colors['--workbench-run-fg'], colors['--status-green'])
-      assert.notEqual(colors['--workbench-test-fg'], colors['--status-red'])
+      assert.ok(colors['--workbench-git-untracked-fg'])
+      assert.notEqual(colors['--workbench-test-fg'], colors['--workbench-git-untracked-fg'])
       assert.notEqual(colors['--workbench-run-fg'], colors['--workbench-test-fg'])
     }
     assert.match(

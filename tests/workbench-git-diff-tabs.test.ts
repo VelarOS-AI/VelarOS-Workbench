@@ -55,6 +55,8 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
         import { createRoot } from 'react-dom/client'
         import { EditorTabBar } from './src/renderer/src/components/editor/EditorTabBar'
         import { WorkbenchCommitPanel } from './src/renderer/src/components/git/WorkbenchCommitPanel'
+        import { WorkbenchChatProvider } from './src/renderer/src/composition/WorkbenchChatProvider'
+        import { WorkbenchConfirmationProvider } from './src/renderer/src/composition/WorkbenchConfirmationProvider'
         import { useWorkbenchEditorNavigationState } from './src/renderer/src/hooks/useWorkbenchEditorNavigationState'
         import { WorkbenchLocalizationProvider } from './src/renderer/src/i18n/WorkbenchLocalizationProvider'
         import { buildWorkbenchGitChangeItems } from './src/renderer/src/models/git/workbenchGitModel'
@@ -63,6 +65,7 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
           path, indexStatus: ' ', workTreeStatus: 'M',
         })))
         const noop = () => {}
+        const chatAdapter = { useProjectRuntime: () => ({}), SessionSurface: () => null }
         function App() {
           const navigation = useWorkbenchEditorNavigationState({
             gitChangeItems: items, selectedFilePath: null, onSelectFile: async () => null,
@@ -94,7 +97,9 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
         createRoot(document.querySelector('#app')).render(createElement(
           WorkbenchLocalizationProvider,
           { value: { locale: 'en-US', t: key => key, setLocale: async () => {} } },
-          createElement(App),
+          createElement(WorkbenchConfirmationProvider, null,
+            createElement(WorkbenchChatProvider, { adapter: chatAdapter }, createElement(App)),
+          ),
         ))
       `,
       resolveDir: process.cwd(),
@@ -109,6 +114,7 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
+    page.on('pageerror', (error) => console.error(error))
     page.setDefaultTimeout(5000)
     await page.setContent(
       '<style>main { display: grid; grid-template-columns: 350px 1fr }</style><div id="app"></div>'

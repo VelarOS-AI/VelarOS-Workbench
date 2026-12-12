@@ -18,7 +18,7 @@ import {
 import { WorkbenchDebugSessionController } from '../src/renderer/src/models/debug/workbenchDebugSession'
 import {
   buildWorkbenchKeymapConflicts,
-  DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
+  getWorkbenchKeymapPresetShortcuts,
 } from '../src/renderer/src/models/layout/workbenchKeyboardShortcuts'
 import type {
   WorkbenchDebuggerBridge,
@@ -35,6 +35,7 @@ const { WorkbenchLocalizationProvider } = await import(
 const { WorkbenchDebugPanel } = await import('../src/renderer/src/components/WorkbenchDebugPanel')
 
 const Mac = 'MacIntel'
+const MacWorkbenchShortcuts = getWorkbenchKeymapPresetShortcuts('workbench', Mac)
 
 function readSource(relativePath: string): string {
   return readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
@@ -64,27 +65,24 @@ function keydown(key: string, init: { shiftKey?: boolean; metaKey?: boolean } = 
 }
 
 void describe('debugger keys', () => {
-  void test('F8, F10, F11, ⇧F11 and ⇧F5 are the defaults and clash with no other shortcut', () => {
+  void test('the macOS Workbench debugger shortcuts are assigned without clashes', () => {
     assert.deepEqual(
       [
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['debug-continue'],
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['debug-step-over'],
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['debug-step-into'],
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['debug-step-out'],
-        DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP['debug-stop'],
+        MacWorkbenchShortcuts['debug-continue'],
+        MacWorkbenchShortcuts['debug-step-over'],
+        MacWorkbenchShortcuts['debug-step-into'],
+        MacWorkbenchShortcuts['debug-step-out'],
+        MacWorkbenchShortcuts['debug-stop'],
       ],
       ['F8', 'F10', 'F11', 'Shift+F11', 'Shift+F5']
     )
-    assert.deepEqual(buildWorkbenchKeymapConflicts(DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP), [])
+    assert.deepEqual(buildWorkbenchKeymapConflicts(MacWorkbenchShortcuts), [])
   })
 
   void test('take the key only while debugging, and only when the action applies', () => {
     const ran: string[] = []
     installWorkbenchDebugActionRunner((action) => ran.push(action))
-    const handle = createWorkbenchDebugShortcutKeydownHandler(
-      () => DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP,
-      Mac
-    )
+    const handle = createWorkbenchDebugShortcutKeydownHandler(() => MacWorkbenchShortcuts, Mac)
     const press = (key: string, init?: { shiftKey?: boolean; metaKey?: boolean }) => {
       const { event, state } = keydown(key, init)
       handle(event)
@@ -118,7 +116,7 @@ void describe('debugger keys', () => {
 
       // 在设置里改了键位：照改过的来。
       const rebound = createWorkbenchDebugShortcutKeydownHandler(
-        () => ({ ...DEFAULT_WORKBENCH_KEYBOARD_SHORTCUT_MAP, 'debug-continue': 'F9' }),
+        () => ({ ...MacWorkbenchShortcuts, 'debug-continue': 'F9' }),
         Mac
       )
       const f9 = keydown('F9')

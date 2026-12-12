@@ -98,7 +98,7 @@ void describe('Workbench pane resize', () => {
     )
     assert.match(
       layout,
-      /\.ideBody > \.embeddedKernelRoot \{\s*--workbench-file-pane-width: inherit;\s*\}/u
+      /\.ideBody > \.embeddedKernelRoot \{\s*--workbench-file-pane-width: inherit;\s*--workbench-right-pane-width: inherit;\s*\}/u
     )
     assert.match(
       layout,

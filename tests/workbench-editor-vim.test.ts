@@ -661,7 +661,7 @@ void describe('vim: the mode in the status bar', () => {
     // 用的是状态栏别的项同一个样式；排在行列前面（行列、缩进、编码、换行符那一串的顺序不动）。
     assert.match(
       statusBar,
-      /\{!!vimMode && \(\s*<Text\s+truncate\s+tone="caption"\s+className=\{styles\.statusBarItem\}\s+title=\{t\('workbench\.vimModeTitle'\)\}[\s\S]*?\{formatWorkbenchEditorVimMode\(vimMode\)\}\s*<\/Text>\s*\)\}\s*<StatusBarCursor store=\{cursorStore\} \/>/u
+      /\{!!vimMode && \(\s*<Text\s+truncate\s+tone="caption"\s+className=\{styles\.statusBarItem\}\s+title=\{t\('workbench\.vimModeTitle'\)\}[\s\S]*?\{formatWorkbenchEditorVimMode\(vimMode\)\}\s*<\/Text>\s*\)\}\s*\{showCursor && <StatusBarCursor store=\{cursorStore\} \/>\}/u
     )
     for (const locale of ['zh-CN', 'en-US'] as const)
       assert.notEqual(

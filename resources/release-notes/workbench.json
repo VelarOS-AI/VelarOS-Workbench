@@ -4,29 +4,35 @@
   "releases": [
     {
       "version": "0.4.79",
-      "releasedAt": "2026-12-08",
+      "releasedAt": "2026-12-12",
       "title": {
-        "zh": "文件树、删除撤销与 Git 工作流",
-        "en": "File tree, delete undo, and Git workflow"
+        "zh": "文件操作、窗口布局与 Git 工作流",
+        "en": "File operations, window layout, and Git workflow"
       },
       "added": {
         "zh": [
           "文件树支持更完整的选择、搜索、拖放、重命名和项目内链接操作。",
-          "危险文件操作和 Git 操作统一使用工作台确认流程。"
+          "危险文件操作和 Git 操作统一使用工作台确认流程。",
+          "移动和删除文件时，底部状态栏显示进度并提供取消操作。移动文件和目录时默认更新语言服务可识别的引用。"
         ],
         "en": [
           "The file tree provides fuller selection, search, drag-and-drop, rename, and project-link workflows.",
-          "Destructive file and Git operations use the Workbench confirmation flow."
+          "Destructive file and Git operations use the Workbench confirmation flow.",
+          "The status bar shows file move and deletion progress and offers cancellation. Moving files or folders updates references recognized by the language service by default."
         ]
       },
       "fixed": {
         "zh": [
           "改进文件删除、撤销恢复和本地历史迁移的一致性。",
-          "改进 Git 分支、提交、搜索和项目文件状态同步。"
+          "改进 Git 分支、提交、搜索和项目文件状态同步。",
+          "对齐 Windows、macOS 和 Linux 的工作区顶部布局，将设置移至右侧栏顶部。",
+          "修复文件夹拖拽重影和文件标签的多余留白。移除混用换行提示，保留手动转换。"
         ],
         "en": [
           "Improve consistency for file deletion, undo recovery, and local-history migration.",
-          "Improve Git branch, commit, search, and project-file state synchronization."
+          "Improve Git branch, commit, search, and project-file state synchronization.",
+          "Align the workspace header across Windows, macOS, and Linux and move Settings to the top of the right sidebar.",
+          "Fix duplicate folder previews during dragging and excess spacing in file tabs. Remove the mixed line endings banner and retain manual conversion."
         ]
       }
     },

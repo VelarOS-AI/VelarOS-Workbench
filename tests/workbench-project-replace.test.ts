@@ -158,13 +158,15 @@ void describe('project replace in files that are not open', () => {
         files: [{ path: 'notes.md' }],
       })
       const history = parts.files.listLocalHistory({ projectRoot: root, path: 'notes.md' })
-      const contents = history.entries.map(
-        (entry) =>
-          parts.files.readLocalHistorySnapshot({
+      const contents = await Promise.all(
+        history.entries.map(async (entry) => {
+          const snapshot = await parts.files.readLocalHistorySnapshot({
             projectRoot: root,
             path: 'notes.md',
             id: entry.id,
-          }).content
+          })
+          return snapshot.content
+        })
       )
       assert.deepEqual(contents, ['new text\n', 'old text\n'])
     })

@@ -360,7 +360,7 @@ void describe('preview tab wiring', () => {
     )
     assert.match(
       row,
-      /onDoubleClick=\{\s*entry\.type === 'file' && !node\.isEditing \? \(\) => onOpenFile\(entry\) : undefined\s*\}/u
+      /onDoubleClick=\{\s*entry\.type === 'file' && !node\.isEditing && !deleting \? \(\) => onOpenFile\(entry\) : undefined\s*\}/u
     )
     // 搜索结果：单击与查找框里的回车都打开普通标签。
     assert.match(results, /onOpenEntry\(row\.entry\)/u)

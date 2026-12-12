@@ -118,7 +118,10 @@ void describe('Workbench chat file references', () => {
     assert.match(files, /onAddFilesToChat\?\.\(contextMenu\.chatFilePaths\)/u)
     // 多选能留住：选中项在当前选择里（⌘/Shift 多选时是最后点的那项）就不把选择收回成单选。
     const tree = readSource('src/renderer/src/components/files/FileTree.tsx')
-    assert.match(tree, /const selectionAlreadyMatches = tree\.selectedIds\.has\(selectedPath\)/u)
+    assert.match(
+      tree,
+      /whenTreeEntryVisible\(treeRef, selectedPath, \(visibleTree\) => \{[\s\S]*?if \(!visibleTree\.selectedIds\.has\(selectedPath\)\)\s*visibleTree\.select\(selectedPath, \{ focus: false \}\)/u
+    )
     assert.equal(
       adapter.match(/onAddFilesToChat: model\.actions\.addWorkbenchFilesToChat/gu)?.length,
       2

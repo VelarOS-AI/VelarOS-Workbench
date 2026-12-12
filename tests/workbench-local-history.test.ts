@@ -11,7 +11,7 @@ import { WorkbenchLocalHistoryStore } from '../src/main/workspace/LocalHistorySt
 import { createWorkbenchAppParts } from '../src/main/workspace/Parts'
 import { WorkbenchAppStoragePaths } from '../src/main/workspace/StoragePaths'
 
-function useHistory(action: (projectRoot: string, dataRoot: string) => Promise<void>) {
+function withHistory(action: (projectRoot: string, dataRoot: string) => Promise<void>) {
   return async () => {
     const scratch = await realpath(await mkdtemp(join(tmpdir(), 'workbench-history-')))
     const projectRoot = join(scratch, 'project')
@@ -26,7 +26,7 @@ function useHistory(action: (projectRoot: string, dataRoot: string) => Promise<v
 
 void test(
   'local history rotates draft checkpoints and retains older days under heavy editing',
-  useHistory(async (root, data) => {
+  withHistory(async (root, data) => {
     const day = 86_400_000
     let now = Date.UTC(2026, 10, 1)
     const paths = new WorkbenchAppStoragePaths(data)
@@ -56,7 +56,7 @@ void test(
 
 void test(
   'Agent project edits archive real disk versions and deleted-file recovery will not overwrite',
-  useHistory(async (projectRoot, dataRoot) => {
+  withHistory(async (projectRoot, dataRoot) => {
     const parts = createWorkbenchAppParts(dataRoot, { moveToTrash: async () => {} })
     const path = 'src/example.txt'
     const absolutePath = join(projectRoot, path)
@@ -115,7 +115,7 @@ void test(
 
 void test(
   'recovering a deleted text file uses the selected snapshot and its original text format',
-  useHistory(async (projectRoot, dataRoot) => {
+  withHistory(async (projectRoot, dataRoot) => {
     const parts = createWorkbenchAppParts(dataRoot, { moveToTrash: async () => {} })
     const path = 'windows.txt'
     const absolutePath = join(projectRoot, path)
@@ -137,7 +137,7 @@ void test(
 
 void test(
   'directory history combines existing and deleted descendants newest first and excludes siblings',
-  useHistory(async (projectRoot, dataRoot) => {
+  withHistory(async (projectRoot, dataRoot) => {
     const parts = createWorkbenchAppParts(dataRoot, { moveToTrash: async () => {} })
     const store = new WorkbenchLocalHistoryStore(new WorkbenchAppStoragePaths(dataRoot), () => now)
     let now = Date.now()

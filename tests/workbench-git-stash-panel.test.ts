@@ -108,7 +108,7 @@ void describe('Workbench Git stash presentation', () => {
     // 删除之前先问；取回会改工作区，有没保存的内容时拦下；冲突交给提交面板。
     assert.match(
       toolPanel,
-      /action === 'drop' &&\s*!window\.confirm\(\s*tLatest\.current\(\s*stash\.includesUntracked\s*\? 'workbench\.gitStashDropUntrackedConfirm'\s*: 'workbench\.gitStashDropConfirm'/u
+      /action === 'drop' &&\s*!\(await confirm\(\s*tLatest\.current\(\s*stash\.includesUntracked\s*\? 'workbench\.gitStashDropUntrackedConfirm'\s*: 'workbench\.gitStashDropConfirm'/u
     )
     assert.match(toolPanel, /if \(action !== 'drop' && hasUnsavedOpenTabs\)/u)
     assert.match(

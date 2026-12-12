@@ -262,7 +262,7 @@ void describe('Workbench diff layout preference', () => {
     )
   })
 
-  void test('the switch is in every diff toolbar and writes the preference', () => {
+  void test('the diff toolbars and history menu can change the layout preference', () => {
     const toggle = readSource('src/renderer/src/components/git/WorkbenchDiffLayoutToggle.tsx')
     assert.match(toggle, /const split = useWorkbenchDiffLayout\(\) === 'split'/u)
     assert.match(
@@ -272,10 +272,14 @@ void describe('Workbench diff layout preference', () => {
     assert.match(toggle, /aria-pressed=\{split\}/u)
     for (const consumer of [
       'src/renderer/src/components/git/GitDiffEditorPanel.tsx',
-      'src/renderer/src/components/editor/FileHistoryView.tsx',
       'src/renderer/src/components/aiChanges/WorkbenchAiChangeDiffPanel.tsx',
     ])
       assert.match(readSource(consumer), /<WorkbenchDiffLayoutToggle \/>/u, consumer)
+    const history = readSource('src/renderer/src/components/editor/FileHistoryView.tsx')
+    assert.match(
+      history,
+      /id: 'diff-layout',[\s\S]*?onSelect: \(\) => \{\s*saveWorkbenchDiffLayout\(split \? 'unified' : 'split'\)/u
+    )
   })
 })
 

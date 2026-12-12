@@ -11,6 +11,7 @@ test('the file tree retains its rows during search and deletes the selected cont
         import { createElement, useState } from 'react'
         import { createRoot } from 'react-dom/client'
         import { FilePanel } from './src/renderer/src/components/files/FilePanel'
+        import { WorkbenchConfirmationProvider } from './src/renderer/src/composition/WorkbenchConfirmationProvider'
         import { useWorkbenchProjectSearchPanel } from './src/renderer/src/hooks/useWorkbenchProjectSearchPanel'
         import { installWorkbenchHost } from './src/renderer/src/host/WorkbenchHost'
         import { WorkbenchLocalizationProvider } from './src/renderer/src/i18n/WorkbenchLocalizationProvider'
@@ -42,6 +43,7 @@ test('the file tree retains its rows during search and deletes the selected cont
               gitDecorations: new Map(),
               isLoadingTree: false,
               isMutatingTree: false,
+              pendingDeletePaths: [],
               selectedEntryPath,
               revealRevision: 0,
             },
@@ -54,7 +56,7 @@ test('the file tree retains its rows during search and deletes the selected cont
               onDeleteEntries: async (entries) => {
                 window.deletedBatches.push(entries.map(entry => entry.path).sort())
               },
-              onUndoDeleteEntries: noop, onMoveEntries: noop,
+              onUndoDeleteEntries: noop, onMoveEntries: noop, onSetDirectoryBranchOpen: noop,
               onSearchQueryChange: setSearchQuery, onRefreshProject: noop, onOpenSearchEntry: noop,
               onSelectFile: noop, onOpenFile: noop,
               onSetDirectoryOpen(path, open) {
@@ -71,7 +73,7 @@ test('the file tree retains its rows during search and deletes the selected cont
         createRoot(document.querySelector('#app')).render(createElement(
           WorkbenchLocalizationProvider,
           { value: { locale: 'en-US', t: key => key, setLocale: noop } },
-          createElement(Harness),
+          createElement(WorkbenchConfirmationProvider, null, createElement(Harness)),
         ))
       `,
       resolveDir: process.cwd(),
@@ -80,11 +82,13 @@ test('the file tree retains its rows during search and deletes the selected cont
     write: false,
     platform: 'browser',
     format: 'iife',
+    define: { 'import.meta.url': JSON.stringify('https://workbench.test/') },
     loader: { '.css': 'empty', '.module.css': 'empty', '.svg': 'dataurl' },
   })
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
+    page.on('pageerror', (error) => console.error(error))
     await page.setContent(`
       <style>
         #app aside { width: 400px; height: 460px }
@@ -125,7 +129,7 @@ test('the file tree retains its rows during search and deletes the selected cont
     const deleteItem = page.getByRole('menuitem', { name: 'workbench.deleteEntry' })
     async function selectFileAndFolder(): Promise<void> {
       await readme.click()
-      await directory.getByText('src', { exact: true }).click({ modifiers: ['Control'] })
+      await directory.getByText('src', { exact: true }).click({ modifiers: ['ControlOrMeta'] })
       await expect(
         page.getByRole('treeitem', { selected: true }).filter({ has: directory })
       ).toBeVisible()

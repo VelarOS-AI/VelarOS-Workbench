@@ -31,6 +31,7 @@ describe('main-process text follows the interface language', () => {
       await import('../src/main/i18n/workbenchMainLocale')
     const windows = {
       onChanged: () => () => undefined,
+      getFocusedWindow: () => null,
       getFocusedState: () => ({ currentProject: null, recentProjects: [] }),
     }
 

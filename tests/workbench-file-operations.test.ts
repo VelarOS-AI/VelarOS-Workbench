@@ -251,12 +251,13 @@ void describe('Workbench file operations', () => {
           await writeFile(join(root, path), '')
           await files.saveFile({ projectRoot: root, path, content, encoding: 'utf-8', eol: 'lf' })
         }
-        const contents = (root: string, path: string): string[] =>
-          files
-            .listLocalHistory({ projectRoot: root, path })
-            .entries.map(
-              ({ id }) => files.readLocalHistorySnapshot({ projectRoot: root, path, id }).content
-            )
+        const contents = (root: string, path: string): Promise<string[]> =>
+          Promise.all(
+            files.listLocalHistory({ projectRoot: root, path }).entries.map(async ({ id }) => {
+              const snapshot = await files.readLocalHistorySnapshot({ projectRoot: root, path, id })
+              return snapshot.content
+            })
+          )
 
         await save(projectRoot, 'src/a.ts', 'a1\n')
         await files.saveFile({
@@ -271,20 +272,26 @@ void describe('Workbench file operations', () => {
         await save(otherRoot, 'src/util/b.ts', 'other\n')
 
         await files.renameEntry({ projectRoot, path: 'src/a.ts', newName: 'main.ts' })
-        assert.deepEqual(contents(projectRoot, 'src/main.ts'), ['a2\n', 'a1\n'])
-        assert.deepEqual(contents(projectRoot, 'src/a.ts'), [])
+        assert.deepEqual(await contents(projectRoot, 'src/main.ts'), ['a2\n', 'a1\n', ''])
+        assert.deepEqual(await contents(projectRoot, 'src/a.ts'), [])
 
         await files.createEntry({ projectRoot, name: 'lib', type: 'directory' })
         await files.moveEntry({ projectRoot, path: 'src/util', parentPath: 'lib' })
-        assert.deepEqual(contents(projectRoot, 'lib/util/b.ts'), ['b1\n'])
-        assert.deepEqual(contents(projectRoot, 'src/util/b.ts'), [])
-        assert.deepEqual(contents(otherRoot, 'src/util/b.ts'), ['other\n'])
+        assert.deepEqual(await contents(projectRoot, 'lib/util/b.ts'), ['b1\n', ''])
+        assert.deepEqual(await contents(projectRoot, 'src/util/b.ts'), [])
+        assert.deepEqual(await contents(otherRoot, 'src/util/b.ts'), ['other\n', ''])
 
         // 改成的名字本来就有历史（那个文件删掉了）：两份历史合在一起。
         await save(projectRoot, 'src/old.ts', 'old\n')
         await rm(join(projectRoot, 'src/old.ts'))
         await files.renameEntry({ projectRoot, path: 'src/main.ts', newName: 'old.ts' })
-        assert.deepEqual(contents(projectRoot, 'src/old.ts').sort(), ['a1\n', 'a2\n', 'old\n'])
+        assert.deepEqual((await contents(projectRoot, 'src/old.ts')).sort(), [
+          '',
+          '',
+          'a1\n',
+          'a2\n',
+          'old\n',
+        ])
       } finally {
         await rm(otherRoot, { recursive: true, force: true })
       }
@@ -307,7 +314,8 @@ void describe('Workbench file operations', () => {
       await parts.files.renameEntry({ projectRoot, path, newName: 'target.ts' })
       assert.equal(await readFile(join(projectRoot, 'target.ts'), 'utf8'), 'saved history\n')
       assert.equal(
-        parts.files.readLocalHistorySnapshot({ projectRoot, path, id: snapshot.id }).content,
+        (await parts.files.readLocalHistorySnapshot({ projectRoot, path, id: snapshot.id }))
+          .content,
         'saved history\n'
       )
     })

@@ -420,6 +420,9 @@ void describe('Workbench Git IPC requests', () => {
           content: 'one\n',
           encoding: 'gb18030',
           eol: 'crlf',
+          ignoreWhitespace: true,
+          detectMoves: true,
+          detectCopies: true,
         })
       ).ok,
       true
@@ -439,11 +442,29 @@ void describe('Workbench Git IPC requests', () => {
     assert.deepEqual(blames, [
       {
         workspaceRoot: '/project',
-        options: { path: 'src/a.ts', content: 'one\n', encoding: 'gb18030', eol: 'crlf' },
+        options: {
+          path: 'src/a.ts',
+          commitSha: undefined,
+          ignoreWhitespace: true,
+          detectMoves: true,
+          detectCopies: true,
+          content: 'one\n',
+          encoding: 'gb18030',
+          eol: 'crlf',
+        },
       },
       {
         workspaceRoot: '/project',
-        options: { path: 'src/b.ts', content: undefined, encoding: undefined, eol: undefined },
+        options: {
+          path: 'src/b.ts',
+          commitSha: undefined,
+          ignoreWhitespace: false,
+          detectMoves: false,
+          detectCopies: false,
+          content: undefined,
+          encoding: undefined,
+          eol: undefined,
+        },
       },
     ])
     assert.equal(

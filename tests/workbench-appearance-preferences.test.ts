@@ -22,7 +22,7 @@ function source(path: string): string {
 }
 
 describe('Workbench appearance preferences', () => {
-  test('matches the selected accent to primary controls and keeps file colors on the light palette', () => {
+  test('matches the selected accent to primary controls and uses the theme for Vue file colors', () => {
     const accents: WorkbenchAccent[] = [
       'blue',
       'violet',
@@ -40,9 +40,9 @@ describe('Workbench appearance preferences', () => {
         expect(palette['--primary']).toBe(palette[`--workbench-accent-${accent}`])
         expect(palette['--workbench-accent-solid']).toBe(palette['--primary'])
       }
-      for (const [name, value] of Object.entries(light)) {
-        if (name.startsWith('--workbench-file-')) expect(dark[name as `--${string}`]).toBe(value)
-      }
+      expect(light['--workbench-file-vue']).toBe('#227b5c')
+      expect(dark['--workbench-file-vue']).toBe(dark['--status-green'])
+      expect(dark['--workbench-file-vue']).not.toBe(light['--workbench-file-vue'])
     }
   })
   test('offers two neutral themes and two visually distinct color themes', () => {

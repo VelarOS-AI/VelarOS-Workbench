@@ -165,11 +165,13 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         aria-label={iconProps['aria-label']}
         aria-hidden={iconProps['aria-hidden'] ?? (!iconProps['aria-label'] && !alt)}
         draggable={false}
-        style={{
-          ...style,
-          transform,
-          '--workbench-dark-file-icon': `url("${getWorkbenchJetBrainsIcon(asset, true)}")`,
-        } as CSSProperties}
+        style={
+          {
+            ...style,
+            transform,
+            '--workbench-dark-file-icon': `url("${getWorkbenchJetBrainsIcon(asset, true)}")`,
+          } as CSSProperties
+        }
       />
     )
 
