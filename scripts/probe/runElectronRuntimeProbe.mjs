@@ -178,25 +178,15 @@ async function executeProbe(entry) {
     await withinDeadline(mkdir(outDir, { recursive: true }), deadlineAt, 'Probe output directory')
     controller.signal.throwIfAborted()
     if (Date.now() >= deadlineAt) throw new Error('No probe build budget remains')
-    const build = spawn(
-      'bun',
-      [
-        'build',
-        entry,
-        '--target=node',
-        '--format=esm',
-        '--conditions=source',
-        '--external',
-        '@lydell/node-pty',
-        `--outfile=${outFile}`,
-      ],
-      {
-        cwd: repositoryRoot,
-        stdio: 'inherit',
-        detached: process.platform !== 'win32',
-        windowsHide: true,
-      }
+    const buildEntrypoint = fileURLToPath(
+      new URL('./buildElectronRuntimeProbe.mjs', import.meta.url)
     )
+    const build = spawn('bun', [buildEntrypoint, entry, outFile], {
+      cwd: repositoryRoot,
+      stdio: 'inherit',
+      detached: process.platform !== 'win32',
+      windowsHide: true,
+    })
     const buildOwner = new OwnedChildProcess(build, { deadlineAt, label: 'Probe Bun build' })
     const stopBuild = () => {
       void buildOwner.stop().catch(console.error)

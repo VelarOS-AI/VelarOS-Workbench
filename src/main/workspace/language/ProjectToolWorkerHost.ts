@@ -220,12 +220,12 @@ export class ProjectToolWorkerHost implements ProjectToolRunner {
     projectRoot: string,
     body: (tools: ProjectToolOperations) => Promise<T>
   ): Promise<T> {
-    const request = this.createRequest(
-      this,
-      this.nextRequest++,
-      projectRoot,
-      Date.now() + getWorkbenchLanguageServiceRequestTimeoutMs(operation)
+    const deadlineAt = Date.now() + getWorkbenchLanguageServiceRequestTimeoutMs(operation)
+    const canonicalRoot = await withinProjectToolDeadline(
+      new PathResolver().resolveProjectRoot(projectRoot),
+      deadlineAt
     )
+    const request = this.createRequest(this, this.nextRequest++, canonicalRoot, deadlineAt)
     return finishProjectToolRun(
       () =>
         withinProjectToolDeadline(

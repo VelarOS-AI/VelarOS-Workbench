@@ -3,7 +3,7 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
-      "version": "0.4.79",
+      "version": "0.4.80",
       "releasedAt": "2026-12-12",
       "title": {
         "zh": "文件操作、窗口布局与 Git 工作流",
@@ -26,13 +26,15 @@
           "改进文件删除、撤销恢复和本地历史迁移的一致性。",
           "改进 Git 分支、提交、搜索和项目文件状态同步。",
           "对齐 Windows、macOS 和 Linux 的工作区顶部布局，将设置移至右侧栏顶部。",
-          "修复文件夹拖拽重影和文件标签的多余留白。移除混用换行提示，保留手动转换。"
+          "修复文件夹拖拽重影和文件标签的多余留白。移除混用换行提示，保留手动转换。",
+          "修复通过目录别名打开项目时的 Python 诊断路径处理。"
         ],
         "en": [
           "Improve consistency for file deletion, undo recovery, and local-history migration.",
           "Improve Git branch, commit, search, and project-file state synchronization.",
           "Align the workspace header across Windows, macOS, and Linux and move Settings to the top of the right sidebar.",
-          "Fix duplicate folder previews during dragging and excess spacing in file tabs. Remove the mixed line endings banner and retain manual conversion."
+          "Fix duplicate folder previews during dragging and excess spacing in file tabs. Remove the mixed line endings banner and retain manual conversion.",
+          "Fix path handling for Python diagnostics when a project is opened through a directory alias."
         ]
       }
     },
