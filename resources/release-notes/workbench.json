@@ -3,6 +3,30 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.82",
+      "releasedAt": "2026-12-15",
+      "title": {
+        "zh": "会话执行与消息显示改进",
+        "en": "Conversation runtime and message rendering"
+      },
+      "added": {
+        "zh": [
+          "任务需要重新判断时，执行程序可以保存进度并交还控制权。"
+        ],
+        "en": [
+          "Scripts can hand control back to the assistant after saving progress."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进消息末尾的停止状态显示和输入框发送快捷键。"
+        ],
+        "en": [
+          "Improved stopped-message markers and composer keyboard shortcuts."
+        ]
+      }
+    },
+    {
       "version": "0.4.81",
       "releasedAt": "2026-12-12",
       "title": {

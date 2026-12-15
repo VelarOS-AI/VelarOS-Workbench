@@ -15,6 +15,7 @@ import {
   VelarCdpModule,
   VelarDevtoolsModule,
 } from '@velaros-ai/capabilities/browser/contracts'
+import { imageOverview } from '@velaros-ai/capabilities/images/local'
 import { sessionsOperations } from '@velaros-ai/capabilities/sessions'
 import { VelarSessionsModule } from '@velaros-ai/capabilities/sessions/contracts'
 import { webOperations } from '@velaros-ai/capabilities/web'
@@ -443,6 +444,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         model: options.model,
         // 上下文维护与模型驱动用同一输入预算；恢复时驱动上限仍会进一步约束请求。
         context: {
+          imageOverview,
           sources: [project.source],
           snapshots: [project.snapshot],
           policy: {
