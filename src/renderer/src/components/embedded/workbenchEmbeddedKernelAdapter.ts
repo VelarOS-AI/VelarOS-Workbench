@@ -34,7 +34,7 @@ export function buildStandaloneWorkbenchEditorChrome(
   const chrome = model.chrome
 
   const editorChromeGit = {
-    gitWorkspaceRoot: gitState.selectedRootPath || (workbench.activeProject?.rootPath ?? ''),
+    gitWorkspaceRoot: gitState.historyRootPath || (workbench.activeProject?.rootPath ?? ''),
     gitSummary: gitState.topBarSummary,
     gitSshKeyPath: chrome.effectiveGitSshKeyPath,
     hasUnsavedOpenTabs: workbench.hasUnsavedOpenTabs,

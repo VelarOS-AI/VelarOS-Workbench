@@ -31,6 +31,10 @@ import {
 } from '@renderer/hooks/useWorkbenchGitRemoteAction'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import {
+  beginWorkbenchGitRemoteOperation,
+  endWorkbenchGitRemoteOperation,
+} from '@renderer/models/git/workbenchGitRemoteOperation'
+import {
   buildCommitPanelGroups,
   type CommitPanelGroupId,
   deriveCommitPanelGitPaths,
@@ -319,6 +323,39 @@ export function WorkbenchCommitPanel({
     if (!items.length || pendingFileAction) return false
     try {
       setPendingFileAction(pendingKey)
+      // 项目下并排多个仓库且停在“所有根”：按根分组各执行一次，路径先去掉根前缀。
+      const roots = summary?.roots ?? []
+      if (roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+        const failures: string[] = []
+        for (const root of roots) {
+          const paths = items
+            .filter((item) => item.path.startsWith(root.scope))
+            .map((item) => item.path.slice(root.scope.length))
+          if (paths.length === 0) continue
+          const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
+          try {
+            Result.unwrap(
+              await workbenchHost.kernel.workspace.performWorkspaceGitFileAction(
+                rootPath,
+                [...new Set(paths)],
+                action
+              )
+            )
+          } catch (rootError) {
+            failures.push(`${root.scope.replace(/\/$/u, '')}: ${AppError.getMessage(rootError)}`)
+          }
+        }
+        await onRefresh()
+        if (failures.length > 0) {
+          showActionError(
+            new Error(failures.join('; ')),
+            tLatest.current('workbench.gitFileActionFailedTitle'),
+            tLatest.current('workbench.gitFileActionFailedFallback')
+          )
+          return false
+        }
+        return true
+      }
       Result.unwrap(
         await workbenchHost.kernel.workspace.performWorkspaceGitFileAction(
           workspaceRoot,
@@ -552,6 +589,42 @@ export function WorkbenchCommitPanel({
     if (warnUnsavedOpenTabs()) return
     if (!(await confirm(tLatest.current('workbench.gitPushConfirm')))) return
     try {
+      // 停在“所有根”且并排多个仓库：每个根各推一次，失败逐个报回来。
+      const roots = summary?.roots ?? []
+      if (roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+        const failures: string[] = []
+        let pushed = 0
+        for (const root of roots) {
+          const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
+          const operation = beginWorkbenchGitRemoteOperation(rootPath, 'upload')
+          if (!operation) continue
+          try {
+            Result.unwrap(
+              await workbenchHost.kernel.workspace.performWorkspaceGitAction(rootPath, 'upload', {
+                privateKeyPath: gitSshKeyPath,
+                operationId: operation.id,
+              })
+            )
+            pushed += 1
+          } catch (rootError) {
+            failures.push(`${root.scope.replace(/\/$/u, '')}: ${AppError.getMessage(rootError)}`)
+          } finally {
+            endWorkbenchGitRemoteOperation(operation.id)
+          }
+        }
+        await onRefresh()
+        if (failures.length > 0)
+          reportWorkbenchGitRemoteActionFailure(new Error(failures.join('; ')), 'upload', {
+            messageLatest,
+            tLatest,
+          })
+        else if (pushed > 0)
+          reportWorkbenchGitRemoteActionSuccess(
+            { action: 'upload', branch: null },
+            { messageLatest, tLatest }
+          )
+        return
+      }
       const result = await remoteAction.run('upload', { privateKeyPath: gitSshKeyPath })
       await onRefresh()
       reportWorkbenchGitRemoteActionSuccess(result.action, { messageLatest, tLatest })
@@ -571,9 +644,26 @@ export function WorkbenchCommitPanel({
     if (busyAction) return
     try {
       setBusyAction('stash')
-      Result.unwrap(
-        await workbenchHost.kernel.workspace.stashWorkspaceGitChanges(workspaceRoot, options)
-      )
+      const roots = summary?.roots ?? []
+      if (roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+        const failures: string[] = []
+        for (const root of roots) {
+          if (root.status.changedFiles === 0) continue
+          const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
+          try {
+            Result.unwrap(
+              await workbenchHost.kernel.workspace.stashWorkspaceGitChanges(rootPath, options)
+            )
+          } catch (rootError) {
+            failures.push(`${root.scope.replace(/\/$/u, '')}: ${AppError.getMessage(rootError)}`)
+          }
+        }
+        if (failures.length > 0) throw new Error(failures.join('; '))
+      } else {
+        Result.unwrap(
+          await workbenchHost.kernel.workspace.stashWorkspaceGitChanges(workspaceRoot, options)
+        )
+      }
       setStashDialogOpen(false)
       setSelectedCommitPaths(new Set())
       await onRefresh()

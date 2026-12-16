@@ -11,6 +11,7 @@ import {
   resolveWorkbenchGitSelectedRootId,
   resolveWorkbenchGitSelectedRootPath,
   narrowWorkbenchGitSummary,
+  resolveWorkbenchGitHistoryRootId,
   WorkbenchGitAllRootsId,
 } from '../src/renderer/src/models/git/workbenchGitRoots'
 
@@ -144,5 +145,12 @@ void describe('Workbench Git VCS roots', () => {
     // 单根项目不受影响。
     const single = summary([root('a', '', 'main', ['a.ts'])])
     assert.equal(narrowWorkbenchGitSummary(single, 'a'), single)
+  })
+
+  void test('history always lands on one concrete root, never mixes repositories', () => {
+    assert.equal(resolveWorkbenchGitHistoryRootId(threeRoots, 'b'), 'b')
+    // 所有根：落到第一个根，不把几个仓库的提交图交织在一起。
+    assert.equal(resolveWorkbenchGitHistoryRootId(threeRoots, WorkbenchGitAllRootsId), 'a')
+    assert.equal(resolveWorkbenchGitHistoryRootId(summary([]), null), null)
   })
 })

@@ -58,6 +58,7 @@ import { WorkbenchFileTypeIcon } from '../components/files/WorkbenchFileTypeIcon
 import { WorkbenchFileReferenceDialog } from '../components/files/WorkbenchFileReferenceDialog'
 import { WorkbenchTreeDeleteDialog } from '../components/files/WorkbenchTreeDeleteDialog'
 import { GitDiffEditorPanel } from '../components/git/GitDiffEditorPanel'
+import { WorkbenchGitRootSelector } from '../components/git/WorkbenchGitRootSelector'
 import { type BottomTool, CommandPanel } from '../components/terminal/CommandPanel'
 import { useWorkbenchAgentProcessAvailability } from '../hooks/useWorkbenchAgentProcessAvailability'
 import { useWorkbenchTerminalFileLinks } from '../hooks/useWorkbenchTerminalFileLinks'
@@ -1031,12 +1032,17 @@ export function StandaloneWorkbenchPagePresentation({
               }
               gitPanel={
                 <Suspense fallback={null}>
+                  <WorkbenchGitRootSelector
+                    options={model.gitState.rootOptions}
+                    selectedId={model.gitState.selectedRootId}
+                    onSelect={model.gitState.selectRoot}
+                  />
                   <LazyWorkbenchGitToolPanel
                     workspaceRoot={
-                      model.gitState.selectedRootPath || workbench.activeProject.rootPath
+                      model.gitState.historyRootPath || workbench.activeProject.rootPath
                     }
                     branchLogRequest={branchLogRequest}
-                    summary={model.gitState.summary}
+                    summary={model.gitState.historySummary}
                     isLoading={model.gitState.isLoading}
                     error={model.gitState.error}
                     isGitMissing={model.gitState.isGitMissing}

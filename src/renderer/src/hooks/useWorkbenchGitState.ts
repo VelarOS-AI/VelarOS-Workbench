@@ -22,6 +22,7 @@ import {
   filterWorkbenchGitEntries,
   resolveWorkbenchGitDisplayBranch,
   narrowWorkbenchGitSummary,
+  resolveWorkbenchGitHistoryRootId,
   resolveWorkbenchGitSelectedRootId,
   resolveWorkbenchGitSelectedRootPath,
 } from '../models/git/workbenchGitRoots'
@@ -216,9 +217,20 @@ export function useWorkbenchGitState({
     () => narrowWorkbenchGitSummary(scopedSummary, selectedRootId),
     [scopedSummary, selectedRootId]
   )
+  // 历史与分支工具窗口：永远落在一个具体的根上。
+  const historyRootId = resolveWorkbenchGitHistoryRootId(scopedSummary, selectedRootId)
+  const historySummary = useMemo(
+    () => narrowWorkbenchGitSummary(scopedSummary, historyRootId),
+    [scopedSummary, historyRootId]
+  )
+  const historyRootPath = resolveWorkbenchGitSelectedRootPath(
+    scopedSummary,
+    historyRootId,
+    workspaceRoot ?? ''
+  )
   const topBarSummary = useMemo(
-    () => buildWorkbenchGitTopBarSummary(displaySummary, scopedLineStatsSnapshot),
-    [scopedLineStatsSnapshot, displaySummary]
+    () => buildWorkbenchGitTopBarSummary(historySummary, scopedLineStatsSnapshot),
+    [scopedLineStatsSnapshot, historySummary]
   )
   const decorations = useMemo(
     () =>
@@ -268,5 +280,7 @@ export function useWorkbenchGitState({
     selectRoot,
     displayBranch,
     selectedRootPath,
+    historySummary,
+    historyRootPath,
   }
 }

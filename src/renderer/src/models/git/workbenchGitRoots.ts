@@ -109,6 +109,19 @@ export function resolveWorkbenchGitSelectedRootPath(
   return `${trimmed}${separator}${scope.split('/').join(separator)}`
 }
 
+/**
+ * 历史、分支这类只对单个仓库有意义的视图用哪个根：选了某个根就是它；“所有根”时落到第一个根
+ * （JetBrains 的 Log 同样一次只画一个根的提交图，不把几个仓库的历史交织在一起）。
+ */
+export function resolveWorkbenchGitHistoryRootId(
+  summary: Nullable<SystemWorkspaceGitSummary>,
+  selectedId: Nullable<string>
+): Nullable<string> {
+  const roots = summary?.roots ?? []
+  if (roots.length === 0) return null
+  return roots.find((root) => root.id === selectedId)?.id ?? roots[0]!.id
+}
+
 /** 项目下是不是有多个 VCS 根。 */
 export function hasWorkbenchGitMultipleRoots(
   summary: Nullable<SystemWorkspaceGitSummary>
