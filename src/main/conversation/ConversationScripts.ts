@@ -1,3 +1,4 @@
+import { scriptCardStatus } from '@velaros-ai/velaros'
 import type {
   ActExecutionFailure,
   ActExecutionSummary,
@@ -367,9 +368,6 @@ function settledStatus(
   summary: Pick<ActExecutionSummary, 'status' | 'failure'>,
   calls: readonly ActInvocationSummary[]
 ): Exclude<ActExecutionSummary['status'], 'unknown'> {
-  if (summary.status !== 'unknown') return summary.status
-  if (summary.failure || calls.some((call) => call.status === 'failed')) return 'failed'
-  if (calls.some((call) => call.status === 'cancelled' || call.status === 'pending'))
-    return 'cancelled'
-  return 'succeeded'
+  // 卡片终态规则由平台统一实现，两个宿主显示一致。
+  return scriptCardStatus(summary, calls)
 }

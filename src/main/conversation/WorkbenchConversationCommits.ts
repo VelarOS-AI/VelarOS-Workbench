@@ -2,7 +2,7 @@ import { isAbsolute, normalize, relative, sep } from 'node:path'
 
 import { createTwoFilesPatch, formatPatch, parsePatch } from 'diff'
 
-import { readProjectCommitReceipt, readTraceInvocations } from '@velaros-ai/velaros'
+import { mergeCommitFile, readProjectCommitReceipt, readTraceInvocations } from '@velaros-ai/velaros'
 import type { ActTracePage, ActTraceQuery, TraceInvocationCursor } from '@velaros-ai/velaros'
 import { isFiniteNumber, isPlainObject, Log } from '@velaros-ai/velaros/core'
 
@@ -108,6 +108,7 @@ export class WorkbenchConversationCommits {
         const path = prefix + local
         if (!safePath(local) || !safePath(path)) continue
         let file = files.get(path)
+        const firstChange = !file
         if (!file) {
           if (files.size >= Limits.files) {
             omitted.add(path)
@@ -129,16 +130,18 @@ export class WorkbenchConversationCommits {
             statsOmitted: false,
           }
           files.set(path, file)
-        } else file.status = 'modified'
-        const stats = commit?.fileStats[local]
+        }
         const filePatches = patches.get(local) ?? []
-        file.additions +=
-          stats?.additions ?? filePatches.reduce((sum, patch) => sum + patch.additions, 0)
-        file.deletions +=
-          stats?.deletions ?? filePatches.reduce((sum, patch) => sum + patch.deletions, 0)
-        file.statsOmitted ||= !stats && filePatches.length === 0
-        file.patchOmitted ||=
-          !diff || (!filePatches.length && (stats?.additions ?? 0) + (stats?.deletions ?? 0) > 0)
+        // 状态与行数规则由平台统一实现，与桌面端同口径。
+        mergeCommitFile(file, {
+          firstChange,
+          added: Boolean(commit && local in commit.newRevisions && !(local in commit.oldRevisions)),
+          deleted: commit?.newRevisions[local] === 'deleted',
+          patchOmitted: !diff,
+          stats: commit?.fileStats[local],
+          patches: filePatches,
+          hasPatchText: filePatches.length > 0,
+        })
         let fileChars = file.patches.reduce((sum, patch) => sum + patch.length, 0)
         if (file.additions + file.deletions > Limits.patchLinesPerFile) {
           patchChars -= fileChars
