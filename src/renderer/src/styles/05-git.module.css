@@ -1684,3 +1684,47 @@
   margin-left: -16px;
   pointer-events: none;
 }
+
+/* 多个仓库时逐个填提交说明：紧凑一行一条，不抢提交说明的注意力。 */
+.gitRootMessages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--workbench-border);
+}
+
+.gitRootMessagesHint {
+  margin: 0;
+  color: var(--workbench-text-secondary);
+  font-size: 11px;
+}
+
+.gitRootMessagesRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gitRootMessagesName {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--workbench-text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitRootMessagesInput {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--workbench-border);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+}

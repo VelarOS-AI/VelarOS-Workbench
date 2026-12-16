@@ -63,6 +63,11 @@ interface WorkbenchGitBranchControlProps {
   /** 拉取出了冲突：打开提交面板，冲突文件列在「合并冲突」里。 */
   onOpenCommitTool: () => void
   onInspectBranch: (workspaceRoot: string, branch: string, compare: boolean) => void
+  /**
+   * 项目下并排多个仓库且停在“所有根”时各根的目录。非空表示获取、拉取、同步要对每个根各做一次
+   * （JetBrains 的 Update Project 同样一次更新所有根）。
+   */
+  rootPaths?: readonly { scope: string; path: string }[]
 }
 
 /** 冲突提示挂得久一点：要照着它去解决。 */
@@ -83,6 +88,7 @@ export function WorkbenchGitBranchControl({
   onBranchRenamed,
   onOpenCommitTool,
   onInspectBranch,
+  rootPaths,
 }: WorkbenchGitBranchControlProps): Nullable<ReactElement> {
   const confirm = useWorkbenchConfirmation()
   const { messageLatest, t, tLatest } = useStableWorkbenchMessageTranslate()
@@ -350,6 +356,37 @@ export function WorkbenchGitBranchControl({
     branch?: string
   ): Promise<void> {
     if (locked || !(await confirmRemoteAction(action, branch))) return
+    // 多个仓库：获取、拉取、同步按根各做一次，失败逐个报回来；推送仍只对当前显示的那个根。
+    if (rootPaths?.length && action !== 'upload') {
+      const failures: string[] = []
+      let conflicts = 0
+      let last: Nullable<WorkspaceGitRemoteActionResult> = null
+      for (const root of rootPaths) {
+        try {
+          const result = await remoteAction.runAt(root.path, action, {
+            privateKeyPath: gitSshKeyPath,
+          })
+          conflicts += result.action.conflicts.length
+          last = result.action
+        } catch (rootError) {
+          failures.push(`${root.scope}: ${AppError.getMessage(rootError)}`)
+        }
+      }
+      await onWorkingTreeChanged()
+      if (conflicts > 0 && last) {
+        showConflicts(last)
+        return
+      }
+      if (failures.length > 0) {
+        reportWorkbenchGitRemoteActionFailure(new Error(failures.join('; ')), action, {
+          messageLatest,
+          tLatest,
+        })
+        return
+      }
+      reportWorkbenchGitRemoteActionSuccess({ action, branch: null }, { messageLatest, tLatest })
+      return
+    }
     try {
       const result = await remoteAction.run(action, { branch, privateKeyPath: gitSshKeyPath })
       if (action === 'pull' || action === 'sync') await onWorkingTreeChanged()

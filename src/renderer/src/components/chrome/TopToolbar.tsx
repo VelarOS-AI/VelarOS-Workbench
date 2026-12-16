@@ -48,6 +48,8 @@ export interface TopToolbarProps {
   onGitRefresh: () => Promise<void>
   onGitWorkingTreeChanged: () => Promise<void>
   gitSshKeyPath?: string
+  /** 多个仓库时各根的目录：获取、拉取、同步会对每个根各做一次。 */
+  gitRootPaths?: readonly { scope: string; path: string }[]
   hasUnsavedOpenTabs: boolean
   onCheckoutBranch: WorkbenchGitCheckoutBranch
   onBranchRenamed: (from: string, to: string) => void
@@ -68,6 +70,7 @@ export function WorkbenchTopLeading({
   onCheckoutBranch,
   onBranchRenamed,
   onOpenGitCommitTool,
+  gitRootPaths,
   onInspectGitBranch,
 }: Pick<
   TopToolbarProps,
@@ -80,6 +83,7 @@ export function WorkbenchTopLeading({
   | 'onCheckoutBranch'
   | 'onBranchRenamed'
   | 'onOpenGitCommitTool'
+  | 'gitRootPaths'
 > & {
   onInspectGitBranch: (workspaceRoot: string, branch: string, compare: boolean) => void
 }): Nullable<ReactElement> {
@@ -99,6 +103,7 @@ export function WorkbenchTopLeading({
       onCheckoutBranch={onCheckoutBranch}
       onBranchRenamed={onBranchRenamed}
       onOpenCommitTool={onOpenGitCommitTool}
+      rootPaths={gitRootPaths}
       onInspectBranch={onInspectGitBranch}
     />
   )

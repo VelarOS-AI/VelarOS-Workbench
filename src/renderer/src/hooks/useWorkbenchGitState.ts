@@ -19,6 +19,7 @@ import { useWorkspaceGitLineStats } from '../support/useWorkspaceGitLineStats'
 import { useWorkspaceGitSummaries } from '../support/useWorkspaceGitSummaries'
 import {
   buildWorkbenchGitRootOptions,
+  WorkbenchGitAllRootsId,
   filterWorkbenchGitEntries,
   resolveWorkbenchGitDisplayBranch,
   narrowWorkbenchGitSummary,
@@ -228,6 +229,19 @@ export function useWorkbenchGitState({
     historyRootId,
     workspaceRoot ?? ''
   )
+  // 停在“所有根”时，获取/拉取/同步要对每个根各做一次：这里给出各根的目录。
+  const allRootsActive =
+    (scopedSummary?.roots.length ?? 0) > 1 && selectedRootId === WorkbenchGitAllRootsId
+  const rootPaths = useMemo(
+    () =>
+      allRootsActive
+        ? (scopedSummary?.roots ?? []).map((root) => ({
+            scope: root.scope.replace(/\/$/u, ''),
+            path: resolveWorkbenchGitSelectedRootPath(scopedSummary, root.id, workspaceRoot ?? ''),
+          }))
+        : [],
+    [allRootsActive, scopedSummary, workspaceRoot]
+  )
   const topBarSummary = useMemo(
     () => buildWorkbenchGitTopBarSummary(historySummary, scopedLineStatsSnapshot),
     [scopedLineStatsSnapshot, historySummary]
@@ -282,5 +296,6 @@ export function useWorkbenchGitState({
     selectedRootPath,
     historySummary,
     historyRootPath,
+    rootPaths,
   }
 }

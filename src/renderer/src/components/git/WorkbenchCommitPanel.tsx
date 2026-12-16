@@ -125,6 +125,8 @@ export function WorkbenchCommitPanel({
   const { t, locale, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const { modelSelection: chatModel } = useWorkbenchChatProjectRuntime(workspaceRoot)
   const [commitMessage, setCommitMessage] = useState('')
+  /** 多仓库时各根自己的提交说明；没填的根用上面那条。 */
+  const [rootMessages, setRootMessages] = useState<Record<string, string>>({})
   const [busyAction, setBusyAction] = useState<Nullable<'commit' | 'generate' | 'stash'>>(null)
   const [stashDialogOpen, setStashDialogOpen] = useState(false)
   // 这个项目正在跑的远端操作（这里的推送，或顶栏发起的拉取、同步）：跑着的时候推送按钮换成取消。
@@ -500,6 +502,8 @@ export function WorkbenchCommitPanel({
         for (const root of roots) {
           const rootItems = items.filter((item) => item.path.startsWith(root.scope))
           if (rootItems.length === 0) continue
+          // 每个根可以有自己的提交说明，没填的沿用共用那条。
+          const rootMessage = rootMessages[root.id]?.trim() || message
           const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
           const paths = rootItems.map((item) => item.path.slice(root.scope.length))
           try {
@@ -507,7 +511,7 @@ export function WorkbenchCommitPanel({
               await workbenchHost.kernel.workspace.commitWorkspaceGitChanges(
                 rootPath,
                 locale,
-                message,
+                rootMessage,
                 paths
               )
             )
@@ -520,6 +524,7 @@ export function WorkbenchCommitPanel({
           }
         }
         setCommitMessage('')
+        setRootMessages({})
         setSelectedCommitPaths(new Set())
         await onRefresh()
         if (committed.length > 0) {
@@ -976,6 +981,30 @@ export function WorkbenchCommitPanel({
                 </ScrollArea>
               )}
             </div>
+            {(summary?.roots.length ?? 0) > 1 && selectedRootId === WorkbenchGitAllRootsId && (
+              <div className={styles.gitRootMessages}>
+                <p className={styles.gitRootMessagesHint}>{t('workbench.git.perRootMessages')}</p>
+                {(summary?.roots ?? []).map((root) => (
+                  <label key={root.id} className={styles.gitRootMessagesRow}>
+                    <span className={styles.gitRootMessagesName}>
+                      {root.scope.replace(/\/$/u, '') || t('workbench.git.multipleRoots')}
+                    </span>
+                    <input
+                      className={styles.gitRootMessagesInput}
+                      value={rootMessages[root.id] ?? ''}
+                      placeholder={commitMessage}
+                      disabled={!!busyAction}
+                      onChange={(event) =>
+                        setRootMessages((current) => ({
+                          ...current,
+                          [root.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
             <form className={styles.commitForm} onSubmit={(event) => event.preventDefault()}>
               <Textarea
                 className={styles.gitCommitInput}
