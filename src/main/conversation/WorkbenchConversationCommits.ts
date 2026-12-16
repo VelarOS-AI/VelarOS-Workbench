@@ -1,4 +1,4 @@
-import { isAbsolute, normalize } from 'node:path'
+import { isAbsolute, normalize, relative, sep } from 'node:path'
 
 import { createTwoFilesPatch, formatPatch, parsePatch } from 'diff'
 
@@ -57,7 +57,7 @@ export class WorkbenchConversationCommits {
     private readonly workspace: string,
     private readonly read: TraceReader,
     private readonly readCommitDiff:
-      | ((sessionId: string, transactionId: string) => string | undefined)
+      | ((sessionId: string, transactionId: string, root: string) => Promise<string | undefined>)
       | undefined,
     private readonly checkpoints: ReadonlyMap<string, number>
   ) {}
@@ -70,14 +70,14 @@ export class WorkbenchConversationCommits {
     const seen = new Set<string>()
     const operations = invocations.flatMap(({ sessionId, invocation }) => {
       const commit = readCommit(sessionId, invocation)
-      if (
-        !commit ||
-        rootKey(commit.root) !== rootKey(this.workspace) ||
-        seen.has(commit.transactionKey)
-      )
-        return []
+      if (!commit || !isAbsolute(commit.root) || seen.has(commit.transactionKey)) return []
+      // 仅把工作区自身和内部已获准项目的提交映射成工作区相对路径。
+      const suffix = relative(this.workspace, commit.root)
+      if (isAbsolute(suffix) || suffix === '..' || suffix.startsWith('..' + sep)) return []
+      const prefix = suffix ? suffix.split(sep).join('/') + '/' : ''
+      if (prefix && !safePath(prefix)) return []
       seen.add(commit.transactionKey)
-      return [{ sessionId, commit, at: commit.settledAt ?? 0 }]
+      return [{ sessionId, commit, prefix, at: commit.settledAt ?? 0 }]
     })
     const sources = [
       ...operations,
@@ -105,12 +105,18 @@ export class WorkbenchConversationCommits {
               { timeout: 150 }
             )
           : source.commit.patchOmitted
-            ? this.readCommitDiff?.(source.sessionId, source.commit.transactionId)
+            ? await this.readCommitDiff?.(
+                source.sessionId,
+                source.commit.transactionId,
+                source.commit.root
+              )
             : source.commit.diff
-      const patches = splitPatches(diff ?? '')
+      const prefix = 'save' in source ? '' : source.prefix
+      const patches = splitPatches(diff ?? '', prefix)
       const paths = 'save' in source ? [source.save.path] : source.commit.paths
-      for (const path of paths) {
-        if (!safePath(path)) continue
+      for (const local of paths) {
+        const path = prefix + local
+        if (!safePath(local) || !safePath(path)) continue
         let file = files.get(path)
         if (!file) {
           if (files.size >= Limits.files) {
@@ -120,9 +126,9 @@ export class WorkbenchConversationCommits {
           file = {
             path,
             status:
-              commit?.newRevisions[path] === 'deleted'
+              commit?.newRevisions[local] === 'deleted'
                 ? 'deleted'
-                : commit && path in commit.newRevisions && !(path in commit.oldRevisions)
+                : commit && local in commit.newRevisions && !(local in commit.oldRevisions)
                   ? 'added'
                   : 'modified',
             additions: 0,
@@ -134,8 +140,8 @@ export class WorkbenchConversationCommits {
           }
           files.set(path, file)
         } else file.status = 'modified'
-        const stats = commit?.fileStats[path]
-        const filePatches = patches.get(path) ?? []
+        const stats = commit?.fileStats[local]
+        const filePatches = patches.get(local) ?? []
         file.additions +=
           stats?.additions ?? filePatches.reduce((sum, patch) => sum + patch.additions, 0)
         file.deletions +=
@@ -183,8 +189,9 @@ async function readInvocations(
   const childSessions = new Set<string>()
   const executionIds = new Set<string>()
   for (const sessionId of sessions) {
-    let after = checkpoints.get(sessionId)
-    let activityAfter = after
+    const checkpoint = checkpoints.get(sessionId)
+    let after = checkpoint
+    let activityAfter = checkpoint
     let turnsDone = false
     let activityDone = false
     do {
@@ -370,7 +377,8 @@ function safePath(path: string): boolean {
   )
 }
 function splitPatches(
-  diff: string
+  diff: string,
+  prefix: string
 ): Map<string, Array<{ text: string; additions: number; deletions: number }>> {
   const result = new Map<string, Array<{ text: string; additions: number; deletions: number }>>()
   if (!diff) return result
@@ -378,6 +386,10 @@ function splitPatches(
     for (const patch of parsePatch(diff)) {
       const path = patch.newFileName?.replace(/^b\//u, '')
       if (!path || !safePath(path)) continue
+      if (prefix) {
+        if (patch.oldFileName === 'a/' + path) patch.oldFileName = 'a/' + prefix + path
+        patch.newFileName = 'b/' + prefix + path
+      }
       const lines = patch.hunks.flatMap((hunk) => hunk.lines)
       const parts = result.get(path) ?? []
       parts.push({

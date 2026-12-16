@@ -220,7 +220,7 @@ function applyScript(
     title:
       payload.kind === 'blobs'
         ? (payload.blobName ?? '')
-        : (readLeadingComment(payload.source) ?? ''),
+        : [readLeadingComment(payload.source), payload.repairNote].filter(Boolean).join(' · '),
     status: payload.status,
     startedAt: payload.startedAt,
     source: payload.source,
@@ -675,6 +675,10 @@ function isScriptProjection(value: unknown): value is ConversationScriptProjecti
     !(value.blobName === undefined || isString(value.blobName)) ||
     !(value.language === undefined || value.language === 'node' || value.language === 'shell') ||
     !(value.processOutput === undefined || isString(value.processOutput)) ||
+    !(
+      value.repairNote === undefined ||
+      (isString(value.repairNote) && value.repairNote.length <= 160)
+    ) ||
     !(value.processOutputTruncated === undefined || isBoolean(value.processOutputTruncated)) ||
     !(value.error === null || isString(value.error)) ||
     !isArray(value.calls)

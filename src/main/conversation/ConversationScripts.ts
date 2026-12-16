@@ -4,7 +4,14 @@ import type {
   ActInvocationSummary,
   ActTurnTrace,
 } from '@velaros-ai/velaros/contracts'
-import { isNull, isString, optionalWhenLazy, toNullable } from '@velaros-ai/velaros/core'
+import {
+  isNull,
+  isString,
+  isFiniteNumber,
+  isPlainObject,
+  optionalWhenLazy,
+  toNullable,
+} from '@velaros-ai/velaros/core'
 
 import {
   type ConversationScriptKind,
@@ -50,6 +57,10 @@ export class ConversationScriptBoard {
   /** 每段执行对应的卡片：子 Agent 线程挂在派发它的那张卡后面。 */
   private readonly executionCards = new Map<string, string>()
 
+  /** 只撤回同一运行中明确被 sourceRef + edits 替代的未执行草稿；不按标题或相邻位置猜。 */
+  private readonly drafts = new Map<string, string>()
+  private readonly replaced = new Set<string>()
+
   public constructor(private readonly emit: (projection: ConversationScriptProjection) => void) {}
 
   /** start 建卡（编写中）；delta 只累积不发；end 转为待调度并带上完整源码。 */
@@ -74,7 +85,8 @@ export class ConversationScriptBoard {
         this.programPositions.set(turnId, position + 1)
       }
       if (event.kind === 'observe') this.observations.set(turnId, id)
-      if (!this.cards.has(id) || this.cards.get(id)!.projection.status === 'discarded')
+      if (this.cards.get(id)?.projection.status === 'discarded') return
+      if (!this.cards.has(id))
         this.open(
           id,
           event.kind === 'shell' ? 'execute' : event.kind,
@@ -89,9 +101,10 @@ export class ConversationScriptBoard {
       return
     }
     const card = this.cards.get(id)
-    if (!card) return
+    if (!card || card.projection.repairNote || card.projection.status === 'discarded') return
     if (event.phase === 'delta') {
-      card.body += event.text
+      const left = ConversationScriptSourceMaxChars + 1 - card.body.length
+      if (left > 0) card.body += event.text.slice(0, left)
       return
     }
     this.update(id, {
@@ -119,6 +132,37 @@ export class ConversationScriptBoard {
       executions[execution.position] = id
       this.turns.set(trace.turnId, executions)
       this.executionCards.set(execution.executionId, id)
+      const info =
+        'preflight' in execution && isPlainObject(execution.preflight)
+          ? execution.preflight
+          : undefined
+      const applied = info?.applied
+      let repairNote: string | undefined
+      if (
+        isPlainObject(applied) &&
+        isFiniteNumber(applied.line) &&
+        isFiniteNumber(applied.column) &&
+        isString(applied.inserted) &&
+        isString(applied.removed)
+      ) {
+        const change = applied.inserted ? `补入 ${applied.inserted}` : `移除 ${applied.removed}`
+        repairNote = `预检自动修正 ${applied.line}:${applied.column} ${change}`.slice(0, 160)
+      }
+      if (isString(info?.retryOf) && execution.failure?.code !== 'CANCELLED') {
+        const key = `${trace.runId}:${info.retryOf}`
+        this.replaced.add(key)
+        const draft = this.drafts.get(key)
+        if (draft) this.update(draft, { status: 'discarded' })
+        repairNote = '预检后局部修改'
+      }
+      if (isString(info?.draftRef) && execution.failure?.code === 'SCRIPT_CHECK') {
+        const key = `${trace.runId}:${info.draftRef}`
+        this.drafts.set(key, id)
+        if (this.replaced.has(key)) {
+          this.update(id, { status: 'discarded' })
+          continue
+        }
+      }
       const calls = trace.invocations
         .filter((invocation) => invocation.executionId === execution.executionId)
         .map((invocation) => previewInvocation(invocation.summary))
@@ -134,7 +178,9 @@ export class ConversationScriptBoard {
         processOutputTruncated:
           execution.processOutputTruncated ||
           (execution.processOutput?.length ?? 0) > ConversationScriptPreviewLimits.outputChars,
-        ...clipSource(card.body || execution.source),
+        repairNote,
+        ...clipSource(repairNote ? execution.source : card.body || execution.source),
+        ...(repairNote && execution.sourceTruncated ? { sourceTruncated: true } : {}),
       })
     }
     this.observe(trace)

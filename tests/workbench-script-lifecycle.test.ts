@@ -9,6 +9,61 @@ import {
 } from '../src/renderer/src/runtime/conversation/workbenchConversationNotices'
 import type { ConversationScriptProjection } from '../src/shared/workbenchConversation'
 
+test('repair trace replaces only rejected drafts and never restores unchecked source on replay', () => {
+  const events: ConversationScriptProjection[] = []
+  const board = new ConversationScriptBoard((event) => events.push(event))
+  const program = { type: 'program' as const, runId: 'r', kind: 'execute' as const, index: 0 }
+  for (const phase of ['start', 'delta', 'end'] as const)
+    board.program('a', { ...program, phase, text: phase === 'delta' ? 'console.log(1))' : '' })
+  const trace = (id: string, source: string, preflight: object, failed = false) =>
+    board.trace({
+      runId: 'r',
+      turnId: id,
+      executions: [
+        {
+          position: 0,
+          executionId: id,
+          source,
+          sourceTruncated: false,
+          status: failed ? 'failed' : 'succeeded',
+          failure: failed ? { code: 'SCRIPT_CHECK', line: 1, message: 'syntax' } : null,
+          durationMs: 5,
+          preflight,
+        },
+      ],
+      invocations: [],
+      observation: {},
+    } as unknown as ActTurnTrace)
+  trace('a', 'console.log(1)', {
+    syntaxError: true,
+    applied: { line: 1, column: 15, inserted: '', removed: ')' },
+  })
+  trace('b', 'fn())', { syntaxError: true, draftRef: 'd' }, true)
+  trace('c', 'fn()', { syntaxError: false, retryOf: 'd' })
+  trace('b', 'fn())', { syntaxError: true, draftRef: 'd' }, true)
+  let state = applyWorkbenchConversationNotice(
+    { messages: [], workerThreads: [] },
+    'conversation-script',
+    events[0]
+  )
+  for (const event of events.slice(1))
+    state = applyWorkbenchConversationNotice(state, 'conversation-script', event)
+  const scripts = state.messages
+    .flatMap((item) => item.blocks)
+    .filter((item) => item.type === 'script-execution')
+  expect(scripts).toHaveLength(2)
+  expect(scripts[0]).toMatchObject({
+    source: 'console.log(1)',
+    status: 'succeeded',
+    title: expect.stringContaining('1:15'),
+  })
+  expect(scripts[1]).toMatchObject({
+    source: 'fn()',
+    status: 'succeeded',
+    title: expect.stringContaining('局部'),
+  })
+})
+
 test('queued scripts survive IPC, complete across turns and retain output', () => {
   const events: ConversationScriptProjection[] = []
   const board = new ConversationScriptBoard((event) => events.push(event))

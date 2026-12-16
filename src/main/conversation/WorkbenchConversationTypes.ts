@@ -115,7 +115,11 @@ export interface ConversationWorkspaceHandle {
   lastContextCompaction?(): Promise<number | undefined>
   trace?(input?: Parameters<VelarosRuntime['trace']>[1]): ReturnType<VelarosRuntime['trace']>
   /** 已确认项目事务的完整补丁，用于归档。 */
-  readCommitDiff?(sessionId: string, transactionId: string): string | undefined
+  readCommitDiff?(
+    sessionId: string,
+    transactionId: string,
+    root: string
+  ): Promise<string | undefined>
   close(): Promise<void>
 }
 

@@ -226,6 +226,7 @@ export interface ConversationScriptProjection {
   language?: 'node' | 'shell'
   processOutput?: string
   processOutputTruncated?: boolean
+  repairNote?: string
   /** 这次执行落定的能力调用，按发出顺序；观察卡是最近一次观察运行的调用。 */
   calls: ActInvocationSummary[]
   error: Nullable<string>

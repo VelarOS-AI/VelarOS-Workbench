@@ -165,8 +165,18 @@ export async function createWorkbenchConversationProject(
     },
   }
   return {
-    readCommitDiff: (sessionId: string, transactionId: string): string | undefined => {
-      const transaction = current.kernel.getTransaction(transactionId)
+    readCommitDiff: async (
+      sessionId: string,
+      transactionId: string,
+      transactionRoot: string
+    ): Promise<string | undefined> => {
+      // 只读本轮已打开的项目；不同项目可具有相同事务号，不能跨根回退。
+      // otherProjects 存的是打开过程的 Promise，必须等它落地才能取 kernel；失败的项目按未打开处理。
+      const owner =
+        relative(root, transactionRoot) === ''
+          ? current
+          : await (otherProjects.get(transactionRoot)?.catch(() => undefined) ?? undefined)
+      const transaction = owner?.kernel.getTransaction(transactionId)
       return transaction?.metadata?.commitSession === sessionId ? transaction.diff : undefined
     },
     resource: {
