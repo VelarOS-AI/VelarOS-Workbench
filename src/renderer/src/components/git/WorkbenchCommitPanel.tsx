@@ -31,10 +31,6 @@ import {
 } from '@renderer/hooks/useWorkbenchGitRemoteAction'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import {
-  beginWorkbenchGitRemoteOperation,
-  endWorkbenchGitRemoteOperation,
-} from '@renderer/models/git/workbenchGitRemoteOperation'
-import {
   buildCommitPanelGroups,
   type CommitPanelGroupId,
   deriveCommitPanelGitPaths,
@@ -596,20 +592,11 @@ export function WorkbenchCommitPanel({
         let pushed = 0
         for (const root of roots) {
           const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
-          const operation = beginWorkbenchGitRemoteOperation(rootPath, 'upload')
-          if (!operation) continue
           try {
-            Result.unwrap(
-              await workbenchHost.kernel.workspace.performWorkspaceGitAction(rootPath, 'upload', {
-                privateKeyPath: gitSshKeyPath,
-                operationId: operation.id,
-              })
-            )
+            await remoteAction.runAt(rootPath, 'upload', { privateKeyPath: gitSshKeyPath })
             pushed += 1
           } catch (rootError) {
             failures.push(`${root.scope.replace(/\/$/u, '')}: ${AppError.getMessage(rootError)}`)
-          } finally {
-            endWorkbenchGitRemoteOperation(operation.id)
           }
         }
         await onRefresh()

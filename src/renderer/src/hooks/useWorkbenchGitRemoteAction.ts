@@ -39,6 +39,15 @@ export interface WorkbenchGitRemoteActionController {
     action: WorkspaceGitRemoteAction,
     options?: WorkbenchGitRemoteActionOptions
   ) => Promise<SystemWorkspaceGitActionResult>
+  /**
+   * 在指定的仓库目录上跑远端操作：项目下并排多个仓库（多个 VCS 根）时按根各跑一次。
+   * 登记、取消、并发保护与 run 是同一套。
+   */
+  runAt: (
+    repositoryRoot: string,
+    action: WorkspaceGitRemoteAction,
+    options?: WorkbenchGitRemoteActionOptions
+  ) => Promise<SystemWorkspaceGitActionResult>
   /** 取消正在跑的那个；没有在跑的、已经在取消的不做事。 */
   cancel: () => void
 }
@@ -136,6 +145,27 @@ export function reportWorkbenchGitRemoteActionFailure(
  * 远端操作（获取、拉取、同步、推送）的统一入口：每个项目同一时刻只跑一个，跑着的时候哪个按钮都看得到、
  * 都能取消。取消是请主进程结束那条 git 命令，发起的那次 `run` 随后以 `CANCELLED` 收场。
  */
+/** 登记、执行、收场：所有远端操作都从这里过，别处看得到它在跑、也能取消它。 */
+async function runWorkbenchGitRemoteAction(
+  workspaceRoot: string,
+  action: WorkspaceGitRemoteAction,
+  options: WorkbenchGitRemoteActionOptions
+): Promise<SystemWorkspaceGitActionResult> {
+  const operation = beginWorkbenchGitRemoteOperation(workspaceRoot, action, options.branch)
+  // 说明由 reportWorkbenchGitRemoteActionFailure 按界面语言给。
+  if (!operation) throw new AppError('CONFLICT', 'A Git remote action is already running.')
+  try {
+    return Result.unwrap(
+      await workbenchHost.kernel.workspace.performWorkspaceGitAction(workspaceRoot, action, {
+        ...options,
+        operationId: operation.id,
+      })
+    )
+  } finally {
+    endWorkbenchGitRemoteOperation(operation.id)
+  }
+}
+
 export function useWorkbenchGitRemoteAction(
   workspaceRoot: string
 ): WorkbenchGitRemoteActionController {
@@ -144,25 +174,21 @@ export function useWorkbenchGitRemoteAction(
   )
 
   const run = useCallback(
-    async (
+    (
       action: WorkspaceGitRemoteAction,
       options: WorkbenchGitRemoteActionOptions = {}
-    ): Promise<SystemWorkspaceGitActionResult> => {
-      const operation = beginWorkbenchGitRemoteOperation(workspaceRoot, action, options.branch)
-      // 说明由 reportWorkbenchGitRemoteActionFailure 按界面语言给。
-      if (!operation) throw new AppError('CONFLICT', 'A Git remote action is already running.')
-      try {
-        return Result.unwrap(
-          await workbenchHost.kernel.workspace.performWorkspaceGitAction(workspaceRoot, action, {
-            ...options,
-            operationId: operation.id,
-          })
-        )
-      } finally {
-        endWorkbenchGitRemoteOperation(operation.id)
-      }
-    },
+    ): Promise<SystemWorkspaceGitActionResult> =>
+      runWorkbenchGitRemoteAction(workspaceRoot, action, options),
     [workspaceRoot]
+  )
+  const runAt = useCallback(
+    (
+      repositoryRoot: string,
+      action: WorkspaceGitRemoteAction,
+      options: WorkbenchGitRemoteActionOptions = {}
+    ): Promise<SystemWorkspaceGitActionResult> =>
+      runWorkbenchGitRemoteAction(repositoryRoot, action, options),
+    []
   )
 
   const cancel = useCallback((): void => {
@@ -173,5 +199,5 @@ export function useWorkbenchGitRemoteAction(
     void workbenchHost.kernel.workspace.cancelWorkspaceGitAction(operation.id)
   }, [workspaceRoot])
 
-  return { running, run, cancel }
+  return { running, run, runAt, cancel }
 }
