@@ -9,6 +9,8 @@ import {
   hasWorkbenchGitMultipleRoots,
   resolveWorkbenchGitDisplayBranch,
   resolveWorkbenchGitSelectedRootId,
+  resolveWorkbenchGitSelectedRootPath,
+  narrowWorkbenchGitSummary,
   WorkbenchGitAllRootsId,
 } from '../src/renderer/src/models/git/workbenchGitRoots'
 
@@ -115,5 +117,32 @@ void describe('Workbench Git VCS roots', () => {
     assert.equal(resolveWorkbenchGitDisplayBranch(threeRoots, 'b'), 'feature')
     // 所有根：不给某一个根的分支，由界面显示“多个根”。
     assert.equal(resolveWorkbenchGitDisplayBranch(threeRoots, WorkbenchGitAllRootsId), null)
+  })
+
+  void test('the selected root path is the sub-repository directory, not the container', () => {
+    assert.equal(
+      resolveWorkbenchGitSelectedRootPath(threeRoots, 'a', '/repo'),
+      '/repo/VelarOS-Platform'
+    )
+    assert.equal(resolveWorkbenchGitSelectedRootPath(threeRoots, 'c', '/repo'), '/repo')
+    // 所有根或单根项目：用项目根本身（单根项目那边项目根就是仓库根）。
+    assert.equal(
+      resolveWorkbenchGitSelectedRootPath(threeRoots, WorkbenchGitAllRootsId, '/repo'),
+      '/repo'
+    )
+    const single = summary([root('a', '', 'main', ['a.ts'])])
+    assert.equal(resolveWorkbenchGitSelectedRootPath(single, 'a', '/repo'), '/repo')
+  })
+
+  void test('narrowing a summary picks the selected root, or keeps the aggregate for all roots', () => {
+    const narrowed = narrowWorkbenchGitSummary(threeRoots, 'b')
+    assert.equal(narrowed?.status?.branch, 'feature')
+    assert.equal(narrowed?.branches[0]?.name, 'feature')
+    // 所有根：原样返回聚合快照，不冒充某一个根。
+    const aggregate = narrowWorkbenchGitSummary(threeRoots, WorkbenchGitAllRootsId)
+    assert.equal(aggregate, threeRoots)
+    // 单根项目不受影响。
+    const single = summary([root('a', '', 'main', ['a.ts'])])
+    assert.equal(narrowWorkbenchGitSummary(single, 'a'), single)
   })
 })

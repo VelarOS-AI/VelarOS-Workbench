@@ -89,6 +89,26 @@ export function resolveWorkbenchGitDisplayBranch(
   return root?.status.branch ?? null
 }
 
+/**
+ * 选中的根对应的目录路径：容器目录下是子仓库的目录，单根项目就是项目根。
+ * 日志、贮藏、提交这些按仓库调用的操作要用它，容器根本身不是仓库。
+ */
+export function resolveWorkbenchGitSelectedRootPath(
+  summary: Nullable<SystemWorkspaceGitSummary>,
+  selectedId: Nullable<string>,
+  projectRoot: string
+): string {
+  const roots = summary?.roots ?? []
+  if (roots.length <= 1) return projectRoot
+  const root = roots.find((candidate) => candidate.id === selectedId)
+  if (!root) return projectRoot
+  const scope = root.scope.replace(/\/+$/u, '')
+  if (!scope) return projectRoot
+  const separator = projectRoot.includes('\\') && !projectRoot.includes('/') ? '\\' : '/'
+  const trimmed = projectRoot.replace(/[\\/]+$/u, '')
+  return `${trimmed}${separator}${scope.split('/').join(separator)}`
+}
+
 /** 项目下是不是有多个 VCS 根。 */
 export function hasWorkbenchGitMultipleRoots(
   summary: Nullable<SystemWorkspaceGitSummary>

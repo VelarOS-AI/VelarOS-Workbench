@@ -34,7 +34,7 @@ export function buildStandaloneWorkbenchEditorChrome(
   const chrome = model.chrome
 
   const editorChromeGit = {
-    gitWorkspaceRoot: workbench.activeProject?.rootPath ?? '',
+    gitWorkspaceRoot: gitState.selectedRootPath || (workbench.activeProject?.rootPath ?? ''),
     gitSummary: gitState.topBarSummary,
     gitSshKeyPath: chrome.effectiveGitSshKeyPath,
     hasUnsavedOpenTabs: workbench.hasUnsavedOpenTabs,
@@ -283,7 +283,7 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
     },
     changes: {
       git: {
-        workspaceRoot: activeProject.rootPath,
+        workspaceRoot: gitState.selectedRootPath || activeProject.rootPath,
         gitSshKeyPath: model.chrome.effectiveGitSshKeyPath,
         summary: gitState.summary,
         changeItems: gitState.changeItems,

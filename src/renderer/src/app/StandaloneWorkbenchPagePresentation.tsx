@@ -1032,7 +1032,9 @@ export function StandaloneWorkbenchPagePresentation({
               gitPanel={
                 <Suspense fallback={null}>
                   <LazyWorkbenchGitToolPanel
-                    workspaceRoot={workbench.activeProject.rootPath}
+                    workspaceRoot={
+                      model.gitState.selectedRootPath || workbench.activeProject.rootPath
+                    }
                     branchLogRequest={branchLogRequest}
                     summary={model.gitState.summary}
                     isLoading={model.gitState.isLoading}

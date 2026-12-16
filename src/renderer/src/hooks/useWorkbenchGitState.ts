@@ -23,6 +23,7 @@ import {
   resolveWorkbenchGitDisplayBranch,
   narrowWorkbenchGitSummary,
   resolveWorkbenchGitSelectedRootId,
+  resolveWorkbenchGitSelectedRootPath,
 } from '../models/git/workbenchGitRoots'
 
 /**
@@ -205,6 +206,11 @@ export function useWorkbenchGitState({
     return buildWorkbenchGitChangeItems(filterWorkbenchGitEntries(scopedSummary, selectedRootId))
   }, [allChangeItems, scopedSummary, selectedRootId])
   const displayBranch = resolveWorkbenchGitDisplayBranch(scopedSummary, selectedRootId)
+  const selectedRootPath = resolveWorkbenchGitSelectedRootPath(
+    scopedSummary,
+    selectedRootId,
+    workspaceRoot ?? ''
+  )
   // 顶栏、工具窗口、提交面板都只看选中的那个根；"所有根"时原样用聚合快照。
   const displaySummary = useMemo(
     () => narrowWorkbenchGitSummary(scopedSummary, selectedRootId),
@@ -261,5 +267,6 @@ export function useWorkbenchGitState({
     selectedRootId,
     selectRoot,
     displayBranch,
+    selectedRootPath,
   }
 }
