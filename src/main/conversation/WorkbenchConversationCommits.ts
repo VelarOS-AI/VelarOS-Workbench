@@ -2,20 +2,9 @@ import { isAbsolute, normalize, relative, sep } from 'node:path'
 
 import { createTwoFilesPatch, formatPatch, parsePatch } from 'diff'
 
-import { readTraceInvocations } from '@velaros-ai/velaros'
+import { readProjectCommitReceipt, readTraceInvocations } from '@velaros-ai/velaros'
 import type { ActTracePage, ActTraceQuery, TraceInvocationCursor } from '@velaros-ai/velaros'
-import {
-  isArray,
-  isFalse,
-  isFiniteNumber,
-  isNull,
-  isPlainObject,
-  isPresent,
-  isString,
-  isTrue,
-  Log,
-} from '@velaros-ai/velaros/core'
-import { AppError } from '@velaros-ai/velaros/core/error'
+import { isFiniteNumber, isPlainObject, Log } from '@velaros-ai/velaros/core'
 
 import type { AgentEditorSave } from '../../shared/workbenchAgent'
 import type { WorkbenchChatRunFileChange } from '../../shared/workbenchGit'
@@ -195,96 +184,8 @@ async function readInvocations(
 
 /** 优先用完整领域回执；正文被裁剪时只读 Runtime 从同一诊断提取的独立提交事实。 */
 function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit> {
-  if (invocation.truncated || !invocation.body) {
-    const { projectChange, moduleId, operation, effect } = invocation.summary
-    if (
-      !projectChange ||
-      moduleId !== 'velaros:project' ||
-      effect !== 'committed' ||
-      operation !== 'commit' ||
-      projectChange.lifecycle !== 'applied'
-    )
-      return null
-    return {
-      transactionKey: JSON.stringify([
-        sessionId,
-        rootKey(projectChange.root),
-        projectChange.transactionId,
-      ]),
-      transactionId: projectChange.transactionId,
-      root: projectChange.root,
-      paths: [...projectChange.changedFiles],
-      diff: projectChange.diff,
-      patchOmitted: projectChange.patchOmitted,
-      oldRevisions: {},
-      newRevisions: {},
-      fileStats: readFileStats(projectChange.fileStats),
-    }
-  }
-  try {
-    const record: unknown = JSON.parse(invocation.body)
-    if (!isPlainObject(record) || !isPlainObject(record.prepared) || !isPlainObject(record.receipt))
-      return null
-    const { prepared, receipt } = record
-    if (
-      prepared.sessionId !== sessionId ||
-      prepared.id !== invocation.id ||
-      prepared.executionId !== invocation.executionId ||
-      !isPlainObject(prepared.binding) ||
-      prepared.binding.moduleId !== 'velaros:project' ||
-      prepared.operation !== 'commit' ||
-      receipt.effect !== 'committed'
-    )
-      return null
-    const diagnostic = receipt.diagnostic
-    if (
-      !isPlainObject(diagnostic) ||
-      diagnostic.code !== 'PROJECT_TRANSACTION_COMMITTED' ||
-      diagnostic.truncated ||
-      !isString(diagnostic.message)
-    )
-      return null
-    const fact: unknown = JSON.parse(diagnostic.message)
-    if (
-      !isPlainObject(fact) ||
-      !isString(fact.root) ||
-      !isString(fact.transactionId) ||
-      fact.lifecycle !== 'applied' ||
-      !isArray(fact.changedFiles) ||
-      !fact.changedFiles.every(isString)
-    )
-      return null
-    const value = isPlainObject(receipt.value) ? receipt.value : {}
-    if (isFalse(value.changed)) return null
-    const settledAt =
-      isPlainObject(receipt.lifecycle) && isString(receipt.lifecycle.settledAt)
-        ? Date.parse(receipt.lifecycle.settledAt)
-        : Number.NaN
-    // 领域诊断有独立的字符上限。完整成功回执仍在时，用它恢复被该上限省掉的路径。
-    const completePaths = value.changedFiles
-    const paths =
-      isArray(completePaths) &&
-      completePaths.every(isString) &&
-      completePaths.length === fact.changedFiles.length + Number(fact.omittedFiles) &&
-      fact.changedFiles.every((path, index) => path === completePaths[index])
-        ? completePaths
-        : fact.changedFiles
-    return {
-      transactionKey: JSON.stringify([sessionId, rootKey(fact.root), fact.transactionId]),
-      transactionId: fact.transactionId,
-      root: fact.root,
-      paths,
-      diff: isString(value.diff) ? value.diff : '',
-      patchOmitted: isTrue(value.diffTruncated) || !value.diff,
-      settledAt: Number.isFinite(settledAt) ? settledAt : undefined,
-      oldRevisions: isPlainObject(value.oldRevisions) ? value.oldRevisions : {},
-      newRevisions: isPlainObject(value.newRevisions) ? value.newRevisions : {},
-      fileStats: readFileStats(fact.fileStats),
-    }
-  } catch (error) {
-    log.caught('忽略无效的受控事务回执', error)
-    return null
-  }
+  // 与桌面端共用同一份回执解析；工作台多出的 transactionId 由平台结果直接提供。
+  return readProjectCommitReceipt(sessionId, invocation)
 }
 
 function rootKey(root: string): string {
