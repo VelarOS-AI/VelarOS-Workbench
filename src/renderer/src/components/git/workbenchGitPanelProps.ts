@@ -1,6 +1,7 @@
 import { type SystemWorkspaceGitSummary } from '@shared/contracts/system'
 
 import type { WorkbenchGitChangeItem } from '../../models/git/workbenchGitModel'
+import type { WorkbenchGitRootOption } from '../../models/git/workbenchGitRoots'
 
 /** 提交与变更工具窗口共享的版本控制会话快照和刷新接线。 */
 export interface WorkbenchGitPanelSessionProps {
@@ -13,6 +14,11 @@ export interface WorkbenchGitPanelSessionProps {
   error: Nullable<string>
   isGitMissing: boolean
   selectedFilePath: Nullable<string>
+  /** 项目下的 VCS 根；多于一个时界面显示根选择器。 */
+  rootOptions: readonly WorkbenchGitRootOption[]
+  /** 当前选中的根；WorkbenchGitAllRootsId 表示所有根。 */
+  selectedRootId: Nullable<string>
+  onSelectRoot: (id: string) => void
   onRefresh: () => Promise<void> | void
 }
 

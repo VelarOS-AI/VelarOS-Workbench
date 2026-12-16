@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   buildWorkbenchGitChangeItems,
   buildWorkbenchGitDecorationMap,
@@ -17,6 +17,12 @@ import { useLatest } from '../support/genericHooks'
 import { useWorkspaceFilesChangedRefresh } from '../support/useWorkspaceFilesChangedRefresh'
 import { useWorkspaceGitLineStats } from '../support/useWorkspaceGitLineStats'
 import { useWorkspaceGitSummaries } from '../support/useWorkspaceGitSummaries'
+import {
+  buildWorkbenchGitRootOptions,
+  filterWorkbenchGitEntries,
+  resolveWorkbenchGitDisplayBranch,
+  resolveWorkbenchGitSelectedRootId,
+} from '../models/git/workbenchGitRoots'
 
 /**
  * 工作区改动后 Git 状态合并刷新的窗口：第一次触发后这么久刷一次，一次落盘的几批文件事件、Agent 连着改的
@@ -135,6 +141,8 @@ export function useWorkbenchGitState({
   const refreshSummaryLatest = useLatest(refreshSummary)
   const refreshLineStatsLatest = useLatest(refreshLineStats)
   const gitSurfacesActiveLatest = useLatest(gitSurfacesActive)
+  // 选中的根跨刷新记住；根消失时由 resolveWorkbenchGitSelectedRootId 退回。
+  const [rememberedRootId, setRememberedRootId] = useState<Nullable<string>>(null)
   const [workspaceChangeRefresh] = useState(() =>
     createWorkbenchGitWorkspaceChangeRefresh({
       refreshLineStats: () => refreshLineStatsLatest.current(),
@@ -177,19 +185,35 @@ export function useWorkbenchGitState({
     scopedLineStatsSnapshot
   )
   const hasGitRepository = resolveWorkbenchHasGitRepository(scopedSummary, scopedLineStatsSnapshot)
-  const changeItems = useMemo(
+  // 项目下可能并排好几个仓库：每个仓库是一个独立的根，变更列表按选中的根收窄。
+  const rootOptions = useMemo(() => buildWorkbenchGitRootOptions(scopedSummary), [scopedSummary])
+  // 换项目时清掉上一个项目记住的根，免得串到别的项目上。
+  useEffect(() => {
+    setRememberedRootId(null)
+  }, [workspaceRoot])
+  const selectedRootId = resolveWorkbenchGitSelectedRootId(rootOptions, rememberedRootId)
+  const selectRoot = useCallback((id: string): void => setRememberedRootId(id), [])
+
+  // 文件树的颜色要覆盖所有根：这里用全量条目，不跟着选择收窄。
+  const allChangeItems = useMemo(
     () =>
       scopedSummary?.repository
         ? buildWorkbenchGitChangeItems(scopedSummary.status?.entries ?? [])
         : [],
     [scopedSummary?.repository, scopedSummary?.status?.entries]
   )
+  const changeItems = useMemo(() => {
+    // 单根（含旧快照没有 roots 的情形）不受选择影响。
+    if (!scopedSummary?.repository || (scopedSummary.roots?.length ?? 0) <= 1) return allChangeItems
+    return buildWorkbenchGitChangeItems(filterWorkbenchGitEntries(scopedSummary, selectedRootId))
+  }, [allChangeItems, scopedSummary, selectedRootId])
+  const displayBranch = resolveWorkbenchGitDisplayBranch(scopedSummary, selectedRootId)
   const decorations = useMemo(
     () =>
       scopedSummary?.repository
-        ? buildWorkbenchGitDecorationMap(changeItems)
+        ? buildWorkbenchGitDecorationMap(allChangeItems)
         : EMPTY_WORKBENCH_GIT_DECORATIONS,
-    [changeItems, scopedSummary?.repository]
+    [allChangeItems, scopedSummary?.repository]
   )
 
   useEffect(() => {
@@ -227,5 +251,9 @@ export function useWorkbenchGitState({
     workspaceRoot,
     summary: scopedSummary,
     topBarSummary,
+    rootOptions,
+    selectedRootId,
+    selectRoot,
+    displayBranch,
   }
 }

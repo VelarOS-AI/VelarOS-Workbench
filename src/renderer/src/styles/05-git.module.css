@@ -1638,3 +1638,49 @@
   font-size: 10.5px;
   line-height: 1.45;
 }
+
+/* 项目下并排多个仓库时的根选择器：只在一行工具条里出现，不占变更列表的宽度。 */
+.gitRootSelector {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--workbench-border);
+}
+
+.gitRootSelectorLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--workbench-text-secondary);
+}
+
+.gitRootSelectorIcon {
+  display: inline-flex;
+  flex: none;
+}
+
+.gitRootSelectorSelect {
+  appearance: none;
+  min-width: 0;
+  max-width: 220px;
+  padding: 2px 18px 2px 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.gitRootSelectorSelect:focus-visible {
+  outline: 1px solid var(--workbench-focus);
+  border-radius: 3px;
+}
+
+.gitRootSelectorCaret {
+  flex: none;
+  margin-left: -16px;
+  pointer-events: none;
+}

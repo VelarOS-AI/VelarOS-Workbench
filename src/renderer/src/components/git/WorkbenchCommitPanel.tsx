@@ -66,6 +66,7 @@ import { WorkbenchCommitFileList } from './WorkbenchCommitFileList'
 import { WorkbenchGitOperationBanner } from './WorkbenchGitOperationBanner'
 import type { WorkbenchGitPanelSessionProps } from './workbenchGitPanelProps'
 import { WorkbenchGitReloadLink } from './WorkbenchGitReloadLink'
+import { WorkbenchGitRootSelector } from './WorkbenchGitRootSelector'
 import { WorkbenchGitStashDialog } from './WorkbenchGitStashDialog'
 
 export interface WorkbenchCommitPanelProps {
@@ -99,6 +100,9 @@ export function WorkbenchCommitPanel({
     error,
     isGitMissing,
     selectedFilePath,
+    rootOptions,
+    selectedRootId,
+    onSelectRoot,
     onRefresh,
   },
   activeDiffItem,
@@ -635,6 +639,11 @@ export function WorkbenchCommitPanel({
                 onAction={(action) => void gitOperation.run({ action })}
               />
             )}
+            <WorkbenchGitRootSelector
+              options={rootOptions}
+              selectedId={selectedRootId}
+              onSelect={onSelectRoot}
+            />
             <div className={styles.commitListPane} tabIndex={0}>
               {status?.isClean ? (
                 <div className={styles.panelEmptyState}>
