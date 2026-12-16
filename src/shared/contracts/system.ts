@@ -47,14 +47,39 @@ export interface SystemWorkspaceFilesChangedEvent {
   changedAt: number
 }
 
+/**
+ * 一个 VCS 根。项目可以并排挂着好几个仓库（一个文件夹装多个独立项目是常见布局），
+ * 每个仓库是一个独立的根：分支、历史、进行到一半的操作都只对单个根有意义。
+ */
+export interface WorkspaceGitRoot {
+  /** 稳定标识，用仓库的 git 目录绝对路径；跨刷新不变，界面靠它记住选中的根。 */
+  id: string
+  /** 仓库在项目根下的目录，带结尾斜杠；仓库就是项目根时为空串。 */
+  scope: string
+  /** 这个根里的改动；路径已折回项目根（带 scope 前缀）。 */
+  status: WorkspaceGitStatusResult
+  branches: WorkspaceGitBranch[]
+  lineStats: WorkspaceGitLineStats
+  /** 这个根里进行到一半的合并、变基、拣选或撤销；没有为 null。 */
+  operation: Nullable<WorkspaceGitOperationState>
+}
+
 export interface SystemWorkspaceGitSummary {
   rootPath: Nullable<string>
   repository: boolean
   checkedAt: number
+  /** 项目下的全部 VCS 根：单仓库项目一个，容器目录多个，没有仓库时为空。 */
+  roots: WorkspaceGitRoot[]
+  /**
+   * 全部根合起来的改动总览，路径带各自的 scope 前缀。只用于“所有根”这一层，
+   * 不承载分支语义——分支看 roots[].branches。
+   */
   status: Nullable<WorkspaceGitStatusResult>
+  /** 只有一个根时是它的分支；多个根时为空（各看各的）。 */
   branches: WorkspaceGitBranch[]
+  /** 全部根加起来。 */
   lineStats: WorkspaceGitLineStats
-  /** 进行到一半的合并、变基、拣选或撤销；没有为 null。 */
+  /** 只有一个根时是它的操作；多个根时看 roots[].operation。 */
   operation: Nullable<WorkspaceGitOperationState>
 }
 

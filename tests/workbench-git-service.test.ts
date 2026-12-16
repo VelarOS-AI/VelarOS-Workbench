@@ -469,6 +469,72 @@ void describe('Workbench Git service', () => {
     })
   }, 30_000)
 
+  void test('each repository under a container root is its own VCS root with its own branch', async () => {
+    await withTempDirectory(async (container) => {
+      for (const [name, branch] of [
+        ['alpha', 'main'],
+        ['beta', 'feature'],
+      ] as const) {
+        const directory = join(container, name)
+        await mkdir(directory, { recursive: true })
+        await git(directory, ['init', '-q', '-b', branch])
+        await git(directory, ['config', 'user.name', 't'])
+        await git(directory, ['config', 'user.email', 't@t'])
+        await writeFile(join(directory, 'a.txt'), 'a\n')
+        await commitAll(directory, 'base')
+        await writeFile(join(directory, 'a.txt'), 'a\nchanged\n')
+      }
+
+      const summary = await createService().getSummary(container)
+      assert.equal(summary.repository, true)
+      assert.equal(summary.roots.length, 2)
+
+      // 每个根有自己稳定的标识、自己的目录前缀、自己的分支。
+      const [alpha, beta] = summary.roots
+      assert.deepEqual(
+        summary.roots.map((root) => root.scope),
+        ['alpha/', 'beta/']
+      )
+      assert.equal(alpha?.branches[0]?.name, 'main')
+      assert.equal(beta?.branches[0]?.name, 'feature')
+      assert.ok(alpha?.id && beta?.id && alpha.id !== beta.id)
+
+      // 根自己那份 status 的路径已经折回项目根。
+      assert.deepEqual(
+        alpha?.status.entries.map((entry) => entry.path),
+        ['alpha/a.txt']
+      )
+      assert.deepEqual(
+        beta?.status.entries.map((entry) => entry.path),
+        ['beta/a.txt']
+      )
+
+      // 多个根时总览不冒充某一个根的分支。
+      assert.deepEqual(summary.branches, [])
+      assert.equal(summary.status?.branch, null)
+      assert.equal(summary.lineStats.changedFiles, 2)
+    })
+  }, 30_000)
+
+  void test('a single repository project is exactly one VCS root covering the whole root', async () => {
+    await withRepository(async (root) => {
+      await writeFile(join(root, 'a.txt'), 'a\n')
+      await commitAll(root, 'base')
+      await writeFile(join(root, 'a.txt'), 'a\nchanged\n')
+
+      const summary = await createService().getSummary(root)
+      assert.equal(summary.roots.length, 1)
+      assert.equal(summary.roots[0]?.scope, '')
+      // 单个根时总览就直接沿用它的分支，顶栏照旧能显示。
+      assert.equal(summary.branches[0]?.name, 'main')
+      assert.equal(summary.status?.branch, 'main')
+      assert.deepEqual(
+        summary.roots[0]?.status.entries.map((entry) => entry.path),
+        ['a.txt']
+      )
+    })
+  }, 30_000)
+
   void test('a folder holding several repositories reports each of them', async () => {
     // 一个文件夹下面并排放好几个仓库（VelarOS 就是这种布局）：项目根自己不是仓库，
     // 但每个子仓库的改动都要折回项目根显示出来。

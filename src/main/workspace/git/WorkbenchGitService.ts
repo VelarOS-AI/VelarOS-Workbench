@@ -32,6 +32,7 @@ import {
   type SystemWorkspaceGitSummary,
   type SystemWorkspaceGitSwitchBranchResult,
   type WorkspaceGitBranch,
+  type WorkspaceGitRoot,
   type WorkspaceGitCommitResult,
   type WorkspaceGitDiffOptions,
   type WorkspaceGitFileAction,
@@ -316,29 +317,9 @@ export class WorkbenchGitService {
 
   public async getSummary(workspaceRoot: string): Promise<SystemWorkspaceGitSummary> {
     const rootPath = await this.resolveRoot(workspaceRoot)
-    try {
-      const repository = await this.openRepository(rootPath)
-      const [status, branches, lineStats, operation] = await Promise.all([
-        this.getStatus(repository),
-        this.listBranches(rootPath),
-        this.getLineStatsForRoot(repository),
-        this.operations.readState(repository),
-      ])
-      return {
-        rootPath,
-        repository: true,
-        checkedAt: Date.now(),
-        status,
-        branches,
-        lineStats,
-        operation,
-      }
-    } catch (error) {
-      // 项目根本身不是仓库、下面却并排放着好几个仓库（一个文件夹装多个项目是常见布局）：
-      // 逐个读它们的 status 并折回项目根，整棵树才不会一块状态都没有。
-      if (this.isNotRepositoryError(error)) return this.readContainerSummary(rootPath)
-      throw error
-    }
+    const roots = await this.readRoots(rootPath)
+    if (roots.length === 0) return this.emptySummary(rootPath)
+    return this.summarizeRoots(rootPath, roots)
   }
 
   public async getLineStats(workspaceRoot: string): Promise<SystemWorkspaceGitLineStatsSnapshot> {
@@ -358,8 +339,19 @@ export class WorkbenchGitService {
         detachedHead: branch ? null : await this.readDetachedHead(rootPath),
       }
     } catch (error) {
-      if (this.isNotRepositoryError(error)) return this.readContainerLineStats(rootPath)
-      throw error
+      // 项目根是容器目录：没有任何一个根落在项目根上时，行统计按全部根合计。
+      if (!this.isNotRepositoryError(error)) throw error
+      const roots = await this.readRoots(rootPath)
+      const lineStats = { ...EmptyLineStats }
+      for (const root of roots) this.addLineStats(lineStats, root.lineStats)
+      return {
+        rootPath,
+        repository: roots.length > 0,
+        checkedAt: Date.now(),
+        lineStats,
+        branch: null,
+        detachedHead: null,
+      }
     }
   }
 
@@ -2098,68 +2090,99 @@ export class WorkbenchGitService {
       : `${subject.slice(0, CommitSubjectMaxChars - 3).trimEnd()}...`
   }
 
-  /** 容器目录：把每个子仓库的状态折回项目根，合成一份条目。 */
-  private async readContainerSummary(rootPath: string): Promise<SystemWorkspaceGitSummary> {
-    const nested = await this.findNestedRepositories(rootPath)
-    if (nested.length === 0) return this.emptySummary(rootPath)
-    const entries: WorkspaceGitFileStatusEntry[] = []
-    const lineStats = { ...EmptyLineStats }
-    let operation: Nullable<WorkspaceGitOperationState> = null
-    for (const { repository, scope } of nested) {
-      // 单个仓库读失败不拖垮整棵树：其余仓库照样给状态。
-      const status = await this.getStatus(repository).catch(() => null)
-      if (!status) continue
-      // status 里的路径相对子仓库根，补上子目录才是项目根里的路径。
-      for (const entry of status.entries)
-        entries.push({
-          ...entry,
-          path: `${scope}${entry.path}`,
-          originalPath: entry.originalPath ? `${scope}${entry.originalPath}` : undefined,
-        })
-      const stats = await this.getLineStatsForRoot(repository).catch(() => null)
-      if (stats) {
-        lineStats.additions += stats.additions
-        lineStats.deletions += stats.deletions
-        lineStats.changedFiles += stats.changedFiles
-        lineStats.binaryFiles += stats.binaryFiles
-      }
-      operation ??= await this.operations.readState(repository).catch(() => null)
+  /**
+   * 项目根下的全部 VCS 根：项目根自己是仓库时只有一个，否则看一层子目录里并排的仓库。
+   * 一个文件夹装多个独立项目是常见布局，每个仓库都是独立的根。
+   */
+  private async readRoots(rootPath: string): Promise<WorkspaceGitRoot[]> {
+    const nested = await this.resolveRepositoriesAt(rootPath)
+    const roots = await Promise.all(
+      nested.map(({ repository, scope }) => this.readRoot(repository, scope))
+    )
+    return roots.filter((root): root is WorkspaceGitRoot => root !== null)
+  }
+
+  /** 项目根下的仓库位置；项目根不是仓库时看一层子目录。 */
+  private async resolveRepositoriesAt(
+    rootPath: string
+  ): Promise<Array<{ repository: GitRepository; scope: string }>> {
+    try {
+      // 项目可能是仓库里的子目录：status 已按 prefix 折到项目根，这里不再加前缀。
+      return [{ repository: await this.openRepository(rootPath), scope: '' }]
+    } catch (error) {
+      if (!this.isNotRepositoryError(error)) throw error
+      return this.findNestedRepositories(rootPath)
     }
-    if (entries.length === 0) return this.emptySummary(rootPath)
+  }
+
+  /** 读一个根；这个根的 git 读不出来时返回 null，不拖垮其余根。 */
+  private async readRoot(
+    repository: GitRepository,
+    scope: string
+  ): Promise<Nullable<WorkspaceGitRoot>> {
+    const status = await this.getStatus(repository).catch(() => null)
+    if (!status) return null
+    const [branches, lineStats, operation] = await Promise.all([
+      this.listBranches(repository.rootPath).catch(() => [] as WorkspaceGitBranch[]),
+      this.getLineStatsForRoot(repository).catch(() => ({ ...EmptyLineStats })),
+      this.operations.readState(repository).catch(() => null),
+    ])
     return {
-      rootPath,
-      repository: true,
-      checkedAt: Date.now(),
-      status: this.summarizeStatus(EmptyBranchInfo, entries),
-      // 容器目录自己不在任何分支上：分支、上游这些只对单个仓库有意义。
-      branches: [],
+      id: repository.gitDirectory,
+      scope,
+      // status 里的路径相对仓库根，补上 scope 才是项目根里的路径。
+      status: scope ? this.prefixStatus(status, scope) : status,
+      branches,
       lineStats,
       operation,
     }
   }
 
-  /** 容器目录的行统计：各子仓库加起来。 */
-  private async readContainerLineStats(
-    rootPath: string
-  ): Promise<SystemWorkspaceGitLineStatsSnapshot> {
-    const nested = await this.findNestedRepositories(rootPath)
+  /** 把仓库里的路径换成项目根里的路径。 */
+  private prefixStatus(status: WorkspaceGitStatusResult, scope: string): WorkspaceGitStatusResult {
+    return this.summarizeStatus(
+      status,
+      status.entries.map((entry) => ({
+        ...entry,
+        path: `${scope}${entry.path}`,
+        originalPath: entry.originalPath ? `${scope}${entry.originalPath}` : undefined,
+      }))
+    )
+  }
+
+  /**
+   * 把各根合成一份总览。只有一个根时整体沿用它的状态（分支、上游、领先落后都保留）；
+   * 多个根时只留条目与计数，分支和进行中的操作看 roots 各自那一份。
+   */
+  private summarizeRoots(
+    rootPath: string,
+    roots: readonly WorkspaceGitRoot[]
+  ): SystemWorkspaceGitSummary {
     const lineStats = { ...EmptyLineStats }
-    for (const { repository } of nested) {
-      const stats = await this.getLineStatsForRoot(repository).catch(() => null)
-      if (!stats) continue
-      lineStats.additions += stats.additions
-      lineStats.deletions += stats.deletions
-      lineStats.changedFiles += stats.changedFiles
-      lineStats.binaryFiles += stats.binaryFiles
-    }
+    for (const root of roots) this.addLineStats(lineStats, root.lineStats)
+    const single = roots.length === 1 ? roots[0]! : null
     return {
       rootPath,
-      repository: nested.length > 0,
+      repository: true,
       checkedAt: Date.now(),
+      roots: [...roots],
+      status:
+        single?.status ??
+        this.summarizeStatus(
+          EmptyBranchInfo,
+          roots.flatMap((root) => root.status.entries)
+        ),
+      branches: single ? single.branches : [],
       lineStats,
-      branch: null,
-      detachedHead: null,
+      operation: single ? single.operation : null,
     }
+  }
+
+  private addLineStats(target: WorkspaceGitLineStats, stats: WorkspaceGitLineStats): void {
+    target.additions += stats.additions
+    target.deletions += stats.deletions
+    target.changedFiles += stats.changedFiles
+    target.binaryFiles += stats.binaryFiles
   }
 
   /** 只看一层子目录：仓库通常就并排放在项目根下。 */
@@ -2202,6 +2225,7 @@ export class WorkbenchGitService {
       rootPath,
       repository: false,
       checkedAt: Date.now(),
+      roots: [],
       status: null,
       branches: [],
       lineStats: { ...EmptyLineStats },

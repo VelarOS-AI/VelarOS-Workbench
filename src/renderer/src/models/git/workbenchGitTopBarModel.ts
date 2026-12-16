@@ -77,12 +77,24 @@ export function buildWorkbenchGitTopBarSummary(
   const status = buildPartialTopBarStatus(lineStatsSnapshot)
   const branch = status.branch
 
+  const branches = branch ? [{ name: branch, current: true, upstream: null }] : []
   return {
     rootPath: lineStatsSnapshot.rootPath,
     repository: true,
     checkedAt: lineStatsSnapshot.checkedAt,
+    // 轻量快照只覆盖单个仓库：按一个根补齐，完整快照来了再换成真正的根列表。
+    roots: [
+      {
+        id: lineStatsSnapshot.rootPath ?? '',
+        scope: '',
+        status,
+        branches,
+        lineStats: lineStatsSnapshot.lineStats,
+        operation: null,
+      },
+    ],
     lineStats: lineStatsSnapshot.lineStats,
-    branches: branch ? [{ name: branch, current: true, upstream: null }] : [],
+    branches,
     status,
     // 轻量快照不知道有没有进行到一半的操作：等完整快照来了才有。
     operation: null,
