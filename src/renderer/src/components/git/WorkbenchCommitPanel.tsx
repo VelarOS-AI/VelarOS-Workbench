@@ -1,5 +1,12 @@
 import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
-import { type KeyboardEvent, type ReactElement, useEffect, useMemo, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import {
   ArrowUpRightIcon,
   CaretDownIcon,
@@ -33,6 +40,10 @@ import {
   resolveCommitPanelCommitMode,
   summarizeCommitPanelCommitAll,
 } from '@renderer/models/git/commitPanel.model'
+import {
+  resolveWorkbenchGitSelectedRootPath,
+  WorkbenchGitAllRootsId,
+} from '@renderer/models/git/workbenchGitRoots'
 import {
   buildWorkbenchGitCommitDraft,
   getWorkbenchGitChangeDisplayPath,
@@ -128,7 +139,8 @@ export function WorkbenchCommitPanel({
   const [selectedCommitPaths, setSelectedCommitPaths] = useState<ReadonlySet<string>>(
     () => new Set()
   )
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<CommitPanelGroupId>>(
+  // 分组可以按根再拆一层，键因此是字符串（单根时就是分组 id 本身）。
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     () => new Set(['conflicted', 'staged', 'changed', 'untracked'])
   )
 
@@ -147,21 +159,43 @@ export function WorkbenchCommitPanel({
   const rebasing = operation?.kind === 'rebase'
   const commitMode = resolveCommitPanelCommitMode(changeItems)
   const selectable = commitMode === 'selection'
-  const groups = useMemo(
-    () =>
-      buildCommitPanelGroups(changeItems).map((group) => ({
-        ...group,
-        label:
-          group.id === 'conflicted'
-            ? t('workbench.commitGroupConflicted')
-            : group.id === 'staged'
-              ? t('workbench.gitGroupStaged')
-              : group.id === 'changed'
-                ? t('workbench.commitGroupChanged')
-                : t('workbench.commitGroupUnversioned'),
-      })),
-    [changeItems, t]
+  const groupLabel = useCallback(
+    (id: CommitPanelGroupId): string =>
+      id === 'conflicted'
+        ? t('workbench.commitGroupConflicted')
+        : id === 'staged'
+          ? t('workbench.gitGroupStaged')
+          : id === 'changed'
+            ? t('workbench.commitGroupChanged')
+            : t('workbench.commitGroupUnversioned'),
+    [t]
   )
+  /**
+   * 列表分组。“所有根”且项目下有多个仓库时先按根拆开（JetBrains 的变更列表就是这么排的），
+   * 每组标题带上根目录名；选定了某个根或只有一个根时就是原来的分组。
+   */
+  const groups = useMemo(() => {
+    const roots = summary?.roots ?? []
+    if (roots.length <= 1 || selectedRootId !== WorkbenchGitAllRootsId) {
+      return buildCommitPanelGroups(changeItems).map((group) => ({
+        key: group.id,
+        id: group.id,
+        label: groupLabel(group.id),
+        items: group.items,
+      }))
+    }
+    return roots.flatMap((root) => {
+      const scoped = changeItems.filter((item) => item.path.startsWith(root.scope))
+      if (scoped.length === 0) return []
+      const name = root.scope.replace(/\/$/u, '') || t('workbench.git.multipleRoots')
+      return buildCommitPanelGroups(scoped).map((group) => ({
+        key: `${root.id}:${group.id}`,
+        id: group.id,
+        label: `${name} · ${groupLabel(group.id)}`,
+        items: group.items,
+      }))
+    })
+  }, [changeItems, groupLabel, selectedRootId, summary, t])
   const conflictItems = useMemo(
     () => changeItems.filter((item) => item.group === 'conflicted'),
     [changeItems]
@@ -244,11 +278,11 @@ export function WorkbenchCommitPanel({
     return true
   }
 
-  function toggleGroup(groupId: CommitPanelGroupId): void {
+  function toggleGroup(groupKey: string): void {
     setExpandedGroups((current) => {
       const next = new Set(current)
-      if (next.has(groupId)) next.delete(groupId)
-      else next.add(groupId)
+      if (next.has(groupKey)) next.delete(groupKey)
+      else next.add(groupKey)
       return next
     })
   }
@@ -424,6 +458,59 @@ export function WorkbenchCommitPanel({
       setCommitAllRequest(null)
       setBusyAction('commit')
       const message = commitMessage.trim() || undefined
+      // 项目下并排多个仓库且停在“所有根”：每个根各提交一次（JetBrains 同款），
+      // 路径先去掉根前缀再按根交给 git。
+      const roots = summary?.roots ?? []
+      if (items && roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+        const committed: { sha: string; files: number }[] = []
+        const failed: string[] = []
+        for (const root of roots) {
+          const rootItems = items.filter((item) => item.path.startsWith(root.scope))
+          if (rootItems.length === 0) continue
+          const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
+          const paths = rootItems.map((item) => item.path.slice(root.scope.length))
+          try {
+            const result = Result.unwrap(
+              await workbenchHost.kernel.workspace.commitWorkspaceGitChanges(
+                rootPath,
+                locale,
+                message,
+                paths
+              )
+            )
+            committed.push({
+              sha: result.commit.commitSha,
+              files: result.commit.changedFiles,
+            })
+          } catch (rootError) {
+            failed.push(`${root.scope.replace(/\/$/u, '')}: ${AppError.getMessage(rootError)}`)
+          }
+        }
+        setCommitMessage('')
+        setSelectedCommitPaths(new Set())
+        await onRefresh()
+        if (committed.length > 0) {
+          messageLatest.current.success({
+            title: tLatest.current('workbench.gitCommitSuccessTitle'),
+            description: committed
+              .map((entry) =>
+                tLatest.current('workbench.gitCommitSuccessDescription', {
+                  sha: entry.sha.slice(0, 7),
+                  files: entry.files,
+                })
+              )
+              .join(' / '),
+          })
+        }
+        if (failed.length > 0) {
+          showActionError(
+            new Error(failed.join('; ')),
+            tLatest.current('workbench.gitCommitFailedTitle'),
+            tLatest.current('workbench.gitCommitFailedFallback')
+          )
+        }
+        return
+      }
       const result = Result.unwrap(
         items
           ? await workbenchHost.kernel.workspace.commitWorkspaceGitChanges(
@@ -655,13 +742,13 @@ export function WorkbenchCommitPanel({
                   <div className={styles.commitChangeContent}>
                     <div className={styles.commitGroupList}>
                       {groups.map((group, groupIndex) => {
-                        const isExpanded = expandedGroups.has(group.id)
+                        const isExpanded = expandedGroups.has(group.key)
                         const selectedCount = group.items.filter((item) =>
                           selectedCommitPaths.has(item.path)
                         ).length
                         const allSelected = selectedCount === group.items.length
                         return (
-                          <section key={group.id} className={styles.commitGroup}>
+                          <section key={group.key} className={styles.commitGroup}>
                             <div
                               className={styles.commitGroupRow}
                               data-selectable={selectable}
@@ -670,7 +757,7 @@ export function WorkbenchCommitPanel({
                               <button
                                 type="button"
                                 className={styles.commitDisclosureButton}
-                                onClick={() => toggleGroup(group.id)}
+                                onClick={() => toggleGroup(group.key)}
                               >
                                 {isExpanded ? (
                                   <CaretDownIcon size={11} />
@@ -692,7 +779,7 @@ export function WorkbenchCommitPanel({
                               <button
                                 type="button"
                                 className={styles.commitGroupMain}
-                                onClick={() => toggleGroup(group.id)}
+                                onClick={() => toggleGroup(group.key)}
                               >
                                 <span className={styles.commitGroupTitle}>{group.label}</span>
                                 <span className={styles.commitGroupCount}>
