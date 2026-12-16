@@ -547,6 +547,8 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     archiveChatSession: '归档当前聊天会话',
     editorProblems: '问题',
     gitChanges: '变更',
+    gitRootTabs: '切换仓库',
+    gitRootProjectRoot: '项目根',
     gitToolWindow: 'Git',
     gitViews: 'Git 视图',
     gitLog: '日志',

@@ -77,7 +77,7 @@ import { WorkbenchCommitFileList } from './WorkbenchCommitFileList'
 import { WorkbenchGitOperationBanner } from './WorkbenchGitOperationBanner'
 import type { WorkbenchGitPanelSessionProps } from './workbenchGitPanelProps'
 import { WorkbenchGitReloadLink } from './WorkbenchGitReloadLink'
-import { WorkbenchGitRootSelector } from './WorkbenchGitRootSelector'
+import { WorkbenchGitRootTabs } from './WorkbenchGitRootTabs'
 import { WorkbenchGitStashDialog } from './WorkbenchGitStashDialog'
 
 export interface WorkbenchCommitPanelProps {
@@ -180,28 +180,28 @@ export function WorkbenchCommitPanel({
    * 列表分组。“所有根”且项目下有多个仓库时先按根拆开（JetBrains 的变更列表就是这么排的），
    * 每组标题带上根目录名；选定了某个根或只有一个根时就是原来的分组。
    */
+  /**
+   * 列表分组：项目下有多个仓库时按仓库分节（一节一个仓库目录名），节内再分“已暂存 / 更改 /
+   * 未跟踪 / 合并冲突”——和 JetBrains 的变更列表一样，先看到是哪个仓库的改动。
+   * 只有一个仓库时就是普通分组，不多套一层。
+   */
   const groups = useMemo(() => {
     const roots = summary?.roots ?? []
-    if (roots.length <= 1 || selectedRootId !== WorkbenchGitAllRootsId) {
-      return buildCommitPanelGroups(changeItems).map((group) => ({
-        key: group.id,
+    const build = (items: WorkbenchGitChangeItem[], keyPrefix: string, labelPrefix: string) =>
+      buildCommitPanelGroups(items).map((group) => ({
+        key: `${keyPrefix}${group.id}`,
         id: group.id,
-        label: groupLabel(group.id),
+        label: labelPrefix ? `${labelPrefix} · ${groupLabel(group.id)}` : groupLabel(group.id),
         items: group.items,
       }))
-    }
+    if (roots.length <= 1) return build(changeItems, '', '')
+    // 空仓库也留一节：没有改动本身就是有用的信息。
     return roots.flatMap((root) => {
       const scoped = changeItems.filter((item) => item.path.startsWith(root.scope))
-      if (scoped.length === 0) return []
-      const name = root.scope.replace(/\/$/u, '') || t('workbench.git.multipleRoots')
-      return buildCommitPanelGroups(scoped).map((group) => ({
-        key: `${root.id}:${group.id}`,
-        id: group.id,
-        label: `${name} · ${groupLabel(group.id)}`,
-        items: group.items,
-      }))
+      const name = root.scope.replace(/\/$/u, '') || t('workbench.gitRootProjectRoot')
+      return build(scoped, `${root.id}:`, name)
     })
-  }, [changeItems, groupLabel, selectedRootId, summary, t])
+  }, [changeItems, groupLabel, summary, t])
   const conflictItems = useMemo(
     () => changeItems.filter((item) => item.group === 'conflicted'),
     [changeItems]
@@ -812,10 +812,11 @@ export function WorkbenchCommitPanel({
                 onAction={(action) => void gitOperation.run({ action })}
               />
             )}
-            <WorkbenchGitRootSelector
+            <WorkbenchGitRootTabs
               options={rootOptions}
               selectedId={selectedRootId}
               onSelect={onSelectRoot}
+              rootLabel={t('workbench.gitRootProjectRoot')}
             />
             <div className={styles.commitListPane} tabIndex={0}>
               {status?.isClean ? (

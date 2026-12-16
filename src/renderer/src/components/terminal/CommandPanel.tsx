@@ -42,6 +42,8 @@ interface CommandPanelProps {
   /** 调试面板（按需加载，由页面给）。 */
   debugPanel: ReactElement
   gitPanel: ReactElement
+  /** Git 工具里的仓库标签：并进标题行，和“Git”同一行，不另占一行。 */
+  gitRootTabs?: ReactElement
   problemsPanel: ReactElement
   onToggleCollapsed: () => void
   onCreateTerminalSession: () => void
@@ -67,6 +69,7 @@ export function CommandPanel({
   isCollapsed,
   debugPanel,
   gitPanel,
+  gitRootTabs,
   problemsPanel,
   onToggleCollapsed,
   onCreateTerminalSession,
@@ -123,6 +126,7 @@ export function CommandPanel({
           <div className={styles.bottomToolHeader}>
             <div className={styles.bottomToolTitleGroup}>
               <span className={styles.bottomToolTitle}>{activeToolTitle}</span>
+              {activeTool === 'git' && gitRootTabs}
             </div>
             <div className={styles.bottomToolActions}>
               <Button

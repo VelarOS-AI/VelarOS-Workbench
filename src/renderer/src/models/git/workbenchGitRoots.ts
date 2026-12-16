@@ -3,95 +3,84 @@ import type {
   WorkspaceGitFileStatusEntry,
 } from '@shared/contracts/system'
 
-/** “所有根”这一档：变更列表不按根收窄，分支与操作不显示（各看各的）。 */
-export const WorkbenchGitAllRootsId = 'all'
+/**
+ * 界面不再提供“所有仓库”这一档（一个仓库一个标签）。
+ * 保留这个标识只为让还引用它的分支不至于编译不过：选项里永远不会出现它。
+ */
+export const WorkbenchGitAllRootsId = '__all_roots__'
 
-/** 变更面板根选择器里的一项。 */
+/** 变更面板里的一档：一个仓库，也就是一个 VCS 根。 */
 export interface WorkbenchGitRootOption {
-  /** 根的稳定标识；WorkbenchGitAllRootsId 表示所有根。 */
   id: string
-  /** 显示用的目录名，如 VelarOS-Platform；只有一个根时为空串（不用选）。 */
+  /** 显示用的目录名，如 VelarOS-Platform；仓库就是项目根时为空串。 */
   scope: string
-  /** 这个根当前的分支；不在分支上为 null。 */
+  /** 这个仓库当前的分支；不在分支上为 null。 */
   branch: Nullable<string>
-  /** 这个根的改动文件数。 */
+  /** 这个仓库的改动文件数。 */
   changedFiles: number
 }
 
 /**
- * 根选择器的选项。只有一个根时返回单一项（界面不显示选择器），
- * 多个根时前面加一档“所有根”。
+ * 切换条的选项：一个仓库一项，没有“全部混在一起”这一档。
+ * 每个仓库的分支、历史、进行中的操作都是独立的，混着看反而不知道在操作谁。
  */
 export function buildWorkbenchGitRootOptions(
   summary: Nullable<SystemWorkspaceGitSummary>
 ): WorkbenchGitRootOption[] {
-  const roots = summary?.roots ?? []
-  const options = roots.map((root) => ({
+  return (summary?.roots ?? []).map((root) => ({
     id: root.id,
     scope: root.scope.replace(/\/$/u, ''),
     branch: root.status.branch,
     changedFiles: root.status.changedFiles,
   }))
-  if (options.length <= 1) return options
-  return [
-    {
-      id: WorkbenchGitAllRootsId,
-      scope: '',
-      branch: null,
-      changedFiles: roots.reduce((total, root) => total + root.status.changedFiles, 0),
-    },
-    ...options,
-  ]
 }
 
-/**
- * 选中的根。记住的选择在新快照里找不到时退回“所有根”（或唯一的那个根），
- * 不让界面停在一个已经不存在的根上。
- */
+/** 记住的仓库这次不存在了就退回第一个，不停在一个已经没有的仓库上。 */
 export function resolveWorkbenchGitSelectedRootId(
   options: readonly WorkbenchGitRootOption[],
   remembered: Nullable<string>
 ): Nullable<string> {
   if (options.length === 0) return null
-  if (options.length === 1) return options[0]!.id
   if (remembered && options.some((option) => option.id === remembered)) return remembered
-  return WorkbenchGitAllRootsId
+  return options[0]!.id
 }
 
-/**
- * 变更列表要显示的条目。选了某个根就只留那个根的文件；路径本身已经带目录前缀，
- * 不用再改。只有多个根时“所有根”才有意义。
- */
+/** 选中仓库的改动条目；路径已带目录前缀，直接显示。 */
 export function filterWorkbenchGitEntries(
   summary: Nullable<SystemWorkspaceGitSummary>,
   selectedId: Nullable<string>
 ): WorkspaceGitFileStatusEntry[] {
   const roots = summary?.roots ?? []
   if (roots.length === 0) return summary?.status?.entries ?? []
-  if (roots.length === 1) return roots[0]!.status.entries
-  const root = roots.find((candidate) => candidate.id === selectedId)
-  if (root) return root.status.entries
-  return roots.flatMap((candidate) => candidate.status.entries)
+  const root = roots.find((candidate) => candidate.id === selectedId) ?? roots[0]!
+  return root.status.entries
 }
 
-/**
- * 顶栏与状态栏要显示的分支：选中某个根时是它的分支；多个根且选中“所有根”时为 null，
- * 由调用方显示“多个根”。只有一个根时照旧。
- */
+/** 顶栏与状态栏显示的分支：选中仓库自己的。 */
 export function resolveWorkbenchGitDisplayBranch(
   summary: Nullable<SystemWorkspaceGitSummary>,
   selectedId: Nullable<string>
 ): Nullable<string> {
   const roots = summary?.roots ?? []
   if (roots.length === 0) return summary?.status?.branch ?? null
-  if (roots.length === 1) return roots[0]!.status.branch
-  const root = roots.find((candidate) => candidate.id === selectedId)
-  return root?.status.branch ?? null
+  const root = roots.find((candidate) => candidate.id === selectedId) ?? roots[0]!
+  return root.status.branch
+}
+
+/** 按选中的仓库收窄一份快照：顶栏分支、进行中的操作、分支菜单都只看这个仓库。 */
+export function narrowWorkbenchGitSummary(
+  summary: Nullable<SystemWorkspaceGitSummary>,
+  selectedId: Nullable<string>
+): Nullable<SystemWorkspaceGitSummary> {
+  const roots = summary?.roots ?? []
+  if (!summary || roots.length === 0) return summary
+  const root = roots.find((candidate) => candidate.id === selectedId) ?? roots[0]!
+  return { ...summary, status: root.status, branches: root.branches, operation: root.operation }
 }
 
 /**
- * 选中的根对应的目录路径：容器目录下是子仓库的目录，单根项目就是项目根。
- * 日志、贮藏、提交这些按仓库调用的操作要用它，容器根本身不是仓库。
+ * 选中仓库对应的目录：容器目录下是子仓库的目录，单仓库项目就是项目根。
+ * 日志、贮藏、提交、推送这些按仓库调用的操作都用它。
  */
 export function resolveWorkbenchGitSelectedRootPath(
   summary: Nullable<SystemWorkspaceGitSummary>,
@@ -109,43 +98,19 @@ export function resolveWorkbenchGitSelectedRootPath(
   return `${trimmed}${separator}${scope.split('/').join(separator)}`
 }
 
-/**
- * 历史、分支这类只对单个仓库有意义的视图用哪个根：选了某个根就是它；“所有根”时落到第一个根
- * （JetBrains 的 Log 同样一次只画一个根的提交图，不把几个仓库的历史交织在一起）。
- */
+/** 项目下是不是有多个仓库。 */
+export function hasWorkbenchGitMultipleRoots(
+  summary: Nullable<SystemWorkspaceGitSummary>
+): boolean {
+  return (summary?.roots ?? []).length > 1
+}
+
+/** 历史视图用的根：选中的仓库；没选中就第一个。 */
 export function resolveWorkbenchGitHistoryRootId(
   summary: Nullable<SystemWorkspaceGitSummary>,
   selectedId: Nullable<string>
 ): Nullable<string> {
   const roots = summary?.roots ?? []
   if (roots.length === 0) return null
-  return roots.find((root) => root.id === selectedId)?.id ?? roots[0]!.id
-}
-
-/** 项目下是不是有多个 VCS 根。 */
-export function hasWorkbenchGitMultipleRoots(
-  summary: Nullable<SystemWorkspaceGitSummary>
-): boolean {
-  // roots 可能不存在（更早的快照、或宿主还没升级）：缺了就当作单根。
-  return (summary?.roots ?? []).length > 1
-}
-
-/**
- * 按选中的根收窄一份快照：顶栏分支、进行中的操作、分支菜单都只该显示选中的那个根。
- * “所有根”或只有一个根时原样返回——那种情况下聚合值本来就是对的。
- */
-export function narrowWorkbenchGitSummary(
-  summary: Nullable<SystemWorkspaceGitSummary>,
-  selectedId: Nullable<string>
-): Nullable<SystemWorkspaceGitSummary> {
-  const roots = summary?.roots ?? []
-  if (!summary || roots.length <= 1) return summary
-  const root = roots.find((candidate) => candidate.id === selectedId)
-  if (!root) return summary
-  return {
-    ...summary,
-    status: root.status,
-    branches: root.branches,
-    operation: root.operation,
-  }
+  return (roots.find((root) => root.id === selectedId) ?? roots[0]!).id
 }

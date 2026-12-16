@@ -573,6 +573,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     archiveChatSession: 'Archive current chat session',
     editorProblems: 'Problems',
     gitChanges: 'Changes',
+    gitRootTabs: 'Switch repository',
+    gitRootProjectRoot: 'Project root',
     gitToolWindow: 'Git',
     gitViews: 'Git views',
     gitLog: 'Log',

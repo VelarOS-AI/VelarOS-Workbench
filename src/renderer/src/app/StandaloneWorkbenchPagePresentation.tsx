@@ -58,7 +58,7 @@ import { WorkbenchFileTypeIcon } from '../components/files/WorkbenchFileTypeIcon
 import { WorkbenchFileReferenceDialog } from '../components/files/WorkbenchFileReferenceDialog'
 import { WorkbenchTreeDeleteDialog } from '../components/files/WorkbenchTreeDeleteDialog'
 import { GitDiffEditorPanel } from '../components/git/GitDiffEditorPanel'
-import { WorkbenchGitRootSelector } from '../components/git/WorkbenchGitRootSelector'
+import { WorkbenchGitRootTabs } from '../components/git/WorkbenchGitRootTabs'
 import { type BottomTool, CommandPanel } from '../components/terminal/CommandPanel'
 import { useWorkbenchAgentProcessAvailability } from '../hooks/useWorkbenchAgentProcessAvailability'
 import { useWorkbenchTerminalFileLinks } from '../hooks/useWorkbenchTerminalFileLinks'
@@ -1030,13 +1030,16 @@ export function StandaloneWorkbenchPagePresentation({
                   />
                 </Suspense>
               }
+              gitRootTabs={
+                <WorkbenchGitRootTabs
+                  options={model.gitState.rootOptions}
+                  selectedId={model.gitState.selectedRootId}
+                  onSelect={model.gitState.selectRoot}
+                  rootLabel={t('workbench.gitRootProjectRoot')}
+                />
+              }
               gitPanel={
                 <Suspense fallback={null}>
-                  <WorkbenchGitRootSelector
-                    options={model.gitState.rootOptions}
-                    selectedId={model.gitState.selectedRootId}
-                    onSelect={model.gitState.selectRoot}
-                  />
                   <LazyWorkbenchGitToolPanel
                     workspaceRoot={
                       model.gitState.historyRootPath || workbench.activeProject.rootPath
