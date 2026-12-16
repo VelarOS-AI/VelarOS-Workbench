@@ -95,3 +95,23 @@ export function hasWorkbenchGitMultipleRoots(
 ): boolean {
   return (summary?.roots.length ?? 0) > 1
 }
+
+/**
+ * 按选中的根收窄一份快照：顶栏分支、进行中的操作、分支菜单都只该显示选中的那个根。
+ * “所有根”或只有一个根时原样返回——那种情况下聚合值本来就是对的。
+ */
+export function narrowWorkbenchGitSummary(
+  summary: Nullable<SystemWorkspaceGitSummary>,
+  selectedId: Nullable<string>
+): Nullable<SystemWorkspaceGitSummary> {
+  const roots = summary?.roots ?? []
+  if (!summary || roots.length <= 1) return summary
+  const root = roots.find((candidate) => candidate.id === selectedId)
+  if (!root) return summary
+  return {
+    ...summary,
+    status: root.status,
+    branches: root.branches,
+    operation: root.operation,
+  }
+}

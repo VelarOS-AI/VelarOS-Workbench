@@ -21,6 +21,7 @@ import {
   buildWorkbenchGitRootOptions,
   filterWorkbenchGitEntries,
   resolveWorkbenchGitDisplayBranch,
+  narrowWorkbenchGitSummary,
   resolveWorkbenchGitSelectedRootId,
 } from '../models/git/workbenchGitRoots'
 
@@ -176,10 +177,6 @@ export function useWorkbenchGitState({
     ? lineStatsSnapshot
     : null
 
-  const topBarSummary = useMemo(
-    () => buildWorkbenchGitTopBarSummary(scopedSummary, scopedLineStatsSnapshot),
-    [scopedLineStatsSnapshot, scopedSummary]
-  )
   const canShowGitBranchControl = resolveWorkbenchCanShowGitBranchControl(
     scopedSummary,
     scopedLineStatsSnapshot
@@ -208,6 +205,15 @@ export function useWorkbenchGitState({
     return buildWorkbenchGitChangeItems(filterWorkbenchGitEntries(scopedSummary, selectedRootId))
   }, [allChangeItems, scopedSummary, selectedRootId])
   const displayBranch = resolveWorkbenchGitDisplayBranch(scopedSummary, selectedRootId)
+  // 顶栏、工具窗口、提交面板都只看选中的那个根；"所有根"时原样用聚合快照。
+  const displaySummary = useMemo(
+    () => narrowWorkbenchGitSummary(scopedSummary, selectedRootId),
+    [scopedSummary, selectedRootId]
+  )
+  const topBarSummary = useMemo(
+    () => buildWorkbenchGitTopBarSummary(displaySummary, scopedLineStatsSnapshot),
+    [scopedLineStatsSnapshot, displaySummary]
+  )
   const decorations = useMemo(
     () =>
       scopedSummary?.repository
@@ -249,7 +255,7 @@ export function useWorkbenchGitState({
     refresh,
     refreshSessionSummary: refreshSummary,
     workspaceRoot,
-    summary: scopedSummary,
+    summary: displaySummary,
     topBarSummary,
     rootOptions,
     selectedRootId,
