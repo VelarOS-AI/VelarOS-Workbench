@@ -2,7 +2,8 @@ import { isAbsolute, normalize, relative, sep } from 'node:path'
 
 import { createTwoFilesPatch, formatPatch, parsePatch } from 'diff'
 
-import type { ActTracePage, ActTraceQuery } from '@velaros-ai/velaros'
+import { readTraceInvocations } from '@velaros-ai/velaros'
+import type { ActTracePage, ActTraceQuery, TraceInvocationCursor } from '@velaros-ai/velaros'
 import {
   isArray,
   isFalse,
@@ -184,68 +185,12 @@ async function readInvocations(
   checkpoints: ReadonlyMap<string, number>,
   turnIds: readonly string[]
 ): Promise<Array<{ sessionId: string; invocation: Invocation }>> {
-  const sessions = new Set([rootSessionId])
-  const records = new Map<string, { sessionId: string; invocation: Invocation }>()
-  const childSessions = new Set<string>()
-  const executionIds = new Set<string>()
-  for (const sessionId of sessions) {
-    const checkpoint = checkpoints.get(sessionId)
-    let after = checkpoint
-    let activityAfter = checkpoint
-    let turnsDone = false
-    let activityDone = false
-    do {
-      const page = await read({
-        sessionId,
-        after: turnsDone ? Number.MAX_SAFE_INTEGER : after,
-        activityAfter: activityDone ? Number.MAX_SAFE_INTEGER : activityAfter,
-        limit: 32,
-        activityLimit: 32,
-        fullContent: true,
-      })
-      if (page.rootSessionId !== rootSessionId || page.sessionId !== sessionId)
-        throw new AppError('PERMISSION', 'Trace session ownership does not match')
-      const selectedTurns =
-        sessionId === rootSessionId
-          ? page.turns.filter((turn) => turnIds.includes(turn.turnId))
-          : page.turns
-      for (const turn of selectedTurns) {
-        for (const execution of turn.executions ?? []) executionIds.add(execution.executionId)
-        for (const agent of turn.agents ?? []) {
-          childSessions.add(agent.sessionId)
-          sessions.add(agent.sessionId)
-        }
-      }
-      for (const branch of page.branches)
-        if (branch.rootSessionId === rootSessionId && childSessions.has(branch.sessionId))
-          sessions.add(branch.sessionId)
-      const invocations = [
-        ...(!turnsDone ? selectedTurns.flatMap((turn) => turn.invocations) : []),
-        ...(!activityDone
-          ? page.sessionActivity.entries
-              .filter((entry) => sessionId !== rootSessionId || executionIds.has(entry.executionId))
-              .flatMap((entry) => entry.invocations)
-          : []),
-      ]
-      for (const invocation of invocations)
-        records.set(`${sessionId}:${invocation.id}`, { sessionId, invocation })
-      if (!turnsDone) {
-        const next = page.nextAfter
-        if (isNull(next)) turnsDone = true
-        else if (isPresent(after) && next <= after)
-          throw new AppError('PROTOCOL', 'Trace turn cursor did not advance')
-        else after = next
-      }
-      if (!activityDone) {
-        const next = page.sessionActivity.nextAfter
-        if (isNull(next)) activityDone = true
-        else if (isPresent(activityAfter) && next <= activityAfter)
-          throw new AppError('PROTOCOL', 'Trace activity cursor did not advance')
-        else activityAfter = next
-      }
-    } while (!turnsDone || !activityDone)
-  }
-  return [...records.values()]
+  // 与桌面端共用同一份分页与去重实现；这里的检查点是单个序列号，映射成两个游标。
+  const cursors = new Map<string, TraceInvocationCursor>()
+  for (const [sessionId, checkpoint] of checkpoints)
+    cursors.set(sessionId, { after: checkpoint, activityAfter: checkpoint })
+  const result = await readTraceInvocations({ read, rootSessionId, cursors, turnIds })
+  return result.records
 }
 
 /** 优先用完整领域回执；正文被裁剪时只读 Runtime 从同一诊断提取的独立提交事实。 */

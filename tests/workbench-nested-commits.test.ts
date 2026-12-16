@@ -31,7 +31,7 @@ test('nested repositories recover patches by root and never leak siblings or dou
     branches: [],
     nextAfter: null,
     sessionActivity: { entries: [], nextAfter: null },
-    turns: [{ turnId: 't', invocations: receipts }],
+    turns: [{ turnId: 't', request: { sequence: 1 }, invocations: receipts, executions: [], agents: [] }],
   } as unknown as ActTracePage
   const reads: string[] = []
   const collector = new WorkbenchConversationCommits(
