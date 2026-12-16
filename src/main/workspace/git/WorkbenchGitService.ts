@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, delimiter, isAbsolute, join, resolve } from 'node:path'
+import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 
 import { execa } from 'execa'
@@ -48,6 +48,7 @@ import {
   type WorkspaceGitDetachedHead,
   type WorkspaceGitHunkActionOptions,
   type WorkspaceGitOperationRequest,
+  type WorkspaceGitOperationState,
   type WorkspaceGitRef,
   type WorkspaceGitRemoteActionOptions,
   type WorkspaceGitResetMode,
@@ -121,6 +122,20 @@ const execFileAsync = promisify(execFile)
 const GitListingMaxBytes = 32 * 1024 * 1024
 /** 未跟踪文件多过这个数时按目录列（一个目录一行），面板不用逐行渲染几万个文件。 */
 const MaxExpandedUntrackedFiles = 5_000
+
+/** 容器目录自己不在任何分支上：合成状态时用的空分支信息。 */
+const EmptyBranchInfo = {
+  branch: null,
+  detachedHead: null,
+  upstream: null,
+  ahead: 0,
+  behind: 0,
+} as const
+
+/** 项目根是容器目录时，一层里最多看这么多子目录找仓库，再多就当作普通文件夹。 */
+const NestedScanDirectories = 64
+/** 一个容器目录最多认这么多仓库，避免把家目录这类根扫成一次长任务。 */
+const NestedRepositories = 12
 // Keep Git's exhaustive similarity pass bounded when an Agent rewrites a large tree.
 const WorkingRenameSimilarityLimit = 500
 /**
@@ -319,7 +334,9 @@ export class WorkbenchGitService {
         operation,
       }
     } catch (error) {
-      if (this.isNotRepositoryError(error)) return this.emptySummary(rootPath)
+      // 项目根本身不是仓库、下面却并排放着好几个仓库（一个文件夹装多个项目是常见布局）：
+      // 逐个读它们的 status 并折回项目根，整棵树才不会一块状态都没有。
+      if (this.isNotRepositoryError(error)) return this.readContainerSummary(rootPath)
       throw error
     }
   }
@@ -341,15 +358,7 @@ export class WorkbenchGitService {
         detachedHead: branch ? null : await this.readDetachedHead(rootPath),
       }
     } catch (error) {
-      if (this.isNotRepositoryError(error))
-        return {
-          rootPath,
-          repository: false,
-          checkedAt: Date.now(),
-          lineStats: { ...EmptyLineStats },
-          branch: null,
-          detachedHead: null,
-        }
+      if (this.isNotRepositoryError(error)) return this.readContainerLineStats(rootPath)
       throw error
     }
   }
@@ -2087,6 +2096,105 @@ export class WorkbenchGitService {
     return subject.length <= CommitSubjectMaxChars
       ? subject
       : `${subject.slice(0, CommitSubjectMaxChars - 3).trimEnd()}...`
+  }
+
+  /** 容器目录：把每个子仓库的状态折回项目根，合成一份条目。 */
+  private async readContainerSummary(rootPath: string): Promise<SystemWorkspaceGitSummary> {
+    const nested = await this.findNestedRepositories(rootPath)
+    if (nested.length === 0) return this.emptySummary(rootPath)
+    const entries: WorkspaceGitFileStatusEntry[] = []
+    const lineStats = { ...EmptyLineStats }
+    let operation: Nullable<WorkspaceGitOperationState> = null
+    for (const { repository, scope } of nested) {
+      // 单个仓库读失败不拖垮整棵树：其余仓库照样给状态。
+      const status = await this.getStatus(repository).catch(() => null)
+      if (!status) continue
+      // status 里的路径相对子仓库根，补上子目录才是项目根里的路径。
+      for (const entry of status.entries)
+        entries.push({
+          ...entry,
+          path: `${scope}${entry.path}`,
+          originalPath: entry.originalPath ? `${scope}${entry.originalPath}` : undefined,
+        })
+      const stats = await this.getLineStatsForRoot(repository).catch(() => null)
+      if (stats) {
+        lineStats.additions += stats.additions
+        lineStats.deletions += stats.deletions
+        lineStats.changedFiles += stats.changedFiles
+        lineStats.binaryFiles += stats.binaryFiles
+      }
+      operation ??= await this.operations.readState(repository).catch(() => null)
+    }
+    if (entries.length === 0) return this.emptySummary(rootPath)
+    return {
+      rootPath,
+      repository: true,
+      checkedAt: Date.now(),
+      status: this.summarizeStatus(EmptyBranchInfo, entries),
+      // 容器目录自己不在任何分支上：分支、上游这些只对单个仓库有意义。
+      branches: [],
+      lineStats,
+      operation,
+    }
+  }
+
+  /** 容器目录的行统计：各子仓库加起来。 */
+  private async readContainerLineStats(
+    rootPath: string
+  ): Promise<SystemWorkspaceGitLineStatsSnapshot> {
+    const nested = await this.findNestedRepositories(rootPath)
+    const lineStats = { ...EmptyLineStats }
+    for (const { repository } of nested) {
+      const stats = await this.getLineStatsForRoot(repository).catch(() => null)
+      if (!stats) continue
+      lineStats.additions += stats.additions
+      lineStats.deletions += stats.deletions
+      lineStats.changedFiles += stats.changedFiles
+      lineStats.binaryFiles += stats.binaryFiles
+    }
+    return {
+      rootPath,
+      repository: nested.length > 0,
+      checkedAt: Date.now(),
+      lineStats,
+      branch: null,
+      detachedHead: null,
+    }
+  }
+
+  /** 只看一层子目录：仓库通常就并排放在项目根下。 */
+  private async findNestedRepositories(
+    rootPath: string
+  ): Promise<Array<{ repository: GitRepository; scope: string }>> {
+    let names: string[]
+    try {
+      const children = await readdir(rootPath, { withFileTypes: true })
+      names = children
+        .filter((child) => child.isDirectory() && !child.name.startsWith('.'))
+        .map((child) => child.name)
+        .sort()
+    } catch {
+      return []
+    }
+    const found: Array<{ repository: GitRepository; scope: string }> = []
+    for (const name of names.slice(0, NestedScanDirectories)) {
+      if (found.length >= NestedRepositories) break
+      const directory = join(rootPath, name)
+      let repository: GitRepository
+      try {
+        repository = await this.openRepository(directory)
+      } catch (error) {
+        if (this.isNotRepositoryError(error)) continue
+        throw error
+      }
+      // 仓库可能不在项目根下（软链接指到别处），那种不折回来。
+      const inside = relative(rootPath, join(directory, repository.prefix))
+      if (!inside || isAbsolute(inside) || inside === '..' || inside.startsWith(`..${sep}`))
+        continue
+      // 前缀留给外面拼接用：仓库自己的 prefix 仍是相对它自己的仓库根。
+      found.push({ repository, scope: `${inside.split(sep).join('/')}/` })
+    }
+    return found
   }
 
   private emptySummary(rootPath: string): SystemWorkspaceGitSummary {

@@ -468,4 +468,31 @@ void describe('Workbench Git service', () => {
       assert.equal(existsSync(join(root, 'node_modules')), false)
     })
   }, 30_000)
+
+  void test('a folder holding several repositories reports each of them', async () => {
+    // 一个文件夹下面并排放好几个仓库（VelarOS 就是这种布局）：项目根自己不是仓库，
+    // 但每个子仓库的改动都要折回项目根显示出来。
+    await withTempDirectory(async (container) => {
+      for (const name of ['alpha', 'beta']) {
+        const directory = join(container, name)
+        await mkdir(directory, { recursive: true })
+        await initRepository(directory)
+        await writeFile(join(directory, 'a.txt'), 'a\n')
+      }
+      await mkdir(join(container, 'notes'))
+      await writeFile(join(container, 'notes', 'readme.md'), 'policy\n')
+
+      const service = createService()
+      const summary = await service.getSummary(container)
+      assert.equal(summary.repository, true)
+      assert.deepEqual(entryCodes(summary).sort(), ['?? alpha/a.txt', '?? beta/a.txt'])
+      // 容器目录自己不在任何分支上，不给假的分支名。
+      assert.equal(summary.status?.branch, null)
+      assert.deepEqual(summary.branches, [])
+
+      const lineStats = await service.getLineStats(container)
+      assert.equal(lineStats.repository, true)
+      assert.equal(lineStats.branch, null)
+    })
+  }, 30_000)
 })
