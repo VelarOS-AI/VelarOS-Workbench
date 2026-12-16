@@ -126,7 +126,8 @@ export function resolveWorkbenchGitHistoryRootId(
 export function hasWorkbenchGitMultipleRoots(
   summary: Nullable<SystemWorkspaceGitSummary>
 ): boolean {
-  return (summary?.roots.length ?? 0) > 1
+  // roots 可能不存在（更早的快照、或宿主还没升级）：缺了就当作单根。
+  return (summary?.roots ?? []).length > 1
 }
 
 /**

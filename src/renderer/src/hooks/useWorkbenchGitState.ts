@@ -231,7 +231,7 @@ export function useWorkbenchGitState({
   )
   // 停在“所有根”时，获取/拉取/同步要对每个根各做一次：这里给出各根的目录。
   const allRootsActive =
-    (scopedSummary?.roots.length ?? 0) > 1 && selectedRootId === WorkbenchGitAllRootsId
+    (scopedSummary?.roots ?? []).length > 1 && selectedRootId === WorkbenchGitAllRootsId
   const rootPaths = useMemo(
     () =>
       allRootsActive

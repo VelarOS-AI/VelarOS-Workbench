@@ -92,6 +92,8 @@ export interface WorkbenchCommitPanelProps {
 /** 报冲突时点名的文件：最多列 3 个，其余说个数。 */
 const ConflictNamesShown = 3
 
+const NoopSelectRoot = (_id: string): void => {}
+
 const NoCommitPaths: ReadonlySet<string> = new Set()
 
 /**
@@ -111,9 +113,10 @@ export function WorkbenchCommitPanel({
     error,
     isGitMissing,
     selectedFilePath,
-    rootOptions,
-    selectedRootId,
-    onSelectRoot,
+    // 这三个只有多仓库界面才用得到：老调用方不传也不能崩。
+    rootOptions = [],
+    selectedRootId = null,
+    onSelectRoot = NoopSelectRoot,
     onRefresh,
   },
   activeDiffItem,
@@ -142,8 +145,9 @@ export function WorkbenchCommitPanel({
     () => new Set()
   )
   // 分组可以按根再拆一层，键因此是字符串（单根时就是分组 id 本身）。
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
-    () => new Set(['conflicted', 'staged', 'changed', 'untracked'])
+  // 记的是“用户折叠掉的组”：分组键随根变化时，没动过的组照样展开。
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(
+    () => new Set<string>()
   )
 
   const status = summary?.status ?? null
@@ -281,7 +285,7 @@ export function WorkbenchCommitPanel({
   }
 
   function toggleGroup(groupKey: string): void {
-    setExpandedGroups((current) => {
+    setCollapsedGroups((current) => {
       const next = new Set(current)
       if (next.has(groupKey)) next.delete(groupKey)
       else next.add(groupKey)
@@ -824,7 +828,7 @@ export function WorkbenchCommitPanel({
                   <div className={styles.commitChangeContent}>
                     <div className={styles.commitGroupList}>
                       {groups.map((group, groupIndex) => {
-                        const isExpanded = expandedGroups.has(group.key)
+                        const isExpanded = !collapsedGroups.has(group.key)
                         const selectedCount = group.items.filter((item) =>
                           selectedCommitPaths.has(item.path)
                         ).length
@@ -981,7 +985,7 @@ export function WorkbenchCommitPanel({
                 </ScrollArea>
               )}
             </div>
-            {(summary?.roots.length ?? 0) > 1 && selectedRootId === WorkbenchGitAllRootsId && (
+            {(summary?.roots ?? []).length > 1 && selectedRootId === WorkbenchGitAllRootsId && (
               <div className={styles.gitRootMessages}>
                 <p className={styles.gitRootMessagesHint}>{t('workbench.git.perRootMessages')}</p>
                 {(summary?.roots ?? []).map((root) => (
