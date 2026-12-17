@@ -222,6 +222,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           if (options.confirmationMode === 'ask-every-time') await confirm(request.source, signal)
         },
         output: options.showCommandOutput,
+        ...(options.scripts ? { scripts: options.scripts } : {}),
       })
       const crossProjectApprovals = new Map<string, Promise<ApprovalDecision>>()
       const authorizeCrossProject = async (target: string, signal: AbortSignal): Promise<void> => {

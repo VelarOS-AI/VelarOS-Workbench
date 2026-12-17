@@ -2,7 +2,7 @@ import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
-import type { VelarosRuntime, VelarosSession } from '@velaros-ai/velaros'
+import type { VelarosRuntime, VelarosSession, WorkspaceScript } from '@velaros-ai/velaros'
 import type { WidgetView } from '@velaros-ai/velaros/act/agents'
 import type { MemoryScopeApi } from '@velaros-ai/velaros/memory'
 import type { ModelDriver } from '@velaros-ai/velaros/model'
@@ -63,6 +63,8 @@ export interface ConversationRunConfiguration {
 
 /** 执行会话的模型、权限与取消边界。 */
 export interface ConversationWorkspaceOptions {
+  /** 宿主注册到会话工作区 ./scripts 的脚本；绑定项目时按 preload 进入上下文。 */
+  readonly scripts?: readonly WorkspaceScript[]
   resizeImage?: ImageSpacePort['resizeImage']
   sessionId: string
   /** 这个会话在 Platform 数据区里的目录：上下文与运行状态都在这里。 */
