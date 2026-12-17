@@ -31,8 +31,6 @@ import {
 } from '@renderer/hooks/useWorkbenchGitRemoteAction'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import {
-  buildCommitPanelGroups,
-  type CommitPanelGroupId,
   deriveCommitPanelGitPaths,
   deriveRollbackTargetItems,
   getCommitPanelItemKey,
@@ -40,10 +38,7 @@ import {
   resolveCommitPanelCommitMode,
   summarizeCommitPanelCommitAll,
 } from '@renderer/models/git/commitPanel.model'
-import {
-  resolveWorkbenchGitSelectedRootPath,
-  WorkbenchGitAllRootsId,
-} from '@renderer/models/git/workbenchGitRoots'
+import { resolveWorkbenchGitSelectedRootPath } from '@renderer/models/git/workbenchGitRoots'
 import {
   buildWorkbenchGitCommitDraft,
   getWorkbenchGitChangeDisplayPath,
@@ -77,7 +72,6 @@ import { WorkbenchCommitFileList } from './WorkbenchCommitFileList'
 import { WorkbenchGitOperationBanner } from './WorkbenchGitOperationBanner'
 import type { WorkbenchGitPanelSessionProps } from './workbenchGitPanelProps'
 import { WorkbenchGitReloadLink } from './WorkbenchGitReloadLink'
-import { WorkbenchGitRootTabs } from './WorkbenchGitRootTabs'
 import { WorkbenchGitStashDialog } from './WorkbenchGitStashDialog'
 
 export interface WorkbenchCommitPanelProps {
@@ -91,8 +85,6 @@ export interface WorkbenchCommitPanelProps {
 
 /** 报冲突时点名的文件：最多列 3 个，其余说个数。 */
 const ConflictNamesShown = 3
-
-const NoopSelectRoot = (_id: string): void => {}
 
 const NoCommitPaths: ReadonlySet<string> = new Set()
 
@@ -113,10 +105,6 @@ export function WorkbenchCommitPanel({
     error,
     isGitMissing,
     selectedFilePath,
-    // 这三个只有多仓库界面才用得到：老调用方不传也不能崩。
-    rootOptions = [],
-    selectedRootId = null,
-    onSelectRoot = NoopSelectRoot,
     onRefresh,
   },
   activeDiffItem,
@@ -128,8 +116,6 @@ export function WorkbenchCommitPanel({
   const { t, locale, messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const { modelSelection: chatModel } = useWorkbenchChatProjectRuntime(workspaceRoot)
   const [commitMessage, setCommitMessage] = useState('')
-  /** 多仓库时各根自己的提交说明；没填的根用上面那条。 */
-  const [rootMessages, setRootMessages] = useState<Record<string, string>>({})
   const [busyAction, setBusyAction] = useState<Nullable<'commit' | 'generate' | 'stash'>>(null)
   const [stashDialogOpen, setStashDialogOpen] = useState(false)
   // 这个项目正在跑的远端操作（这里的推送，或顶栏发起的拉取、同步）：跑着的时候推送按钮换成取消。
@@ -165,17 +151,6 @@ export function WorkbenchCommitPanel({
   const rebasing = operation?.kind === 'rebase'
   const commitMode = resolveCommitPanelCommitMode(changeItems)
   const selectable = commitMode === 'selection'
-  const groupLabel = useCallback(
-    (id: CommitPanelGroupId): string =>
-      id === 'conflicted'
-        ? t('workbench.commitGroupConflicted')
-        : id === 'staged'
-          ? t('workbench.gitGroupStaged')
-          : id === 'changed'
-            ? t('workbench.commitGroupChanged')
-            : t('workbench.commitGroupUnversioned'),
-    [t]
-  )
   /**
    * 列表分组。“所有根”且项目下有多个仓库时先按根拆开（JetBrains 的变更列表就是这么排的），
    * 每组标题带上根目录名；选定了某个根或只有一个根时就是原来的分组。
@@ -187,21 +162,31 @@ export function WorkbenchCommitPanel({
    */
   const groups = useMemo(() => {
     const roots = summary?.roots ?? []
-    const build = (items: WorkbenchGitChangeItem[], keyPrefix: string, labelPrefix: string) =>
-      buildCommitPanelGroups(items).map((group) => ({
-        key: `${keyPrefix}${group.id}`,
-        id: group.id,
-        label: labelPrefix ? `${labelPrefix} · ${groupLabel(group.id)}` : groupLabel(group.id),
-        items: group.items,
+    const groupOrder = (group: WorkbenchGitChangeItem['group']): number =>
+      group === 'conflicted' ? 0 : group === 'staged' ? 1 : group === 'unstaged' ? 2 : 3
+    const sortItems = (items: WorkbenchGitChangeItem[]): WorkbenchGitChangeItem[] =>
+      [...items].sort((left, right) => groupOrder(left.group) - groupOrder(right.group))
+    const fallbackName =
+      workspaceRoot.replace(/[\\/]+$/u, '').split(/[\\/]/u).pop() || t('workbench.gitRootProjectRoot')
+    const rootLabel = (scope: string): string => scope.replace(/\/$/u, '') || fallbackName
+    if (roots.length <= 1) {
+      return [
+        {
+          key: roots[0]?.id ?? '__root__',
+          label: rootLabel(roots[0]?.scope ?? ''),
+          items: sortItems(changeItems),
+        },
+      ].filter((group) => group.items.length > 0)
+    }
+    // 没有改动的仓库不占一行，免得空节点刷屏。
+    return roots
+      .map((root) => ({
+        key: root.id,
+        label: rootLabel(root.scope),
+        items: sortItems(changeItems.filter((item) => item.path.startsWith(root.scope))),
       }))
-    if (roots.length <= 1) return build(changeItems, '', '')
-    // 空仓库也留一节：没有改动本身就是有用的信息。
-    return roots.flatMap((root) => {
-      const scoped = changeItems.filter((item) => item.path.startsWith(root.scope))
-      const name = root.scope.replace(/\/$/u, '') || t('workbench.gitRootProjectRoot')
-      return build(scoped, `${root.id}:`, name)
-    })
-  }, [changeItems, groupLabel, summary, t])
+      .filter((group) => group.items.length > 0)
+  }, [changeItems, summary, t, workspaceRoot])
   const conflictItems = useMemo(
     () => changeItems.filter((item) => item.group === 'conflicted'),
     [changeItems]
@@ -327,7 +312,7 @@ export function WorkbenchCommitPanel({
       setPendingFileAction(pendingKey)
       // 项目下并排多个仓库且停在“所有根”：按根分组各执行一次，路径先去掉根前缀。
       const roots = summary?.roots ?? []
-      if (roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+      if (roots.length > 1) {
         const failures: string[] = []
         for (const root of roots) {
           const paths = items
@@ -500,14 +485,12 @@ export function WorkbenchCommitPanel({
       // 项目下并排多个仓库且停在“所有根”：每个根各提交一次（JetBrains 同款），
       // 路径先去掉根前缀再按根交给 git。
       const roots = summary?.roots ?? []
-      if (items && roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+      if (items && roots.length > 1) {
         const committed: { sha: string; files: number }[] = []
         const failed: string[] = []
         for (const root of roots) {
           const rootItems = items.filter((item) => item.path.startsWith(root.scope))
           if (rootItems.length === 0) continue
-          // 每个根可以有自己的提交说明，没填的沿用共用那条。
-          const rootMessage = rootMessages[root.id]?.trim() || message
           const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
           const paths = rootItems.map((item) => item.path.slice(root.scope.length))
           try {
@@ -515,7 +498,7 @@ export function WorkbenchCommitPanel({
               await workbenchHost.kernel.workspace.commitWorkspaceGitChanges(
                 rootPath,
                 locale,
-                rootMessage,
+                message,
                 paths
               )
             )
@@ -528,7 +511,6 @@ export function WorkbenchCommitPanel({
           }
         }
         setCommitMessage('')
-        setRootMessages({})
         setSelectedCommitPaths(new Set())
         await onRefresh()
         if (committed.length > 0) {
@@ -596,7 +578,7 @@ export function WorkbenchCommitPanel({
     try {
       // 停在“所有根”且并排多个仓库：每个根各推一次，失败逐个报回来。
       const roots = summary?.roots ?? []
-      if (roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+      if (roots.length > 1) {
         const failures: string[] = []
         let pushed = 0
         for (const root of roots) {
@@ -641,7 +623,7 @@ export function WorkbenchCommitPanel({
     try {
       setBusyAction('stash')
       const roots = summary?.roots ?? []
-      if (roots.length > 1 && selectedRootId === WorkbenchGitAllRootsId) {
+      if (roots.length > 1) {
         const failures: string[] = []
         for (const root of roots) {
           if (root.status.changedFiles === 0) continue
@@ -715,28 +697,31 @@ export function WorkbenchCommitPanel({
     }
   }
 
-  /** 分组标题右边的操作：已暂存的全部取消暂存，更改、未跟踪的全部暂存；冲突逐个标记，没有。 */
-  function renderGroupAction(
-    groupId: CommitPanelGroupId,
+  /** 文件夹节点右边的操作：有没暂存的就全部暂存，只有已暂存就全部取消暂存；只剩冲突时没有操作。 */
+  function renderGroupAction(group: {
+    key: string
     items: WorkbenchGitChangeItem[]
-  ): ReactElement {
-    if (groupId === 'conflicted') return <span aria-hidden="true" />
-    const pendingKey = `${groupId === 'staged' ? 'unstage' : 'stage'}:group:${groupId}`
-    const label = t(groupId === 'staged' ? 'workbench.gitUnstageAll' : 'workbench.gitStageAll')
+  }): ReactElement {
+    const actionable = group.items.filter((item) => item.group !== 'conflicted')
+    if (!actionable.length) return <span aria-hidden="true" />
+    const stagedOnly = actionable.every((item) => item.group === 'staged')
+    const targets = stagedOnly ? actionable : actionable.filter((item) => item.group !== 'staged')
+    const pendingKey = `${stagedOnly ? 'unstage' : 'stage'}:folder:${group.key}`
+    const label = t(stagedOnly ? 'workbench.gitUnstageAll' : 'workbench.gitStageAll')
     return (
       <button
         type="button"
         className={styles.commitGroupActionButton}
         title={label}
         aria-label={label}
-        disabled={!!pendingFileAction || (groupId !== 'staged' && hasUnsavedOpenTabs)}
+        disabled={!!pendingFileAction || (!stagedOnly && hasUnsavedOpenTabs)}
         onClick={() =>
-          groupId === 'staged' ? unstageItems(items, pendingKey) : stageItems(items, pendingKey)
+          stagedOnly ? unstageItems(targets, pendingKey) : stageItems(targets, pendingKey)
         }
       >
         {pendingFileAction === pendingKey ? (
           <SpinnerGapIcon size={12} className={styles.spinIcon} />
-        ) : groupId === 'staged' ? (
+        ) : stagedOnly ? (
           <MinusIcon size={12} />
         ) : (
           <PlusIcon size={12} />
@@ -812,12 +797,6 @@ export function WorkbenchCommitPanel({
                 onAction={(action) => void gitOperation.run({ action })}
               />
             )}
-            <WorkbenchGitRootTabs
-              options={rootOptions}
-              selectedId={selectedRootId}
-              onSelect={onSelectRoot}
-              rootLabel={t('workbench.gitRootProjectRoot')}
-            />
             <div className={styles.commitListPane} tabIndex={0}>
               {status?.isClean ? (
                 <div className={styles.panelEmptyState}>
@@ -839,7 +818,6 @@ export function WorkbenchCommitPanel({
                             <div
                               className={styles.commitGroupRow}
                               data-selectable={selectable}
-                              data-group={group.id}
                             >
                               <button
                                 type="button"
@@ -875,7 +853,7 @@ export function WorkbenchCommitPanel({
                                   })}
                                 </span>
                               </button>
-                              {renderGroupAction(group.id, group.items)}
+                              {renderGroupAction(group)}
                             </div>
                             {isExpanded && (
                               <WorkbenchCommitFileList items={group.items}>
@@ -986,30 +964,6 @@ export function WorkbenchCommitPanel({
                 </ScrollArea>
               )}
             </div>
-            {(summary?.roots ?? []).length > 1 && selectedRootId === WorkbenchGitAllRootsId && (
-              <div className={styles.gitRootMessages}>
-                <p className={styles.gitRootMessagesHint}>{t('workbench.git.perRootMessages')}</p>
-                {(summary?.roots ?? []).map((root) => (
-                  <label key={root.id} className={styles.gitRootMessagesRow}>
-                    <span className={styles.gitRootMessagesName}>
-                      {root.scope.replace(/\/$/u, '') || t('workbench.git.multipleRoots')}
-                    </span>
-                    <input
-                      className={styles.gitRootMessagesInput}
-                      value={rootMessages[root.id] ?? ''}
-                      placeholder={commitMessage}
-                      disabled={!!busyAction}
-                      onChange={(event) =>
-                        setRootMessages((current) => ({
-                          ...current,
-                          [root.id]: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-            )}
             <form className={styles.commitForm} onSubmit={(event) => event.preventDefault()}>
               <Textarea
                 className={styles.gitCommitInput}

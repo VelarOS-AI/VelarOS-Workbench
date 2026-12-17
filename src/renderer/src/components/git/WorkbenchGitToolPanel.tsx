@@ -431,12 +431,6 @@ export function WorkbenchGitToolPanel({
           disabled,
           onSelect: () => gitOperation.run({ action: 'rebase', branch }),
         },
-        ...resetMenuItems(
-          branch.revision,
-          branch.name,
-          operationBlocked || current || !currentBranch,
-          true
-        ),
       ],
     })
   }

@@ -74,6 +74,7 @@ test('the changes panel shows one tab per repository', async () => {
               'workbench.commitGroupConflicted': '合并冲突',
               'workbench.gitGroupStaged': '已暂存',
               'workbench.commitGroupUnversioned': '未跟踪',
+              'workbench.git.perRootMessages': '各仓库提交说明',
             }
             const text = table[key] ?? key
             return text.replace(/\\{(\\w+)\\}/g, (_m, name) => String(params?.[name] ?? ''))
@@ -83,17 +84,15 @@ test('the changes panel shows one tab per repository', async () => {
 
         function App() {
           const options = buildWorkbenchGitRootOptions(summary)
-          const [picked, setPicked] = useState(null)
-          const selectedId = resolveWorkbenchGitSelectedRootId(options, picked)
-          const changeItems = buildWorkbenchGitChangeItems(filterWorkbenchGitEntries(summary, selectedId))
+          const changeItems = buildWorkbenchGitChangeItems(summary.status.entries)
           return createElement('main', null,
             createElement('aside', null, createElement(WorkbenchCommitPanel, {
               git: {
                 workspaceRoot: '/project', summary,
                 changeItems, hasUnsavedOpenTabs: false, isLoading: false,
                 error: null, isGitMissing: false, selectedFilePath: null,
-                rootOptions: options, selectedRootId: selectedId,
-                onSelectRoot: setPicked, onRefresh: noop,
+                rootOptions: options, selectedRootId: options[0]?.id ?? null,
+                onSelectRoot: noop, onRefresh: noop,
               },
               activeDiffItem: null, onOpenDiff: noop, onOpenFile: noop, onOpenGitTool: noop,
             })),
@@ -127,27 +126,21 @@ test('the changes panel shows one tab per repository', async () => {
 
     const panel = page.getByRole('complementary')
 
-    // 1. 一个仓库一个标签，共两个；没有“所有仓库”这一档。
-    const tabs = panel.getByRole('tab')
-    await expect(tabs).toHaveCount(2)
-    await expect(tabs.nth(0)).toHaveText(/Platform/)
-    await expect(tabs.nth(1)).toHaveText(/Desktop/)
-    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+    // 1. 不再有顶部的仓库标签，改成仓库文件夹节点。
+    await expect(panel.getByRole('tab')).toHaveCount(0)
 
     // 2. 界面上不出现未翻译的文案键（之前就是这样露出 workbench.git.rootAll 的）。
     const body = await panel.innerText()
     expect(body).not.toContain('workbench.git')
     expect(body).not.toContain('workbench.commitGroup')
 
-    // 3. 默认看第一个仓库，只显示它的文件。
+    // 3. 所有仓库都作为文件夹节点陈列出来，各自的文件同时在列表里。
+    await expect(panel.getByText('Platform', { exact: true }).first()).toBeVisible()
+    await expect(panel.getByText('Desktop', { exact: true }).first()).toBeVisible()
     await expect(panel.getByText('a.ts', { exact: true }).first()).toBeVisible()
-    await expect(panel.getByText('c.ts', { exact: true })).toHaveCount(0)
-
-    // 4. 点第二个标签：换成它的文件，选中态跟着走。
-    await tabs.nth(1).click()
-    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
     await expect(panel.getByText('c.ts', { exact: true }).first()).toBeVisible()
-    await expect(panel.getByText('a.ts', { exact: true })).toHaveCount(0)
+    // 不再按状态分组出“更改 / 未进行版本管理的文件”标题。
+    expect(body).not.toContain('未进行版本管理的文件')
   } finally {
     await browser.close()
   }

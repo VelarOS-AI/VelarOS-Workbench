@@ -147,6 +147,8 @@ export function useWorkbenchGitState({
   const gitSurfacesActiveLatest = useLatest(gitSurfacesActive)
   // 选中的根跨刷新记住；根消失时由 resolveWorkbenchGitSelectedRootId 退回。
   const [rememberedRootId, setRememberedRootId] = useState<Nullable<string>>(null)
+  // 顶栏的仓库选择和底部面板各自独立，互不影响。
+  const [rememberedTopBarRootId, setRememberedTopBarRootId] = useState<Nullable<string>>(null)
   const [workspaceChangeRefresh] = useState(() =>
     createWorkbenchGitWorkspaceChangeRefresh({
       refreshLineStats: () => refreshLineStatsLatest.current(),
@@ -190,9 +192,12 @@ export function useWorkbenchGitState({
   // 换项目时清掉上一个项目记住的根，免得串到别的项目上。
   useEffect(() => {
     setRememberedRootId(null)
+    setRememberedTopBarRootId(null)
   }, [workspaceRoot])
   const selectedRootId = resolveWorkbenchGitSelectedRootId(rootOptions, rememberedRootId)
   const selectRoot = useCallback((id: string): void => setRememberedRootId(id), [])
+  const topBarRootId = resolveWorkbenchGitSelectedRootId(rootOptions, rememberedTopBarRootId)
+  const selectTopBarRoot = useCallback((id: string): void => setRememberedTopBarRootId(id), [])
 
   // 文件树的颜色要覆盖所有根：这里用全量条目，不跟着选择收窄。
   const allChangeItems = useMemo(
@@ -242,9 +247,18 @@ export function useWorkbenchGitState({
         : [],
     [allRootsActive, scopedSummary, workspaceRoot]
   )
+  const topBarRootPath = resolveWorkbenchGitSelectedRootPath(
+    scopedSummary,
+    topBarRootId,
+    workspaceRoot ?? ''
+  )
+  const topBarRepoSummary = useMemo(
+    () => narrowWorkbenchGitSummary(scopedSummary, topBarRootId),
+    [scopedSummary, topBarRootId]
+  )
   const topBarSummary = useMemo(
-    () => buildWorkbenchGitTopBarSummary(historySummary, scopedLineStatsSnapshot),
-    [scopedLineStatsSnapshot, historySummary]
+    () => buildWorkbenchGitTopBarSummary(topBarRepoSummary, scopedLineStatsSnapshot),
+    [scopedLineStatsSnapshot, topBarRepoSummary]
   )
   const decorations = useMemo(
     () =>
@@ -274,6 +288,8 @@ export function useWorkbenchGitState({
 
   return {
     acceptSummary,
+    allChangeItems,
+    rawSummary: scopedSummary,
     changeItems,
     canShowGitBranchControl,
     decorations,
@@ -292,6 +308,9 @@ export function useWorkbenchGitState({
     rootOptions,
     selectedRootId,
     selectRoot,
+    topBarRootId,
+    topBarRootPath,
+    selectTopBarRoot,
     displayBranch,
     selectedRootPath,
     historySummary,

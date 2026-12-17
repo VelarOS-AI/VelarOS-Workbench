@@ -17,6 +17,7 @@ import {
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import { describeWorkbenchRunConfiguration } from '@renderer/models/commands/workbenchNamedRunConfigurations'
 import type { WorkbenchGitCheckoutBranch } from '@renderer/models/git/workbenchGitBranchMenuModel'
+import type { WorkbenchGitRootOption } from '@renderer/models/git/workbenchGitRoots'
 import { hasWorkbenchGitHead } from '@renderer/models/git/workbenchGitTopBarModel'
 
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
@@ -50,6 +51,10 @@ export interface TopToolbarProps {
   gitSshKeyPath?: string
   /** 多个仓库时各根的目录：获取、拉取、同步会对每个根各做一次。 */
   gitRootPaths?: readonly { scope: string; path: string }[]
+  /** 顶栏自己的仓库选择，和底部 Git 面板的仓库选择互不联动。 */
+  gitRootOptions?: readonly WorkbenchGitRootOption[]
+  gitSelectedRootId?: Nullable<string>
+  onSelectGitRoot?: (id: string) => void
   hasUnsavedOpenTabs: boolean
   onCheckoutBranch: WorkbenchGitCheckoutBranch
   onBranchRenamed: (from: string, to: string) => void
@@ -71,6 +76,9 @@ export function WorkbenchTopLeading({
   onBranchRenamed,
   onOpenGitCommitTool,
   gitRootPaths,
+  gitRootOptions,
+  gitSelectedRootId,
+  onSelectGitRoot,
   onInspectGitBranch,
 }: Pick<
   TopToolbarProps,
@@ -84,6 +92,9 @@ export function WorkbenchTopLeading({
   | 'onBranchRenamed'
   | 'onOpenGitCommitTool'
   | 'gitRootPaths'
+  | 'gitRootOptions'
+  | 'gitSelectedRootId'
+  | 'onSelectGitRoot'
 > & {
   onInspectGitBranch: (workspaceRoot: string, branch: string, compare: boolean) => void
 }): Nullable<ReactElement> {
@@ -104,6 +115,9 @@ export function WorkbenchTopLeading({
       onBranchRenamed={onBranchRenamed}
       onOpenCommitTool={onOpenGitCommitTool}
       rootPaths={gitRootPaths}
+      rootOptions={gitRootOptions}
+      selectedRepoId={gitSelectedRootId}
+      onSelectRepo={onSelectGitRoot}
       onInspectBranch={onInspectGitBranch}
     />
   )

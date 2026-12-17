@@ -1,5 +1,5 @@
 import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
-import { type FormEvent, type ReactElement, useMemo, useRef, useState } from 'react'
+import { type FormEvent, type MouseEvent, type ReactElement, useMemo, useRef, useState } from 'react'
 import { CaretDownIcon, GitBranchIcon, SpinnerGapIcon } from '@phosphor-icons/react'
 import { useWorkbenchGitOperation } from '@renderer/hooks/useWorkbenchGitOperation'
 import {
@@ -23,6 +23,7 @@ import {
   resolveWorkbenchGitListedBranch,
   type WorkbenchGitOperationBranch,
 } from '@renderer/models/git/workbenchGitOperationModel'
+import type { WorkbenchGitRootOption } from '@renderer/models/git/workbenchGitRoots'
 import { useStableWorkbenchMessageTranslate } from '@renderer/runtime/useStableWorkbenchMessaging'
 
 import { Button } from '@velaros-ai/ui/primitives/buttons/Button'
@@ -48,6 +49,7 @@ import {
 import type { WorkbenchGitBranchEdit } from '@shared/workbenchGit'
 
 import styles from '../../styles/workbenchPageStyles'
+import { WorkbenchContextMenu, type WorkbenchContextMenuItem } from '../chrome/WorkbenchContextMenu'
 
 import { WorkbenchGitBranchMenu } from './WorkbenchGitBranchMenu'
 
@@ -68,6 +70,10 @@ interface WorkbenchGitBranchControlProps {
    * （JetBrains 的 Update Project 同样一次更新所有根）。
    */
   rootPaths?: readonly { scope: string; path: string }[]
+  /** 项目里的仓库列表：多于一个时顶栏按钮显示仓库名，右键菜单可切换顶栏自己的仓库。 */
+  rootOptions?: readonly WorkbenchGitRootOption[]
+  selectedRepoId?: Nullable<string>
+  onSelectRepo?: (id: string) => void
 }
 
 /** 冲突提示挂得久一点：要照着它去解决。 */
@@ -89,6 +95,9 @@ export function WorkbenchGitBranchControl({
   onOpenCommitTool,
   onInspectBranch,
   rootPaths,
+  rootOptions = [],
+  selectedRepoId = null,
+  onSelectRepo,
 }: WorkbenchGitBranchControlProps): Nullable<ReactElement> {
   const confirm = useWorkbenchConfirmation()
   const { messageLatest, t, tLatest } = useStableWorkbenchMessageTranslate()
@@ -104,6 +113,7 @@ export function WorkbenchGitBranchControl({
     },
   })
   const [menuOpen, setMenuOpen] = useState(false)
+  const [repoMenu, setRepoMenu] = useState<Nullable<{ x: number; y: number }>>(null)
   const [search, setSearch] = useState('')
   const [selectedBranch, setSelectedBranch] = useState<Nullable<WorkspaceGitBranch>>(null)
   const [pendingBranch, setPendingBranch] = useState<Nullable<string>>(null)
@@ -139,6 +149,19 @@ export function WorkbenchGitBranchControl({
   const detachedHead = status.detachedHead
   const { ahead, behind } = status
   const tooltip = describeWorkbenchGitBranchControl(status, t)
+  const multiRepo = rootOptions.length > 1
+  const repoName = multiRepo
+    ? rootOptions.find((option) => option.id === selectedRepoId)?.scope ||
+      t('workbench.gitRootProjectRoot')
+    : null
+
+  function handleRepoContextMenu(event: MouseEvent<HTMLButtonElement>): void {
+    if (!multiRepo || !onSelectRepo) return
+    event.preventDefault()
+    event.stopPropagation()
+    handleMenuOpenChange(false)
+    setRepoMenu({ x: event.clientX, y: event.clientY })
+  }
 
   function warnUnsavedOpenTabs(): boolean {
     if (!hasUnsavedOpenTabs) return false
@@ -425,20 +448,38 @@ export function WorkbenchGitBranchControl({
             variant="ghost"
             size="sm"
             className={styles.filePanelPickerButton}
-            aria-label={`${headLabel} · ${tooltip}`}
-            title={tooltip}
+            aria-label={`${repoName ? `${repoName} · ` : ''}${headLabel} · ${tooltip}`}
+            title={repoName ? `${repoName} · ${tooltip}` : tooltip}
+            onContextMenu={handleRepoContextMenu}
           >
             {locked ? (
               <SpinnerGapIcon size={13} className={styles.spinIcon} />
             ) : (
               <GitBranchIcon size={13} weight="bold" />
             )}
-            <span className={styles.gitBranchControlName}>{headLabel}</span>
-            {!!upstream && (behind > 0 || ahead > 0) && (
-              <span className={styles.gitBranchControlCounts} aria-hidden>
-                {behind > 0 && <span>↓{behind}</span>}
-                {ahead > 0 && <span>↑{ahead}</span>}
+            {repoName ? (
+              <span className={styles.gitBranchControlText}>
+                <span className={styles.gitBranchControlRepoName}>{repoName}</span>
+                <span className={styles.gitBranchControlMeta}>
+                  <span className={styles.gitBranchControlName}>{headLabel}</span>
+                  {!!upstream && (behind > 0 || ahead > 0) && (
+                    <span className={styles.gitBranchControlCounts} aria-hidden>
+                      {behind > 0 && <span>↓{behind}</span>}
+                      {ahead > 0 && <span>↑{ahead}</span>}
+                    </span>
+                  )}
+                </span>
               </span>
+            ) : (
+              <>
+                <span className={styles.gitBranchControlName}>{headLabel}</span>
+                {!!upstream && (behind > 0 || ahead > 0) && (
+                  <span className={styles.gitBranchControlCounts} aria-hidden>
+                    {behind > 0 && <span>↓{behind}</span>}
+                    {ahead > 0 && <span>↑{ahead}</span>}
+                  </span>
+                )}
+              </>
             )}
             <CaretDownIcon size={11} />
           </Button>
@@ -478,6 +519,23 @@ export function WorkbenchGitBranchControl({
           }}
         />
       </AnchoredPopover>
+      {repoMenu && multiRepo && onSelectRepo && (
+        <WorkbenchContextMenu
+          x={repoMenu.x}
+          y={repoMenu.y}
+          ariaLabel={t('workbench.gitRootTabs')}
+          onDismiss={() => setRepoMenu(null)}
+          items={rootOptions.map<WorkbenchContextMenuItem>((option) => ({
+            id: `repo:${option.id}`,
+            label: `${option.scope || t('workbench.gitRootProjectRoot')}${option.branch ? ` · ${option.branch}` : ''}`,
+            icon: <GitBranchIcon size={14} />,
+            onSelect: () => {
+              onSelectRepo(option.id)
+              setRepoMenu(null)
+            },
+          }))}
+        />
+      )}
       <Dialog open={createDialogOpen} onOpenChange={handleCreateDialogOpenChange}>
         <DialogContent className={styles.gitBranchCreateDialog}>
           <DialogHeader>

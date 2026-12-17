@@ -96,6 +96,45 @@
   font-weight: 500;
 }
 
+.gitBranchControlText {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.gitBranchControlMeta {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.gitBranchControlRepoName {
+  max-width: 120px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.gitBranchControlName,
+.gitBranchControlRepoName {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .projectControlThemeProbe {
   position: absolute;
   visibility: hidden;
