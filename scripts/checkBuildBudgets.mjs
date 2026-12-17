@@ -13,7 +13,8 @@ const limits = Object.freeze({
   // UI 1.1.22 首次测得 19.01 MB。总量包含按需加载的语法包和 Mermaid，启动另有独立上限。
   // Git blame includes the revision reader and annotation controls.
   // File-tree actions, shared confirmations and cancellable file-operation progress add a small amount of renderer code.
-  rendererJavaScript: 19_125_000,
+  // The 1.1.25 UI plus 0.4.83 settings and Git controls measure 19,127,101 bytes.
+  rendererJavaScript: 19_150_000,
   rendererStyles: 850_000,
   rendererLargestAsset: 2_300_000,
 })
