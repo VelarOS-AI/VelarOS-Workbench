@@ -4,7 +4,7 @@ import type { ConversationModelLimits } from './WorkbenchConversationTypes'
 
 /** 未声明容量时的试探预算；真实超限后按服务商反馈收紧，不冒充模型规格。 */
 const ProvisionalContextTokens = 1_000_000
-const MaximumOutputTokens = 12_000
+const MaximumOutputTokens = 32_000
 const SafetyTokens = 4_096
 const RejectedInputRatio = 0.9
 

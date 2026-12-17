@@ -13,6 +13,7 @@ import { describeWorkbenchGitHead } from './workbenchGitTopBarModel'
 type Translate = WorkbenchI18nContextValue['t']
 
 export type WorkbenchGitCheckoutBranch = (
+  repositoryRoot: string,
   branch: string,
   options?: { create?: boolean; startPoint?: string }
 ) => Promise<SystemWorkspaceGitSwitchBranchResult>

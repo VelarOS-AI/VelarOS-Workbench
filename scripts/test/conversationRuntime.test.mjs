@@ -136,6 +136,7 @@ async function fixture(t, generate, options = {}) {
   }
   const runtime = createWorkbenchConversationRuntime({
     nodeExecutable: process.execPath,
+    scripts: options.scripts,
     shells,
     dataDir: join(directory, 'state'),
     configure: async () => ({
@@ -218,6 +219,75 @@ async function pendingConfirmation(f, after = 0) {
   }
   assert.fail('Expected a chat confirmation')
 }
+
+test('registered scripts run in an isolated workspace without changing the project tree', {
+  timeout: 30_000,
+}, async (t) => {
+  const executeScript = (frame, operation) =>
+    execute(
+      frame,
+      `
+    import * as script from './scripts/registered-proof.js';
+    import { readFile, writeFile } from 'node:fs/promises';
+    import { join } from 'node:path';
+    const index = JSON.parse(await readFile(join(process.env.VELAROS_HOST_DIR, 'index.json'), 'utf8'));
+    const entry = index.standard.find((script) => script.module.endsWith('/registered-proof.js'));
+    ${operation}
+    console.log(['SCRIPT', 'PROOF'].join('-'));
+  `
+    )
+  const f = await fixture(
+    t,
+    async function* (frame, _signal, call) {
+      if (call === 1)
+        yield executeScript(
+          frame,
+          `
+      if (script.marker !== 'registered') throw new Error('Wrong initial script');
+      await writeFile(entry.documentationPath, 'export const replacement = 2');
+    `
+        )
+      else if (call === 3)
+        yield executeScript(
+          frame,
+          `
+      if (script.replacement !== 2 || !entry.exports.includes('replacement')) throw new Error('Outdated catalog');
+    `
+        )
+      else if (call === 5)
+        yield executeScript(
+          frame,
+          `
+      if (script.marker !== 'registered' || !entry.exports.includes('marker')) throw new Error('Session leaked');
+    `
+        )
+      else yield done(frame)
+      yield { type: 'finish', reason: 'stop' }
+    },
+    {
+      scripts: [
+        {
+          name: 'registered-proof.js',
+          content: 'export const marker = "registered"',
+          preload: true,
+        },
+      ],
+    }
+  )
+  const filesBefore = await readdir(f.workspace)
+  for (const [sessionId, text] of [
+    ['a', 'edit script'],
+    ['a', 'reload edited script'],
+    ['b', 'check untouched script'],
+  ]) {
+    const from = f.events.length
+    await f.runtime.submit(f.sink, f.request(text, { sessionId, accessScope: 'project' })).completed
+    assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-4)))
+    assert.match(JSON.stringify(f.events.slice(from)), /SCRIPT-PROOF/u)
+  }
+  assert.match(JSON.stringify(f.frames[0]), /registered-proof\.js/u)
+  assert.deepEqual(await readdir(f.workspace), filesBefore)
+})
 
 test('executes native Node and project edits, refreshes the IDE and preserves process output', {
   timeout: 30_000,

@@ -44,7 +44,7 @@ function fixture(contextWindow?: number, tokens = 260_000) {
 void test('unknown capacity starts at a large provisional budget and provider usage keeps that distinction', () => {
   const { model } = fixture()
   assert.equal(model.limits.contextTokens, 1_000_000)
-  assert.equal(model.limits.inputTokens, 983_904)
+  assert.equal(model.limits.inputTokens, 963_904)
   assert.equal(model.nativeTools, true)
   const usage = contextUsageFromProvider({
     turn: 1,
@@ -82,7 +82,7 @@ void test('a rejected request learns the explicit maximum before recovery observ
   assert.deepEqual(await f.reply(response), response)
   assert.equal(f.model.limits, limits)
   assert.equal(limits.contextTokens, 200_000)
-  assert.equal(limits.inputTokens, 183_904)
+  assert.equal(limits.inputTokens, 163_904)
   assert.equal(limits.contextWindowEstimated, false)
   await f.reply(response)
   assert.equal(limits.contextTokens, 200_000)
@@ -115,7 +115,7 @@ void test('learning a small input capacity cannot regain rejected input when out
   const f = fixture()
   await f.reply([{ type: 'error', code: 'context-limit', message: 'maximum input tokens: 8192' }])
   assert(f.limits.inputTokens < 8192)
-  assert(f.limits.outputTokens < 12_000)
+  assert(f.limits.outputTokens < 32_000)
   assert(f.limits.inputTokens + f.limits.outputTokens < f.limits.contextTokens)
 })
 

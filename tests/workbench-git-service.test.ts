@@ -7,6 +7,7 @@ import { describe, test } from 'bun:test'
 
 import { workbenchMainText } from '../src/main/i18n/workbenchMainMessages'
 import { WorkbenchGitService } from '../src/main/workspace/git/WorkbenchGitService'
+import { resolveWorkbenchGitSelectedRootPath } from '../src/renderer/src/models/git/workbenchGitRoots'
 import { parseWorkbenchGitCommitDiff } from '../src/renderer/src/models/git/changesPanel.model'
 
 import {
@@ -23,6 +24,29 @@ import {
 } from './helpers/gitRepository'
 
 void describe('Workbench Git service', () => {
+  void test('a container with one repository routes staging, commit and checkout to that repository', async () => {
+    await withTempDirectory(async (container) => {
+      const child = join(container, 'child')
+      await mkdir(child)
+      await initRepository(child)
+      await writeFile(join(child, 'sample.txt'), 'base\n')
+      await commitAll(child, 'base')
+      const service = createService()
+      const snapshot = await service.getSummary(container)
+      const root = snapshot.roots![0]!
+      const target = resolveWorkbenchGitSelectedRootPath(snapshot, root.id, container)
+      assert.equal(target, child)
+      await writeFile(join(child, 'sample.txt'), 'staged\n')
+      await service.performFileAction(target, ['sample.txt'], 'stage')
+      await writeFile(join(child, 'sample.txt'), 'working\n')
+      await service.commitStaged(target, 'en-US', 'staged only')
+      assert.equal(await git(child, ['show', 'HEAD:sample.txt']), 'staged\n')
+      await service.switchBranch(target, 'feature', { create: true })
+      assert.equal((await git(child, ['branch', '--show-current'])).trim(), 'feature')
+      assert.equal(await readFile(join(child, 'sample.txt'), 'utf8'), 'working\n')
+    })
+  })
+
   void test('missing Git is reported consistently in changes and history', async () => {
     await withRepository(async (root) => {
       const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === 'path') ?? 'PATH'

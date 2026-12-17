@@ -1,5 +1,12 @@
 import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
-import { type FormEvent, type MouseEvent, type ReactElement, useMemo, useRef, useState } from 'react'
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactElement,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { CaretDownIcon, GitBranchIcon, SpinnerGapIcon } from '@phosphor-icons/react'
 import { useWorkbenchGitOperation } from '@renderer/hooks/useWorkbenchGitOperation'
 import {
@@ -200,7 +207,7 @@ export function WorkbenchGitBranchControl({
     const target = resolveWorkbenchGitBranchSwitch(branch, branches)
     setPendingBranch(branch.name)
     try {
-      const result = await onCheckoutBranch(target.branch, target.options)
+      const result = await onCheckoutBranch(workspaceRoot, target.branch, target.options)
       messageLatest.current.success({
         title: tLatest.current('workbench.gitBranchSwitchSuccessTitle'),
         description: tLatest.current('workbench.gitBranchSwitchSuccessDescription', {
@@ -300,7 +307,7 @@ export function WorkbenchGitBranchControl({
       const startPoint = createSource?.revision
       const created = checkoutCreatedBranch
         ? (
-            await onCheckoutBranch(name, {
+            await onCheckoutBranch(workspaceRoot, name, {
               create: true,
               startPoint,
             })

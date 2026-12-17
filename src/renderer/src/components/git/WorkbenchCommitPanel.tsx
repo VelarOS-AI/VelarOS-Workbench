@@ -119,7 +119,13 @@ export function WorkbenchCommitPanel({
   const [busyAction, setBusyAction] = useState<Nullable<'commit' | 'generate' | 'stash'>>(null)
   const [stashDialogOpen, setStashDialogOpen] = useState(false)
   // 这个项目正在跑的远端操作（这里的推送，或顶栏发起的拉取、同步）：跑着的时候推送按钮换成取消。
-  const remoteAction = useWorkbenchGitRemoteAction(workspaceRoot)
+  const onlyRoot = summary?.roots?.length === 1 ? summary.roots[0] : undefined
+  const repositoryPath = resolveWorkbenchGitSelectedRootPath(
+    summary,
+    onlyRoot?.id ?? null,
+    workspaceRoot
+  )
+  const remoteAction = useWorkbenchGitRemoteAction(repositoryPath)
   /** 拉取、同步正在改工作区里的文件：等它跑完再提交。 */
   const pulling = remoteAction.running?.action === 'pull' || remoteAction.running?.action === 'sync'
   const [pendingFileAction, setPendingFileAction] = useState<Nullable<string>>(null)
@@ -142,7 +148,7 @@ export function WorkbenchCommitPanel({
   /** 进行到一半的合并、变基、拣选或撤销：列表上方的提示条给出继续、跳过、放弃。 */
   const operation = summary?.operation ?? null
   const gitOperation = useWorkbenchGitOperation({
-    workspaceRoot,
+    workspaceRoot: repositoryPath,
     summary,
     hasUnsavedOpenTabs,
     onRefresh,
@@ -167,7 +173,10 @@ export function WorkbenchCommitPanel({
     const sortItems = (items: WorkbenchGitChangeItem[]): WorkbenchGitChangeItem[] =>
       [...items].sort((left, right) => groupOrder(left.group) - groupOrder(right.group))
     const fallbackName =
-      workspaceRoot.replace(/[\\/]+$/u, '').split(/[\\/]/u).pop() || t('workbench.gitRootProjectRoot')
+      workspaceRoot
+        .replace(/[\\/]+$/u, '')
+        .split(/[\\/]/u)
+        .pop() || t('workbench.gitRootProjectRoot')
     const rootLabel = (scope: string): string => scope.replace(/\/$/u, '') || fallbackName
     if (roots.length <= 1) {
       return [
@@ -312,7 +321,7 @@ export function WorkbenchCommitPanel({
       setPendingFileAction(pendingKey)
       // 项目下并排多个仓库且停在“所有根”：按根分组各执行一次，路径先去掉根前缀。
       const roots = summary?.roots ?? []
-      if (roots.length > 1) {
+      if (roots.some((root) => root.scope)) {
         const failures: string[] = []
         for (const root of roots) {
           const paths = items
@@ -422,9 +431,9 @@ export function WorkbenchCommitPanel({
       setBusyAction('generate')
       const result = Result.unwrap(
         await workbenchHost.kernel.workspace.generateWorkspaceGitCommitMessage(
-          workspaceRoot,
+          repositoryPath,
           locale,
-          paths.length ? paths : undefined,
+          paths.length ? paths.map((path) => path.slice(onlyRoot?.scope.length ?? 0)) : undefined,
           { staged: commitMode === 'staged', chatModel }
         )
       )
@@ -485,22 +494,31 @@ export function WorkbenchCommitPanel({
       // 项目下并排多个仓库且停在“所有根”：每个根各提交一次（JetBrains 同款），
       // 路径先去掉根前缀再按根交给 git。
       const roots = summary?.roots ?? []
-      if (items && roots.length > 1) {
+      if (roots.some((root) => root.scope)) {
         const committed: { sha: string; files: number }[] = []
         const failed: string[] = []
         for (const root of roots) {
-          const rootItems = items.filter((item) => item.path.startsWith(root.scope))
+          const rootItems = (items ?? stagedItems).filter((item) =>
+            item.path.startsWith(root.scope)
+          )
           if (rootItems.length === 0) continue
           const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
-          const paths = rootItems.map((item) => item.path.slice(root.scope.length))
           try {
             const result = Result.unwrap(
-              await workbenchHost.kernel.workspace.commitWorkspaceGitChanges(
-                rootPath,
-                locale,
-                message,
-                paths
-              )
+              items
+                ? await workbenchHost.kernel.workspace.commitWorkspaceGitChanges(
+                    rootPath,
+                    locale,
+                    message,
+                    deriveCommitPanelGitPaths(rootItems).map((path) =>
+                      path.slice(root.scope.length)
+                    )
+                  )
+                : await workbenchHost.kernel.workspace.commitWorkspaceGitStagedChanges(
+                    rootPath,
+                    locale,
+                    message
+                  )
             )
             committed.push({
               sha: result.commit.commitSha,
@@ -639,7 +657,7 @@ export function WorkbenchCommitPanel({
         if (failures.length > 0) throw new Error(failures.join('; '))
       } else {
         Result.unwrap(
-          await workbenchHost.kernel.workspace.stashWorkspaceGitChanges(workspaceRoot, options)
+          await workbenchHost.kernel.workspace.stashWorkspaceGitChanges(repositoryPath, options)
         )
       }
       setStashDialogOpen(false)
@@ -815,10 +833,7 @@ export function WorkbenchCommitPanel({
                         const allSelected = selectedCount === group.items.length
                         return (
                           <section key={group.key} className={styles.commitGroup}>
-                            <div
-                              className={styles.commitGroupRow}
-                              data-selectable={selectable}
-                            >
+                            <div className={styles.commitGroupRow} data-selectable={selectable}>
                               <button
                                 type="button"
                                 className={styles.commitDisclosureButton}

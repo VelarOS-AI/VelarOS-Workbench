@@ -1056,19 +1056,37 @@ export function WorkbenchSettingsDialog({
         {managedSelectionVisible && (
           <>
             <SettingRow title={t('workbench.settingsChatDefaultModel')}>
-              <Select
-                size="sm"
-                className={styles.workbenchSettingsSelectTrigger}
-                value={modelConfig.model}
-                options={modelOptions}
-                disabled={selectedManagedProviderDisabled || modelOptions.length === 0}
-                searchable={modelOptions.length > 12}
-                searchPlaceholder={t('workbench.settingsModelSearchPlaceholder')}
-                emptyMessage={t('workbench.settingsModelSearchEmpty')}
-                onChange={(model) =>
-                  selectStandaloneWorkbenchModel(modelConfig.provider, model, 'agent')
-                }
-              />
+              {modelConfig.provider === 'anthropic-messages' ? (
+                <Input
+                  key={modelConfig.model}
+                  size="sm"
+                  defaultValue={modelConfig.model}
+                  placeholder="Model ID"
+                  spellCheck={false}
+                  onBlur={(event) =>
+                    selectStandaloneWorkbenchModel(
+                      modelConfig.provider,
+                      event.currentTarget.value,
+                      'agent'
+                    )
+                  }
+                  onKeyDown={handleModelConnectionDraftKeyDown}
+                />
+              ) : (
+                <Select
+                  size="sm"
+                  className={styles.workbenchSettingsSelectTrigger}
+                  value={modelConfig.model}
+                  options={modelOptions}
+                  disabled={selectedManagedProviderDisabled || modelOptions.length === 0}
+                  searchable={modelOptions.length > 12}
+                  searchPlaceholder={t('workbench.settingsModelSearchPlaceholder')}
+                  emptyMessage={t('workbench.settingsModelSearchEmpty')}
+                  onChange={(model) =>
+                    selectStandaloneWorkbenchModel(modelConfig.provider, model, 'agent')
+                  }
+                />
+              )}
             </SettingRow>
             <SettingRow
               title={t('workbench.settingsAiCompletionModel')}

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -109,16 +110,24 @@ export function createWorkbenchFeatureModule(options: {
 }) {
   const sessions = new Map<string, SkillSessionApi>()
   return {
-    async prepare(sessionId: string): Promise<RuntimeNodeOptions> {
+    async prepare(
+      sessionId: string,
+      parentSessionId: Nullable<string>
+    ): Promise<RuntimeNodeOptions> {
       const skills = await createSkillSession({ registry: await options.library() })
       sessions.set(sessionId, skills)
       const { node } = options
       return {
-        cwd: node.cwd,
-        directory: node.directory,
-        packageDirectory: node.packageDirectory,
-        runtime: node.runtime,
-        npm: node.npm,
+        ...node,
+        ...(parentSessionId && node.scriptWorkspace
+          ? {
+              scriptWorkspace: join(
+                node.scriptWorkspace,
+                'children',
+                createHash('sha256').update(sessionId).digest('hex')
+              ),
+            }
+          : {}),
         observationSupport: node.observationSupport?.bind(node),
         authorize: node.authorize?.bind(node),
         execute: node.execute.bind(node),

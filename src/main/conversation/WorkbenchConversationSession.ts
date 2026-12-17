@@ -203,6 +203,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       const node = createNodeExecutionEnvironment({
         cwd: root,
         directory: resolve(options.dataDir, 'node'),
+        scriptWorkspace: resolve(options.dataDir, 'script-workspace'),
         executable,
         packageDirectory: this.nodePackagesDirectory,
         runtime: resolveWorkbenchNodeEnvironment(this.nodePackagesDirectory),
@@ -481,8 +482,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           maxChildren: Number.MAX_SAFE_INTEGER,
         },
         widgets: { show: options.showWidget },
-        prepareSession: async ({ sessionId }) => ({
-          node: await features.prepare(sessionId),
+        prepareSession: async ({ sessionId, parentSessionId }) => ({
+          node: await features.prepare(sessionId, parentSessionId),
           memory: memory ? { primary: 'project', scopes: { project: memory } } : undefined,
         }),
         authorize: async (invocation, descriptor, signal) => {

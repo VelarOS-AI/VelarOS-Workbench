@@ -3,6 +3,13 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.83",
+      "releasedAt": "2026-12-17",
+      "title": { "zh": "会话脚本和多仓库操作改进", "en": "Session scripts and multi-repository operations" },
+      "added": { "zh": ["新增 Anthropic Messages 兼容模型接入。"], "en": ["Added support for Anthropic Messages-compatible endpoints."] },
+      "fixed": { "zh": ["会话脚本独立存储，不再写入项目工作树。", "切分支和提交暂存区时使用实际选中的子仓库。"], "en": ["Session scripts no longer write into the project working tree.", "Branch switching and staged commits target the correct child repository."] }
+    },
+    {
       "version": "0.4.82",
       "releasedAt": "2026-12-15",
       "title": {

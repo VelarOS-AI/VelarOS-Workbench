@@ -680,32 +680,35 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   const workspaceFileRefreshInFlightRef = useRef(false)
   const workspaceFileRefreshQueuedRef = useRef(false)
   const checkoutInFlightRef = useRef(false)
-  const checkoutBranch: WorkbenchGitCheckoutBranch = useMemoizedFn(async (branch, options) => {
-    if (checkoutInFlightRef.current)
-      throw new AppError('CONFLICT', t('workbench.gitBranchActionFailedFallback'))
-    if (workbench.hasUnsavedOpenTabs || workbench.isSavingFile)
-      throw new AppError('VALIDATION', t('workbench.gitUnsavedBlockedDescription'))
-    checkoutInFlightRef.current = true
-    const releaseSnapshot = workbench.captureSessionBeforeCheckout()
-    try {
-      const result = Result.unwrap(
-        await workbenchHost.kernel.workspace.switchWorkspaceGitBranch(
-          project.rootPath,
-          branch,
-          options
+  const checkoutBranch: WorkbenchGitCheckoutBranch = useMemoizedFn(
+    async (repositoryRoot, branch, options) => {
+      if (checkoutInFlightRef.current)
+        throw new AppError('CONFLICT', t('workbench.gitBranchActionFailedFallback'))
+      if (workbench.hasUnsavedOpenTabs || workbench.isSavingFile)
+        throw new AppError('VALIDATION', t('workbench.gitUnsavedBlockedDescription'))
+      checkoutInFlightRef.current = true
+      const projectCheckout = repositoryRoot === project.rootPath
+      const releaseSnapshot = projectCheckout ? workbench.captureSessionBeforeCheckout() : undefined
+      try {
+        const result = Result.unwrap(
+          await workbenchHost.kernel.workspace.switchWorkspaceGitBranch(
+            repositoryRoot,
+            branch,
+            options
+          )
         )
-      )
-      if (result.previousBranch === result.branch) releaseSnapshot()
-      gitState.acceptSummary(result.summary)
-      void gitState.refresh()
-      return result
-    } catch (error) {
-      releaseSnapshot()
-      throw error
-    } finally {
-      checkoutInFlightRef.current = false
+        if (result.previousBranch === result.branch) releaseSnapshot?.()
+        if (projectCheckout) gitState.acceptSummary(result.summary)
+        void gitState.refresh()
+        return result
+      } catch (error) {
+        releaseSnapshot?.()
+        throw error
+      } finally {
+        checkoutInFlightRef.current = false
+      }
     }
-  })
+  )
   const renameBranchSession = useMemoizedFn((from: string, to: string): void => {
     workbench.renameSession(
       workbenchProjectSessionKey(project.id, { branch: from, detachedHead: null }),

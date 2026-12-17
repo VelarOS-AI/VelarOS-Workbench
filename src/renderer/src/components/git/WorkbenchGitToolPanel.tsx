@@ -402,18 +402,20 @@ export function WorkbenchGitToolPanel({
             const listed = branches.find((candidate) => candidate.name === branch.name)
             if (!listed) return
             const target = resolveWorkbenchGitBranchSwitch(listed, branches)
-            void onCheckoutBranch(target.branch, target.options).catch((error: unknown) => {
-              const appError = AppError.from(error)
-              messageLatest.current.open({
-                title: tLatest.current('workbench.gitBranchActionFailedTitle'),
-                description:
-                  appError.message.trim() ||
-                  tLatest.current('workbench.gitBranchActionFailedFallback'),
-                tone: 'error',
-                showClose: true,
-              })
-              void onRefresh()
-            })
+            void onCheckoutBranch(workspaceRoot, target.branch, target.options).catch(
+              (error: unknown) => {
+                const appError = AppError.from(error)
+                messageLatest.current.open({
+                  title: tLatest.current('workbench.gitBranchActionFailedTitle'),
+                  description:
+                    appError.message.trim() ||
+                    tLatest.current('workbench.gitBranchActionFailedFallback'),
+                  tone: 'error',
+                  showClose: true,
+                })
+                void onRefresh()
+              }
+            )
           },
         },
         {

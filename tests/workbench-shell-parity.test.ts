@@ -110,9 +110,12 @@ void describe('pre-split Workbench shell parity', () => {
     assert.match(adapter, /gitSummary:\s*gitState\.topBarSummary/)
     assert.match(adapter, /onSelectGitRoot:\s*gitState\.selectTopBarRoot/)
     assert.match(adapter, /onOpenGitCommitTool:[\s\S]*setActiveLeftTool\('commit'\)/)
-    assert.match(control, /onCheckoutBranch\(target\.branch, target\.options\)/)
+    assert.match(control, /onCheckoutBranch\(workspaceRoot, target\.branch, target\.options\)/)
     assert.match(control, /createWorkspaceGitBranch/)
-    assert.match(control, /onCheckoutBranch\(name, \{\s*create: true,\s*startPoint,?\s*\}/)
+    assert.match(
+      control,
+      /onCheckoutBranch\(workspaceRoot, name, \{\s*create: true,\s*startPoint,?\s*\}/
+    )
     // 远端操作走统一入口（别处发起的这里也看得到、能取消）；列表里点的分支连名字一起交过去。
     assert.match(control, /useWorkbenchGitRemoteAction\(workspaceRoot\)/)
     assert.match(

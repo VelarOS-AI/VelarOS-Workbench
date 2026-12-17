@@ -73,26 +73,27 @@ void describe('Workbench Git VCS roots', () => {
     assert.equal(resolveWorkbenchGitSelectedRootId(options, null), 'a')
   })
 
-  void test('several roots get an all-roots entry followed by each root', () => {
+  void test('each repository gets one entry; the aggregate is not selectable', () => {
     const options = buildWorkbenchGitRootOptions(threeRoots)
     assert.deepEqual(
       options.map((option) => option.id),
-      [WorkbenchGitAllRootsId, 'a', 'b', 'c']
+      ['a', 'b', 'c']
     )
-    // 目录名去掉结尾斜杠，容器根自己显示为空。
     assert.deepEqual(
       options.map((option) => option.scope),
-      ['', 'VelarOS-Platform', 'VelarOS-Desktop', '']
+      ['VelarOS-Platform', 'VelarOS-Desktop', '']
     )
-    assert.equal(options[0]?.changedFiles, 2)
+    assert.deepEqual(
+      options.map((option) => option.changedFiles),
+      [1, 1, 0]
+    )
     assert.equal(hasWorkbenchGitMultipleRoots(threeRoots), true)
   })
 
   void test('selection survives refresh but falls back when the root disappears', () => {
     const options = buildWorkbenchGitRootOptions(threeRoots)
     assert.equal(resolveWorkbenchGitSelectedRootId(options, 'b'), 'b')
-    // 记住的根这次不存在了：退回所有根，不停在已经不存在的根上。
-    assert.equal(resolveWorkbenchGitSelectedRootId(options, 'gone'), WorkbenchGitAllRootsId)
+    assert.equal(resolveWorkbenchGitSelectedRootId(options, 'gone'), 'a')
   })
 
   void test('the entries list follows the selected root', () => {
@@ -100,10 +101,10 @@ void describe('Workbench Git VCS roots', () => {
       filterWorkbenchGitEntries(threeRoots, 'a').map((entry) => entry.path),
       ['VelarOS-Platform/x.ts']
     )
-    // 所有根：各根的条目合起来。
+    // 过时的全选标记与无选择相同：显示第一个实际仓库。
     assert.deepEqual(
       filterWorkbenchGitEntries(threeRoots, WorkbenchGitAllRootsId).map((entry) => entry.path),
-      ['VelarOS-Platform/x.ts', 'VelarOS-Desktop/y.ts']
+      ['VelarOS-Platform/x.ts']
     )
     // 单个根不受选择影响。
     const single = summary([root('a', '', 'main', ['a.ts'])])
@@ -116,8 +117,7 @@ void describe('Workbench Git VCS roots', () => {
   void test('the displayed branch belongs to the selected root, never to an arbitrary one', () => {
     assert.equal(resolveWorkbenchGitDisplayBranch(threeRoots, 'a'), 'main')
     assert.equal(resolveWorkbenchGitDisplayBranch(threeRoots, 'b'), 'feature')
-    // 所有根：不给某一个根的分支，由界面显示“多个根”。
-    assert.equal(resolveWorkbenchGitDisplayBranch(threeRoots, WorkbenchGitAllRootsId), null)
+    assert.equal(resolveWorkbenchGitDisplayBranch(threeRoots, null), 'main')
   })
 
   void test('the selected root path is the sub-repository directory, not the container', () => {
@@ -132,19 +132,18 @@ void describe('Workbench Git VCS roots', () => {
       '/repo'
     )
     const single = summary([root('a', '', 'main', ['a.ts'])])
+    const nested = summary([root('child', 'child/', 'main', ['child/a.ts'])])
+    assert.equal(resolveWorkbenchGitSelectedRootPath(nested, 'child', '/repo'), '/repo/child')
     assert.equal(resolveWorkbenchGitSelectedRootPath(single, 'a', '/repo'), '/repo')
   })
 
-  void test('narrowing a summary picks the selected root, or keeps the aggregate for all roots', () => {
+  void test('narrowed summaries use the selected repository, including single-root projects', () => {
     const narrowed = narrowWorkbenchGitSummary(threeRoots, 'b')
     assert.equal(narrowed?.status?.branch, 'feature')
     assert.equal(narrowed?.branches[0]?.name, 'feature')
-    // 所有根：原样返回聚合快照，不冒充某一个根。
-    const aggregate = narrowWorkbenchGitSummary(threeRoots, WorkbenchGitAllRootsId)
-    assert.equal(aggregate, threeRoots)
-    // 单根项目不受影响。
+    assert.equal(narrowWorkbenchGitSummary(threeRoots, null)?.status, threeRoots.roots?.[0]?.status)
     const single = summary([root('a', '', 'main', ['a.ts'])])
-    assert.equal(narrowWorkbenchGitSummary(single, 'a'), single)
+    assert.equal(narrowWorkbenchGitSummary(single, 'a')?.status, single.status)
   })
 
   void test('history always lands on one concrete root, never mixes repositories', () => {

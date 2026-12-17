@@ -88,7 +88,6 @@ export function resolveWorkbenchGitSelectedRootPath(
   projectRoot: string
 ): string {
   const roots = summary?.roots ?? []
-  if (roots.length <= 1) return projectRoot
   const root = roots.find((candidate) => candidate.id === selectedId)
   if (!root) return projectRoot
   const scope = root.scope.replace(/\/+$/u, '')
