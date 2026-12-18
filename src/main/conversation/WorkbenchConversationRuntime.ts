@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { join } from 'node:path'
 
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
+import { createMemoryConsolidation } from '@velaros-ai/velaros'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
 import type { InteractionAnswer } from '@velaros-ai/ui/conversation/contracts'
@@ -74,6 +75,8 @@ const log = Log.tag('WorkbenchConversationRuntime')
 
 /** 一轮运行的展示流：通知（脚本卡、正文、交互卡……）与运行状态逐条推给发起它的窗口。 */
 export interface WorkbenchConversationSink {
+  /** 仅主窗口的正式提交可在持久化成功后发布记忆作业。 */
+  projectMemory?: { authorized(): boolean; stage(job: () => void): void }
   notice(kind: string, payload: unknown): void
   state(payload: WorkbenchConversationState): void
 }
@@ -188,6 +191,7 @@ export interface WorkbenchConversationRunOutcome extends WorkbenchConversationRe
  * 装配、事件到界面通知的投影，以及回答、引导、取消与目标控制的转交。一轮一个运行时，收尾即关。
  */
 export class WorkbenchConversationRuntime implements WorkbenchConversationRuntimeApi {
+  private readonly consolidation = createMemoryConsolidation()
   private session?: Promise<WorkbenchConversationSession>
   private readonly storage: WorkbenchConversationStore
   private readonly active = new Map<string, ActiveConversationRun>()
@@ -295,6 +299,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   }
 
   public async cancel(ref: WorkbenchConversationRef): Promise<WorkbenchConversationCancelResult> {
+    this.consolidation.invalidate(ref.sessionId)
     const run = this.active.get(runKey(ref))
     if (!run) return { aborted: false }
     run.controller.abort()
@@ -403,6 +408,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public close(): Promise<void> {
     this.closing ??= Promise.resolve().then(async () => {
+      await this.consolidation.close()
       const runs = [...this.active.values()]
       for (const run of runs) {
         run.controller.abort()
@@ -536,6 +542,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       )
     )
     let admitted = false
+    let submittedRef: string | undefined
+    let additionalInput = false
+    let publishMemory: (() => void) | undefined
+    this.consolidation.invalidate(request.sessionId)
     let failure: unknown
     let goal: Nullable<GoalState> = null
     let commits: WorkbenchConversationCommits | undefined
@@ -554,7 +564,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       signal.throwIfAborted()
       run.projector = createActEventProjector()
       run.locale = request.locale
-      const { provider, model, imageInput } = await this.options.configure(request, signal)
+      const { provider, model, assistantModel, imageInput } = await this.options.configure(
+        request,
+        signal
+      )
       const submittedInput = imageInput ? input : withoutImages(input, request.locale)
       run.provider = provider
       run.modelId = model.id
@@ -564,6 +577,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const workspace = await this.storage.workspace(request.projectRoot)
       const activity = this.options.activity?.(request)
       const projectRules = await this.readProjectRules(request.projectRoot)
+      const admission = this.consolidation.begin(request.sessionId, workspace)
       const memory = request.memory ? this.options.memory?.(workspace) : undefined
       signal.throwIfAborted()
       const webPages = this.options.webPages
@@ -599,7 +613,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         return workbenchAgent
       }
       if (resumeEventId) openWorkbenchAgent()
-      let modelPhase: 'collecting-context' | 'researching' | undefined
+      let researching = false
       let lastReportedCompaction: number | undefined
       const reportCompaction = async (): Promise<void> => {
         const timestamp = await run.handle?.lastContextCompaction?.()
@@ -695,23 +709,14 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           dispatchAware: model.dispatchAware,
           estimate: (input) => model.estimate(input),
           async *stream(input, modelSignal, beforeDispatch) {
-            if (!signal.aborted && !modelSignal.aborted) {
-              const work = input.mode === 'work'
-              if (
-                work ||
-                input.materials.some((material) => material.origin === 'context-maintenance')
-              ) {
-                const phase = work ? 'researching' : 'collecting-context'
-                if (phase !== modelPhase) {
-                  if (modelPhase === 'collecting-context' && work) await reportCompaction()
-                  modelPhase = phase
-                  sink.state({ kind: 'phase', teamPhase: phase })
-                }
-              }
+            if (!researching && !signal.aborted && !modelSignal.aborted && input.mode === 'work') {
+              researching = true
+              sink.state({ kind: 'phase', teamPhase: 'researching' })
             }
             yield* model.stream(input, modelSignal, beforeDispatch)
           },
         },
+        assistantModel,
         confirmationMode: request.permissionMode,
         signal,
       })
@@ -754,7 +759,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         thinking.flush()
         // 正文预览节流发出；别的事件发出前先把欠的发掉，保持同一回合里正文在脚本卡前面。
         if (event.type !== 'text') text.flush()
+        if (event.type === 'input' && event.source !== 'submit') additionalInput = true
         if (!admitted && event.type === 'input' && event.source === 'submit') {
+          if (!event.origin) submittedRef = event.ref.id
           signal.throwIfAborted()
           accept()
           admitted = true
@@ -790,6 +797,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
         this.project(sink, text, run, event)
       }
+      await reportCompaction()
       if (!admitted) {
         // Platform 给了具体原因就原样透出；没有时才用通用文案。
         const reason = run.presentation?.failure
@@ -797,6 +805,36 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           'VALIDATION',
           reason ?? workbenchMainText('conversation.inputNotAccepted')
         )
+      }
+      if (
+        !signal.aborted &&
+        !pause &&
+        run.presentation?.status === 'completed' &&
+        !additionalInput &&
+        submittedRef &&
+        admission &&
+        memory &&
+        request.automaticMemory &&
+        sink.projectMemory &&
+        assistantModel !== false
+      ) {
+        publishMemory = await this.consolidation.prepare({
+          ledgerDirectory: dataDir,
+          admission,
+          submittedRef,
+          project: workspace,
+          session,
+          memory,
+          input: { id: request.inputId, text: request.text },
+          model: assistantModel ?? model,
+          promptLanguage: request.locale === 'zh-CN' ? 'zh' : 'en',
+          authorized: () =>
+            !signal.aborted &&
+            request.memory &&
+            request.automaticMemory === true &&
+            !this.closing &&
+            sink.projectMemory?.authorized() === true,
+        })
       }
     } catch (error) {
       // 错误统一留到资源关闭后通过同一流发出终态。
@@ -912,6 +950,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         runChanges,
       })
       outcome('completed', null)
+      if (publishMemory) sink.projectMemory?.stage(publishMemory)
     } else {
       const notice = run.presentation?.notice
       sink.state({

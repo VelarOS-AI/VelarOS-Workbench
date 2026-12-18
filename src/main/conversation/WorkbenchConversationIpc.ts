@@ -94,6 +94,10 @@ export function registerWorkbenchConversationIpc(
 ): () => void {
   const { runtime, recovery } = options
   /** 已经挂了销毁监听的窗口：窗口没了，它发起的运行跟着停。 */
+  const revocations = new WeakMap<WebContents, number>()
+  ipcMain.handle(WorkbenchConversationChannels.revokeAssistant, ({ sender }) => {
+    revocations.set(sender, (revocations.get(sender) ?? 0) + 1)
+  })
   const watchedSenders = new WeakSet<WebContents>()
   const runsBySender = new Map<number, Map<string, WorkbenchConversationRef>>()
 
@@ -150,6 +154,12 @@ export function registerWorkbenchConversationIpc(
       const request = parseSendRequest(raw)
       const ref = ownedRef(event, request)
       options.windows.assertProjectForWebContents(event.sender, ref.projectRoot)
+      const generation = revocations.get(event.sender)
+      const authorized = () =>
+        !event.sender.isDestroyed() &&
+        generation === revocations.get(event.sender) &&
+        options.windows.getHubForWebContents(event.sender)?.getState().currentProject?.path ===
+          ref.projectRoot
       const executionId = `${ref.sessionId}:${request.inputId}`
       const { accepted, completed } = runtime.submit(
         async (signal) => {
@@ -175,7 +185,22 @@ export function registerWorkbenchConversationIpc(
           } catch (error) {
             log.debug('产品改进数据记录失败', { error: AppError.getMessage(error) })
           }
-          return prepared
+          let publish: (() => void) | undefined
+          return {
+            sink: {
+              ...prepared.sink,
+              projectMemory: {
+                authorized,
+                stage: (job: () => void) => {
+                  publish = job
+                },
+              },
+            },
+            finish: async (result: Parameters<typeof prepared.finish>[0]) => {
+              await prepared.finish(result)
+              if (result.started && !result.reason && authorized()) publish?.()
+            },
+          }
         },
         { ...request, ...ref }
       )
@@ -239,6 +264,7 @@ export function registerWorkbenchConversationIpc(
 
   return () => {
     for (const channel of [
+      WorkbenchConversationChannels.revokeAssistant,
       WorkbenchConversationChannels.recover,
       WorkbenchConversationChannels.send,
       WorkbenchConversationChannels.cancel,
@@ -463,6 +489,10 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     !isPlainObject(model) ||
     !isNonBlankString(model.provider) ||
     !isNonBlankString(model.model) ||
+    (input.automaticMemory !== undefined && typeof input.automaticMemory !== 'boolean') ||
+    (input.assistantModel !== undefined &&
+      input.assistantModel !== false &&
+      !isNonBlankString(input.assistantModel)) ||
     !isString(model.apiKey) ||
     !isString(model.baseURL) ||
     typeof input.memory !== 'boolean' ||
@@ -476,6 +506,8 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     inputId: input.inputId,
     text: input.text,
     locale: input.locale as WorkbenchConversationSendRequest['locale'],
+    assistantModel: input.assistantModel === false ? false : input.assistantModel?.trim(),
+    automaticMemory: input.automaticMemory === true,
     model: {
       provider: model.provider as WorkbenchConversationSendRequest['model']['provider'],
       model: model.model,

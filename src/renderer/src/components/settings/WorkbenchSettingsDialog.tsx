@@ -297,7 +297,14 @@ export function WorkbenchSettingsDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const modelOptions = createStandaloneWorkbenchProviderModelOptions(
     activeProviderModelCatalog?.models ?? [],
-    [modelConfig.model, modelConfig.completionModel, modelConfig.commitMessageModel],
+    [
+      modelConfig.model,
+      modelConfig.completionModel,
+      modelConfig.assistantModel === StandaloneWorkbenchCompletionDisabledOptionValue
+        ? ''
+        : modelConfig.assistantModel,
+      modelConfig.commitMessageModel,
+    ],
     !selectedManagedProvider
   )
   const completionModelOptions = [
@@ -307,7 +314,7 @@ export function WorkbenchSettingsDialog({
     },
     ...modelOptions,
   ]
-  const commitMessageModelOptions = [
+  const followChatModelOptions = [
     {
       value: StandaloneWorkbenchFollowChatOptionValue,
       label: t('workbench.settingsCommitMessageFollowChat'),
@@ -1108,14 +1115,44 @@ export function WorkbenchSettingsDialog({
                 }
               />
             </SettingRow>
+            <SettingRow title={t('workbench.settingsAssistantModel')}>
+              <Select
+                size="sm"
+                className={styles.workbenchSettingsSelectTrigger}
+                value={modelConfig.assistantModel || StandaloneWorkbenchFollowChatOptionValue}
+                options={[followChatModelOptions[0]!, ...completionModelOptions]}
+                disabled={selectedManagedProviderDisabled}
+                searchable={followChatModelOptions.length > 12}
+                searchPlaceholder={t('workbench.settingsModelSearchPlaceholder')}
+                emptyMessage={t('workbench.settingsModelSearchEmpty')}
+                onChange={(model) =>
+                  updateStandaloneWorkbenchModelConfig({
+                    assistantModel: model === StandaloneWorkbenchFollowChatOptionValue ? '' : model,
+                  })
+                }
+              />
+            </SettingRow>
+            <SettingRow title={t('workbench.settingsAssistantMemory')}>
+              <Switch
+                checked={modelConfig.automaticMemory}
+                disabled={
+                  selectedManagedProviderDisabled ||
+                  modelConfig.assistantModel === StandaloneWorkbenchCompletionDisabledOptionValue
+                }
+                aria-label={t('workbench.settingsAssistantMemory')}
+                onCheckedChange={(automaticMemory) =>
+                  updateStandaloneWorkbenchModelConfig({ automaticMemory })
+                }
+              />
+            </SettingRow>
             <SettingRow title={t('workbench.settingsCommitMessageModel')}>
               <Select
                 size="sm"
                 className={styles.workbenchSettingsSelectTrigger}
                 value={modelConfig.commitMessageModel || StandaloneWorkbenchFollowChatOptionValue}
-                options={commitMessageModelOptions}
+                options={followChatModelOptions}
                 disabled={selectedManagedProviderDisabled}
-                searchable={commitMessageModelOptions.length > 12}
+                searchable={followChatModelOptions.length > 12}
                 searchPlaceholder={t('workbench.settingsModelSearchPlaceholder')}
                 emptyMessage={t('workbench.settingsModelSearchEmpty')}
                 onChange={(model) =>
@@ -1488,7 +1525,10 @@ export function WorkbenchSettingsDialog({
               <Switch
                 size="sm"
                 checked={preferences.memoryEnabled}
-                onCheckedChange={(memoryEnabled) => onPreferencesChange({ memoryEnabled })}
+                onCheckedChange={(memoryEnabled) => {
+                  if (!memoryEnabled) void window.velarosWorkbenchConversation?.revokeAssistant()
+                  onPreferencesChange({ memoryEnabled })
+                }}
               />
             </SettingRow>
           </div>

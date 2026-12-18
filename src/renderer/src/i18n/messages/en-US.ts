@@ -1627,6 +1627,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAiCompletionModelHint:
       'Selecting a model enables editor Tab completion automatically. Select None to turn it off.',
     settingsAiCompletionModelNone: 'None',
+    settingsAssistantMemory: 'Automatically save project conventions to project memory',
+    settingsAssistantModel: 'Assistant model',
     settingsCommitMessageModel: 'Commit message model',
     settingsCommitMessageFollowChat: 'Follow chat model',
     settingsCommitMessageInstructions: 'Commit message instructions',

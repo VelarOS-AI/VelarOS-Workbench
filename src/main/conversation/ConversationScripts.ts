@@ -1,4 +1,4 @@
-import { scriptCardStatus } from '@velaros-ai/velaros'
+import { runtimeReports } from '@velaros-ai/velaros'
 import type {
   ActExecutionFailure,
   ActExecutionSummary,
@@ -369,5 +369,5 @@ function settledStatus(
   calls: readonly ActInvocationSummary[]
 ): Exclude<ActExecutionSummary['status'], 'unknown'> {
   // 卡片终态规则由平台统一实现，两个宿主显示一致。
-  return scriptCardStatus(summary, calls)
+  return runtimeReports.scriptCardStatus(summary, calls)
 }

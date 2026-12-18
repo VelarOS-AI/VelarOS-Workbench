@@ -51,6 +51,8 @@ test('an already-open workspace observes model and credential changes from anoth
       JSON.stringify({
         provider: 'openai',
         model: 'changed-model',
+        assistantModel: 'context-small',
+        automaticMemory: true,
         completionModel: '',
         baseURL: '',
       })
@@ -60,10 +62,16 @@ test('an already-open workspace observes model and credential changes from anoth
     expect(getStandaloneWorkbenchModelConfig()).toMatchObject({
       provider: 'openai',
       model: 'changed-model',
+      assistantModel: 'context-small',
+      automaticMemory: true,
       completionModel: '',
       apiKeyReady: false,
     })
     expect(notifications).toBeGreaterThan(before)
+    updateStandaloneWorkbenchModelConfig({ assistantModel: '', automaticMemory: false })
+    expect(JSON.parse(storage.get(key)!).profiles.openai.automaticMemory).toBe(false)
+    expect(JSON.parse(storage.get(key)!).profiles.openai.assistantModel).toBe('')
+    expect(getStandaloneWorkbenchModelConfig().model).toBe('changed-model')
     await flush()
 
     credential = 'second-test-credential'

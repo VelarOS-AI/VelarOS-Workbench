@@ -178,6 +178,7 @@ import {
   getStandaloneWorkbenchModelProviderPreset,
 } from './standaloneWorkbenchModelCatalog'
 import {
+  StandaloneWorkbenchCompletionDisabledOptionValue,
   getStandaloneWorkbenchModelConfig,
   selectStandaloneWorkbenchAgentModel,
   useStandaloneWorkbenchModelConfig,
@@ -1964,6 +1965,11 @@ function StandaloneWorkbenchChatSessionSurface({
           text: inputText,
           images: optionalWhen(images.length > 0, images),
           locale,
+          assistantModel:
+            modelConfig.assistantModel === StandaloneWorkbenchCompletionDisabledOptionValue
+              ? false
+              : modelConfig.assistantModel.trim() || undefined,
+          automaticMemory: modelConfig.automaticMemory,
           model: {
             provider: modelConfig.provider,
             model: modelConfig.model.trim(),

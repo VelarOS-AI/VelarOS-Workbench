@@ -19,6 +19,7 @@ import type { WorkbenchChatRunChangesSummary } from './workbenchGit'
  * 模型上下文由 Platform 会话自己持有；运行中的展示经「通知」逐条推给窗口）。
  */
 export const WorkbenchConversationChannels = {
+  revokeAssistant: 'workbench-app:conversation:revoke-assistant',
   send: 'workbench-app:conversation:send',
   cancel: 'workbench-app:conversation:cancel',
   guidance: 'workbench-app:conversation:guidance',
@@ -113,6 +114,9 @@ export interface WorkbenchConversationSendRequest {
   images?: WorkbenchConversationImage[]
   locale: AppLocale
   model: WorkbenchConversationModelSelection
+  /** 当前供应商的整理模型，缺省跟随本轮实际选择。 */
+  assistantModel?: string | false
+  automaticMemory?: boolean
   reasoningLevel: ReasoningLevel
   executionModes: WorkbenchExecutionMode[]
   /** 只有用户在提交时打开「IDE 控制」开关才为本轮授予编辑器能力。 */
@@ -416,6 +420,7 @@ export interface WorkbenchConversationBridge {
     request: WorkbenchConversationSessionRequest & { streamId?: string; after?: number }
   ): Promise<WorkbenchFsCallResult<WorkbenchConversationRecoveryPage | null>>
   /** 这一条输入被运行时接纳就返回（不等整轮跑完）；整轮收尾经事件流里的终态状态告知。 */
+  revokeAssistant(): Promise<void>
   send(request: WorkbenchConversationSendRequest): Promise<WorkbenchFsCallResult<void>>
   cancel(
     request: WorkbenchConversationSessionRequest

@@ -616,6 +616,74 @@ test('ask-every-time shows the complete Node source and a refusal starts no proc
   assert.equal(f.lastState()?.kind, 'done')
 })
 
+test('assistant reads only the approved convention after successful publication and respects revocation', async (t) => {
+  const f = await fixture(t, async function* (frame) {
+    if (frame.background === 'memory') {
+      assert.equal(frame.response.type, 'text')
+      assert.equal(
+        frame.compiledPrompt,
+        f.frames.length === 4 ? '以后这个项目统一用 Bun' : '这个项目改用 pnpm'
+      )
+      yield { type: 'usage', inputTokens: 80, outputTokens: 3, cacheReadTokens: 20 }
+      yield { type: 'text', text: 'propose' }
+    } else yield done(frame, '完成')
+    yield { type: 'finish', reason: 'stop' }
+  })
+  let publish
+  let authorized = true
+  const sink = {
+    ...f.sink,
+    projectMemory: {
+      authorized: () => authorized,
+      stage: (job) => {
+        publish = job
+      },
+    },
+  }
+  const scope = f.memory.forRun(f.workspace)
+  const text = '修复构建。以后这个项目统一用 Bun。'
+  await f.runtime.submit(sink, f.request(text)).completed
+  assert.equal(publish, undefined)
+  await f.runtime.submit(sink, f.request(text, { automaticMemory: true, inputId: 'revoked' }))
+    .completed
+  assert.equal(typeof publish, 'function')
+  authorized = false
+  publish()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(await scope.list(), [])
+  assert.equal(f.frames.length, 2)
+  authorized = true
+  publish = undefined
+  await f.runtime.submit(sink, f.request(text, { automaticMemory: true, inputId: 'approved' }))
+    .completed
+  assert.equal(f.lastState().kind, 'done')
+  assert.equal(f.frames.length, 3)
+  assert.deepEqual(await scope.list(), [])
+  publish()
+  for (let i = 0; i < 100 && (await scope.list()).length === 0; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(
+    (await scope.list()).map((e) => e.content),
+    ['以后这个项目统一用 Bun']
+  )
+  assert.equal(f.frames.length, 4)
+  publish = undefined
+  await f.runtime.submit(
+    sink,
+    f.request('这个项目改用 pnpm。', { automaticMemory: true, inputId: 'correction' })
+  ).completed
+  publish()
+  for (let i = 0; i < 100 && (await scope.list())[0]?.content !== '这个项目改用 pnpm'; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal((await scope.list())[0].content, '这个项目改用 pnpm')
+  await f.runtime.submit(sink, f.request('帮我安装依赖', { inputId: 'read-again' })).completed
+  const view = JSON.parse(f.frames.at(-1).materials.find((m) => m.origin === 'runtime-view').text)
+  assert.deepEqual(
+    view.partitions.runtime.projectConventions.map((item) => item.text),
+    ['这个项目改用 pnpm']
+  )
+})
+
 test('saves project memory from the work tree, recalls it in another session and respects disabled memory', {
   timeout: 30_000,
 }, async (t) => {
@@ -891,7 +959,7 @@ test('access scope controls native writes outside the project', {
   assert.match(JSON.stringify(f.frames[2]), /full local access/u)
 })
 
-test('reports context compression while the maintenance model is running', async (t) => {
+test('reports only committed compaction and keeps the work phase during assistant inference', async (t) => {
   let workRequests = 0
   let maintenanceRequests = 0
   const f = await fixture(t, async function* (frame) {
@@ -899,7 +967,8 @@ test('reports context compression while the maintenance model is running', async
       const context = frame.materials.find((material) => material.origin === 'context-maintenance')
       if (!context) throw new Error('Unexpected maintenance request')
       maintenanceRequests += 1
-      assert.equal(latestPhase(), 'collecting-context')
+      assert.equal(latestPhase(), 'researching')
+      assert(!f.events.some((event) => event.payload.kind === 'context-compacted'))
       yield {
         type: 'tool-call',
         value: {

@@ -2,7 +2,7 @@ import { isAbsolute, normalize, relative, sep } from 'node:path'
 
 import { createTwoFilesPatch, formatPatch, parsePatch } from 'diff'
 
-import { mergeCommitFile, readProjectCommitReceipt, readTraceInvocations } from '@velaros-ai/velaros'
+import { runtimeReports } from '@velaros-ai/velaros'
 import type { ActTracePage, ActTraceQuery, TraceInvocationCursor } from '@velaros-ai/velaros'
 import { isFiniteNumber, isPlainObject, Log } from '@velaros-ai/velaros/core'
 
@@ -133,7 +133,7 @@ export class WorkbenchConversationCommits {
         }
         const filePatches = patches.get(local) ?? []
         // 状态与行数规则由平台统一实现，与桌面端同口径。
-        mergeCommitFile(file, {
+        runtimeReports.mergeCommitFile(file, {
           firstChange,
           added: Boolean(commit && local in commit.newRevisions && !(local in commit.oldRevisions)),
           deleted: commit?.newRevisions[local] === 'deleted',
@@ -181,14 +181,19 @@ async function readInvocations(
   const cursors = new Map<string, TraceInvocationCursor>()
   for (const [sessionId, checkpoint] of checkpoints)
     cursors.set(sessionId, { after: checkpoint, activityAfter: checkpoint })
-  const result = await readTraceInvocations({ read, rootSessionId, cursors, turnIds })
+  const result = await runtimeReports.readTraceInvocations({
+    read,
+    rootSessionId,
+    cursors,
+    turnIds,
+  })
   return result.records
 }
 
 /** 优先用完整领域回执；正文被裁剪时只读 Runtime 从同一诊断提取的独立提交事实。 */
 function readCommit(sessionId: string, invocation: Invocation): Nullable<Commit> {
   // 与桌面端共用同一份回执解析；工作台多出的 transactionId 由平台结果直接提供。
-  return readProjectCommitReceipt(sessionId, invocation)
+  return runtimeReports.readProjectCommitReceipt(sessionId, invocation)
 }
 
 function rootKey(root: string): string {

@@ -1542,6 +1542,8 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsAiCompletionModel: '补全模型',
     settingsAiCompletionModelHint: '选择模型后自动启用编辑器 Tab 补全；选择“无”则关闭。',
     settingsAiCompletionModelNone: '无',
+    settingsAssistantMemory: '自动保存项目约定到项目记忆',
+    settingsAssistantModel: '辅助模型',
     settingsCommitMessageModel: '提交信息模型',
     settingsCommitMessageFollowChat: '跟随聊天模型',
     settingsCommitMessageInstructions: '提交信息说明',

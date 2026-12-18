@@ -12,6 +12,8 @@ export interface StandaloneWorkbenchModelConfig {
   provider: ChatProviderId
   model: string
   completionModel: string
+  assistantModel: string
+  automaticMemory: boolean
   commitMessageModel: string
   commitMessageInstructions: string
   baseURL: string
@@ -27,7 +29,12 @@ interface ModelConfigSnapshot extends StandaloneWorkbenchModelConfig {
 const ModelConfigStorageKey = 'velaros-workbench-app:model-config'
 type ModelProviderProfile = Pick<
   StandaloneWorkbenchModelConfig,
-  'model' | 'completionModel' | 'commitMessageModel' | 'baseURL'
+  | 'model'
+  | 'completionModel'
+  | 'assistantModel'
+  | 'automaticMemory'
+  | 'commitMessageModel'
+  | 'baseURL'
 >
 const modelProviderProfiles = new Map<string, ModelProviderProfile>()
 const ModelCredentialRevisionKey = 'velaros-workbench-app:model-credential-revision'
@@ -39,6 +46,8 @@ const DefaultModelConfig: ModelConfigSnapshot = {
   provider: DefaultProvider.id,
   model: DefaultProvider.defaultModel,
   completionModel: DefaultProvider.completionModel,
+  assistantModel: '',
+  automaticMemory: false,
   commitMessageModel: '',
   commitMessageInstructions: '',
   baseURL: DefaultProvider.defaultBaseURL,
@@ -93,6 +102,11 @@ function readInitialModelConfig(): StandaloneWorkbenchModelConfig {
               storedCompletionModel,
               'completion'
             ),
+      automaticMemory: !!storedForProvider && stored.automaticMemory === true,
+      assistantModel:
+        storedForProvider && typeof stored.assistantModel === 'string'
+          ? stored.assistantModel.trim()
+          : '',
       commitMessageModel:
         storedForProvider && typeof stored.commitMessageModel === 'string'
           ? stored.commitMessageModel
@@ -141,6 +155,8 @@ function persistNonSecretModelConfig(config: StandaloneWorkbenchModelConfig): vo
   const profile = {
     model: config.model,
     completionModel: config.completionModel,
+    assistantModel: config.assistantModel,
+    automaticMemory: config.automaticMemory,
     commitMessageModel: config.commitMessageModel,
     baseURL: config.baseURL,
   }
@@ -174,6 +190,9 @@ function readModelProviderProfile(provider: ChatProviderId): Partial<ModelProvid
       model: typeof profile?.model === 'string' ? profile.model : undefined,
       completionModel:
         typeof profile?.completionModel === 'string' ? profile.completionModel : undefined,
+      automaticMemory: profile?.automaticMemory === true,
+      assistantModel:
+        typeof profile?.assistantModel === 'string' ? profile.assistantModel.trim() : undefined,
       commitMessageModel:
         typeof profile?.commitMessageModel === 'string' ? profile.commitMessageModel : undefined,
       baseURL: typeof profile?.baseURL === 'string' ? profile.baseURL : undefined,
@@ -193,6 +212,14 @@ function applyStandaloneWorkbenchModelConfig(
   patch: Partial<ModelConfigSnapshot>,
   persistApiKey = Object.prototype.hasOwnProperty.call(patch, 'apiKey')
 ): void {
+  if (
+    typeof window !== 'undefined' &&
+    currentConfig.automaticMemory &&
+    Object.keys(patch).some((key) =>
+      ['automaticMemory', 'assistantModel', 'apiKey', 'provider', 'baseURL', 'model'].includes(key)
+    )
+  )
+    void window.velarosWorkbenchConversation?.revokeAssistant()
   const sameProvider = patch.provider === undefined || patch.provider === currentConfig.provider
   currentConfig = {
     ...currentConfig,
@@ -247,6 +274,7 @@ export function hydrateStandaloneWorkbenchModelApiKey(): void {
   initialApiKeyHydrationStarted = true
   window.addEventListener('storage', (event) => {
     if (event.key !== ModelConfigStorageKey && event.key !== ModelCredentialRevisionKey) return
+    if (currentConfig.automaticMemory) void window.velarosWorkbenchConversation?.revokeAssistant()
     const next = readInitialModelConfig()
     const sameProvider = next.provider === currentConfig.provider
     currentConfig = {
@@ -277,6 +305,8 @@ export function selectStandaloneWorkbenchModelProvider(
       model,
       completionModel:
         profile.completionModel ?? defaults?.completionModel ?? (model || provider.completionModel),
+      automaticMemory: profile.automaticMemory ?? false,
+      assistantModel: profile.assistantModel ?? '',
       commitMessageModel: profile.commitMessageModel ?? '',
       baseURL: provider.baseURLConfigurable
         ? (profile.baseURL ?? provider.defaultBaseURL)
@@ -319,6 +349,8 @@ export function selectStandaloneWorkbenchAgentModel(providerId: string, model: s
       provider: provider.id,
       model: resolveStandaloneWorkbenchProviderModel(provider.id, model, 'agent'),
       completionModel: profile.completionModel ?? provider.completionModel,
+      automaticMemory: profile.automaticMemory ?? false,
+      assistantModel: profile.assistantModel ?? '',
       commitMessageModel: profile.commitMessageModel ?? '',
       baseURL: provider.baseURLConfigurable
         ? (profile.baseURL ?? provider.defaultBaseURL)

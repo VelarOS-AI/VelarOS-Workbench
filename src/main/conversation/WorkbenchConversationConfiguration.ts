@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
+import { createModelPool, type ModelPoolApi } from '@velaros-ai/velaros'
 
-import type { AgentModelResolverApi } from '@velaros-ai/velaros/model'
+import { AppError } from '@velaros-ai/velaros/core/error'
+import type { AgentModelResolverApi, ModelDriver } from '@velaros-ai/velaros/model'
 
 import type { WorkbenchConversationSendRequest } from '../../shared/workbenchConversation'
 
@@ -20,68 +22,93 @@ export function createWorkbenchConversationConfiguration(
   request: WorkbenchConversationSendRequest,
   signal: AbortSignal
 ) => Promise<ConversationRunConfiguration> {
+  const pools = new Map<string, ModelPoolApi>()
   const capacities = new Map<string, ConversationContextCapacity>()
   return async (request, signal) => {
     signal.throwIfAborted()
     const { createAiSdkModelDriver } = await import('@velaros-ai/velaros/model')
     signal.throwIfAborted()
-    const selection = { ...request.model, reasoningLevel: request.reasoningLevel }
-    const resolved = await resolver.resolve(
-      selection,
-      {
-        providerRuntimeConfigs: [
-          {
-            provider: selection.provider,
-            enabled: true,
-            apiKey: selection.apiKey ?? '',
-            baseURL: selection.baseURL ?? '',
-            defaultModel: selection.model,
-          },
-        ],
-        openRouter: { useFreeModelsForDebug: false },
-      },
-      signal
-    )
-    signal.throwIfAborted()
-    // 端点、凭据或模型元数据变化后重新试探；缓存只保存摘要，不能跨会话或路由串用容量。
-    const key = createHash('sha256')
-      .update(
-        JSON.stringify([
-          request.sessionId,
-          selection,
-          resolved.providerId,
-          resolved.model,
-          resolved.providerModel,
-          resolved.contextWindow,
-          resolved.modelRequestOptions,
-        ])
-      )
-      .digest('hex')
-    const capacity = capacities.get(key) ?? new ConversationContextCapacity(resolved.contextWindow)
-    capacities.delete(key)
-    capacities.set(key, capacity)
-    if (capacities.size > CapacityCacheEntries) capacities.delete(capacities.keys().next().value!)
-    const driver = createAiSdkModelDriver({
-      id: resolved.model.startsWith(`${resolved.providerId}/`)
-        ? resolved.model
-        : `${resolved.providerId}/${resolved.model}`,
-      model: resolved.provider(resolved.model, {
-        ...resolved.modelRequestOptions,
-        runtimeContext: {
-          ...resolved.modelRequestOptions?.runtimeContext,
-          sessionId: request.sessionId,
+    const resolve = async (
+      model: string,
+      reasoningLevel: WorkbenchConversationSendRequest['reasoningLevel'],
+      current: AbortSignal
+    ) => {
+      const selection = { ...request.model, model, reasoningLevel }
+      const resolved = await resolver.resolve(
+        selection,
+        {
+          providerRuntimeConfigs: [
+            {
+              provider: selection.provider,
+              enabled: true,
+              apiKey: selection.apiKey ?? '',
+              baseURL: selection.baseURL ?? '',
+              defaultModel: model,
+            },
+          ],
+          openRouter: { useFreeModelsForDebug: false },
         },
-      }),
-      limits: {
-        contextTokens: capacity.contextTokens,
-        outputTokens: capacity.outputTokens,
-        inputTokens: capacity.inputTokens,
-      },
-    })
+        current
+      )
+      current.throwIfAborted()
+      if (resolved.mediaGenerator) throw new AppError('VALIDATION', '会话需要文本模型')
+      // 端点、凭据或模型元数据变化后重新试探；缓存只保存摘要，不能跨会话或路由串用容量。
+      const key = createHash('sha256')
+        .update(
+          JSON.stringify([
+            request.sessionId,
+            selection,
+            resolved.providerId,
+            resolved.model,
+            resolved.providerModel,
+            resolved.contextWindow,
+            resolved.modelRequestOptions,
+          ])
+        )
+        .digest('hex')
+      const capacity =
+        capacities.get(key) ?? new ConversationContextCapacity(resolved.contextWindow)
+      capacities.delete(key)
+      capacities.set(key, capacity)
+      if (capacities.size > CapacityCacheEntries) capacities.delete(capacities.keys().next().value!)
+      const driver = createAiSdkModelDriver({
+        id: resolved.model.startsWith(`${resolved.providerId}/`)
+          ? resolved.model
+          : `${resolved.providerId}/${resolved.model}`,
+        model: resolved.provider(resolved.model, {
+          ...resolved.modelRequestOptions,
+          runtimeContext: {
+            ...resolved.modelRequestOptions?.runtimeContext,
+            sessionId: request.sessionId,
+          },
+        }),
+        limits: {
+          contextTokens: capacity.contextTokens,
+          outputTokens: capacity.outputTokens,
+          inputTokens: capacity.inputTokens,
+        },
+      })
+      const pool =
+        pools.get(resolved.providerId) ??
+        createModelPool(resolved.providerId === 'velar-dev' ? 2 : 4)
+      pools.set(resolved.providerId, pool)
+      return {
+        model: pool.bind(new ConversationModelDriver(driver, capacity)),
+        provider: resolved.providerId,
+        imageInput: resolved.supportedInputModalities.includes('image'),
+      }
+    }
+    const main = await resolve(request.model.model, request.reasoningLevel, signal)
+    const assistantModel = request.assistantModel
     return {
-      model: new ConversationModelDriver(driver, capacity),
-      provider: resolved.providerId,
-      imageInput: resolved.supportedInputModalities.includes('image'),
+      ...main,
+      assistantModel:
+        assistantModel === false
+          ? false
+          : assistantModel && assistantModel !== request.model.model
+            ? async (backgroundSignal): Promise<ModelDriver> =>
+                (await resolve(assistantModel, 'low', backgroundSignal)).model
+            : undefined,
     }
   }
 }

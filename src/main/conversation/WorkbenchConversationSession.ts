@@ -453,7 +453,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
             windowTokens: options.model.limits.inputTokens,
           },
           limits: ModelUsageBudget,
-          maintenance: { profile: ModelUsageBudget },
+          ledgerDirectory: options.dataDir,
+          maintenance: options.assistantModel === false ? false : { model: options.assistantModel },
         },
         modules,
         moduleAccess: (id, module) =>
@@ -556,8 +557,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
               title: 'context-maintenance:applied',
               latest: true,
             },
+            { title: 'context:volume', latest: true },
           ])
-          const record = snapshot?.records[0]
+          const record = snapshot?.records.at(-1)
           return record ? Date.parse(record.createdAt) : undefined
         },
         readCommitDiff: project.readCommitDiff,
@@ -601,6 +603,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
     })
     try {
       const lease = await openSessionControl({
+        ledgerDirectory: options.dataDir,
         sessionId: options.sessionId,
         storage,
         binding: receipt.binding,
