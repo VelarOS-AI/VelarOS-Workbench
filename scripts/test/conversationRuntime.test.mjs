@@ -684,6 +684,27 @@ test('assistant reads only the approved convention after successful publication 
   )
 })
 
+test('project memory deletion checks the version displayed before another client edited it', async (t) => {
+  const f = await fixture(t, async function* () {})
+  const workspace = await realpath(f.workspace)
+  const scope = f.memory.forRun(workspace)
+  const item = {
+    id: 'release',
+    title: 'Release',
+    description: 'Release process',
+    type: 'work',
+    content: 'before',
+  }
+  await scope.save(item)
+  const [seen] = await f.memory.listEntries(workspace)
+  const update = await scope.save({ ...item, content: 'after', expectedRevision: seen.revision })
+  await assert.rejects(f.memory.removeEntry(workspace, item.id, seen.revision), {
+    code: 'CONFLICT',
+  })
+  assert.equal((await scope.list())[0].content, 'after')
+  assert.equal((await f.memory.removeEntry(workspace, item.id, update.revision)).removed, true)
+})
+
 test('saves project memory from the work tree, recalls it in another session and respects disabled memory', {
   timeout: 30_000,
 }, async (t) => {

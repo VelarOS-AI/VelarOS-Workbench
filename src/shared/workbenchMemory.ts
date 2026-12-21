@@ -17,6 +17,7 @@ export interface WorkbenchMemoryProjectRequest {
 
 export interface WorkbenchMemoryRemoveRequest extends WorkbenchMemoryProjectRequest {
   id: string
+  revision: string
 }
 
 export type WorkbenchMemoryEntry = MemoryEntry

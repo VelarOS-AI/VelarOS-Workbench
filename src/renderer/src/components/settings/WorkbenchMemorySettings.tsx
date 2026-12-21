@@ -100,7 +100,7 @@ export function WorkbenchMemorySettings({
     owner.removal = removal
     setRemovingId(entry.id)
     const result = await window.velarosWorkbenchMemory
-      .removeEntry({ projectRoot, id: entry.id })
+      .removeEntry({ projectRoot, id: entry.id, revision: entry.revision })
       .catch((cause: unknown) => ({ ok: false as const, message: String(cause) }))
     if (viewOwnerRef.current !== owner || owner.removal !== removal) return
     owner.removal = null

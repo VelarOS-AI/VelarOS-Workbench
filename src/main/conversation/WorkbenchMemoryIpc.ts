@@ -46,7 +46,8 @@ export function registerWorkbenchMemoryIpc(options: {
       const request = parseRemoveRequest(raw)
       const { removed } = await options.memory.removeEntry(
         await ownedWorkspace(event, request),
-        request.id
+        request.id,
+        request.revision
       )
       return { removed }
     })
@@ -65,7 +66,7 @@ function parseProjectRequest(raw: unknown): WorkbenchMemoryProjectRequest {
 
 function parseRemoveRequest(raw: unknown): WorkbenchMemoryRemoveRequest {
   const request = parseProjectRequest(raw)
-  if (!isPlainObject(raw) || !isNonBlankString(raw.id))
+  if (!isPlainObject(raw) || !isNonBlankString(raw.id) || !isNonBlankString(raw.revision))
     throw new AppError('VALIDATION', workbenchMainText('conversation.invalidMemoryRequest'))
-  return { ...request, id: raw.id }
+  return { ...request, id: raw.id, revision: raw.revision }
 }
