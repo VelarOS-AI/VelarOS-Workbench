@@ -231,6 +231,23 @@ export function registerWorkbenchConversationIpc(
       await runtime.answer(ownedRef(event, request), request.requestId, request.answer)
     })
   )
+  ipcMain.handle(WorkbenchConversationChannels.nextSuggestions, (event, raw: unknown) =>
+    callWithEnvelope(async () => {
+      const ref = ownedRef(event, parseSessionRequest(raw))
+      if (
+        !isPlainObject(raw) ||
+        !isNonBlankString(raw.inputId) ||
+        (raw.locale !== 'zh-CN' && raw.locale !== 'en-US')
+      )
+        return invalid()
+      const suggestions = await runtime.nextSuggestions(
+        ref,
+        raw.inputId,
+        raw.locale === 'zh-CN' ? 'zh' : 'en'
+      )
+      return suggestions.map((suggestion, index) => ({ ...suggestion, id: 'next-turn:' + index }))
+    })
+  )
   ipcMain.handle(WorkbenchConversationChannels.getGoal, (event, raw: unknown) =>
     callWithEnvelope(async () => {
       const ref = ownedRef(event, parseSessionRequest(raw))
@@ -271,6 +288,7 @@ export function registerWorkbenchConversationIpc(
       WorkbenchConversationChannels.guidance,
       WorkbenchConversationChannels.input,
       WorkbenchConversationChannels.answer,
+      WorkbenchConversationChannels.nextSuggestions,
       WorkbenchConversationChannels.getGoal,
       WorkbenchConversationChannels.updateGoal,
       WorkbenchConversationChannels.deleteSession,

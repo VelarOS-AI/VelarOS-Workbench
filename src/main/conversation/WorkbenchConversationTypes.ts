@@ -1,3 +1,4 @@
+import type { SessionBriefRunApi } from '@velaros-ai/velaros'
 import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
@@ -136,6 +137,7 @@ export interface ConversationControlHandle {
 
 /** 单次运行的资源及当前展示快照。 */
 export interface ActiveConversationRun {
+  brief?: SessionBriefRunApi
   outcome?: SessionAnswer
   controller: AbortController
   completed: Promise<void>

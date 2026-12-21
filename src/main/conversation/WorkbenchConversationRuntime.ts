@@ -2,11 +2,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
 
-import {
-  createSessionTaskHistory,
-  type SessionTaskHistoryApi,
-  type SessionsSpacePort,
-} from '@velaros-ai/capabilities/sessions'
+import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
+import { createSessionTaskHistory, type WorkBrief, type BriefSuggestion } from '@velaros-ai/velaros'
 import type { SessionRecentTask } from '@velaros-ai/capabilities/sessions/contracts'
 import { createMemoryConsolidation } from '@velaros-ai/velaros'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
@@ -153,6 +150,12 @@ interface WorkbenchConversationRuntimeOptions {
 
 /** 主聊天的 Platform 控制面（与 Desktop 的会话运行时同一套流程）。 */
 export interface WorkbenchConversationRuntimeApi {
+  taskBrief(ref: WorkbenchConversationRef): Promise<Nullable<WorkBrief>>
+  nextSuggestions(
+    ref: WorkbenchConversationRef,
+    inputId: string,
+    language: 'zh' | 'en'
+  ): Promise<BriefSuggestion[]>
   recentTasks(ref: WorkbenchConversationRef): Promise<SessionRecentTask[]>
   isRunning(ref: WorkbenchConversationRef): boolean
   recordAgentEditUndo(notice: AgentEditUndoNotice): void
@@ -243,7 +246,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     if (this.active.has(key))
       throw new AppError('VALIDATION', workbenchMainText('conversation.busy'))
     const input = toConversationInput(request)
-    let finishTask: ReturnType<SessionTaskHistoryApi['begin']> | undefined
     let accept!: () => void
     let reject!: (error: unknown) => void
     const accepted = new Promise<void>((yes, no) => {
@@ -256,23 +258,15 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     }
     this.active.set(key, run)
     run.completed = Promise.resolve()
-      .then(() =>
-        this.consume(sink, request, input, run, () => {
-          finishTask ??= this.taskHistory.begin(
-            this.storage.path(request.projectRoot, request.sessionId),
-            input.text ?? '',
-            input.origin?.sessionId
-          )
-          accept()
-        })
-      )
+      .then(() => this.consume(sink, request, input, run, accept))
       .catch((error) => {
         reject(error)
         throw error
       })
       .finally(async () => {
-        await finishTask?.(
-          run.outcome?.status ?? (run.controller.signal.aborted ? 'cancelled' : 'failed')
+        await run.brief?.finish(
+          run.outcome?.status ?? (run.controller.signal.aborted ? 'cancelled' : 'failed'),
+          run.outcome?.answer ?? ''
         )
         this.active.delete(key)
         if (run.outcome)
@@ -302,6 +296,22 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   }
 
   private readonly taskHistory = createSessionTaskHistory()
+
+  public taskBrief(ref: WorkbenchConversationRef): Promise<Nullable<WorkBrief>> {
+    return this.taskHistory.detail(this.storage.path(ref.projectRoot, ref.sessionId))
+  }
+
+  public nextSuggestions(
+    ref: WorkbenchConversationRef,
+    inputId: string,
+    language: 'zh' | 'en'
+  ): Promise<BriefSuggestion[]> {
+    return this.taskHistory.suggestions(
+      this.storage.path(ref.projectRoot, ref.sessionId),
+      inputId,
+      language
+    )
+  }
 
   public recentTasks(ref: WorkbenchConversationRef): Promise<SessionRecentTask[]> {
     return this.taskHistory.recent(this.storage.path(ref.projectRoot, ref.sessionId))
@@ -415,6 +425,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           log.warn('删除会话时浏览器没能离站', { error: AppError.getMessage(error) })
         )
       await Promise.allSettled([this.controlOperations.get(key)])
+      await this.taskHistory.invalidate(this.storage.path(ref.projectRoot, ref.sessionId))
       await this.storage.delete(ref.projectRoot, ref.sessionId)
     } finally {
       this.deleting.delete(key)
@@ -433,6 +444,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public close(): Promise<void> {
     this.closing ??= Promise.resolve().then(async () => {
+      await this.taskHistory.close()
       await this.consolidation.close()
       const runs = [...this.active.values()]
       for (const run of runs) {
@@ -783,12 +795,38 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         thinking.flush()
         // 正文预览节流发出；别的事件发出前先把欠的发掉，保持同一回合里正文在脚本卡前面。
         if (event.type !== 'text') text.flush()
-        if (event.type === 'input' && event.source !== 'submit') additionalInput = true
+        if (event.type === 'input' && event.source !== 'submit') {
+          additionalInput = true
+          if (!event.origin && event.text) run.brief?.steer(event.text)
+        }
         if (!admitted && event.type === 'input' && event.source === 'submit') {
           if (!event.origin) submittedRef = event.ref.id
+          const checkpoint = await session.workCheckpoint().catch((error) => {
+            Log.tag('WorkBrief').warn('读取任务身份失败', { error })
+          })
+          run.brief = this.taskHistory.begin({
+            directory: dataDir,
+            ledgerDirectory: dataDir,
+            sessionId: request.sessionId,
+            taskId: checkpoint?.taskId ?? event.ref.id,
+            inputId: request.inputId,
+            text: input.text ?? '',
+            origin: input.origin?.sessionId,
+            language: request.locale === 'zh-CN' ? 'zh' : 'en',
+            model: assistantModel,
+            suggestions: true,
+            authorized: () => !this.closing && !this.deleting.has(runKey(request)),
+          })
+          if (checkpoint) run.brief.checkpoint(checkpoint)
           signal.throwIfAborted()
           accept()
           admitted = true
+        }
+        if (run.brief && (event.type === 'turn' || event.type === 'interaction')) {
+          const checkpoint = await session
+            .workCheckpoint()
+            .catch((error) => Log.tag('WorkBrief').warn('读取工作树失败', { error }))
+          if (checkpoint) run.brief.checkpoint(checkpoint)
         }
         if (event.type === 'turn' && !turns.has(event.turnId)) {
           if (editUndos.size) {
@@ -878,6 +916,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       traces.stop()
       try {
         for (const turnId of turns.keys()) await traces.read(turnId, true)
+        const checkpoint = await run.handle?.session
+          .workCheckpoint()
+          .catch((error) => Log.tag('WorkBrief').warn('收尾读取工作树失败', { error }))
+        if (checkpoint) run.brief?.checkpoint(checkpoint)
         scripts.settle()
         agents.settle()
         interactions.settle()
@@ -1016,6 +1058,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     if (!session) return
     try {
       const trace = await session.trace(turnId)
+      run.brief?.trace(trace)
       if (final && trace.gaps?.length)
         text.settle({
           id: `conversation:trace-gaps:${turnId}`,

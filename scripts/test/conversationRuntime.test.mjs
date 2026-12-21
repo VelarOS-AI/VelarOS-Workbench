@@ -141,6 +141,7 @@ async function fixture(t, generate, options = {}) {
     dataDir: join(directory, 'state'),
     configure: async () => ({
       model: modelFrom(frames, generate),
+      assistantModel: options.assistantModel,
       provider: 'test',
       imageInput: options.imageInput ?? true,
     }),
@@ -1423,7 +1424,7 @@ test('native project sessions delegate to a visible peer and receive its complet
   await run.completed
   const summaries = await peers.forSession(f.request('查看')).list()
   assert.equal(summaries.find((peer) => peer.self).recentTasks[0].status, 'completed')
-  assert.match(summaries.find((peer) => !peer.self).recentTasks[0].summary, /child-proof/u)
+  assert.equal(summaries.find((peer) => !peer.self).recentTasks[0].summary, '')
   assert.equal(prepared.length, 1)
   assert.equal(
     f.frames.some((frame) => frame.background === 'routing'),
@@ -1799,4 +1800,48 @@ test('peer cancellation cannot release a later handoff before the first admissio
   assert.equal(starts.length, 2)
   assert.match(starts[1], /three$/u)
   assert.equal(listeners.size, 0)
+})
+
+test('work brief reads actual execution and scopes follow-up suggestions to the submitted input', async (t) => {
+  const requests = []
+  const f = await fixture(
+    t,
+    async function* (frame, _signal, call) {
+      if (call === 1) yield execute(frame, "console.log('checked-orders')")
+      else yield done(frame, '已核查')
+      yield { type: 'finish', reason: 'stop' }
+    },
+    {
+      assistantModel: async () =>
+        modelFrom(
+          requests,
+          async function* () {
+            yield {
+              type: 'text',
+              text: JSON.stringify({
+                summary: '检查已运行',
+                objective: '检查',
+                completed: ['核查'],
+                remaining: ['复测'],
+                blockers: [],
+                artifacts: [],
+                suggestions: [
+                  { title: '复测', reason: '有变更', prompt: '复测变更', confidence: 0.8 },
+                ],
+              }),
+            }
+            yield { type: 'finish', reason: 'stop' }
+          },
+          'brief-assistant'
+        ),
+    }
+  )
+  const payload = f.request('检查订单')
+  await f.runtime.submit(f.sink, payload).completed
+  const suggestions = await f.runtime.nextSuggestions(payload, payload.inputId, 'zh')
+  assert.equal(requests.length, 1)
+  assert.match(requests[0].compiledPrompt, /succeeded/u)
+  assert.equal(suggestions[0]?.prompt, '复测变更')
+  assert.equal((await f.runtime.taskBrief(payload)).summary, '检查已运行')
+  assert.deepEqual(await f.runtime.nextSuggestions(payload, payload.inputId, 'en'), [])
 })

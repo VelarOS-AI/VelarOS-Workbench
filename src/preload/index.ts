@@ -288,6 +288,8 @@ const conversationBridge: WorkbenchConversationBridge = {
   guidance: (request) => ipcRenderer.invoke(WorkbenchConversationChannels.guidance, request),
   input: (request) => ipcRenderer.invoke(WorkbenchConversationChannels.input, request),
   answer: (request) => ipcRenderer.invoke(WorkbenchConversationChannels.answer, request),
+  nextSuggestions: (request) =>
+    ipcRenderer.invoke(WorkbenchConversationChannels.nextSuggestions, request),
   getGoal: (request) => ipcRenderer.invoke(WorkbenchConversationChannels.getGoal, request),
   updateGoal: (request) => ipcRenderer.invoke(WorkbenchConversationChannels.updateGoal, request),
   deleteSession: (request) =>

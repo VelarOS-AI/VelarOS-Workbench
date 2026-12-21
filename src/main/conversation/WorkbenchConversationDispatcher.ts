@@ -85,6 +85,8 @@ export function createWorkbenchConversationDispatcher(
   }
 
   const dispatcher: WorkbenchConversationDispatcherApi = {
+    taskBrief: (ref) => platform.taskBrief(ref),
+    nextSuggestions: (ref, inputId, language) => platform.nextSuggestions(ref, inputId, language),
     recentTasks: (ref) => platform.recentTasks(ref),
     isRunning: (ref) => submissions.has(key(ref)) || engines.has(ref) || platform.isRunning(ref),
     hasRunningConversation: (projectRoot) => {

@@ -64,6 +64,7 @@ import {
   type WorkbenchConversationState,
   type WorkbenchExecutionMode,
 } from '@shared/workbenchConversation'
+import type { WorkbenchNextSuggestion } from '@shared/workbenchConversation'
 import type { WorkbenchPeerEvent, WorkbenchPeerTask } from '@shared/workbenchSessionPeers'
 
 import workbenchAppIconUrl from '../../../../resources/icons/icon.svg?url'
@@ -2284,6 +2285,33 @@ function StandaloneWorkbenchChatSessionSurface({
     providerCatalog.loading,
     sessionModel,
   ])
+  const briefInputId = chat.messages.findLast(isConversationTurnInputMessage)?.id
+  const briefKey =
+    chat.status === 'completed' &&
+    !hasActiveRun &&
+    !chat.engine &&
+    briefInputId &&
+    modelConfig.assistantModel !== StandaloneWorkbenchCompletionDisabledOptionValue
+      ? JSON.stringify([projectRoot, chat.sessionId, briefInputId, chat.lastRunFinishedAt, locale])
+      : undefined
+  const [followUp, setFollowUp] = useState<{
+    key: string
+    options: WorkbenchNextSuggestion[]
+    selectedId?: string
+  }>()
+  useEffect(() => {
+    if (!briefKey || !briefInputId) return
+    let active = true
+    void window.velarosWorkbenchConversation
+      .nextSuggestions({ projectRoot, sessionId: chat.sessionId, inputId: briefInputId, locale })
+      .then((result) => {
+        if (active && result.ok) setFollowUp({ key: briefKey, options: result.value })
+      })
+      .catch((error: unknown) => log.warn('读取会话工作简报建议失败', { error }))
+    return () => {
+      active = false
+    }
+  }, [briefKey, briefInputId, projectRoot, chat.sessionId, locale])
   const composerControl = useMemo<ChatComposerControl>(
     () => ({
       scopeKey: chat.sessionId,
@@ -2291,6 +2319,19 @@ function StandaloneWorkbenchChatSessionSurface({
         input: {
           value: prompt,
           placeholder: t('workbench.chatPlaceholder'),
+          suggestion:
+            followUp && followUp.key === briefKey
+              ? {
+                  options: followUp.options,
+                  selectedId: followUp.selectedId,
+                  onSelect: (id: string) =>
+                    setFollowUp((current) =>
+                      current?.key === briefKey && current
+                        ? { ...current, selectedId: id }
+                        : current
+                    ),
+                }
+              : undefined,
           // 停止中、等卡片上的回答时不能发；等一句话回答时输入框就是回答。
           disabled:
             chat.status === 'stopping' ||
@@ -2436,6 +2477,8 @@ function StandaloneWorkbenchChatSessionSurface({
     [
       chat.sessionId,
       chat.status,
+      briefKey,
+      followUp,
       // 每次模型请求后到达一次；漏了它，仪表要等这一轮收尾、status 变了才跟着刷新。
       chat.contextUsage,
       chat.usageTelemetry,

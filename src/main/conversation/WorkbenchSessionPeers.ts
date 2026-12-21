@@ -25,6 +25,7 @@ import type { WorkbenchConversationRef } from './WorkbenchConversationRuntime'
 interface WorkbenchSessionPeersOptions {
   runtime: Pick<
     WorkbenchConversationDispatcherApi,
+    | 'taskBrief'
     | 'recentTasks'
     | 'isRunning'
     | 'subscribeRunSettled'
@@ -57,6 +58,11 @@ export class WorkbenchSessionPeers {
   public forSession(request: WorkbenchConversationSendRequest): SessionsSpacePort {
     this.requests.set(key(request), { ...request })
     return {
+      brief: async (to) => {
+        this.options.assertAdmission(request)
+        if (!this.members(request).some((member) => member.sessionId === to)) return null
+        return this.options.runtime.taskBrief({ projectRoot: request.projectRoot, sessionId: to })
+      },
       list: async () =>
         Promise.all(
           this.members(request).map(async (member): Promise<SessionPeer> => {

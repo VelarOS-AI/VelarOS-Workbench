@@ -25,6 +25,7 @@ export const WorkbenchConversationChannels = {
   guidance: 'workbench-app:conversation:guidance',
   input: 'workbench-app:conversation:input',
   answer: 'workbench-app:conversation:answer',
+  nextSuggestions: 'workbench-app:conversation:next-suggestions',
   getGoal: 'workbench-app:conversation:get-goal',
   updateGoal: 'workbench-app:conversation:update-goal',
   deleteSession: 'workbench-app:conversation:delete-session',
@@ -132,6 +133,15 @@ export interface WorkbenchConversationSendRequest {
 }
 
 /** 会话按 (项目根, 会话) 认：窗口只能动自己打开的项目里的会话。 */
+/** 仅从当前项目最后一轮简报读取，不接收会话正文。 */
+export interface WorkbenchNextSuggestion {
+  id: string
+  title: string
+  reason: string
+  prompt: string
+  confidence: number
+}
+
 export interface WorkbenchConversationSessionRequest {
   sessionId: string
   projectRoot: string
@@ -428,6 +438,9 @@ export interface WorkbenchConversationBridge {
   guidance(request: WorkbenchConversationGuidanceRequest): Promise<WorkbenchFsCallResult<void>>
   input(request: WorkbenchConversationInputRequest): Promise<WorkbenchFsCallResult<void>>
   answer(request: WorkbenchConversationAnswerRequest): Promise<WorkbenchFsCallResult<void>>
+  nextSuggestions(
+    request: WorkbenchConversationSessionRequest & { inputId: string; locale: AppLocale }
+  ): Promise<WorkbenchFsCallResult<WorkbenchNextSuggestion[]>>
   getGoal(
     request: WorkbenchConversationSessionRequest
   ): Promise<WorkbenchFsCallResult<WorkbenchConversationGoalResult>>
