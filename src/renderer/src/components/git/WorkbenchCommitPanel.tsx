@@ -1,12 +1,5 @@
 import { useWorkbenchConfirmation } from '@renderer/composition/WorkbenchConfirmationProvider'
-import {
-  type KeyboardEvent,
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react'
+import { type KeyboardEvent, type ReactElement, useEffect, useMemo, useState } from 'react'
 import {
   ArrowUpRightIcon,
   CaretDownIcon,

@@ -49,7 +49,6 @@ import {
   type WorkspaceGitDetachedHead,
   type WorkspaceGitHunkActionOptions,
   type WorkspaceGitOperationRequest,
-  type WorkspaceGitOperationState,
   type WorkspaceGitRef,
   type WorkspaceGitRemoteActionOptions,
   type WorkspaceGitResetMode,

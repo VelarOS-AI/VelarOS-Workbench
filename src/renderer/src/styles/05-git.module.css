@@ -1641,11 +1641,6 @@
 
 /* 项目下并排多个仓库时的根选择器：只在一行工具条里出现，不占变更列表的宽度。 */
 
-
-
-
-
-
 /* 多个仓库时逐个填提交说明：紧凑一行一条，不抢提交说明的注意力。 */
 .gitRootMessages {
   display: flex;
@@ -1690,7 +1685,6 @@
   font-size: 11px;
 }
 
-
 /* 多个仓库时的切换条：并进 Git 面板的标题行，和“Git”同一行。
    观感对齐编辑器顶部的文件标签：紧凑、选中项有下划线。 */
 .gitRootTabs {
@@ -1722,7 +1716,7 @@
   color: var(--workbench-text-primary);
 }
 
-.gitRootTab[data-active='true'] {
+.gitRootTab[data-active="true"] {
   background: var(--workbench-hover);
   color: var(--workbench-text-primary);
   font-weight: 500;

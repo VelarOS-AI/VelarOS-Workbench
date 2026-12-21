@@ -580,14 +580,20 @@
 
 /* mac/linux：右列整体上移到标题行；标签栏右侧动作区让开这一列宽度，
  * 否则最后那个「更多」按钮会被压到右列下面看不见。 */
-.workbenchShell[data-standalone="true"]:is([data-host-platform="macos"], [data-host-platform="linux"])[data-workbench-titlebar="workspace"]
+.workbenchShell[data-standalone="true"]:is(
+    [data-host-platform="macos"],
+    [data-host-platform="linux"]
+  )[data-workbench-titlebar="workspace"]
   .rightToolWindowGroup {
   margin-top: calc(-1 * var(--workbench-project-toolbar-height));
   padding-bottom: var(--workbench-project-toolbar-height);
   overflow: visible;
 }
 
-.workbenchShell[data-standalone="true"]:is([data-host-platform="macos"], [data-host-platform="linux"])[data-workbench-titlebar="workspace"]
+.workbenchShell[data-standalone="true"]:is(
+    [data-host-platform="macos"],
+    [data-host-platform="linux"]
+  )[data-workbench-titlebar="workspace"]
   .editorTabActions {
   margin-right: var(--workbench-right-rail-width);
 }
