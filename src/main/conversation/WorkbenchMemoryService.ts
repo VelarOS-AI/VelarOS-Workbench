@@ -10,7 +10,7 @@ import {
 export interface WorkbenchMemoryServiceApi {
   /** 这一轮运行接的记忆；`workspace` 是项目根的真实路径。 */
   forRun(workspace: string): MemoryScopeApi
-  /** 一个项目的全部记忆，最近更新的在前。 */
+  /** 一个项目当前有效的记忆，最近更新的在前。 */
   listEntries(workspace: string): Promise<MemoryEntry[]>
   /** 删掉一条；本来就没有时 `removed` 为假。 */
   removeEntry(workspace: string, id: string, revision: string): Promise<MemoryRemoved>
@@ -28,7 +28,7 @@ export class WorkbenchMemoryService implements WorkbenchMemoryServiceApi {
   }
 
   public listEntries(workspace: string): Promise<MemoryEntry[]> {
-    return this.forRun(workspace).list()
+    return this.forRun(workspace).listCurrent()
   }
 
   public removeEntry(workspace: string, id: string, revision: string): Promise<MemoryRemoved> {

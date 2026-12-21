@@ -696,7 +696,27 @@ test('project memory deletion checks the version displayed before another client
     content: 'before',
   }
   await scope.save(item)
-  const [seen] = await f.memory.listEntries(workspace)
+  const signal = AbortSignal.timeout(2000)
+  const id = 'auto-rule-branch'
+  const text = '以后直接在当前分支修改'
+  const reservation = await scope.reserveSuggestion(
+    workspace,
+    { id, text, value: text, source: 'b'.repeat(64), issuedAt: 1 },
+    signal
+  )
+  await scope.acceptSuggestion(
+    { id, title: text, description: text, content: text, type: 'work' },
+    reservation,
+    signal
+  )
+  await scope.withdrawSuggestion(workspace, id, 'c'.repeat(64), text, 2, signal)
+  const visible = await f.memory.listEntries(workspace)
+  assert.deepEqual(
+    visible.map((entry) => entry.id),
+    [item.id]
+  )
+  assert.equal((await scope.conventionState(id, signal)).revision, null)
+  const [seen] = visible
   const update = await scope.save({ ...item, content: 'after', expectedRevision: seen.revision })
   await assert.rejects(f.memory.removeEntry(workspace, item.id, seen.revision), {
     code: 'CONFLICT',
