@@ -1095,19 +1095,26 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       case 'input-applied':
         if (event.inputId) sink.state({ kind: 'input-applied', inputId: event.inputId })
         break
-      case 'model-retry':
+      case 'model-retry': {
         run.retryingModel = true
         if (event.reason === 'output-limit') {
           sink.state({ kind: 'phase', teamPhase: 'retrying-output' })
           break
         }
+        const {
+          attempt,
+          maxAttempts,
+          retry,
+        }: Omit<Extract<WorkbenchConversationState, { kind: 'reconnecting' }>, 'kind'> = event
         sink.state({
           kind: 'reconnecting',
-          attempt: event.attempt,
-          maxAttempts: event.maxAttempts,
+          attempt,
+          maxAttempts,
+          retry,
           message: event.message,
         })
         break
+      }
       case 'turn':
         if (run.retryingModel || run.presentation?.turn === prior?.turn) break
         sink.state({ kind: 'turn-start', turn: run.presentation?.turn ?? 0 })

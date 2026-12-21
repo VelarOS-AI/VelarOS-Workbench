@@ -358,7 +358,13 @@ export type WorkbenchConversationState =
   | { kind: 'context-compacted'; timestamp: number }
   | { kind: 'turn-start'; turn: number }
   | { kind: 'turn-end'; turn: number }
-  | { kind: 'reconnecting'; attempt: number; maxAttempts?: number; message?: string }
+  | {
+      kind: 'reconnecting'
+      attempt: number
+      maxAttempts?: number
+      retry?: { at: number; rateLimited: boolean }
+      message?: string
+    }
   | { kind: 'input-applied'; inputId: string }
   | ({
       kind: 'usage-telemetry'

@@ -107,6 +107,11 @@ void describe('standalone Workbench conversation runtime', () => {
       retryMaxAttempts: 3,
       retryMessage: '已到每小时的模型用量上限，约 3 分钟后自动继续。',
     })
+    const retry = { at: 123456, rateLimited: true }
+    assert.deepEqual(
+      apply(runtime, { kind: 'reconnecting', attempt: 1, retry }).connectionRetry,
+      retry
+    )
     assert.equal(apply(runtime, { kind: 'reconnecting', attempt: 0 }).connectionRetryAttempt, 1)
     assert.equal(apply(runtime, { kind: 'reconnecting', attempt: 2 }).connectionRetryMessage, null)
 

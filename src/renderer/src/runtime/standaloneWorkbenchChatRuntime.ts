@@ -27,6 +27,9 @@ type StandaloneConversationRuntime = Pick<
   readonly awaitingConfirmationId: Nullable<string>
   /** 重试或限流等待时主进程给的说明（例如每小时用量上限），状态行显示它。 */
   readonly connectionRetryMessage: Nullable<string>
+  readonly connectionRetry?: Nullable<
+    Extract<WorkbenchConversationState, { kind: 'reconnecting' }>['retry']
+  >
 }
 
 const LegacyNoTextResponse = 'Run completed without a text response.'
@@ -106,6 +109,7 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
         teamPhase,
         connectionRetryAttempt: null,
         connectionRetryMaxAttempts: null,
+        connectionRetry: null,
         connectionRetryMessage: null,
       })
     }
@@ -117,6 +121,7 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
         activeTurn: readPositiveInteger(runtime.turn) ?? state.activeTurn,
         connectionRetryAttempt: null,
         connectionRetryMaxAttempts: null,
+        connectionRetry: null,
         connectionRetryMessage: null,
       })
     case 'turn-end':
@@ -126,6 +131,7 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
         completedTurns: readPositiveInteger(runtime.turn) ?? state.completedTurns,
         connectionRetryAttempt: null,
         connectionRetryMaxAttempts: null,
+        connectionRetry: null,
         connectionRetryMessage: null,
       })
     case 'reconnecting':
@@ -134,7 +140,8 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
         status: 'running',
         connectionRetryAttempt: readPositiveInteger(runtime.attempt) ?? 1,
         connectionRetryMaxAttempts: readPositiveInteger(runtime.maxAttempts),
-        connectionRetryMessage: runtime.message?.trim() || null,
+        connectionRetryMessage: runtime.retry ? null : runtime.message?.trim() || null,
+        connectionRetry: runtime.retry ?? null,
       })
     case 'awaiting-input':
       return patchRuntime(state, {
@@ -209,6 +216,7 @@ function clearPendingRuntime(): Pick<
   | 'connectionRetryAttempt'
   | 'connectionRetryMaxAttempts'
   | 'connectionRetryMessage'
+  | 'connectionRetry'
   | 'awaitingInputQuestion'
   | 'awaitingConfirmationMessage'
   | 'awaitingConfirmationId'
@@ -217,6 +225,7 @@ function clearPendingRuntime(): Pick<
   return {
     connectionRetryAttempt: null,
     connectionRetryMaxAttempts: null,
+    connectionRetry: null,
     connectionRetryMessage: null,
     ...clearAwaitingRuntime(),
   }
