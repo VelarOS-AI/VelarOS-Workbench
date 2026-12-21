@@ -11,6 +11,7 @@ import type {
 } from '@velaros-ai/capabilities/sessions/contracts'
 import { Log } from '@velaros-ai/velaros/core'
 import { AppError, createAbortError } from '@velaros-ai/velaros/core/error'
+import { createKeyedSerialQueue } from '@velaros-ai/velaros/core/utils/KeyedSerialQueue'
 
 import type { WorkbenchConversationSendRequest } from '../../shared/workbenchConversation'
 import type { WorkbenchPeerMember, WorkbenchPeerTask } from '../../shared/workbenchSessionPeers'
@@ -24,7 +25,12 @@ import type { WorkbenchConversationRef } from './WorkbenchConversationRuntime'
 interface WorkbenchSessionPeersOptions {
   runtime: Pick<
     WorkbenchConversationDispatcherApi,
-    'isRunning' | 'subscribeRunSettled' | 'subscribeRunOutcome' | 'submit' | 'guidance'
+    | 'recentTasks'
+    | 'isRunning'
+    | 'subscribeRunSettled'
+    | 'subscribeRunOutcome'
+    | 'submit'
+    | 'guidance'
   >
   assertAdmission(ref: WorkbenchConversationRef): void
   catalog(ref: WorkbenchConversationRef): readonly WorkbenchPeerMember[]
@@ -43,7 +49,7 @@ const log = Log.tag('WorkbenchSessionPeers')
 export class WorkbenchSessionPeers {
   private readonly requests = new Map<string, WorkbenchConversationSendRequest>()
   private readonly scopes = new Map<string, AbortController>()
-  private readonly deliveries = new Map<string, Promise<void>>()
+  private readonly deliveries = createKeyedSerialQueue()
   private readonly waiting = new Map<string, Map<string, number>>()
 
   public constructor(private readonly options: WorkbenchSessionPeersOptions) {}
@@ -52,12 +58,17 @@ export class WorkbenchSessionPeers {
     this.requests.set(key(request), { ...request })
     return {
       list: async () =>
-        this.members(request).map(
-          (member): SessionPeer => ({
-            id: member.sessionId,
-            title: member.title,
-            running: this.options.runtime.isRunning({ ...request, sessionId: member.sessionId }),
-            self: member.sessionId === request.sessionId,
+        Promise.all(
+          this.members(request).map(async (member): Promise<SessionPeer> => {
+            const ref = { ...request, sessionId: member.sessionId }
+            const recentTasks = await this.options.runtime.recentTasks(ref)
+            return {
+              id: member.sessionId,
+              title: member.title,
+              running: this.options.runtime.isRunning(ref),
+              self: member.sessionId === request.sessionId,
+              recentTasks,
+            }
           })
         ),
       ask: (input, signal) => this.ask(request, input, signal),
@@ -129,7 +140,11 @@ export class WorkbenchSessionPeers {
         throw new AppError('NOT_FOUND', '目标会话已关闭。')
       if (settled || !this.options.runtime.isRunning(task))
         throw new AppError('UNAVAILABLE', '目标会话当前没有活动运行，不能追加引导。')
-      await this.options.runtime.guidance(task, { inputId: task.inputId, text: task.text })
+      await this.options.runtime.guidance(task, {
+        inputId: task.inputId,
+        text: task.text,
+        sourceSessionId: task.sourceSessionId,
+      })
     } catch (error) {
       this.options.cancelPreparation(task, AppError.getMessage(error))
       throw error
@@ -180,17 +195,11 @@ export class WorkbenchSessionPeers {
     signal: AbortSignal
   ): Promise<void> {
     const id = key(task)
-    const previous = this.deliveries.get(id)
-    const next = (async () => {
-      if (previous)
-        await abortable(
-          previous.catch(() => undefined),
-          signal
-        )
+    // 取消只解除调用者的等待，队尾仍须等所有前序准入完成。
+    const next = this.deliveries.run(id, async () => {
       signal.throwIfAborted()
       this.assertNoDeadlock(key(from), id)
       await this.untilIdle(task, signal)
-      this.members(from)
       if (!this.members(from).some((member) => member.sessionId === task.sessionId))
         throw new AppError('NOT_FOUND', '目标会话已关闭。')
       const configuration = this.requests.get(id) ?? this.requests.get(key(from))
@@ -213,13 +222,8 @@ export class WorkbenchSessionPeers {
         this.options.cancelPreparation(task, AppError.getMessage(error))
         throw error
       }
-    })()
-    this.deliveries.set(id, next)
-    try {
-      await next
-    } finally {
-      if (this.deliveries.get(id) === next) this.deliveries.delete(id)
-    }
+    })
+    await abortable(next, signal)
   }
 
   private async untilIdle(ref: WorkbenchConversationRef, signal: AbortSignal): Promise<void> {

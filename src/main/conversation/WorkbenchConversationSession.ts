@@ -373,7 +373,13 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
             surface: VelarSessionsModule,
             implementation: sessionsOperations,
             instanceId: options.sessionId,
-            context: (call) => ({ abortSignal: call.signal, sessions }),
+            context: (call) => ({
+              abortSignal: call.signal,
+              sessions,
+              // 新任务逐条确认，不继承工具的免询问策略。
+              approveTask: async (message: string, signal: AbortSignal) =>
+                (await requestApproval(message, signal)).approved,
+            }),
           })
         )
       if (web)

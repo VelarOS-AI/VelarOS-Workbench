@@ -2,7 +2,12 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
 
-import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
+import {
+  createSessionTaskHistory,
+  type SessionTaskHistoryApi,
+  type SessionsSpacePort,
+} from '@velaros-ai/capabilities/sessions'
+import type { SessionRecentTask } from '@velaros-ai/capabilities/sessions/contracts'
 import { createMemoryConsolidation } from '@velaros-ai/velaros'
 import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
@@ -148,6 +153,7 @@ interface WorkbenchConversationRuntimeOptions {
 
 /** 主聊天的 Platform 控制面（与 Desktop 的会话运行时同一套流程）。 */
 export interface WorkbenchConversationRuntimeApi {
+  recentTasks(ref: WorkbenchConversationRef): Promise<SessionRecentTask[]>
   isRunning(ref: WorkbenchConversationRef): boolean
   recordAgentEditUndo(notice: AgentEditUndoNotice): void
   subscribeRunSettled(listener: (ref: WorkbenchConversationRef) => void): () => void
@@ -162,7 +168,7 @@ export interface WorkbenchConversationRuntimeApi {
   /** 运行中追加一条引导。 */
   guidance(
     ref: WorkbenchConversationRef,
-    input: Pick<WorkbenchConversationSendRequest, 'inputId' | 'text' | 'images'>
+    input: Parameters<typeof toConversationInput>[0]
   ): Promise<void>
   /** 输入框里回答一句话的提问。 */
   input(ref: WorkbenchConversationRef, answer: string): Promise<void>
@@ -237,6 +243,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     if (this.active.has(key))
       throw new AppError('VALIDATION', workbenchMainText('conversation.busy'))
     const input = toConversationInput(request)
+    let finishTask: ReturnType<SessionTaskHistoryApi['begin']> | undefined
     let accept!: () => void
     let reject!: (error: unknown) => void
     const accepted = new Promise<void>((yes, no) => {
@@ -249,12 +256,24 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     }
     this.active.set(key, run)
     run.completed = Promise.resolve()
-      .then(() => this.consume(sink, request, input, run, accept))
+      .then(() =>
+        this.consume(sink, request, input, run, () => {
+          finishTask ??= this.taskHistory.begin(
+            this.storage.path(request.projectRoot, request.sessionId),
+            input.text ?? '',
+            input.origin?.sessionId
+          )
+          accept()
+        })
+      )
       .catch((error) => {
         reject(error)
         throw error
       })
-      .finally(() => {
+      .finally(async () => {
+        await finishTask?.(
+          run.outcome?.status ?? (run.controller.signal.aborted ? 'cancelled' : 'failed')
+        )
         this.active.delete(key)
         if (run.outcome)
           for (const listener of this.outcomeListeners) {
@@ -280,6 +299,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     // 同时观察两张回执，避免 IPC 尚在等待 accepted 时 completed 的拒绝无人接收。
     void Promise.allSettled([accepted, run.completed])
     return { accepted, completed: run.completed }
+  }
+
+  private readonly taskHistory = createSessionTaskHistory()
+
+  public recentTasks(ref: WorkbenchConversationRef): Promise<SessionRecentTask[]> {
+    return this.taskHistory.recent(this.storage.path(ref.projectRoot, ref.sessionId))
   }
 
   public isRunning(ref: WorkbenchConversationRef): boolean {
@@ -311,7 +336,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public async guidance(
     ref: WorkbenchConversationRef,
-    input: Pick<WorkbenchConversationSendRequest, 'inputId' | 'text' | 'images'>
+    input: Parameters<typeof toConversationInput>[0]
   ): Promise<void> {
     const session = this.requireSession(ref)
     const run = this.active.get(runKey(ref))

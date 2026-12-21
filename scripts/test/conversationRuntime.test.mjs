@@ -1413,7 +1413,17 @@ test('native project sessions delegate to a visible peer and receive its complet
   t.after(() => peers.close())
   const off = f.runtime.subscribeRunOutcome((outcome) => outcomes.push(outcome))
   t.after(off)
-  await f.runtime.submit(f.sink, f.request('交接任务')).completed
+  const run = f.runtime.submit(f.sink, f.request('交接任务'))
+  const approval = await pendingConfirmation(f)
+  assert.equal(prepared.length, 0)
+  assert.match(JSON.stringify(approval), /session-peer/u)
+  assert.match(JSON.stringify(approval), /检查项目代码并回复 child-proof/u)
+  const ref = { projectRoot: f.workspace, sessionId: 'session-1' }
+  await f.runtime.answer(ref, approval.id, { approved: true })
+  await run.completed
+  const summaries = await peers.forSession(f.request('查看')).list()
+  assert.equal(summaries.find((peer) => peer.self).recentTasks[0].status, 'completed')
+  assert.match(summaries.find((peer) => !peer.self).recentTasks[0].summary, /child-proof/u)
   assert.equal(prepared.length, 1)
   assert.equal(
     f.frames.some((frame) => frame.background === 'routing'),
@@ -1740,4 +1750,53 @@ test('Python host traces identify the actual interpreter and deliver its output'
   )?.payload
   assert.equal(receipt?.language, 'python')
   assert.match(receipt.processOutput, /56088/)
+})
+
+test('peer cancellation cannot release a later handoff before the first admission', async (t) => {
+  const starts = []
+  const listeners = new Set()
+  const admitted = Promise.withResolvers()
+  const entered = Promise.withResolvers()
+  const peers = new WorkbenchSessionPeers({
+    runtime: {
+      isRunning: () => false,
+      subscribeRunOutcome: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      submit: (_, task) => {
+        starts.push(task.text)
+        entered.resolve()
+        const accepted = starts.length === 1 ? admitted.promise : Promise.resolve()
+        void accepted.then(() => {
+          for (const listener of listeners)
+            listener({
+              ...task,
+              result: { session: task.sessionId, status: 'completed', answer: 'ok', reason: null },
+            })
+        })
+        return { accepted }
+      },
+    },
+    assertAdmission: () => {},
+    catalog: () => [{ sessionId: 'source' }, { sessionId: 'target' }],
+  })
+  t.after(() => peers.close())
+  const port = peers.forSession({ projectRoot: process.cwd(), sessionId: 'source' })
+  const ask = (task, signal = new AbortController().signal) =>
+    port.ask({ to: 'target', task }, signal)
+  const first = ask('one')
+  await entered.promise
+  const cancellation = new AbortController()
+  const second = ask('two', cancellation.signal)
+  cancellation.abort()
+  await assert.rejects(second)
+  const third = ask('three')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(starts.length, 1)
+  admitted.resolve()
+  await Promise.all([first, third])
+  assert.equal(starts.length, 2)
+  assert.match(starts[1], /three$/u)
+  assert.equal(listeners.size, 0)
 })
