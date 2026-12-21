@@ -20,7 +20,9 @@ import type {
 
 /** 只投递本次用户输入；图片保持真实多模态数据，历史由 Platform 持有。 */
 export function toConversationInput(
-  request: Pick<WorkbenchConversationSendRequest, 'text' | 'images' | 'inputId'>
+  request: Pick<WorkbenchConversationSendRequest, 'text' | 'images' | 'inputId'> & {
+    sourceSessionId?: string
+  }
 ): ConversationInput {
   const images = request.images?.map((image, index) => ({
     type: 'image-data' as const,
@@ -31,7 +33,15 @@ export function toConversationInput(
   }))
   if (!request.text.trim() && !images?.length)
     throw new AppError('VALIDATION', workbenchMainText('conversation.emptyMessage'))
-  return { text: request.text.trim() ? request.text : undefined, images, inputId: request.inputId }
+  // 传递会话间派发的实际来源，避免接收方把已分配的工作当成新用户任务再次拆分。
+  return {
+    text: request.text.trim() ? request.text : undefined,
+    images,
+    inputId: request.inputId,
+    ...(request.sourceSessionId
+      ? { origin: { kind: 'parent' as const, sessionId: request.sourceSessionId } }
+      : {}),
+  }
 }
 
 /**

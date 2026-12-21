@@ -1415,6 +1415,10 @@ test('native project sessions delegate to a visible peer and receive its complet
   t.after(off)
   await f.runtime.submit(f.sink, f.request('交接任务')).completed
   assert.equal(prepared.length, 1)
+  assert.equal(
+    f.frames.some((frame) => frame.background === 'routing'),
+    false
+  )
   assert.equal(f.frames.length, 3, JSON.stringify(f.events.slice(-4)))
   assert.match(JSON.stringify(f.frames[2]), /child-proof/u)
   assert.match(JSON.stringify(f.frames[2]), /completed/u)
