@@ -33,6 +33,7 @@ const LegacyNoTextResponse = 'Run completed without a text response.'
 const TeamExecutionPhases = new Set<NonNullable<StandaloneConversationRuntime['teamPhase']>>([
   'creating-task',
   'collecting-context',
+  'retrying-output',
   'preparing-tools',
   'building-prompt',
   'requesting-model',
@@ -87,6 +88,14 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
   runtime: WorkbenchConversationState,
   now = Date.now()
 ): TState {
+  // 后续组帧和重试都可能与异步提问重叠，只有答复事件能关闭交互。
+  if (
+    (state.status === 'awaiting-input' || state.status === 'awaiting-confirmation') &&
+    ((runtime.kind === 'phase' && !runtime.interactionResolved) ||
+      runtime.kind === 'turn-start' ||
+      runtime.kind === 'reconnecting')
+  )
+    return state
   switch (runtime.kind) {
     case 'phase': {
       const teamPhase = readTeamExecutionPhase(runtime.teamPhase)
@@ -104,7 +113,7 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
       return patchRuntime(state, {
         ...clearAwaitingRuntime(),
         status: 'running',
-        teamPhase: 'executing',
+        teamPhase: 'requesting-model',
         activeTurn: readPositiveInteger(runtime.turn) ?? state.activeTurn,
         connectionRetryAttempt: null,
         connectionRetryMaxAttempts: null,
@@ -112,7 +121,7 @@ function applyStandaloneConversationState<TState extends StandaloneConversationR
       })
     case 'turn-end':
       return patchRuntime(state, {
-        teamPhase: state.teamPhase === 'executing' ? 'researching' : state.teamPhase,
+        teamPhase: state.teamPhase === 'requesting-model' ? 'researching' : state.teamPhase,
         activeTurn: null,
         completedTurns: readPositiveInteger(runtime.turn) ?? state.completedTurns,
         connectionRetryAttempt: null,
@@ -259,7 +268,8 @@ function resolveStandalonePresentationPhase({
 }: Pick<StandaloneConversationRuntime, 'status' | 'teamPhase'> & {
   messages: readonly ChatMessage[]
 }): StandaloneConversationRuntime['teamPhase'] {
-  if (status !== 'running' || teamPhase === 'collecting-context') return teamPhase
+  if (status !== 'running' || teamPhase === 'collecting-context' || teamPhase === 'retrying-output')
+    return teamPhase
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!
     if (isConversationTurnInputMessage(message)) break

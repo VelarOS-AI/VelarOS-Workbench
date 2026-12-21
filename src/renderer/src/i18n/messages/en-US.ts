@@ -1629,6 +1629,8 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAiCompletionModelNone: 'None',
     settingsAssistantMemory: 'Automatically save project conventions to project memory',
     settingsAssistantModel: 'Assistant model',
+    settingsAssistantModelHint:
+      'Compacts context, updates work briefs and suggests next steps. It also saves project conventions when automatic memory is on.',
     settingsCommitMessageModel: 'Commit message model',
     settingsCommitMessageFollowChat: 'Follow chat model',
     settingsCommitMessageInstructions: 'Commit message instructions',

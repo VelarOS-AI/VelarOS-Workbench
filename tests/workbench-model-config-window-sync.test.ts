@@ -41,6 +41,7 @@ test('an already-open workspace observes model and credential changes from anoth
     expect(getStandaloneWorkbenchModelConfig().apiKeyReady).toBe(false)
     await flush()
     expect(getStandaloneWorkbenchModelConfig()).toMatchObject({
+      automaticMemory: true,
       apiKey: 'first-test-credential',
       apiKeyReady: true,
     })
@@ -52,7 +53,6 @@ test('an already-open workspace observes model and credential changes from anoth
         provider: 'openai',
         model: 'changed-model',
         assistantModel: 'context-small',
-        automaticMemory: true,
         completionModel: '',
         baseURL: '',
       })
@@ -78,6 +78,7 @@ test('an already-open workspace observes model and credential changes from anoth
     events.get('storage')!({ key: 'velaros-workbench-app:model-credential-revision' })
     await flush()
     expect(getStandaloneWorkbenchModelConfig().apiKey).toBe('second-test-credential')
+    expect(getStandaloneWorkbenchModelConfig().automaticMemory).toBe(false)
     credentialReadFails = true
     events.get('storage')!({ key: 'velaros-workbench-app:model-credential-revision' })
     await flush()

@@ -1115,7 +1115,10 @@ export function WorkbenchSettingsDialog({
                 }
               />
             </SettingRow>
-            <SettingRow title={t('workbench.settingsAssistantModel')}>
+            <SettingRow
+              title={t('workbench.settingsAssistantModel')}
+              description={t('workbench.settingsAssistantModelHint')}
+            >
               <Select
                 size="sm"
                 className={styles.workbenchSettingsSelectTrigger}
@@ -1134,8 +1137,13 @@ export function WorkbenchSettingsDialog({
             </SettingRow>
             <SettingRow title={t('workbench.settingsAssistantMemory')}>
               <Switch
-                checked={modelConfig.automaticMemory}
+                checked={
+                  preferences.memoryEnabled &&
+                  modelConfig.assistantModel !== StandaloneWorkbenchCompletionDisabledOptionValue &&
+                  modelConfig.automaticMemory
+                }
                 disabled={
+                  !preferences.memoryEnabled ||
                   selectedManagedProviderDisabled ||
                   modelConfig.assistantModel === StandaloneWorkbenchCompletionDisabledOptionValue
                 }

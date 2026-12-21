@@ -525,7 +525,7 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     text: input.text,
     locale: input.locale as WorkbenchConversationSendRequest['locale'],
     assistantModel: input.assistantModel === false ? false : input.assistantModel?.trim(),
-    automaticMemory: input.automaticMemory === true,
+    automaticMemory: input.automaticMemory !== false,
     model: {
       provider: model.provider as WorkbenchConversationSendRequest['model']['provider'],
       model: model.model,

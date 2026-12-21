@@ -47,7 +47,7 @@ const DefaultModelConfig: ModelConfigSnapshot = {
   model: DefaultProvider.defaultModel,
   completionModel: DefaultProvider.completionModel,
   assistantModel: '',
-  automaticMemory: false,
+  automaticMemory: true,
   commitMessageModel: '',
   commitMessageInstructions: '',
   baseURL: DefaultProvider.defaultBaseURL,
@@ -102,7 +102,10 @@ function readInitialModelConfig(): StandaloneWorkbenchModelConfig {
               storedCompletionModel,
               'completion'
             ),
-      automaticMemory: !!storedForProvider && stored.automaticMemory === true,
+      automaticMemory:
+        storedForProvider && typeof stored.automaticMemory === 'boolean'
+          ? stored.automaticMemory
+          : DefaultModelConfig.automaticMemory,
       assistantModel:
         storedForProvider && typeof stored.assistantModel === 'string'
           ? stored.assistantModel.trim()
@@ -190,7 +193,8 @@ function readModelProviderProfile(provider: ChatProviderId): Partial<ModelProvid
       model: typeof profile?.model === 'string' ? profile.model : undefined,
       completionModel:
         typeof profile?.completionModel === 'string' ? profile.completionModel : undefined,
-      automaticMemory: profile?.automaticMemory === true,
+      automaticMemory:
+        typeof profile?.automaticMemory === 'boolean' ? profile.automaticMemory : undefined,
       assistantModel:
         typeof profile?.assistantModel === 'string' ? profile.assistantModel.trim() : undefined,
       commitMessageModel:
@@ -305,7 +309,7 @@ export function selectStandaloneWorkbenchModelProvider(
       model,
       completionModel:
         profile.completionModel ?? defaults?.completionModel ?? (model || provider.completionModel),
-      automaticMemory: profile.automaticMemory ?? false,
+      automaticMemory: profile.automaticMemory ?? DefaultModelConfig.automaticMemory,
       assistantModel: profile.assistantModel ?? '',
       commitMessageModel: profile.commitMessageModel ?? '',
       baseURL: provider.baseURLConfigurable
@@ -349,7 +353,7 @@ export function selectStandaloneWorkbenchAgentModel(providerId: string, model: s
       provider: provider.id,
       model: resolveStandaloneWorkbenchProviderModel(provider.id, model, 'agent'),
       completionModel: profile.completionModel ?? provider.completionModel,
-      automaticMemory: profile.automaticMemory ?? false,
+      automaticMemory: profile.automaticMemory ?? DefaultModelConfig.automaticMemory,
       assistantModel: profile.assistantModel ?? '',
       commitMessageModel: profile.commitMessageModel ?? '',
       baseURL: provider.baseURLConfigurable

@@ -643,7 +643,7 @@ test('assistant reads only the approved convention after successful publication 
   }
   const scope = f.memory.forRun(f.workspace)
   const text = '修复构建。以后这个项目统一用 Bun。'
-  await f.runtime.submit(sink, f.request(text)).completed
+  await f.runtime.submit(sink, f.request(text, { automaticMemory: false })).completed
   assert.equal(publish, undefined)
   await f.runtime.submit(sink, f.request(text, { automaticMemory: true, inputId: 'revoked' }))
     .completed
@@ -655,8 +655,7 @@ test('assistant reads only the approved convention after successful publication 
   assert.equal(f.frames.length, 2)
   authorized = true
   publish = undefined
-  await f.runtime.submit(sink, f.request(text, { automaticMemory: true, inputId: 'approved' }))
-    .completed
+  await f.runtime.submit(sink, f.request(text, { inputId: 'approved' })).completed
   assert.equal(f.lastState().kind, 'done')
   assert.equal(f.frames.length, 3)
   assert.deepEqual(await scope.list(), [])
@@ -960,7 +959,7 @@ test('access scope controls native writes outside the project', {
   assert.match(JSON.stringify(f.frames[2]), /full local access/u)
 })
 
-test('reports only committed compaction and keeps the work phase during assistant inference', async (t) => {
+test('reports foreground compression until a new context is committed', async (t) => {
   let workRequests = 0
   let maintenanceRequests = 0
   const f = await fixture(t, async function* (frame) {
@@ -968,8 +967,6 @@ test('reports only committed compaction and keeps the work phase during assistan
       const context = frame.materials.find((material) => material.origin === 'context-maintenance')
       if (!context) throw new Error('Unexpected maintenance request')
       maintenanceRequests += 1
-      assert.equal(latestPhase(), 'researching')
-      assert(!f.events.some((event) => event.payload.kind === 'context-compacted'))
       yield {
         type: 'tool-call',
         value: {
@@ -983,24 +980,43 @@ test('reports only committed compaction and keeps the work phase during assistan
         },
       }
     } else if (++workRequests === 1) {
-      assert.equal(latestPhase(), 'researching')
       yield { type: 'error', code: 'context-limit', message: 'Context window exceeded' }
       return
     } else {
-      assert.equal(latestPhase(), 'researching')
       yield done(frame)
     }
     yield { type: 'finish', reason: 'stop' }
   })
-  const latestPhase = () =>
-    f.events.findLast((event) => event.payload.kind === 'phase')?.payload.teamPhase
   await f.runtime.submit(f.sink, f.request('验证上下文压缩进度')).completed
   assert.equal(maintenanceRequests, 1)
   assert.equal(workRequests, 2)
   const compactions = f.events.filter((event) => event.payload.kind === 'context-compacted')
   assert.equal(compactions.length, 1)
   assert(compactions[0].payload.timestamp > 0)
+  const states = f.events.filter((event) => event.type === 'state').map((event) => event.payload)
+  const start = states.findIndex((state) => state.teamPhase === 'collecting-context')
+  const applied = states.indexOf(compactions[0].payload)
+  assert(start >= 0 && start < applied, JSON.stringify(states))
+  assert.equal(states[applied + 1].teamPhase, 'building-prompt')
+  assert(states.slice(applied + 1).some((state) => state.teamPhase === 'researching'))
   assert.equal(f.lastState()?.kind, 'done')
+})
+
+test('output truncation retries without reconnecting and ends in a resumable pause', async (t) => {
+  const f = await fixture(t, async function* () {
+    yield { type: 'text', text: 'partial' }
+    yield { type: 'finish', reason: 'length' }
+  })
+  await f.runtime.submit(f.sink, f.request('验证输出上限')).completed
+  const states = f.events.filter((event) => event.type === 'state').map((event) => event.payload)
+  assert.equal(
+    states.filter((state) => state.teamPhase === 'retrying-output').length,
+    2,
+    JSON.stringify(states)
+  )
+  assert(!states.some((state) => state.kind === 'reconnecting' || state.kind === 'error'))
+  assert.equal(states.at(-1).kind, 'aborted')
+  assert.match(states.at(-1).message, /连续 3 次被截断/)
 })
 
 test('reports model reconnection until a retried response succeeds', async (t) => {

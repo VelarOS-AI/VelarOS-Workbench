@@ -1544,6 +1544,8 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsAiCompletionModelNone: '无',
     settingsAssistantMemory: '自动保存项目约定到项目记忆',
     settingsAssistantModel: '辅助模型',
+    settingsAssistantModelHint:
+      '整理上下文、更新工作简报并生成下一步建议。开启自动保存后，也会整理项目记忆。',
     settingsCommitMessageModel: '提交信息模型',
     settingsCommitMessageFollowChat: '跟随聊天模型',
     settingsCommitMessageInstructions: '提交信息说明',

@@ -100,7 +100,7 @@ void describe('standalone Workbench conversation runtime', () => {
     })
     assert.deepEqual(readProgress(runtime), {
       status: 'running',
-      teamPhase: 'executing',
+      teamPhase: 'requesting-model',
       activeTurn: 2,
       completedTurns: 0,
       retryAttempt: 1,
@@ -155,6 +155,14 @@ void describe('standalone Workbench conversation runtime', () => {
     assert.equal(
       resolveStandalonePresentationPhase({
         ...runtime,
+        teamPhase: 'retrying-output',
+        messages: [input, active],
+      }),
+      'retrying-output'
+    )
+    assert.equal(
+      resolveStandalonePresentationPhase({
+        ...runtime,
         teamPhase: 'collecting-context',
         messages: [input, active],
       }),
@@ -162,7 +170,7 @@ void describe('standalone Workbench conversation runtime', () => {
     )
   })
 
-  void test('projects awaiting states into interaction states that the next progress clears', () => {
+  void test('keeps interactions pending until the answer is confirmed', () => {
     const waitingForInput = apply(createRuntime(), {
       kind: 'awaiting-input',
       executionId: 'run-1',
@@ -192,9 +200,21 @@ void describe('standalone Workbench conversation runtime', () => {
       executionId: 'run-2',
     })
 
+    for (const pending of [waitingForConfirmation, waitingForInput]) {
+      for (const teamPhase of ['collecting-context', 'building-prompt', 'retrying-output'] as const)
+        assert.equal(apply(pending, { kind: 'phase', teamPhase }), pending)
+      assert.equal(apply(pending, { kind: 'turn-start', turn: 3 }), pending)
+      assert.equal(apply(pending, { kind: 'reconnecting', attempt: 1 }), pending)
+    }
     // 卡片答完后主进程推来「执行中」：等待中的请求随之撤下，运行接着跑。
     assert.deepEqual(
-      readInteraction(apply(waitingForConfirmation, { kind: 'phase', teamPhase: 'executing' })),
+      readInteraction(
+        apply(waitingForConfirmation, {
+          kind: 'phase',
+          teamPhase: 'executing',
+          interactionResolved: true,
+        })
+      ),
       {
         status: 'running',
         teamPhase: 'executing',
@@ -206,7 +226,9 @@ void describe('standalone Workbench conversation runtime', () => {
     )
     // 输入框答完同理：界面不自己推断恢复，等主进程的状态。
     assert.deepEqual(
-      readInteraction(apply(waitingForInput, { kind: 'phase', teamPhase: 'executing' })),
+      readInteraction(
+        apply(waitingForInput, { kind: 'phase', teamPhase: 'executing', interactionResolved: true })
+      ),
       {
         status: 'running',
         teamPhase: 'executing',

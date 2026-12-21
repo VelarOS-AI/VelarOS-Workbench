@@ -414,7 +414,7 @@ export class EngineRunSurface {
     const latest = [...this.pending.values()].at(-1)?.card
     if (!latest) {
       this.currentPhase = 'executing'
-      this.sink.state({ kind: 'phase', teamPhase: 'executing' })
+      this.sink.state({ kind: 'phase', teamPhase: 'executing', interactionResolved: true })
       return
     }
     this.currentPhase = undefined

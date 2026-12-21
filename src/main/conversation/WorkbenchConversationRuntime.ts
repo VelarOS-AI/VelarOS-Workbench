@@ -648,15 +648,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         return workbenchAgent
       }
       if (resumeEventId) openWorkbenchAgent()
-      let researching = false
-      let lastReportedCompaction: number | undefined
-      const reportCompaction = async (): Promise<void> => {
-        const timestamp = await run.handle?.lastContextCompaction?.()
-        if (timestamp !== undefined && timestamp !== lastReportedCompaction) {
-          lastReportedCompaction = timestamp
-          sink.state({ kind: 'context-compacted', timestamp })
-        }
-      }
       run.handle = await open({
         resizeImage: this.options.resizeImage,
         scripts: this.options.scripts,
@@ -737,27 +728,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         ]
           .filter(Boolean)
           .join('\n'),
-        model: {
-          id: model.id,
-          limits: model.limits,
-          nativeTools: model.nativeTools,
-          dispatchAware: model.dispatchAware,
-          estimate: (input) => model.estimate(input),
-          async *stream(input, modelSignal, beforeDispatch) {
-            if (!researching && !signal.aborted && !modelSignal.aborted && input.mode === 'work') {
-              researching = true
-              sink.state({ kind: 'phase', teamPhase: 'researching' })
-            }
-            yield* model.stream(input, modelSignal, beforeDispatch)
-          },
-        },
+        model,
         assistantModel,
         routeKey,
         confirmationMode: request.permissionMode,
         signal,
       })
       signal.throwIfAborted()
-      await reportCompaction()
+      const lastCompaction = await run.handle.lastContextCompaction?.()
+      if (lastCompaction !== undefined)
+        sink.state({ kind: 'context-compacted', timestamp: lastCompaction })
       const read = run.handle.trace
       if (this.options.runChanges && read) {
         try {
@@ -788,6 +768,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       if (request.executionModes.includes('goal') && input.text) submitOptions.goal = input.text
       for await (const event of session.submit(submittedInput, signal, submitOptions)) {
         // 思考和 program 一样不带回合身份，总属于最近开始的那个回合；它只作展示，节流后成段发出。
+        if (run.retryingModel && (event.type === 'reasoning' || event.type === 'program')) {
+          run.retryingModel = false
+          sink.state({ kind: 'phase', teamPhase: 'researching' })
+        }
         if (event.type === 'reasoning') {
           if (lastTurn) thinking.append(lastTurn, event.runId, event.text)
           continue
@@ -814,7 +798,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             origin: input.origin?.sessionId,
             language: request.locale === 'zh-CN' ? 'zh' : 'en',
             model: assistantModel,
-            suggestions: true,
+            suggestions: assistantModel !== false,
             authorized: () => !this.closing && !this.deleting.has(runKey(request)),
           })
           if (checkpoint) run.brief.checkpoint(checkpoint)
@@ -859,7 +843,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
         this.project(sink, text, run, event)
       }
-      await reportCompaction()
       if (!admitted) {
         // Platform 给了具体原因就原样透出；没有时才用通用文案。
         const reason = run.presentation?.failure
@@ -876,7 +859,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         submittedRef &&
         admission &&
         memory &&
-        request.automaticMemory &&
+        request.automaticMemory !== false &&
         sink.projectMemory &&
         assistantModel !== false
       ) {
@@ -893,7 +876,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           authorized: () =>
             !signal.aborted &&
             request.memory &&
-            request.automaticMemory === true &&
+            request.automaticMemory !== false &&
             !this.closing &&
             sink.projectMemory?.authorized() === true,
         })
@@ -1082,6 +1065,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     run: ActiveConversationRun,
     event: ConversationSessionEvent
   ): void {
+    // 压缩只占用组帧阶段，不影响回合、正文投影和交互身份。
+    if (event.type === 'context-compaction') {
+      if (event.phase === 'applied')
+        sink.state({ kind: 'context-compacted', timestamp: event.timestamp })
+      sink.state({
+        kind: 'phase',
+        teamPhase: event.phase === 'started' ? 'collecting-context' : 'building-prompt',
+      })
+      return
+    }
     const previous = run.projector?.snapshot()
     const prior = previous?.runs[event.runId]
     if (run.projector && previous) {
@@ -1094,7 +1087,11 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         if (event.inputId) sink.state({ kind: 'input-applied', inputId: event.inputId })
         break
       case 'model-retry':
-        run.isReconnecting = true
+        run.retryingModel = true
+        if (event.reason === 'output-limit') {
+          sink.state({ kind: 'phase', teamPhase: 'retrying-output' })
+          break
+        }
         sink.state({
           kind: 'reconnecting',
           attempt: event.attempt,
@@ -1103,18 +1100,18 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         })
         break
       case 'turn':
-        if (run.isReconnecting || run.presentation?.turn === prior?.turn) break
+        if (run.retryingModel || run.presentation?.turn === prior?.turn) break
         sink.state({ kind: 'turn-start', turn: run.presentation?.turn ?? 0 })
         break
       case 'accepted':
-        if (!run.isReconnecting && run.presentation?.messages.length === prior?.messages.length)
+        if (!run.retryingModel && run.presentation?.messages.length === prior?.messages.length)
           break
-        run.isReconnecting = false
+        run.retryingModel = false
         sink.state({ kind: 'turn-end', turn: run.presentation?.turn ?? 0 })
         break
       case 'text':
-        if (run.isReconnecting) {
-          run.isReconnecting = false
+        if (run.retryingModel || !prior?.preview) {
+          run.retryingModel = false
           sink.state({ kind: 'phase', teamPhase: 'synthesizing' })
         }
         break
@@ -1123,15 +1120,17 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         sink.state(awaitingState(event.runId, event.request))
         break
       case 'answer':
-        sink.state({ kind: 'phase', teamPhase: 'executing' })
+        sink.state({ kind: 'phase', teamPhase: 'executing', interactionResolved: true })
         break
       case 'state':
-        if (event.status === 'thinking' && run.isReconnecting) break
+        if (event.status === 'thinking' && run.retryingModel) break
         if (event.status === 'thinking' || event.status === 'executing')
           sink.state({
             kind: 'phase',
             teamPhase: event.status === 'thinking' ? 'researching' : 'executing',
           })
+        else if (event.status === 'completed')
+          sink.state({ kind: 'phase', teamPhase: 'synthesizing' })
         break
       case 'usage':
         if (run.modelLimits)
