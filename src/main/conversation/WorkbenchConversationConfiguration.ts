@@ -101,7 +101,7 @@ export function createWorkbenchConversationConfiguration(
       })
       const pool =
         pools.get(resolved.providerId) ??
-        createModelPool(resolved.providerId === 'velar-dev' ? 2 : 4)
+        createModelPool({ capacity: resolved.providerId === 'velar-dev' ? 2 : 4 })
       pools.set(resolved.providerId, pool)
       return pool.bind(new ConversationModelDriver(driver, capacity, mode))
     }
