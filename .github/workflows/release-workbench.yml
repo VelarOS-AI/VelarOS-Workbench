@@ -252,6 +252,9 @@ jobs:
       - name: Prepare browser for native interaction tests
         if: steps.reuse.outputs.available != 'true'
         run: bunx --no-install playwright install --with-deps chromium
+      - name: Verify Vue workspace navigation on Windows
+        if: runner.os == 'Windows' && steps.reuse.outputs.available != 'true'
+        run: bun test tests/workbench-vue-language-service.test.ts
       - name: Run native checks and runtime probes
         if: steps.reuse.outputs.available != 'true'
         run: |
