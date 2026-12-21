@@ -261,8 +261,9 @@ void describe('Workbench Git remote actions: what the interface tracks', () => {
       /performWorkspaceGitAction\(workspaceRoot, action, \{[\s\S]*?operationId: operation\.id/u
     )
     assert.match(hook, /cancelWorkspaceGitAction\(operation\.id\)/u)
+    assert.match(control, /useWorkbenchGitRemoteAction\(workspaceRoot\)/u)
+    assert.match(commitPanel, /useWorkbenchGitRemoteAction\(repositoryPath\)/u)
     for (const source of [control, commitPanel]) {
-      assert.match(source, /useWorkbenchGitRemoteAction\(workspaceRoot\)/u)
       assert.doesNotMatch(source, /performWorkspaceGitAction\(/u)
     }
     // 顶栏的分支菜单、提交面板的推送按钮：操作进行中换成取消；已经点过取消的不再点第二次。

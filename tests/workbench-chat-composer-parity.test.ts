@@ -206,7 +206,10 @@ void describe('Workbench chat composer parity', () => {
 
     // 输入框控件按依赖重算：用量每轮送核前到达一次，必须在依赖里。
     assert.match(adapter, /<WorkbenchContextUsageIndicator usage=\{chat\.contextUsage\} \/>/)
-    assert.match(adapter, /chat\.status,\n\s*\/\/[^\n]*\n\s*chat\.contextUsage,/)
+    assert.match(
+      adapter,
+      /\[\s*chat\.sessionId,[\s\S]*?chat\.contextUsage,\n\s*chat\.usageTelemetry,/
+    )
     // 上一轮的用量随会话留存，重新打开对话时直接显示。
     assert.match(adapter, /contextUsage: toOptional\(state\.contextUsage\)/)
     assert.match(

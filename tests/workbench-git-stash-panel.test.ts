@@ -96,7 +96,7 @@ void describe('Workbench Git stash presentation', () => {
     // 提交面板：贮藏按钮开对话框，贮藏完能一步跳到贮藏列表。
     assert.match(commitPanel, /label=\{t\('workbench\.gitStashChanges'\)\}/u)
     assert.match(commitPanel, /<WorkbenchGitStashDialog/u)
-    assert.match(commitPanel, /stashWorkspaceGitChanges\(workspaceRoot, options\)/u)
+    assert.match(commitPanel, /stashWorkspaceGitChanges\(repositoryPath, options\)/u)
     assert.match(commitPanel, /onClick: onOpenGitTool/u)
     // 贮藏读的是磁盘上的文件：有没保存的内容时先提醒。
     assert.match(commitPanel, /function requestStash\(\): void \{[\s\S]*?warnUnsavedOpenTabs\(\)/u)

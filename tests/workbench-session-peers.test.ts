@@ -52,9 +52,15 @@ async function fixture(
   }
   const runtime: Pick<
     WorkbenchConversationDispatcherApi,
-    'isRunning' | 'subscribeRunSettled' | 'subscribeRunOutcome' | 'submit' | 'guidance'
+    | 'isRunning'
+    | 'subscribeRunSettled'
+    | 'subscribeRunOutcome'
+    | 'submit'
+    | 'guidance'
+    | 'recentTasks'
   > = {
     isRunning: (ref) => running.has(ref.sessionId),
+    recentTasks: async () => [],
     subscribeRunSettled: (listener) => {
       settled.add(listener)
       return () => {
@@ -199,7 +205,7 @@ test('peers use the project catalog, inherit execution settings and return only 
   try {
     assert.deepEqual(
       (await f.ports.a.list()).filter((peer) => peer.self),
-      [{ id: 'a', title: 'a', running: false, self: true }]
+      [{ id: 'a', title: 'a', running: false, self: true, recentTasks: [] }]
     )
     const answer = f.ports.a.ask({ to: 'b', task: 'review src' }, new AbortController().signal)
     await until(() => f.sent.length === 1)

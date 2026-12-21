@@ -15,6 +15,7 @@ import type {
   WorkspaceGitLogOptions,
   WorkspaceGitOperationResult,
   WorkspaceGitOperationState,
+  WorkspaceGitRoot,
   WorkspaceGitRemoteAction,
   WorkspaceGitRemoteActionResult,
   WorkspaceGitStash,
@@ -45,23 +46,6 @@ export interface SystemWorkspaceFilesChangedEvent {
   paths: string[]
   sessionIds: string[]
   changedAt: number
-}
-
-/**
- * 一个 VCS 根。项目可以并排挂着好几个仓库（一个文件夹装多个独立项目是常见布局），
- * 每个仓库是一个独立的根：分支、历史、进行到一半的操作都只对单个根有意义。
- */
-export interface WorkspaceGitRoot {
-  /** 稳定标识，用仓库的 git 目录绝对路径；跨刷新不变，界面靠它记住选中的根。 */
-  id: string
-  /** 仓库在项目根下的目录，带结尾斜杠；仓库就是项目根时为空串。 */
-  scope: string
-  /** 这个根里的改动；路径已折回项目根（带 scope 前缀）。 */
-  status: WorkspaceGitStatusResult
-  branches: WorkspaceGitBranch[]
-  lineStats: WorkspaceGitLineStats
-  /** 这个根里进行到一半的合并、变基、拣选或撤销；没有为 null。 */
-  operation: Nullable<WorkspaceGitOperationState>
 }
 
 export interface SystemWorkspaceGitSummary {
