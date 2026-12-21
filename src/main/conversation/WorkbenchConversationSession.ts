@@ -454,7 +454,10 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           },
           limits: ModelUsageBudget,
           ledgerDirectory: options.dataDir,
-          maintenance: options.assistantModel === false ? false : { model: options.assistantModel },
+          maintenance:
+            options.assistantModel === false
+              ? false
+              : { model: options.assistantModel, routeKey: options.routeKey },
         },
         modules,
         moduleAccess: (id, module) =>

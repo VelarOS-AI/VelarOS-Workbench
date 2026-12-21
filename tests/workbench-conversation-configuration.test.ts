@@ -95,18 +95,38 @@ void test('history jobs follow the current model and resolve only the selected p
     },
   })
   const signal = new AbortController().signal
-  assert.equal((await configure(request, signal)).assistantModel, undefined)
+  const followed = await configure(request, signal)
+  assert(followed.assistantModel)
+  const history = await followed.assistantModel(signal)
+  const memory = await followed.assistantModel(signal)
+  assert.equal(history.id, followed.model.id)
+  assert(history.limits instanceof ConversationContextCapacity)
+  history.limits.reject(
+    { type: 'error', code: 'context-limit', message: 'context length exceeded' },
+    2000
+  )
+  assert.equal(history.limits.inputTokens, 1800)
+  assert.equal(followed.model.limits.inputTokens, 91904)
+  assert.equal(memory.limits.inputTokens, 91904)
+  assert.match(followed.routeKey!, /^[0-9a-f]{64}$/)
   const selected = await configure({ ...request, assistantModel: 'small' }, signal)
   assert.deepEqual(resolved, ['openrouter/unknown-model', 'openrouter/unknown-model'])
   assert(selected.assistantModel)
-  assert.equal((await selected.assistantModel(signal)).id, 'openrouter/small')
+  const helper = await selected.assistantModel(signal)
+  assert.equal(helper.id, 'openrouter/small')
+  assert.notEqual(followed.routeKey, selected.routeKey)
+  const promoted = await configure(
+    { ...request, model: { ...request.model, model: 'small' }, reasoningLevel: 'low' },
+    signal
+  )
+  assert.notEqual(helper.limits, promoted.model.limits)
   assert.equal(
     (await configure({ ...request, assistantModel: false }, signal)).assistantModel,
     false
   )
   assert.equal(selected.model.id, 'openrouter/unknown-model')
-  assert.equal(
-    (await configure({ ...request, assistantModel: request.model.model }, signal)).assistantModel,
-    undefined
-  )
+  const same = await configure({ ...request, assistantModel: request.model.model }, signal)
+  assert(same.assistantModel)
+  assert.equal(same.routeKey, followed.routeKey)
+  assert.notEqual((await same.assistantModel(signal)).limits, followed.model.limits)
 })

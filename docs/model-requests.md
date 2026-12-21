@@ -7,6 +7,8 @@ contracts and context history. Workbench composes the code workspace capabilitie
 supplies IDE instructions, project rules and user context. The Node integration suite in
 `scripts/test/conversationRuntime.test.mjs` uses a scripted native-tools model with real subprocesses.
 
+Background history, recovery and memory use fresh drivers and independent context limits. Following the selected model reuses the resolved provider and its concurrency pool. A route digest scopes the timing samples restored by Platform across submissions. Only dispatched calls count, including usage received during cancellation.
+
 | Entry | Actual source | Verification |
 | --- | --- | --- |
 | Native execution and context | Explicit storage/binding/model/modules passed to `createRuntime`, with `velaros/node.createNodeExecutionEnvironment` in `WorkbenchConversationSession.ts` | Native `exec` edits a file, imports project operations, runs execa and returns actual stdout. Cancellation stops a running process. |

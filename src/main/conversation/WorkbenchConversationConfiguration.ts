@@ -52,25 +52,36 @@ export function createWorkbenchConversationConfiguration(
       )
       current.throwIfAborted()
       if (resolved.mediaGenerator) throw new AppError('VALIDATION', '会话需要文本模型')
-      // 端点、凭据或模型元数据变化后重新试探；缓存只保存摘要，不能跨会话或路由串用容量。
-      const key = createHash('sha256')
-        .update(
-          JSON.stringify([
-            request.sessionId,
-            selection,
-            resolved.providerId,
-            resolved.model,
-            resolved.providerModel,
-            resolved.contextWindow,
-            resolved.modelRequestOptions,
-          ])
-        )
-        .digest('hex')
-      const capacity =
-        capacities.get(key) ?? new ConversationContextCapacity(resolved.contextWindow)
-      capacities.delete(key)
-      capacities.set(key, capacity)
-      if (capacities.size > CapacityCacheEntries) capacities.delete(capacities.keys().next().value!)
+      return resolved
+    }
+    const main = await resolve(request.model.model, request.reasoningLevel, signal)
+    const assistantModel = request.assistantModel
+    const override =
+      assistantModel && assistantModel !== request.model.model ? assistantModel : undefined
+    // 只有工作请求跨提交复用容量，跟随同一模型的维护请求也要另建驱动。
+    const key = createHash('sha256')
+      .update(
+        JSON.stringify([
+          request.sessionId,
+          request.model,
+          request.reasoningLevel,
+          main.providerId,
+          main.model,
+          main.providerModel,
+          main.contextWindow,
+          main.modelRequestOptions,
+        ])
+      )
+      .digest('hex')
+    const capacity = capacities.get(key) ?? new ConversationContextCapacity(main.contextWindow)
+    capacities.delete(key)
+    capacities.set(key, capacity)
+    if (capacities.size > CapacityCacheEntries) capacities.delete(capacities.keys().next().value!)
+    const bind = (
+      resolved: typeof main,
+      capacity: ConversationContextCapacity,
+      mode: 'work' | 'maintenance'
+    ) => {
       const driver = createAiSdkModelDriver({
         id: resolved.model.startsWith(`${resolved.providerId}/`)
           ? resolved.model
@@ -92,23 +103,27 @@ export function createWorkbenchConversationConfiguration(
         pools.get(resolved.providerId) ??
         createModelPool(resolved.providerId === 'velar-dev' ? 2 : 4)
       pools.set(resolved.providerId, pool)
-      return {
-        model: pool.bind(new ConversationModelDriver(driver, capacity)),
-        provider: resolved.providerId,
-        imageInput: resolved.supportedInputModalities.includes('image'),
-      }
+      return pool.bind(new ConversationModelDriver(driver, capacity, mode))
     }
-    const main = await resolve(request.model.model, request.reasoningLevel, signal)
-    const assistantModel = request.assistantModel
     return {
-      ...main,
+      model: bind(main, capacity, 'work'),
+      provider: main.providerId,
+      imageInput: main.supportedInputModalities.includes('image'),
+      routeKey: createHash('sha256')
+        .update(JSON.stringify([key, override]))
+        .digest('hex'),
       assistantModel:
         assistantModel === false
           ? false
-          : assistantModel && assistantModel !== request.model.model
-            ? async (backgroundSignal): Promise<ModelDriver> =>
-                (await resolve(assistantModel, 'low', backgroundSignal)).model
-            : undefined,
+          : async (backgroundSignal): Promise<ModelDriver> => {
+              backgroundSignal.throwIfAborted()
+              const target = override ? await resolve(override, 'low', backgroundSignal) : main
+              return bind(
+                target,
+                new ConversationContextCapacity(target.contextWindow),
+                'maintenance'
+              )
+            },
     }
   }
 }

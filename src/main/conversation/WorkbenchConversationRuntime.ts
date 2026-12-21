@@ -564,10 +564,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       signal.throwIfAborted()
       run.projector = createActEventProjector()
       run.locale = request.locale
-      const { provider, model, assistantModel, imageInput } = await this.options.configure(
-        request,
-        signal
-      )
+      const { provider, model, assistantModel, routeKey, imageInput } =
+        await this.options.configure(request, signal)
       const submittedInput = imageInput ? input : withoutImages(input, request.locale)
       run.provider = provider
       run.modelId = model.id
@@ -717,6 +715,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           },
         },
         assistantModel,
+        routeKey,
         confirmationMode: request.permissionMode,
         signal,
       })

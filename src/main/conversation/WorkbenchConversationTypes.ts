@@ -56,6 +56,7 @@ export interface ConversationProjectRule {
 /** 这一轮用的模型驱动，外加解析出的服务商（用量记录按它计价）与模型收不收图。 */
 export interface ConversationRunConfiguration {
   model: ConversationModel
+  routeKey?: string
   assistantModel?: false | ((signal: AbortSignal) => Promise<ConversationModel>)
   provider: string
   /** 模型收图片输入；目录里查不到的模型按收图算。 */
@@ -100,6 +101,7 @@ export interface ConversationWorkspaceOptions {
   enableCapability?(capability: WorkbenchConversationCapability): void
   sessions?: SessionsSpacePort
   model: ConversationModel
+  routeKey?: string
   assistantModel?: false | ((signal: AbortSignal) => Promise<ConversationModel>)
   confirmationMode: WorkbenchPermissionConfirmationMode
   signal: AbortSignal
