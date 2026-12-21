@@ -427,7 +427,13 @@ export async function verifyInstalledPlatform(root, snapshot) {
     const target = manifest.exports?.[key]?.import
     if (!target?.startsWith('./dist/'))
       throw new Error('Missing Platform export: ' + name + ' ' + key)
-    const packed = execFileSync('tar', ['-xOf', archive, 'package/' + target.slice(2)])
+    const packed = execFileSync(
+      'tar',
+      ['-xOf', path.basename(archive), 'package/' + target.slice(2)],
+      {
+        cwd: path.dirname(archive),
+      }
+    )
     if (
       manifest.name !== name ||
       manifest.version !== entry.version ||
