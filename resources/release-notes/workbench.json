@@ -3,6 +3,36 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.84",
+      "releasedAt": "2026-12-21",
+      "title": {
+        "zh": "项目执行与长期记忆",
+        "en": "Project execution and long-term memory"
+      },
+      "added": {
+        "zh": [
+          "辅助模型在任务完成后整理本地记忆，后续任务按主题召回。",
+          "按工作树调度执行，并支持受管 Python 运行环境。",
+          "记忆按当前工作区隔离。"
+        ],
+        "en": [
+          "The auxiliary model saves local memory after task completion and recalls it by topic in future tasks.",
+          "Task scheduling follows the work tree and supports a managed Python runtime.",
+          "Project memory is scoped to the current workspace."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "更正同一项偏好时保留其他约定，自动清理过期和已撤回的记忆。",
+          "删除操作仅作用于确认时看到的本地记忆版本。"
+        ],
+        "en": [
+          "Corrections replace only the affected preference. Expired and withdrawn memories are cleaned up automatically.",
+          "Deletion applies only to the local memory revision shown when confirmed."
+        ]
+      }
+    },
+    {
       "version": "0.4.83",
       "releasedAt": "2026-12-17",
       "title": { "zh": "会话脚本和多仓库操作改进", "en": "Session scripts and multi-repository operations" },
