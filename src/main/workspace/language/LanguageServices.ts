@@ -1560,14 +1560,49 @@ class WorkbenchLanguageServices {
             content,
             signal
           )
-          return symbols.flatMap((symbol) => {
+          const locations = symbols.flatMap((symbol) => {
             if (!symbol.location.uri.startsWith('file:')) return []
             const location = this.mapExternalLocation(projectRoot, symbol.location)
             if (!location?.range) return []
+            return [{ symbol, location }]
+          })
+          const anchorSymbols: ExternalLspDocumentSymbol[] = []
+          if (descriptor.id === 'vue' && locations.some(({ location }) => location.path === path)) {
+            // Vue 的工作区查询可能返回整个 script 块的位置。优先使用锚点文件中唯一匹配的文档符号选区。
+            const outline = await client
+              .documentSymbols(absolutePath, content, signal)
+              .catch((error: unknown) => {
+                signal?.throwIfAborted()
+                Log.tag('language-services').debug('Vue document symbols unavailable', {
+                  path,
+                  error,
+                })
+                return []
+              })
+            const append = (item: ExternalLspDocumentSymbol): void => {
+              if (item.selectionRange) anchorSymbols.push(item)
+              for (const child of item.children ?? []) append(child)
+            }
+            for (const item of outline) if ('range' in item) append(item)
+          }
+          return locations.flatMap(({ symbol, location }) => {
+            const matching =
+              location.path === path
+                ? anchorSymbols.filter(
+                    (item) =>
+                      item.kind === symbol.kind &&
+                      item.name.replace(/\(\)$/u, '') === symbol.name.replace(/\(\)$/u, '')
+                  )
+                : []
+            const selection = matching.length === 1 ? matching[0]?.selectionRange : undefined
+            const range = selection ? this.rangeFromLanguageServiceRange(selection) : location.range
+            if (!range) return []
             return [
               {
                 ...location,
-                range: location.range,
+                line: range.startLine,
+                column: range.startColumn,
+                range,
                 name: symbol.name,
                 kind: mapExternalDocumentSymbolKind(symbol.kind),
                 depth: 0,

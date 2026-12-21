@@ -22,8 +22,8 @@ test('finds symbols in an unopened Vue SFC inside a child project', async () => 
       anchorPaths: ['frontend/App.vue'],
     })
     assert.deepEqual(
-      symbols.map(({ name, path, line }) => [name, path, line]),
-      [['workspaceVueProbe()', 'frontend/App.vue', 2]]
+      symbols.map(({ name, path, line, range }) => [name, path, line, range.startLine]),
+      [['workspaceVueProbe()', 'frontend/App.vue', 2, 2]]
     )
   } finally {
     await project.dispose()

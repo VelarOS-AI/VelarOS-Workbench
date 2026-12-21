@@ -1147,12 +1147,15 @@ export class ExternalLspClient {
 
   public async documentSymbols(
     path: string,
-    content: string
+    content: string,
+    signal?: AbortSignal
   ): Promise<Array<ExternalLspDocumentSymbol | ExternalLspSymbolInformation>> {
     const document = await this.synchronize(path, content)
-    const result = await this.request('textDocument/documentSymbol', {
-      textDocument: { uri: document.uri },
-    })
+    const result = await this.request(
+      'textDocument/documentSymbol',
+      { textDocument: { uri: document.uri } },
+      signal
+    )
     return Array.isArray(result)
       ? (result as Array<ExternalLspDocumentSymbol | ExternalLspSymbolInformation>)
       : []
