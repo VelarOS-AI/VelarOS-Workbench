@@ -3,6 +3,32 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.90",
+      "releasedAt": "2026-12-21",
+      "title": {
+        "zh": "模型重连和图片续读",
+        "en": "Model reconnection and image retrieval"
+      },
+      "added": {
+        "zh": [
+          "遇到模型限流时按实际截止时间倒计时，重试请求开始后显示重新连接。"
+        ],
+        "en": [
+          "Rate-limit waits use the actual retry deadline. The UI shows reconnection when a retry starts."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "重连后按顺序显示积压回复。",
+          "任务可继续读取已上传的原图，换模型后仍能定位当前任务的附件。"
+        ],
+        "en": [
+          "Queued responses are displayed in order after reconnection.",
+          "Tasks can retrieve the original uploaded images, including after a model change."
+        ]
+      }
+    },
+    {
       "version": "0.4.89",
       "releasedAt": "2026-12-21",
       "title": {
