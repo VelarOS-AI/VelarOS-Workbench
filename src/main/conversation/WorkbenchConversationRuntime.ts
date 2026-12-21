@@ -612,8 +612,15 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const workspace = await this.storage.workspace(request.projectRoot)
       const activity = this.options.activity?.(request)
       const projectRules = await this.readProjectRules(request.projectRoot)
-      const admission = this.consolidation.begin(request.sessionId, workspace)
       const memory = request.memory ? this.options.memory?.(workspace) : undefined
+      const owner =
+        request.automaticMemory !== false && sink.projectMemory
+          ? this.consolidation.select(input.text ?? '', [memory])?.automation
+          : undefined
+      const admission =
+        owner?.kind === 'project'
+          ? this.consolidation.begin(request.sessionId, owner.key)
+          : undefined
       signal.throwIfAborted()
       const webPages = this.options.webPages
       const open =
@@ -867,7 +874,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           ledgerDirectory: dataDir,
           admission,
           submittedRef,
-          project: workspace,
           session,
           memory,
           input: { id: request.inputId, text: request.text },

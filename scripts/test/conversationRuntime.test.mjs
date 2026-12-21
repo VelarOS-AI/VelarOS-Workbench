@@ -679,7 +679,7 @@ test('assistant reads only the approved convention after successful publication 
   await f.runtime.submit(sink, f.request('帮我安装依赖', { inputId: 'read-again' })).completed
   const view = JSON.parse(f.frames.at(-1).materials.find((m) => m.origin === 'runtime-view').text)
   assert.deepEqual(
-    view.partitions.runtime.projectConventions.map((item) => item.text),
+    view.partitions.runtime.recalledMemory.map((item) => item.text),
     ['这个项目改用 pnpm']
   )
 })
@@ -1881,4 +1881,43 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   assert.equal(suggestions[0]?.prompt, '复测变更')
   assert.equal((await f.runtime.taskBrief(payload)).summary, '检查已运行')
   assert.deepEqual(await f.runtime.nextSuggestions(payload, payload.inputId, 'en'), [])
+})
+
+test('project rules in Workbench use the assistant only for workspace decisions', async (t) => {
+  const f = await fixture(t, async function* (frame) {
+    if (frame.background === 'memory') yield { type: 'text', text: 'compatibility' }
+    else yield done(frame, '完成')
+    yield { type: 'finish', reason: 'stop' }
+  })
+  let publish
+  const sink = {
+    ...f.sink,
+    projectMemory: {
+      authorized: () => true,
+      stage: (job) => {
+        publish = job
+      },
+    },
+  }
+  const scope = f.memory.forRun(f.workspace)
+  await f.runtime.submit(sink, f.request('我喜欢写周报时先列风险。')).completed
+  assert.equal(publish, undefined)
+  const text = '这个项目不需要兼容旧版本'
+  await f.runtime.submit(sink, f.request(text + '。')).completed
+  assert.equal(typeof publish, 'function')
+  publish()
+  for (let i = 0; i < 100 && !(await scope.list()).length; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(
+    (await scope.list()).map((e) => e.content),
+    [text]
+  )
+  await f.runtime.submit(sink, f.request('重构时如何处理旧版？', { sessionId: 'another' }))
+    .completed
+  const frame = JSON.parse(f.frames.at(-1).materials.find((m) => m.origin === 'runtime-view').text)
+  assert.deepEqual(
+    frame.partitions.runtime.recalledMemory.map((m) => m.text),
+    [text]
+  )
+  assert.equal(f.frames.filter((f) => f.background === 'memory').length, 1)
 })
