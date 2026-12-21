@@ -8,6 +8,7 @@ import ts from 'typescript'
 import {
   isPlatformSnapshotDependencySpecification,
   platformSnapshotDependencySpecification,
+  verifyInstalledPlatform,
   verifyPlatformSnapshot,
   verifyPlatformSnapshotLock,
 } from './platformSnapshot.mjs'
@@ -95,7 +96,10 @@ async function assertPublishedDependencies(manifest, root) {
   const snapshot = snapshotDependencies
     ? await verifyPlatformSnapshot(root, { requirePublished: true })
     : undefined
-  if (snapshot) verifyPlatformSnapshotLock(snapshot, await readJsonc(path.join(root, 'bun.lock')))
+  if (snapshot) {
+    verifyPlatformSnapshotLock(snapshot, await readJsonc(path.join(root, 'bun.lock')))
+    await verifyInstalledPlatform(root, snapshot)
+  }
   const unpublished = []
   for (const field of [
     'dependencies',

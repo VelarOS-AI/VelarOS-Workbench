@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -11,6 +11,7 @@ import {
   importPlatformCandidate,
   platformSnapshotDependencySpecification,
   platformSnapshotSpecification,
+  verifyInstalledPlatform,
   verifyPlatformSnapshot,
   verifyPlatformSnapshotLock,
 } from '../scripts/release/platformSnapshot.mjs'
@@ -355,6 +356,26 @@ test('frozen candidates import unchanged bytes and commit proof without becoming
     await importPlatformCandidate(root, receiptFile)
     await writeFile(path.join(root, snapshot.sources.platform.commitProof.path), '{}')
     await assert.rejects(verifyPlatformSnapshot(root), /metadata integrity mismatch/u)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('release preflight rejects a linked Platform even when both packages have the expected version', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'velaros-release-link-'))
+  try {
+    const modules = path.join(root, 'node_modules/@velaros-ai')
+    await mkdir(modules, { recursive: true })
+    const packages = []
+    for (const id of ['velaros', 'capabilities']) {
+      const entry = { name: '@velaros-ai/' + id, version: '1.0.7' }
+      packages.push(entry)
+      const dir = path.join(root, id)
+      await mkdir(dir)
+      await writeFile(path.join(dir, 'package.json'), JSON.stringify(entry))
+      await symlink(dir, path.join(modules, id), 'junction')
+    }
+    await assert.rejects(verifyInstalledPlatform(root, { packages }), /local link/)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

@@ -1019,20 +1019,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       if (publishMemory) sink.projectMemory?.stage(publishMemory)
     } else {
       const notice = run.presentation?.notice
-      sink.state({
-        kind: 'aborted',
-        runChanges,
-        message:
-          notice?.kind === 'stalled'
-            ? stalledMessage(notice.repeatedSteps, run.locale)
-            : workbenchMainText('conversation.waitingForInput'),
-      })
-      outcome(
-        'waiting',
+      const message =
         notice?.kind === 'stalled'
           ? stalledMessage(notice.repeatedSteps, run.locale)
-          : workbenchMainText('conversation.waitingForInput')
-      )
+          : (notice?.message ?? workbenchMainText('conversation.waitingForInput'))
+      sink.state({ kind: 'aborted', runChanges, message })
+      outcome('waiting', message)
     }
   }
 
