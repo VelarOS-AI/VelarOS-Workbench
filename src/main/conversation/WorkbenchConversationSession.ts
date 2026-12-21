@@ -428,9 +428,6 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         workflow: (selection) => workbenchProjectWorkflow(selection, sandbox),
         resources: [project.resource],
         node,
-        residentModules: callWorkbench
-          ? [{ module: WorkbenchWorkspaceModuleId, template: true }]
-          : [],
         instructions: options.instructions,
         environment: () => {
           const environment: Record<string, string> = {

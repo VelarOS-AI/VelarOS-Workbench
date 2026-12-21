@@ -1179,6 +1179,15 @@ test('provides enabled IDE instructions and delivers a pause to the next run', {
     /第一个操作会请求聊天批准|first action requires approval/u
   )
   assert.doesNotMatch(f.frames[0].instructions, /editor\.applyEdits.*"oldText"/u)
+  assert.doesNotMatch(
+    f.frames[0].instructions,
+    /declare module ["']velaros:workbench-workspace|workspace\.inspect\(/u
+  )
+  const background = Object.values(workflow(f.frames[0]))
+    .flatMap(({ capabilities }) => capabilities)
+    .find(({ module }) => module === 'velaros:workbench-workspace')
+  assert.match(background.summary, /discover\(\)/u)
+  assert.equal(background.operationCount, 7)
   assert.equal(paused, undefined)
   const stateRoot = join(f.directory, 'state', 'foundation-v1')
   const [sessionDir] = await readdir(stateRoot)

@@ -111,7 +111,7 @@ export function createWorkbenchAgentModule(
     methods,
     declarations: [
       background
-        ? '/** Work with editor buffers and project tasks in the background. */'
+        ? '/** Use discover() for background editor buffers, search and project jobs. Use invoke() for one action or run() for a batch. */'
         : '/** Present and control the Workbench window with user approval. */',
       'declare module "' + specifier + '" {',
       '  type ErrorInfo = { code: string; message: string; recovery: string; details?: object }',
