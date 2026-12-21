@@ -282,7 +282,9 @@ test('registered scripts run in an isolated workspace without changing the proje
     ['b', 'check untouched script'],
   ]) {
     const from = f.events.length
-    await f.runtime.submit(f.sink, f.request(text, { sessionId, accessScope: 'project' })).completed
+    // Windows 上的工作区写入隔离由独立拒绝测试覆盖。这里验证会话脚本目录和项目树的分离。
+    const accessScope = process.platform === 'win32' ? 'local' : 'project'
+    await f.runtime.submit(f.sink, f.request(text, { sessionId, accessScope })).completed
     assert.equal(f.lastState()?.kind, 'done', JSON.stringify(f.events.slice(-4)))
     assert.match(JSON.stringify(f.events.slice(from)), /SCRIPT-PROOF/u)
   }
