@@ -1717,3 +1717,26 @@ test('project workflow adapts verification to the chosen depth and keeps one wri
     })
   }
 })
+
+test('Python host traces identify the actual interpreter and deliver its output', async (t) => {
+  if (
+    spawnSync(process.platform === 'win32' ? 'python.exe' : 'python3', ['--version']).status !== 0
+  )
+    return t.skip('Python 3 not available')
+  let started = false
+  const f = await fixture(t, async function* (frame) {
+    if (!started) {
+      started = true
+      yield execute(frame, 'print(123*456)', { language: 'python' })
+    } else yield done(frame)
+    yield { type: 'finish', reason: 'stop' }
+  })
+  const run = f.runtime.submit(f.sink, f.request('计算乘积'))
+  await run.accepted
+  await run.completed
+  const receipt = f.events.find(
+    (event) => event.kind === 'conversation-script' && event.payload.status === 'succeeded'
+  )?.payload
+  assert.equal(receipt?.language, 'python')
+  assert.match(receipt.processOutput, /56088/)
+})

@@ -168,6 +168,7 @@ export class ConversationScriptBoard {
         .filter((invocation) => invocation.executionId === execution.executionId)
         .map((invocation) => previewInvocation(invocation.summary))
       this.update(id, {
+        language: 'language' in execution && execution.language === 'python' ? 'python' : 'node',
         status: settledStatus(execution, calls),
         calls,
         error: describeFailure(execution.failure),

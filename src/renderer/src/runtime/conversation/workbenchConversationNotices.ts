@@ -229,7 +229,7 @@ function applyScript(
       ...(processOutput
         ? [
             {
-              module: payload.language === 'shell' ? 'shell' : 'node',
+              module: payload.language ?? 'node',
               operation: 'execute',
               status:
                 payload.status === 'writing' ||
@@ -673,7 +673,12 @@ function isScriptProjection(value: unknown): value is ConversationScriptProjecti
     value.source.length > ConversationScriptSourceMaxChars ||
     !isBoolean(value.sourceTruncated) ||
     !(value.blobName === undefined || isString(value.blobName)) ||
-    !(value.language === undefined || value.language === 'node' || value.language === 'shell') ||
+    !(
+      value.language === undefined ||
+      value.language === 'node' ||
+      value.language === 'python' ||
+      value.language === 'shell'
+    ) ||
     !(value.processOutput === undefined || isString(value.processOutput)) ||
     !(
       value.repairNote === undefined ||

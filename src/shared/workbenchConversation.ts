@@ -227,7 +227,7 @@ export interface ConversationScriptProjection {
   source: string
   sourceTruncated: boolean
   blobName?: string
-  language?: 'node' | 'shell'
+  language?: 'node' | 'python' | 'shell'
   processOutput?: string
   processOutputTruncated?: boolean
   repairNote?: string
