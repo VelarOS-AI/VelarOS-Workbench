@@ -1710,10 +1710,7 @@ test('project workflow adapts verification to the chosen depth and keeps one wri
         branch(frame, 'execute', 'workbench.project/file-changes').use.operation,
         'commit'
       )
-      assert.equal(
-        Boolean(branch(frame, 'execute', 'platform/delegate-subtask')),
-        reasoningLevel === 'max'
-      )
+      assert.equal(branch(frame, 'execute', 'platform/delegate-subtask').use.operation, 'start')
     })
   }
 })
