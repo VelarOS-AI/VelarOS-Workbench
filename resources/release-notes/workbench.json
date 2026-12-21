@@ -3,7 +3,7 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
-      "version": "0.4.85",
+      "version": "0.4.86",
       "releasedAt": "2026-12-21",
       "title": {
         "zh": "项目执行与长期记忆",
