@@ -1902,6 +1902,11 @@ test('project rules in Workbench use the assistant only for workspace decisions'
   const scope = f.memory.forRun(f.workspace)
   await f.runtime.submit(sink, f.request('我喜欢写周报时先列风险。')).completed
   assert.equal(publish, undefined)
+  await f.runtime.submit(
+    sink,
+    f.request('以后直接在当前分支修改。', { sourceSessionId: 'parent', inputId: 'delegated' })
+  ).completed
+  assert.equal(publish, undefined)
   const text = '这个项目不需要兼容旧版本'
   await f.runtime.submit(sink, f.request(text + '。')).completed
   assert.equal(typeof publish, 'function')

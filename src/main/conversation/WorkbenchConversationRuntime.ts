@@ -614,7 +614,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const projectRules = await this.readProjectRules(request.projectRoot)
       const memory = request.memory ? this.options.memory?.(workspace) : undefined
       const owner =
-        request.automaticMemory !== false && sink.projectMemory
+        request.automaticMemory !== false &&
+        sink.projectMemory &&
+        !input.origin &&
+        !input.images?.length
           ? this.consolidation.select(input.text ?? '', [memory])?.automation
           : undefined
       const admission =
