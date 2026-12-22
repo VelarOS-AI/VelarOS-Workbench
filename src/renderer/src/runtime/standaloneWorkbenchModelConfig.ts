@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import type { ChatProviderId } from '@velaros-ai/velaros/model/contracts'
 
@@ -6,10 +6,13 @@ import { isStandaloneWorkbenchModelProviderSelectable } from './standaloneWorkbe
 import {
   getStandaloneWorkbenchModelProviderPreset,
   resolveStandaloneWorkbenchProviderModel,
+  type WorkbenchConnection,
+  workbenchProviderProtocol,
 } from './standaloneWorkbenchModelCatalog'
 
 export interface StandaloneWorkbenchModelConfig {
   provider: ChatProviderId
+  displayName?: string
   model: string
   completionModel: string
   assistantModel: string
@@ -29,6 +32,7 @@ interface ModelConfigSnapshot extends StandaloneWorkbenchModelConfig {
 const ModelConfigStorageKey = 'velaros-workbench-app:model-config'
 type ModelProviderProfile = Pick<
   StandaloneWorkbenchModelConfig,
+  | 'displayName'
   | 'model'
   | 'completionModel'
   | 'assistantModel'
@@ -89,6 +93,10 @@ function readInitialModelConfig(): StandaloneWorkbenchModelConfig {
         : undefined
     const config = {
       provider: provider.id,
+      displayName:
+        provider.baseURLConfigurable && typeof stored.displayName === 'string'
+          ? stored.displayName
+          : '',
       model: resolveStandaloneWorkbenchProviderModel(
         provider.id,
         storedForProvider && typeof stored.model === 'string' ? stored.model : undefined,
@@ -156,6 +164,7 @@ function consumeLegacyAiCompletionEnabled(): boolean | undefined {
 
 function persistNonSecretModelConfig(config: StandaloneWorkbenchModelConfig): void {
   const profile = {
+    displayName: config.displayName,
     model: config.model,
     completionModel: config.completionModel,
     assistantModel: config.assistantModel,
@@ -190,6 +199,7 @@ function readModelProviderProfile(provider: ChatProviderId): Partial<ModelProvid
     const stored = JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')
     const profile = stored?.profiles?.[provider]
     return {
+      displayName: typeof profile?.displayName === 'string' ? profile.displayName : '',
       model: typeof profile?.model === 'string' ? profile.model : undefined,
       completionModel:
         typeof profile?.completionModel === 'string' ? profile.completionModel : undefined,
@@ -203,6 +213,71 @@ function readModelProviderProfile(provider: ChatProviderId): Partial<ModelProvid
     }
   } catch {
     return modelProviderProfiles.get(provider) ?? {}
+  }
+}
+
+/** 非敏感资料只参与展示。密钥经主进程按完整连接标识读取。 */
+export function listWorkbenchConnections(): WorkbenchConnection[] {
+  let profiles: Record<string, Partial<ModelProviderProfile>> = Object.fromEntries(
+    modelProviderProfiles
+  )
+  if (typeof window !== 'undefined') {
+    try {
+      profiles =
+        JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')?.profiles ?? profiles
+    } catch {
+      // 当前窗口仍可使用内存中的配置。
+    }
+  }
+  return Object.entries({ ...profiles, [currentConfig.provider]: currentConfig }).flatMap(
+    ([id, profile]) => {
+      const preset = getStandaloneWorkbenchModelProviderPreset(id)
+      if (preset.id !== id || !preset.baseURLConfigurable) return []
+      return [
+        {
+          provider: preset.id,
+          displayName: typeof profile?.displayName === 'string' ? profile.displayName : '',
+          baseURL: typeof profile?.baseURL === 'string' ? profile.baseURL : '',
+        },
+      ]
+    }
+  )
+}
+
+export function addWorkbenchConnection(): void {
+  const preset = getStandaloneWorkbenchModelProviderPreset(currentConfig.provider)
+  if (!preset.baseURLConfigurable) return
+  const id = workbenchProviderProtocol(preset.id) + ':' + crypto.randomUUID()
+  selectStandaloneWorkbenchModelProvider(id)
+}
+
+export async function removeWorkbenchConnection(): Promise<void> {
+  const id = currentConfig.provider
+  const protocol = workbenchProviderProtocol(id)
+  if (protocol === id) return
+  await window.velarosWorkbenchModel.setApiKey({ provider: id, apiKey: '' })
+  if (currentConfig.provider === id) selectStandaloneWorkbenchModelProvider(protocol)
+  modelProviderProfiles.delete(id)
+  const stored = JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')
+  if (stored?.profiles) {
+    delete stored.profiles[id]
+    window.localStorage.setItem(ModelConfigStorageKey, JSON.stringify(stored))
+  }
+  currentConfig = { ...currentConfig }
+  for (const listener of listeners) listener()
+}
+
+/** 只有协议、原始型号和该连接的一对地址密钥进入执行层。 */
+export function workbenchModelSelection(config: StandaloneWorkbenchModelConfig, model: string) {
+  const provider = workbenchProviderProtocol(config.provider) as ChatProviderId
+  if (provider !== config.provider && (!config.apiKey.trim() || !config.baseURL.trim())) {
+    throw new Error('Incomplete model connection')
+  }
+  return {
+    provider,
+    model: model.trim(),
+    apiKey: config.apiKey.trim(),
+    baseURL: config.baseURL.trim(),
   }
 }
 
@@ -280,7 +355,8 @@ export function hydrateStandaloneWorkbenchModelApiKey(): void {
     if (event.key !== ModelConfigStorageKey && event.key !== ModelCredentialRevisionKey) return
     if (currentConfig.automaticMemory) void window.velarosWorkbenchConversation?.revokeAssistant()
     const next = readInitialModelConfig()
-    const sameProvider = next.provider === currentConfig.provider
+    const sameProvider =
+      next.provider === currentConfig.provider && next.baseURL === currentConfig.baseURL
     currentConfig = {
       ...next,
       apiKey: sameProvider ? currentConfig.apiKey : '',
@@ -312,6 +388,7 @@ export function selectStandaloneWorkbenchModelProvider(
       automaticMemory: profile.automaticMemory ?? DefaultModelConfig.automaticMemory,
       assistantModel: profile.assistantModel ?? '',
       commitMessageModel: profile.commitMessageModel ?? '',
+      displayName: profile.displayName ?? '',
       baseURL: provider.baseURLConfigurable
         ? (profile.baseURL ?? provider.defaultBaseURL)
         : provider.defaultBaseURL,
@@ -356,6 +433,7 @@ export function selectStandaloneWorkbenchAgentModel(providerId: string, model: s
       automaticMemory: profile.automaticMemory ?? DefaultModelConfig.automaticMemory,
       assistantModel: profile.assistantModel ?? '',
       commitMessageModel: profile.commitMessageModel ?? '',
+      displayName: profile.displayName ?? '',
       baseURL: provider.baseURLConfigurable
         ? (profile.baseURL ?? provider.defaultBaseURL)
         : provider.defaultBaseURL,
@@ -382,4 +460,61 @@ export function useStandaloneWorkbenchModelConfig(): ModelConfigSnapshot {
     () => currentConfig,
     () => DefaultModelConfig
   )
+}
+
+/** 同一协议下不同会话可选同名模型。切换设置后，已选会话仍按自己的连接读取，删除后留空。 */
+export function useWorkbenchSessionModelConfig(selection?: {
+  provider: string
+  model: string
+}): ModelConfigSnapshot {
+  const current = useStandaloneWorkbenchModelConfig()
+  const id = selection?.provider
+  const model = selection?.model
+  const pinned = useMemo((): ModelConfigSnapshot | null => {
+    if (
+      !id ||
+      !model ||
+      id === current.provider ||
+      workbenchProviderProtocol(id) !== workbenchProviderProtocol(current.provider)
+    )
+      return null
+    const provider = getStandaloneWorkbenchModelProviderPreset(id).id
+    const profile = readModelProviderProfile(provider)
+    return {
+      provider,
+      model,
+      displayName: profile.displayName,
+      baseURL: profile.baseURL ?? '',
+      apiKey: '',
+      apiKeyReady: false,
+      assistantModel: profile.assistantModel ?? '',
+      automaticMemory: profile.automaticMemory ?? false,
+      completionModel: profile.completionModel ?? '',
+      commitMessageModel: profile.commitMessageModel ?? '',
+      commitMessageInstructions: current.commitMessageInstructions,
+    }
+  }, [current, id, model])
+  const [loaded, setLoaded] = useState<{ config: ModelConfigSnapshot; apiKey: string }>()
+  useEffect(() => {
+    if (!pinned) return
+    let active = true
+    const read = pinned.baseURL
+      ? window.velarosWorkbenchModel.getApiKey({ provider: pinned.provider })
+      : Promise.resolve('')
+    void read
+      .catch(() => '')
+      .then((apiKey) => {
+        if (active) setLoaded({ config: pinned, apiKey })
+      })
+    return () => {
+      active = false
+    }
+  }, [pinned])
+  return useMemo(() => {
+    if (pinned)
+      return loaded?.config === pinned
+        ? { ...pinned, apiKey: loaded.apiKey, apiKeyReady: true }
+        : pinned
+    return id === current.provider && model ? { ...current, model } : current
+  }, [current, id, model, pinned, loaded])
 }

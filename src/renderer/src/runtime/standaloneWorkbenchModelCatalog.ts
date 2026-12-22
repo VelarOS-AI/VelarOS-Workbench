@@ -78,11 +78,35 @@ const AllStandaloneWorkbenchModelProviderPresets: readonly StandaloneWorkbenchMo
 export const StandaloneWorkbenchModelProviderPresets: readonly StandaloneWorkbenchModelProviderPreset[] =
   AllStandaloneWorkbenchModelProviderPresets.filter((provider) => !provider.managedByCloud)
 
+// 每组连接使用独立标识。协议仅用于查找内置预设和创建出线请求。
+const ConnectionPattern =
+  /^(openai-compatible-gateway|openai-responses|anthropic-messages):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
+
+export function workbenchProviderProtocol(provider: string): string {
+  return ConnectionPattern.exec(provider)?.[1] ?? provider
+}
+
+export interface WorkbenchConnection {
+  provider: ChatProviderId
+  displayName: string
+  baseURL: string
+}
+
 const DefaultProviderId: ChatProviderId = 'openrouter'
 
 export function getStandaloneWorkbenchModelProviderPreset(
   provider: string
 ): StandaloneWorkbenchModelProviderPreset {
+  const protocol = workbenchProviderProtocol(provider)
+  if (protocol !== provider) {
+    const preset = getStandaloneWorkbenchModelProviderPreset(protocol)
+    return {
+      ...preset,
+      id: provider as ChatProviderId,
+      defaultBaseURL: '',
+      apiKeyEnvironmentName: undefined,
+    }
+  }
   return (
     AllStandaloneWorkbenchModelProviderPresets.find((preset) => preset.id === provider) ??
     StandaloneWorkbenchModelProviderPresets.find((preset) => preset.id === DefaultProviderId) ??
@@ -91,7 +115,8 @@ export function getStandaloneWorkbenchModelProviderPreset(
 }
 
 export function listStandaloneWorkbenchVisibleModelProviderPresets(
-  managedModels: readonly WorkbenchManagedModelProvider[]
+  managedModels: readonly WorkbenchManagedModelProvider[],
+  connections: readonly WorkbenchConnection[] = []
 ): readonly StandaloneWorkbenchModelProviderPreset[] {
   const managed = managedModels.map((config) => {
     const preset = getStandaloneWorkbenchModelProviderPreset(config.providerId)
@@ -112,27 +137,48 @@ export function listStandaloneWorkbenchVisibleModelProviderPresets(
       models,
     }
   })
-  return [...managed, ...StandaloneWorkbenchModelProviderPresets]
+  const presets = StandaloneWorkbenchModelProviderPresets.flatMap((preset) => {
+    if (!preset.baseURLConfigurable) return [preset]
+    const group = connections.filter((row) => workbenchProviderProtocol(row.provider) === preset.id)
+    const ids = [
+      preset.id,
+      ...group.filter((row) => row.provider !== preset.id).map((row) => row.provider),
+    ]
+    const labels = ids.map(
+      (id) => group.find((row) => row.provider === id)?.displayName.trim() || preset.label
+    )
+    return ids.map((id, index) => {
+      const label = labels[index]!
+      return {
+        ...getStandaloneWorkbenchModelProviderPreset(id),
+        label:
+          labels.indexOf(label) === labels.lastIndexOf(label) ? label : label + ' · ' + (index + 1),
+      }
+    })
+  })
+  return [...managed, ...presets]
 }
 
 export function createStandaloneWorkbenchModelProviderOptions(
   managedModels: readonly WorkbenchManagedModelProvider[],
   disabledDescription: (providerLabel: string) => string,
-  selectedProviderId?: string
+  selectedProviderId?: string,
+  connections: readonly WorkbenchConnection[] = []
 ): Array<{ value: ChatProviderId; label: string; description: string; disabled: boolean }> {
-  const options = listStandaloneWorkbenchVisibleModelProviderPresets(managedModels).map(
-    (provider) => {
-      const disabled =
-        provider.managedByCloud &&
-        !managedModels.find((entry) => entry.providerId === provider.id)?.enabled
-      return {
-        value: provider.id,
-        label: provider.label,
-        description: disabled ? disabledDescription(provider.label) : provider.description,
-        disabled,
-      }
+  const options = listStandaloneWorkbenchVisibleModelProviderPresets(
+    managedModels,
+    connections
+  ).map((provider) => {
+    const disabled =
+      provider.managedByCloud &&
+      !managedModels.find((entry) => entry.providerId === provider.id)?.enabled
+    return {
+      value: provider.id,
+      label: provider.label,
+      description: disabled ? disabledDescription(provider.label) : provider.description,
+      disabled,
     }
-  )
+  })
   // Keep a stored cloud selection legible while authorization is loading or unavailable.
   // This display-only entry never grants access or silently changes the user's provider.
   if (

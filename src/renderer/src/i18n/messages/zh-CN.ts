@@ -1286,6 +1286,10 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsModelCatalogRetry: '重试',
     settingsModelSearchPlaceholder: '搜索模型',
     settingsModelSearchEmpty: '没有匹配的模型',
+    settingsModelConnectionName: '厂商名称',
+    settingsModelAddConnection: '添加连接',
+    settingsModelRemoveConnection: '删除连接',
+    settingsModelRemoveFailed: '删除模型连接失败',
     settingsModelBaseUrl: 'API 地址',
     settingsModelBaseUrlDescription:
       '填写中转服务的 OpenAI-compatible API 根地址；按 Enter 或离开输入框后请求 /models。',

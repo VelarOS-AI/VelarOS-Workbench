@@ -36,29 +36,31 @@ export class WorkbenchModelCredentialStore {
   }
 
   public async getApiKey(provider: string): Promise<string> {
+    // 用户保存后立即切换连接时，目录和会话都必须看到已排队的凭据变更。
+    await this.#writeQueue
     const { apiKeys } = await this.#read()
     return Object.hasOwn(apiKeys, provider) ? apiKeys[provider]! : ''
   }
 
   public async setApiKey(provider: string, apiKey: string): Promise<void> {
-    this.#writeQueue = this.#writeQueue
-      .catch(() => undefined)
-      .then(async () => {
-        const credentials = await this.#read()
-        const apiKeys = { ...credentials.apiKeys }
-        if (apiKey) apiKeys[provider] = apiKey
-        else delete apiKeys[provider]
+    const write = this.#writeQueue.then(async () => {
+      const credentials = await this.#read()
+      const apiKeys = { ...credentials.apiKeys }
+      if (apiKey) apiKeys[provider] = apiKey
+      else delete apiKeys[provider]
 
-        const next: StoredModelCredentials = { version: 1, apiKeys }
-        await mkdir(this.rootDir, { recursive: true, mode: 0o700 })
-        await writeFileAtomically(
-          this.#credentialPath,
-          this.#encrypt(JSON.stringify(next), await this.#loadOrCreateKey()),
-          { mode: 0o600 }
-        )
-        this.#credentials = Promise.resolve(next)
-      })
-    return this.#writeQueue
+      const next: StoredModelCredentials = { version: 1, apiKeys }
+      await mkdir(this.rootDir, { recursive: true, mode: 0o700 })
+      await writeFileAtomically(
+        this.#credentialPath,
+        this.#encrypt(JSON.stringify(next), await this.#loadOrCreateKey()),
+        { mode: 0o600 }
+      )
+      this.#credentials = Promise.resolve(next)
+    })
+    // 写入失败由本次调用方接收，随后的读取仍可使用上一次成功保存的凭据。
+    this.#writeQueue = write.catch(() => undefined)
+    return write
   }
 
   #read(): Promise<StoredModelCredentials> {

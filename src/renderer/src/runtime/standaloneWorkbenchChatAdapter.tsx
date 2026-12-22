@@ -16,7 +16,10 @@ import {
   type WorkbenchChatSessionSnapshot,
   type WorkbenchChatSessionSurfaceProps,
 } from '@renderer/composition/WorkbenchChatProvider'
-import { useWorkbenchProviderModelCatalog } from '@renderer/hooks/useWorkbenchProviderModelCatalog'
+import {
+  useWorkbenchProviderModelCatalog,
+  useWorkbenchSiblingCatalogs,
+} from '@renderer/hooks/useWorkbenchProviderModelCatalog'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
 import { type BrowserElementSelection } from '@velaros-ai/capabilities/browser/contracts'
@@ -177,12 +180,16 @@ import {
 import {
   createStandaloneWorkbenchModelSelectorProviders,
   getStandaloneWorkbenchModelProviderPreset,
+  listStandaloneWorkbenchVisibleModelProviderPresets,
+  workbenchProviderProtocol,
 } from './standaloneWorkbenchModelCatalog'
 import {
   StandaloneWorkbenchCompletionDisabledOptionValue,
   getStandaloneWorkbenchModelConfig,
+  listWorkbenchConnections,
+  workbenchModelSelection,
   selectStandaloneWorkbenchAgentModel,
-  useStandaloneWorkbenchModelConfig,
+  useWorkbenchSessionModelConfig,
 } from './standaloneWorkbenchModelConfig'
 import { awaitStandaloneAgentStopSettlement } from './standaloneWorkbenchStopSettlement'
 import { createStandaloneSystemNotice } from './standaloneWorkbenchSystemNotice'
@@ -1143,7 +1150,9 @@ function buildStandaloneProjectRuntime(
         const configuration = {
           engine: active.engine,
           modelSelection:
-            active.modelSelection?.provider === provider
+            active.modelSelection &&
+            workbenchProviderProtocol(active.modelSelection.provider) ===
+              workbenchProviderProtocol(provider)
               ? active.modelSelection
               : { provider, model },
           reasoningLevel: active.reasoningLevel ?? readStoredReasoningLevel(),
@@ -1230,13 +1239,9 @@ function StandaloneWorkbenchChatSessionSurface({
   const hasActiveRun = !!findActiveRun(projectRoot, chat.sessionId)
   const { t, locale } = useWorkbenchI18n()
   const conversationTranslator = useConversationTranslatorRuntime()
-  const settingsModelConfig = useStandaloneWorkbenchModelConfig()
+  const modelConfig = useWorkbenchSessionModelConfig(chat.modelSelection)
   const sessionModel =
-    chat.modelSelection?.provider === settingsModelConfig.provider ? chat.modelSelection.model : ''
-  const modelConfig = useMemo(
-    () => (sessionModel ? { ...settingsModelConfig, model: sessionModel } : settingsModelConfig),
-    [sessionModel, settingsModelConfig]
-  )
+    chat.modelSelection?.provider === modelConfig.provider ? chat.modelSelection.model : ''
   const managedModelState = useStandaloneWorkbenchManagedModels()
   const confirmedManagedModels =
     managedModelState.status === 'error' ? managedModelState.lastConfirmed : managedModelState
@@ -1253,6 +1258,7 @@ function StandaloneWorkbenchChatSessionSurface({
     !engine,
     managedModelState
   )
+  const siblingCatalogs = useWorkbenchSiblingCatalogs(modelConfig, !engine)
   const engineStatus = engine ? engines.find((status) => status.id === engine.id) : undefined
   const engineLabel = engine ? workbenchAgentEngineLabel(engine.id) : null
   const {
@@ -1798,7 +1804,12 @@ function StandaloneWorkbenchChatSessionSurface({
         }
       } else {
         // 使用自配模型时直接提交；VelarOS 托管模型需要登录并查询在线授权。
-        if (!modelConfig.provider.trim() || !modelConfig.model.trim()) {
+        if (
+          !modelConfig.provider.trim() ||
+          !modelConfig.model.trim() ||
+          (getStandaloneWorkbenchModelProviderPreset(modelConfig.provider).baseURLConfigurable &&
+            (!modelConfig.apiKey.trim() || !modelConfig.baseURL.trim()))
+        ) {
           workbenchMessage.warning({
             title: t('workbench.chatModelMissingTitle'),
             description: t('workbench.chatModelMissingDescription'),
@@ -1974,12 +1985,9 @@ function StandaloneWorkbenchChatSessionSurface({
               ? false
               : modelConfig.assistantModel.trim() || undefined,
           automaticMemory: modelConfig.automaticMemory,
-          model: {
-            provider: modelConfig.provider,
-            model: modelConfig.model.trim(),
-            apiKey: modelConfig.apiKey,
-            baseURL: modelConfig.baseURL.trim(),
-          },
+          model: engine
+            ? { provider: modelConfig.provider, model: modelConfig.model, apiKey: '', baseURL: '' }
+            : workbenchModelSelection(modelConfig, modelConfig.model),
           reasoningLevel: context.reasoningLevel,
           executionModes,
           workbenchAgent: !engine && !systemNotice && context.workbenchAgent === true,
@@ -2167,7 +2175,10 @@ function StandaloneWorkbenchChatSessionSurface({
     !isRunActive &&
     (preset.managedByCloud
       ? confirmedManagedModels?.status === 'ready' && !selectedManagedProvider?.enabled
-      : modelConfig.apiKeyReady && !preset.apiKeyOptional && !modelConfig.apiKey.trim())
+      : modelConfig.apiKeyReady &&
+        !preset.apiKeyOptional &&
+        !modelConfig.apiKey.trim() &&
+        !siblingCatalogs.length)
   /** 侧边栏决定会话执行体；聊天框只选择当前执行体提供的模型。 */
   const modelSelector = useMemo<ChatComposerControl['modelSelector']>(() => {
     if (engine) {
@@ -2214,6 +2225,19 @@ function StandaloneWorkbenchChatSessionSurface({
           )
         : []
     if (providers.length === 0) return undefined
+    if (preset.baseURLConfigurable) {
+      const connections = listStandaloneWorkbenchVisibleModelProviderPresets(
+        [],
+        listWorkbenchConnections()
+      )
+      for (const catalog of siblingCatalogs) {
+        providers.push(
+          ...createStandaloneWorkbenchModelSelectorProviders(catalog.provider, '', catalog.models)
+        )
+      }
+      for (const row of providers)
+        row.label = connections.find((entry) => entry.id === row.value)?.label ?? row.label
+    }
     const providerLabel = providers[0]!.label
     return {
       label: t('chat.composerModelSection'),
@@ -2228,7 +2252,7 @@ function StandaloneWorkbenchChatSessionSurface({
       provider: modelConfig.provider,
       model: modelConfig.model,
       providers,
-      disabled: isRunActive || !!providerCatalog.error,
+      disabled: isRunActive || (!!providerCatalog.error && !siblingCatalogs.length),
       onChange: (provider, model) => {
         if (
           providers.some(
@@ -2255,6 +2279,8 @@ function StandaloneWorkbenchChatSessionSurface({
     modelConfig.model,
     modelConfig.provider,
     projectRoot,
+    preset.baseURLConfigurable,
+    siblingCatalogs,
     providerCatalog.catalog,
     providerCatalog.error,
     providerCatalog.loading,

@@ -6,6 +6,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -53,8 +54,12 @@ import {
   createStandaloneWorkbenchProviderModelOptions,
   getStandaloneWorkbenchModelProviderPreset,
   listStandaloneWorkbenchVisibleModelProviderPresets,
+  workbenchProviderProtocol,
 } from '@renderer/runtime/standaloneWorkbenchModelCatalog'
 import {
+  addWorkbenchConnection,
+  listWorkbenchConnections,
+  removeWorkbenchConnection,
   getStandaloneWorkbenchModelConfig,
   selectStandaloneWorkbenchModel,
   selectStandaloneWorkbenchModelProvider,
@@ -230,14 +235,20 @@ export function WorkbenchSettingsDialog({
   )
   const managedSelectionVisible =
     !isStandaloneWorkbenchManagedProviderId(modelConfig.provider) || !!selectedManagedProvider
-  const visibleModelProviders = listStandaloneWorkbenchVisibleModelProviderPresets(managedModels)
+  const connections = useMemo(listWorkbenchConnections, [modelConfig])
+  const protocol = workbenchProviderProtocol(modelConfig.provider)
+  const visibleModelProviders = listStandaloneWorkbenchVisibleModelProviderPresets(
+    managedModels,
+    connections
+  )
   const modelProviderPreset =
     visibleModelProviders.find((provider) => provider.id === modelConfig.provider) ??
     getStandaloneWorkbenchModelProviderPreset(modelConfig.provider)
   const modelProviderOptions = createStandaloneWorkbenchModelProviderOptions(
     managedModels,
     (provider) => t('workbench.settingsModelProviderDisabled', { provider }),
-    modelConfig.provider
+    modelConfig.provider,
+    connections
   )
   const timers = useTimerScope('WorkbenchSettingsDialog')
   const [activeSection, setActiveSection] = useState<WorkbenchSettingsSectionId>(
@@ -981,22 +992,40 @@ export function WorkbenchSettingsDialog({
           managedSelectionVisible && (
             <Fragment key={modelConfig.provider}>
               {modelProviderPreset.baseURLConfigurable && (
-                <SettingRow
-                  title={t('workbench.settingsModelBaseUrl')}
-                  description={t('workbench.settingsModelBaseUrlDescription')}
-                >
-                  <Input
-                    size="sm"
-                    type="url"
-                    autoComplete="url"
-                    spellCheck={false}
-                    value={modelBaseURLDraft}
-                    placeholder={t('workbench.settingsModelBaseUrlPlaceholder')}
-                    onChange={(event) => setModelBaseURLDraft(event.currentTarget.value)}
-                    onBlur={commitModelBaseURLDraft}
-                    onKeyDown={handleModelConnectionDraftKeyDown}
-                  />
-                </SettingRow>
+                <>
+                  <SettingRow title={t('workbench.settingsModelConnectionName')}>
+                    <Input
+                      size="sm"
+                      aria-label={t('workbench.settingsModelConnectionName')}
+                      key={modelConfig.displayName}
+                      defaultValue={modelConfig.displayName ?? ''}
+                      placeholder={getStandaloneWorkbenchModelProviderPreset(protocol).label}
+                      onBlur={(event) =>
+                        updateStandaloneWorkbenchModelConfig({
+                          displayName: event.currentTarget.value.trim(),
+                        })
+                      }
+                      onKeyDown={handleModelConnectionDraftKeyDown}
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    title={t('workbench.settingsModelBaseUrl')}
+                    description={t('workbench.settingsModelBaseUrlDescription')}
+                  >
+                    <Input
+                      size="sm"
+                      type="url"
+                      autoComplete="url"
+                      spellCheck={false}
+                      disabled={isVerifyingModelKey}
+                      value={modelBaseURLDraft}
+                      placeholder={t('workbench.settingsModelBaseUrlPlaceholder')}
+                      onChange={(event) => setModelBaseURLDraft(event.currentTarget.value)}
+                      onBlur={commitModelBaseURLDraft}
+                      onKeyDown={handleModelConnectionDraftKeyDown}
+                    />
+                  </SettingRow>
+                </>
               )}
               <SettingRow
                 title={t('workbench.settingsModelApiKey')}
@@ -1032,6 +1061,34 @@ export function WorkbenchSettingsDialog({
                   </Button>
                 </div>
               </SettingRow>
+              {modelProviderPreset.baseURLConfigurable && (
+                <SettingRow title={getStandaloneWorkbenchModelProviderPreset(protocol).label}>
+                  <div className={styles.workbenchSettingsModelKeyControl}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isVerifyingModelKey}
+                      onClick={addWorkbenchConnection}
+                    >
+                      {t('workbench.settingsModelAddConnection')}
+                    </Button>
+                    {protocol !== modelConfig.provider && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isVerifyingModelKey}
+                        onClick={() =>
+                          void removeWorkbenchConnection().catch((error) =>
+                            reportSettingSaveFailure('workbench.settingsModelRemoveFailed', error)
+                          )
+                        }
+                      >
+                        {t('workbench.settingsModelRemoveConnection')}
+                      </Button>
+                    )}
+                  </div>
+                </SettingRow>
+              )}
             </Fragment>
           )}
         {managedCatalogError && (
@@ -1063,7 +1120,7 @@ export function WorkbenchSettingsDialog({
         {managedSelectionVisible && (
           <>
             <SettingRow title={t('workbench.settingsChatDefaultModel')}>
-              {modelConfig.provider === 'anthropic-messages' ? (
+              {protocol === 'anthropic-messages' ? (
                 <Input
                   key={modelConfig.model}
                   size="sm"

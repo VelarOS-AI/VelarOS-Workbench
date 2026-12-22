@@ -1348,6 +1348,10 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsModelCatalogRetry: 'Retry',
     settingsModelSearchPlaceholder: 'Search models',
     settingsModelSearchEmpty: 'No matching models',
+    settingsModelConnectionName: 'Provider name',
+    settingsModelAddConnection: 'Add connection',
+    settingsModelRemoveConnection: 'Remove connection',
+    settingsModelRemoveFailed: 'Failed to remove model connection',
     settingsModelBaseUrl: 'API URL',
     settingsModelBaseUrlDescription:
       'Enter the OpenAI-compatible API root for the gateway. Workbench loads /models after Enter or blur.',

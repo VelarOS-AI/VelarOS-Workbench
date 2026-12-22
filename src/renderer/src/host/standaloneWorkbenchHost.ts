@@ -4,7 +4,10 @@ import {
   type WorkbenchHost,
   type WorkbenchProjectIndexOptions,
 } from '@renderer/host/WorkbenchHost'
-import { getStandaloneWorkbenchModelConfig } from '@renderer/runtime/standaloneWorkbenchModelConfig'
+import {
+  getStandaloneWorkbenchModelConfig,
+  workbenchModelSelection,
+} from '@renderer/runtime/standaloneWorkbenchModelConfig'
 
 import { AppError, Result } from '@velaros-ai/velaros/core'
 import type { Result as ResultType } from '@velaros-ai/velaros/core/result'
@@ -269,12 +272,7 @@ const standaloneWorkbenchHost: WorkbenchHost = {
         return toHostResult(
           await window.velarosWorkbenchLanguage.getInlineCompletion({
             ...request,
-            modelSelection: {
-              provider: modelConfig.provider,
-              model: modelConfig.completionModel,
-              apiKey: modelConfig.apiKey,
-              baseURL: modelConfig.baseURL,
-            },
+            modelSelection: workbenchModelSelection(modelConfig, modelConfig.completionModel),
           })
         )
       },
@@ -321,14 +319,7 @@ const standaloneWorkbenchHost: WorkbenchHost = {
             locale,
             paths,
             staged: options?.staged,
-            modelSelection: model
-              ? {
-                  provider: config.provider,
-                  model,
-                  apiKey: config.apiKey,
-                  baseURL: config.baseURL.trim(),
-                }
-              : undefined,
+            modelSelection: model ? workbenchModelSelection(config, model) : undefined,
             instructions: config.commitMessageInstructions.trim() || undefined,
           })
         )
