@@ -3,6 +3,30 @@
   "product": "VelarOS Workbench",
   "releases": [
     {
+      "version": "0.4.91",
+      "releasedAt": "2026-12-22",
+      "title": {
+        "zh": "运行环境与会话改进",
+        "en": "Runtime and conversation improvements"
+      },
+      "added": {
+        "zh": [
+          "支持 Python 运行环境及更新的模型连接设置。"
+        ],
+        "en": [
+          "Adds Python runtime support and updated model connection settings."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进会话、附件和软件更新体验。"
+        ],
+        "en": [
+          "Improves conversations, attachments, and software updates."
+        ]
+      }
+    },
+    {
       "version": "0.4.90",
       "releasedAt": "2026-12-21",
       "title": {
@@ -61,9 +85,28 @@
     {
       "version": "0.4.83",
       "releasedAt": "2026-12-17",
-      "title": { "zh": "会话脚本和多仓库操作改进", "en": "Session scripts and multi-repository operations" },
-      "added": { "zh": ["新增 Anthropic Messages 兼容模型接入。"], "en": ["Added support for Anthropic Messages-compatible endpoints."] },
-      "fixed": { "zh": ["会话脚本独立存储，不再写入项目工作树。", "切分支和提交暂存区时使用实际选中的子仓库。"], "en": ["Session scripts no longer write into the project working tree.", "Branch switching and staged commits target the correct child repository."] }
+      "title": {
+        "zh": "会话脚本和多仓库操作改进",
+        "en": "Session scripts and multi-repository operations"
+      },
+      "added": {
+        "zh": [
+          "新增 Anthropic Messages 兼容模型接入。"
+        ],
+        "en": [
+          "Added support for Anthropic Messages-compatible endpoints."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "会话脚本独立存储，不再写入项目工作树。",
+          "切分支和提交暂存区时使用实际选中的子仓库。"
+        ],
+        "en": [
+          "Session scripts no longer write into the project working tree.",
+          "Branch switching and staged commits target the correct child repository."
+        ]
+      }
     },
     {
       "version": "0.4.82",
@@ -154,18 +197,36 @@
     {
       "version": "0.4.74",
       "releasedAt": "2026-12-02",
-      "title": { "zh": "模型缓存与对话体验", "en": "Model caching and conversations" },
-      "added": { "zh": [], "en": [] },
+      "title": {
+        "zh": "模型缓存与对话体验",
+        "en": "Model caching and conversations"
+      },
+      "added": {
+        "zh": [],
+        "en": []
+      },
       "fixed": {
-        "zh": ["OpenAI Responses 默认使用显式缓存断点，供应商不支持时继续使用自动缓存。", "改进对话附件移除操作和数学公式显示。"],
-        "en": ["OpenAI Responses uses explicit cache breakpoints by default and falls back to automatic caching when the provider rejects them.", "Improved conversation attachment removal and math rendering."]
+        "zh": [
+          "OpenAI Responses 默认使用显式缓存断点，供应商不支持时继续使用自动缓存。",
+          "改进对话附件移除操作和数学公式显示。"
+        ],
+        "en": [
+          "OpenAI Responses uses explicit cache breakpoints by default and falls back to automatic caching when the provider rejects them.",
+          "Improved conversation attachment removal and math rendering."
+        ]
       }
     },
     {
       "version": "0.4.72",
       "releasedAt": "2026-12-01",
-      "title": { "zh": "模型设置与更新启动", "en": "Model settings and update relaunch" },
-      "added": { "zh": [], "en": [] },
+      "title": {
+        "zh": "模型设置与更新启动",
+        "en": "Model settings and update relaunch"
+      },
+      "added": {
+        "zh": [],
+        "en": []
+      },
       "fixed": {
         "zh": [
           "点击「配置模型」直达模型配置区，模型目录刷新时保留已确认的选择。",
@@ -182,7 +243,10 @@
     {
       "version": "0.4.70",
       "releasedAt": "2026-12-01",
-      "title": { "zh": "思考深度与任务流程", "en": "Thinking depth and task workflow" },
+      "title": {
+        "zh": "思考深度与任务流程",
+        "en": "Thinking depth and task workflow"
+      },
       "added": {
         "zh": [
           "思考深度决定任务的检索、执行和验证范围。高档为标准流程，最高档可并行派发取证子任务。"
@@ -224,8 +288,12 @@
         ]
       },
       "fixed": {
-        "zh": ["改进聊天中的文件引用草稿、AI 改动历史和图片预览位置。"],
-        "en": ["Improve chat file references, AI edit history, and image preview positioning."]
+        "zh": [
+          "改进聊天中的文件引用草稿、AI 改动历史和图片预览位置。"
+        ],
+        "en": [
+          "Improve chat file references, AI edit history, and image preview positioning."
+        ]
       }
     },
     {
@@ -236,7 +304,9 @@
         "en": "Project windows, code completion, and search settings"
       },
       "added": {
-        "zh": ["新增兼容 Tavily Search API 的自定义搜索，支持在设置中验证接口。"],
+        "zh": [
+          "新增兼容 Tavily Search API 的自定义搜索，支持在设置中验证接口。"
+        ],
         "en": [
           "Add custom search using the Tavily Search API, with connection verification in Settings."
         ]
@@ -316,7 +386,9 @@
         "en": "Project capability and commit review"
       },
       "added": {
-        "zh": ["会话绑定项目后，主任务和子任务会自动加载项目工具能力。"],
+        "zh": [
+          "会话绑定项目后，主任务和子任务会自动加载项目工具能力。"
+        ],
         "en": [
           "Project conversations preload the project tools capability for main and child tasks."
         ]
@@ -339,7 +411,10 @@
         "zh": "聊天组件与模型运行时更新",
         "en": "Conversation and model runtime update"
       },
-      "added": { "zh": [], "en": [] },
+      "added": {
+        "zh": [],
+        "en": []
+      },
       "fixed": {
         "zh": [
           "更新共享聊天组件，继续中断的任务时保留原会话回合。",
@@ -359,8 +434,12 @@
         "en": "Faster run menu and language interactions"
       },
       "added": {
-        "zh": ["新会话可以在项目范围内召回相关记忆。"],
-        "en": ["New chats can recall relevant memories within the project."]
+        "zh": [
+          "新会话可以在项目范围内召回相关记忆。"
+        ],
+        "en": [
+          "New chats can recall relevant memories within the project."
+        ]
       },
       "fixed": {
         "zh": [
@@ -383,12 +462,20 @@
         "en": "Project memory and model runtime update"
       },
       "added": {
-        "zh": ["新会话可以在项目范围内召回相关记忆。"],
-        "en": ["New chats can recall relevant memories within the project."]
+        "zh": [
+          "新会话可以在项目范围内召回相关记忆。"
+        ],
+        "en": [
+          "New chats can recall relevant memories within the project."
+        ]
       },
       "fixed": {
-        "zh": ["更新配套的 Platform 运行时和能力包。"],
-        "en": ["Update the Platform runtime and its matching capabilities package."]
+        "zh": [
+          "更新配套的 Platform 运行时和能力包。"
+        ],
+        "en": [
+          "Update the Platform runtime and its matching capabilities package."
+        ]
       }
     },
     {
@@ -411,7 +498,9 @@
         ]
       },
       "fixed": {
-        "zh": ["修复 Windows 语言服务线程无法通过 Path 找到已安装的 csharp-ls 的问题。"],
+        "zh": [
+          "修复 Windows 语言服务线程无法通过 Path 找到已安装的 csharp-ls 的问题。"
+        ],
         "en": [
           "Find the installed csharp-ls on Windows when the language worker receives Path with mixed-case spelling."
         ]
@@ -535,7 +624,9 @@
         "en": []
       },
       "fixed": {
-        "zh": ["提高模型调用工具的兼容性，改进多行脚本和大段原文的处理。"],
+        "zh": [
+          "提高模型调用工具的兼容性，改进多行脚本和大段原文的处理。"
+        ],
         "en": [
           "Improve model tool-call compatibility and handling of multiline scripts and long raw text."
         ]
@@ -549,8 +640,12 @@
         "en": "Conversation model inheritance and network fixes"
       },
       "added": {
-        "zh": ["新会话沿用当前会话的模型和推理强度。"],
-        "en": ["New conversations inherit the current conversation's model and reasoning level."]
+        "zh": [
+          "新会话沿用当前会话的模型和推理强度。"
+        ],
+        "en": [
+          "New conversations inherit the current conversation's model and reasoning level."
+        ]
       },
       "fixed": {
         "zh": [
@@ -573,13 +668,17 @@
         "en": "Web search settings and fixes"
       },
       "added": {
-        "zh": ["可在 AI 的网上查资料设置中保存 Tavily API Key，让助手的网页搜索直接使用 Tavily。"],
+        "zh": [
+          "可在 AI 的网上查资料设置中保存 Tavily API Key，让助手的网页搜索直接使用 Tavily。"
+        ],
         "en": [
           "Save a Tavily API key in AI web search settings to route assistant web searches through Tavily."
         ]
       },
       "fixed": {
-        "zh": ["Bing 搜索遇到地区参数循环跳转时，会用标准搜索地址重试一次。"],
+        "zh": [
+          "Bing 搜索遇到地区参数循环跳转时，会用标准搜索地址重试一次。"
+        ],
         "en": [
           "Retry Bing once with its canonical search URL when a regional redirect loop occurs."
         ]
@@ -593,7 +692,9 @@
         "en": "Independent history windows and refined editor icons"
       },
       "added": {
-        "zh": ["本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"],
+        "zh": [
+          "本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"
+        ],
         "en": [
           "Open local and Git file history in an independent window for browsing, searching and comparing versions alongside the editor."
         ]
@@ -623,7 +724,9 @@
         "en": "Independent history windows and refined editor icons"
       },
       "added": {
-        "zh": ["本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"],
+        "zh": [
+          "本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"
+        ],
         "en": [
           "Open local and Git file history in an independent window for browsing, searching and comparing versions alongside the editor."
         ]
@@ -651,7 +754,9 @@
         "en": "Independent history windows and refined editor icons"
       },
       "added": {
-        "zh": ["本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"],
+        "zh": [
+          "本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"
+        ],
         "en": [
           "Open local and Git file history in an independent window for browsing, searching and comparing versions alongside the editor."
         ]
@@ -679,7 +784,9 @@
         "en": "Independent history windows and refined editor icons"
       },
       "added": {
-        "zh": ["本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"],
+        "zh": [
+          "本地历史与 Git 文件历史使用独立窗口，支持与主编辑器并排查看、搜索和对比版本。"
+        ],
         "en": [
           "Open local and Git file history in an independent window for browsing, searching and comparing versions alongside the editor."
         ]
@@ -759,7 +866,9 @@
         "en": "Fix stalled update preparation and synchronize themed window chrome"
       },
       "added": {
-        "zh": ["更新区使用标题旁版本标签与单个操作控件，下载进度支持点击暂停和继续。"],
+        "zh": [
+          "更新区使用标题旁版本标签与单个操作控件，下载进度支持点击暂停和继续。"
+        ],
         "en": [
           "Show the current version beside the Updates heading and use one action slot with pausable download progress."
         ]
@@ -787,7 +896,9 @@
         "en": "Fix large-project hover, navigation and completion stalls"
       },
       "added": {
-        "zh": ["首次符号分析较慢时显示悬浮加载状态，结果就绪后自动更新说明。"],
+        "zh": [
+          "首次符号分析较慢时显示悬浮加载状态，结果就绪后自动更新说明。"
+        ],
         "en": [
           "Show a hover loading state during slow initial symbol analysis and replace it when the result is ready."
         ]
@@ -993,7 +1104,9 @@
         "en": "Compact workspace and resumable updates"
       },
       "added": {
-        "zh": ["更新包支持暂停、断网与重启后的断点续传，完整校验后再交付安装器。"],
+        "zh": [
+          "更新包支持暂停、断网与重启后的断点续传，完整校验后再交付安装器。"
+        ],
         "en": [
           "Resume update downloads after pausing, network interruptions or app restarts, with full verification before installation."
         ]
@@ -1709,7 +1822,9 @@
         ]
       },
       "fixed": {
-        "zh": ["点「+」新建对话后，对话面板不再一直停在加载中。"],
+        "zh": [
+          "点「+」新建对话后，对话面板不再一直停在加载中。"
+        ],
         "en": [
           "Clicking + to start a new conversation no longer leaves the chat panel stuck loading."
         ]
@@ -1761,7 +1876,9 @@
         "en": "Chat parity and code block fixes"
       },
       "added": {
-        "zh": ["工作台聊天支持操作审批、权限设置与子 Agent，与 Desktop 保持一致。"],
+        "zh": [
+          "工作台聊天支持操作审批、权限设置与子 Agent，与 Desktop 保持一致。"
+        ],
         "en": [
           "Workbench chat now supports action approvals, permission settings, and sub-agents, matching Desktop."
         ]
@@ -1793,7 +1910,9 @@
         "en": []
       },
       "fixed": {
-        "zh": ["让本地发布工作流校验同时兼容 LF 与 CRLF 检出，确保 Windows 原生发布门禁稳定通过。"],
+        "zh": [
+          "让本地发布工作流校验同时兼容 LF 与 CRLF 检出，确保 Windows 原生发布门禁稳定通过。"
+        ],
         "en": [
           "Made local release-workflow verification accept both LF and CRLF checkouts so the native Windows release gate remains deterministic."
         ]
@@ -1919,8 +2038,12 @@
         "en": "Independent native-platform releases"
       },
       "added": {
-        "zh": ["macOS、Windows 与 Linux 的打包结果现在可以独立发布。"],
-        "en": ["macOS, Windows, and Linux packaging results can now be published independently."]
+        "zh": [
+          "macOS、Windows 与 Linux 的打包结果现在可以独立发布。"
+        ],
+        "en": [
+          "macOS, Windows, and Linux packaging results can now be published independently."
+        ]
       },
       "fixed": {
         "zh": [
@@ -1987,7 +2110,9 @@
         "en": "Managed model catalog synchronization"
       },
       "added": {
-        "zh": ["为模型配置和托管模型目录加入可订阅更新，使已打开的界面在刷新后立即同步。"],
+        "zh": [
+          "为模型配置和托管模型目录加入可订阅更新，使已打开的界面在刷新后立即同步。"
+        ],
         "en": [
           "Added subscriptions for model configuration and managed catalogs so open interfaces update immediately after refresh."
         ]
@@ -2021,7 +2146,9 @@
         ]
       },
       "fixed": {
-        "zh": ["升级共享 Platform 执行栈，修正取消语义并收窄语言操作的运行时依赖边界。"],
+        "zh": [
+          "升级共享 Platform 执行栈，修正取消语义并收窄语言操作的运行时依赖边界。"
+        ],
         "en": [
           "Updated the shared Platform execution stack, corrected cancellation semantics, and narrowed language-operation runtime dependencies."
         ]
@@ -2045,7 +2172,9 @@
         ]
       },
       "fixed": {
-        "zh": ["改进终端输出高亮和控制序列处理，使内容与工具面板样式保持一致。"],
+        "zh": [
+          "改进终端输出高亮和控制序列处理，使内容与工具面板样式保持一致。"
+        ],
         "en": [
           "Improved terminal highlighting and control-sequence handling so output remains consistent with tool-panel styling."
         ]
