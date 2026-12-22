@@ -8,6 +8,7 @@ import { assertNodeRuntimePackageFiles, assertNodeRuntimePackages } from './node
 
 import { assertExternalEsmArchive } from './externalEsmArchive.mjs'
 import prepareWindowsUpdater from './prepareWindowsUpdater.mjs'
+import { assertPackagedPython } from './pythonRuntime.mjs'
 
 const ProductFilename = 'VelarOS Workbench'
 const packagedPlatforms = new Set(['darwin', 'win32', 'linux'])
@@ -293,6 +294,11 @@ async function verifyPackagedWorkbench({
   // 同平台同架构再启动发行 Node，核验实际导入与 npm；跨平台仍核验完整文件清单。
   if (platformName === process.platform && targetArchitecture === process.arch)
     await assertNodeRuntimePackages(nodeResources, nodeBinary)
+  await assertPackagedPython(
+    path.join(paths.resourcesRoot, 'python-runtime'),
+    platformName,
+    targetArchitecture
+  )
   await verifyPackagedTerminalBackend(paths.resourcesRoot, platformName)
 
   for (const standardLibraryFile of [

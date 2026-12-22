@@ -102,6 +102,7 @@ interface WorkbenchConversationRuntimeOptions {
   scripts?: ConversationWorkspaceOptions['scripts']
   sessions?(request: WorkbenchConversationSendRequest): SessionsSpacePort | undefined
   nodeExecutable?: string
+  pythonExecutable?: string | false
   nodePackagesDirectory?: string
   /** 应用共用的本机 shell 宿主：每轮借用，会话删除时停掉它的后台任务。 */
   shells: WorkbenchShellHostRegistryApi
@@ -224,7 +225,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           this.options.shells,
           join(this.options.dataDir, 'features'),
           this.options.nodeExecutable,
-          this.options.nodePackagesDirectory
+          this.options.nodePackagesDirectory,
+          this.options.pythonExecutable
         )
     )
     return this.session

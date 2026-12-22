@@ -2,6 +2,11 @@
 
 VelarOS Workbench bundles editor syntax independently of optional local compiler toolchains.
 
+Agent Python scripts use the interpreter and pinned packages assembled by
+`bun run prepare:agent-runtime`. Release builds carry that runtime with the
+application. Project Run, Test, Debug, and language services use the configured
+project interpreter or environment.
+
 ## First-class languages
 
 - VelarScript (`.vel`): built-in syntax and project-local `velar lsp`.

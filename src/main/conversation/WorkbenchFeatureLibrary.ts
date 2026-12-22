@@ -20,6 +20,8 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import { createExclusiveSqliteLock } from '@velaros-ai/velaros/core/utils/ExclusiveSqliteLock'
 import type { ShellHostPort } from '@velaros-ai/velaros/execution'
 
+import { discoverWorkbenchProjectSkills, loadWorkbenchProjectSkill } from './WorkbenchProjectSkills'
+
 /** Workbench 的本地 Feature 安装库由应用数据目录持有。 */
 export async function createWorkbenchFeatureLibrary(
   directory: string,
@@ -109,6 +111,14 @@ export function createWorkbenchFeatureModule(options: {
   readonly confirm: (message: string, signal: AbortSignal) => Promise<void>
 }) {
   const sessions = new Map<string, SkillSessionApi>()
+  let projectSkills: ReturnType<typeof discoverWorkbenchProjectSkills> | undefined
+  const projectSkillsForRun = (signal: AbortSignal) => {
+    projectSkills ??= discoverWorkbenchProjectSkills(options.root, signal).catch((error) => {
+      projectSkills = undefined
+      throw error
+    })
+    return projectSkills
+  }
   return {
     async prepare(
       sessionId: string,
@@ -167,8 +177,30 @@ export function createWorkbenchFeatureModule(options: {
           authorize: (operation, input, signal) =>
             options.confirm(`Feature ${operation}\n${JSON.stringify(input)}`, signal),
           features: {
-            list: async () => (await library.list()).map(installedFeature),
+            list: async () => [
+              ...(await library.list()).map(installedFeature),
+              ...[...(await projectSkillsForRun(call.signal)).values()].map(
+                ({ feature }) => feature
+              ),
+            ],
+            discover: async (signal) => [
+              ...[...(await projectSkillsForRun(signal)).values()].map(({ feature }) => ({
+                id: feature.id,
+                summary: `${feature.name} ${feature.description}`,
+                scope: 'project' as const,
+              })),
+              ...(await library.list()).map(({ manifest }) => ({
+                id: manifest.name,
+                summary: `${manifest.name} ${manifest.description}`,
+                scope: 'global' as const,
+              })),
+            ],
             load: async ({ id }, signal) => {
+              if (id.startsWith('project-skill:')) {
+                const skill = (await projectSkillsForRun(signal)).get(id)
+                if (!skill) throw new AppError('NOT_FOUND', '此项目没有这个技能。')
+                return loadWorkbenchProjectSkill(skill, signal)
+              }
               const record = await skills.activate(id, signal)
               const instructions = record.manifest.contribution.instructions
               return {

@@ -92,10 +92,10 @@ export function buildHostInstructions(options: ConversationHostInstructionOption
   return [
     '你是 VelarOS Workbench（一个 IDE）里的编程助手，工作在用户打开的这个项目里。',
     '含内嵌 JavaScript 或正则的大段 HTML 使用当前执行协议的 blobs 原文绑定，经 velaros:program 读取后直接写出；展示前检查最终脚本语法，再在浏览器中验证交互。',
-    '派发或续跑子 Agent 时，task 第一行写简短明确的任务标题（约 5—20 字），换行后写目标、文件归属和检查要求；标题不要用角色名、哈希或整段说明。',
+    `调用 velaros:agents 的 start 或 resume 时传 title，用${language}简短概括本次子任务的动作和对象。把目标、文件归属和检查要求写入 task 或 input。`,
     `面向用户的回复使用${language}；代码、命令、路径和专有名词保留必要的原文。`,
     // 界面把这行注释当作这一步脚本卡的标题；模型不一定在脚本前写说明文字。
-    `每段执行代码的第一行写一句注释（Shell 用 #，Node 用 //），用${language}说明这一步要做什么，不超过 30 个字。`,
+    `每段执行代码的第一行写一句注释（Shell 和 Python 用 #，Node 用 //），用${language}说明这一步要做什么，不超过 30 个字。`,
     ...(options.executionModes.includes('goal')
       ? ['当前启用目标模式。结果和完成依据按当前协议提交。']
       : []),
@@ -146,11 +146,13 @@ export function workbenchProjectWorkflow(
       {
         id: 'workbench.features/custom',
         stage: 'investigate',
-        when: zh ? '查找已安装的自定义 Feature。' : 'Find an installed custom Feature.',
-        use: { module: 'velaros:features', operation: 'list' },
+        when: zh
+          ? '查找项目技能或已安装的 Feature。'
+          : 'Find a project skill or installed Feature.',
+        use: { module: 'velaros:features', operation: 'search' },
         guidance: zh
-          ? '先 list，命中后 load；用户要求安装本地来源时先 validate。'
-          : 'List available Features and load a match. Validate local sources before installing them.',
+          ? '先 search，命中后 load。项目技能可直接读取；用户要求安装本地来源时先 validate。'
+          : 'Search and load a match. Project skills can be read directly. Validate local sources before installing them.',
       },
       {
         id: 'workbench.sandbox/rehearse',

@@ -66,6 +66,7 @@ import { createWorkbenchConversationRuntime } from './conversation/WorkbenchConv
 import { registerWorkbenchMemoryIpc } from './conversation/WorkbenchMemoryIpc'
 import { WorkbenchMemoryService } from './conversation/WorkbenchMemoryService'
 import { resolveWorkbenchNodeExecutable } from './conversation/WorkbenchNodeRuntime'
+import { resolveWorkbenchPythonExecutable } from './conversation/WorkbenchPythonRuntime'
 import { registerWorkbenchSessionPeersIpc } from './conversation/WorkbenchSessionPeersIpc'
 import { WorkbenchShellHostRegistry } from './conversation/WorkbenchShellHostRegistry'
 import { loadWorkbenchShellTerminal } from './conversation/WorkbenchShellTerminal'
@@ -543,6 +544,9 @@ if (dataRootDir)
         }
       },
       nodeExecutable: resolveWorkbenchNodeExecutable(),
+      pythonExecutable: app.isPackaged
+        ? (resolveWorkbenchPythonExecutable(process.resourcesPath) ?? false)
+        : resolveWorkbenchPythonExecutable(join(app.getAppPath(), 'build/cache')),
       nodePackagesDirectory,
       shells: shellHosts,
       dataDir: providers.parts.storagePaths.getConversationRuntimeDir(),

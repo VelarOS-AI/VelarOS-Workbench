@@ -136,6 +136,7 @@ async function fixture(t, generate, options = {}) {
   }
   const runtime = createWorkbenchConversationRuntime({
     nodeExecutable: process.execPath,
+    pythonExecutable: options.pythonExecutable,
     scripts: options.scripts,
     shells,
     dataDir: join(directory, 'state'),
@@ -342,7 +343,7 @@ test('executes native Node and project edits, refreshes the IDE and preserves pr
   assert.match(record.changes[0].patches[0], /^\+after$/mu)
   const request = JSON.stringify(f.frames[0])
   assert.match(request, /你是 VelarOS Workbench（一个 IDE）里的编程助手/u)
-  assert.match(request, /Shell 用 #，Node 用 \/\//u)
+  assert.match(request, /Shell 和 Python 用 #，Node 用 \/\//u)
   assert.deepEqual(branch(f.frames[0], 'execute', 'workbench.project/file-changes').use, {
     module: 'velaros:project',
     operation: 'commit',
@@ -817,7 +818,7 @@ test('discovers project and browser capabilities on demand and settles the sessi
   assert.equal(branch(f.frames[0], 'execute', 'workbench.sandbox/rehearse').use.operation, 'create')
   assert.equal(
     branch(f.frames[0], 'investigate', 'workbench.features/custom').use.operation,
-    'list'
+    'search'
   )
   assert.deepEqual(f.browserCalls, [
     ['conversation', 'session-1'],
@@ -1660,6 +1661,7 @@ test('real child execution reaches the Workbench thread transcript before resour
     branch(f.frames[1], 'execute', 'workbench.project/file-changes').use.operation,
     'commit'
   )
+  assert.match(f.frames[0].instructions, /velaros:agents.*start.*resume.*title.*task.*input/u)
   const summary = f.lastState()?.runChanges
   assert.equal(summary?.fileCount, 1)
   const record = await f.commits.read({
@@ -1789,19 +1791,60 @@ test('project workflow adapts verification to the chosen depth and keeps one wri
   }
 })
 
-test('Python host traces identify the actual interpreter and deliver its output', async (t) => {
-  if (
-    spawnSync(process.platform === 'win32' ? 'python.exe' : 'python3', ['--version']).status !== 0
-  )
-    return t.skip('Python 3 not available')
+test('project Codex skills are discoverable and load as text without installation', async (t) => {
   let started = false
   const f = await fixture(t, async function* (frame) {
     if (!started) {
       started = true
-      yield execute(frame, 'print(123*456)', { language: 'python' })
+      yield execute(
+        frame,
+        `
+        import { search, load } from 'velaros:features'
+        const [match] = await search({ query: 'sheet-audit' })
+        if (match?.scope !== 'project') throw Error('project scope is missing')
+        const skill = await load({ id: match.id })
+        if (skill.feature.installed || skill.feature.grants.length) throw Error('unexpected skill install')
+        console.log(skill.instructions)
+      `
+      )
     } else yield done(frame)
     yield { type: 'finish', reason: 'stop' }
   })
+  const skill = join(f.workspace, '.agents', 'skills', 'sheet-audit')
+  await mkdir(skill, { recursive: true })
+  await writeFile(
+    join(skill, 'SKILL.md'),
+    '---\nname: sheet-audit\ndescription: Verify report totals.\n---\nCHECK_SHEET_TOTALS\n'
+  )
+  const run = f.runtime.submit(f.sink, f.request('Review report totals'))
+  await run.accepted
+  await run.completed
+  const receipt = f.events.find(
+    (event) => event.kind === 'conversation-script' && event.payload.status === 'succeeded'
+  )?.payload
+  assert.match(receipt?.processOutput ?? '', /CHECK_SHEET_TOTALS/u)
+})
+
+test('Python host traces identify the actual interpreter and deliver its output', async (t) => {
+  const pythonExecutable = process.env.WORKBENCH_TEST_PYTHON_EXECUTABLE
+  const python = pythonExecutable ?? (process.platform === 'win32' ? 'python.exe' : 'python3')
+  if (pythonExecutable) assert.equal(spawnSync(python, ['--version']).status, 0)
+  else if (spawnSync(python, ['--version']).status !== 0) return t.skip('Python 3 not available')
+  let started = false
+  const f = await fixture(
+    t,
+    async function* (frame) {
+      if (!started) {
+        started = true
+        const script = pythonExecutable
+          ? "import sys, os, pandas; print(sys.executable); assert os.environ['PYTHONNOUSERSITE'] == '1'; print(pandas.Series([123]).iloc[0] * 456)"
+          : 'print(123*456)'
+        yield execute(frame, script, { language: 'python' })
+      } else yield done(frame)
+      yield { type: 'finish', reason: 'stop' }
+    },
+    { pythonExecutable }
+  )
   const run = f.runtime.submit(f.sink, f.request('计算乘积'))
   await run.accepted
   await run.completed
@@ -1810,6 +1853,7 @@ test('Python host traces identify the actual interpreter and deliver its output'
   )?.payload
   assert.equal(receipt?.language, 'python')
   assert.match(receipt.processOutput, /56088/)
+  if (pythonExecutable) assert.ok(receipt.processOutput.includes(pythonExecutable))
 })
 
 test('peer cancellation cannot release a later handoff before the first admission', async (t) => {

@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { prepareNodeRuntimePackages } from './nodeRuntimePackages.mjs'
+import { prepareWorkbenchPython } from './pythonRuntime.mjs'
 
 const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const cache = join(repository, 'build', 'cache')
@@ -15,7 +16,8 @@ try {
   const destination = join(cache, 'node-runtime')
   await rm(destination, { recursive: true, force: true })
   await rename(prepared, destination)
-  console.log(`Prepared Workbench Agent runtime: ${destination}`)
+  const python = await prepareWorkbenchPython(cache)
+  console.log(`Prepared Workbench Agent runtimes: ${destination}, ${python}`)
 } finally {
   await rm(temporary, { recursive: true, force: true })
 }

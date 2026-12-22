@@ -108,7 +108,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
     private readonly shells: WorkbenchShellHostRegistryApi,
     private readonly featureDirectory: string,
     private readonly nodeExecutable?: string,
-    private readonly nodePackagesDirectory?: string
+    private readonly nodePackagesDirectory?: string,
+    private readonly pythonExecutable?: string | false
   ) {}
 
   public async open(options: ConversationWorkspaceOptions): Promise<ConversationWorkspaceHandle> {
@@ -205,6 +206,16 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         directory: resolve(options.dataDir, 'node'),
         scriptWorkspace: resolve(options.dataDir, 'script-workspace'),
         executable,
+        pythonExecutable: this.pythonExecutable,
+        environment: this.pythonExecutable
+          ? {
+              PYTHONNOUSERSITE: '1',
+              PYTHONDONTWRITEBYTECODE: '1',
+              PYTHONPATH: undefined,
+              PYTHONHOME: undefined,
+              MPLBACKEND: 'Agg',
+            }
+          : undefined,
         packageDirectory: this.nodePackagesDirectory,
         runtime: resolveWorkbenchNodeEnvironment(this.nodePackagesDirectory),
         host: {
@@ -439,6 +450,12 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           const environment: Record<string, string> = {
             ...options.environment?.(),
             ...browser?.environment(),
+            ...(this.pythonExecutable && node.python
+              ? {
+                  pythonPackages:
+                    'numpy, pandas, matplotlib, openpyxl, xlsxwriter, PIL, pypdf, docx, pptx, requests, bs4, lxml',
+                }
+              : {}),
             cwd: root,
             projects: JSON.stringify([root]),
             workspace: `project; ${sandbox ? 'workspace-write sandbox' : 'full local access'}`,
