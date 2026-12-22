@@ -186,10 +186,11 @@ describe('Workbench update preferences startup', () => {
 })
 
 describe('WorkbenchUpdateService', () => {
-  test('defaults to automatic download and removes a paused download on cancel', async () => {
+  test('waits for Wi-Fi, automatically downloads, and honors cancellation', async () => {
     const dataRoot = await mkdtemp(join(tmpdir(), 'workbench-update-test-'))
     temporaryRoots.push(dataRoot)
     const updater = new FakeUpdater()
+    let wifi = false
     const service = new WorkbenchUpdateService(
       releaseSource(),
       updater as unknown as AppUpdater,
@@ -199,10 +200,19 @@ describe('WorkbenchUpdateService', () => {
         isPackaged: true,
         platform: 'darwin',
         arch: 'arm64',
+        isWifi: async () => wifi,
       }
     )
 
-    await service.checkForUpdates()
+    expect((await service.checkForUpdates()).phase).toBe('available')
+    const downloading = Promise.withResolvers<void>()
+    const unsubscribe = service.subscribe((state) => {
+      if (state.phase === 'downloading' && state.percent === 25) downloading.resolve()
+    })
+    wifi = true
+    service.wake()
+    await downloading.promise
+    unsubscribe()
     expect(service.getState()).toMatchObject({
       phase: 'downloading',
       channel: 'stable',
@@ -211,6 +221,9 @@ describe('WorkbenchUpdateService', () => {
     })
     expect(service.pauseDownload().phase).toBe('paused')
     expect((await service.cancelDownload()).phase).toBe('available')
+    service.wake()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(service.getState().phase).toBe('available')
     expect(service.getState().percent).toBeUndefined()
     await service.dispose()
   })

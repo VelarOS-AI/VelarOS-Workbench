@@ -19,6 +19,7 @@ import {
   WorkbenchEmbeddedCloudBaseUrl,
 } from './WorkbenchCloudEndpointResolver'
 import { CloudWorkbenchReleaseSource } from './WorkbenchReleaseSource'
+import { isUpdateWifi } from './UpdateNetwork'
 import { WorkbenchUpdateDownloadCache } from './WorkbenchUpdateDownloadCache'
 import { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesStore'
 import { WorkbenchUpdateService } from './WorkbenchUpdateService'
@@ -88,6 +89,7 @@ export function installWorkbenchUpdateRuntime(
     {
       currentVersion: app.getVersion(),
       isPackaged: app.isPackaged,
+      isWifi: isUpdateWifi,
       downloadCache: new WorkbenchUpdateDownloadCache(
         join(app.getPath('userData'), 'update-downloads')
       ),
@@ -102,7 +104,8 @@ export function installWorkbenchUpdateRuntime(
   service.subscribe(broadcast)
   const wake = (): void => service.wake()
   app.on('browser-window-focus', wake)
-  powerMonitor.on('resume', wake)
+  const resume = (): void => service.reconnect()
+  powerMonitor.on('resume', resume)
 
   ipcMain.handle(WorkbenchUpdateChannels.getState, () => service.getState())
   ipcMain.handle(WorkbenchUpdateChannels.check, () => service.checkForUpdates())
@@ -123,7 +126,7 @@ export function installWorkbenchUpdateRuntime(
   app.once('will-quit', () => {
     void service.dispose()
     app.removeListener('browser-window-focus', wake)
-    powerMonitor.removeListener('resume', wake)
+    powerMonitor.removeListener('resume', resume)
     removeHandlers()
   })
   // Catalog checks do not depend on deleting a previous installation backup.

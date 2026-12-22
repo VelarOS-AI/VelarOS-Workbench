@@ -7,6 +7,8 @@ import {
   type WorkbenchCloudEndpointProvider,
 } from './WorkbenchCloudEndpointResolver'
 
+import { isReleaseEventStream, requestReleaseEvents } from './ReleaseUpdateEvents'
+
 export const VelarOSCloudBaseUrl = 'https://global.velaros.cn/api'
 
 export type WorkbenchReleaseSignatureStatus = 'unsigned' | 'signed' | 'notarized' | 'verified'
@@ -42,6 +44,7 @@ export interface ResolvedWorkbenchReleaseCatalog {
 }
 
 export interface WorkbenchReleaseSource {
+  openReleaseEvents?(channel: WorkbenchUpdateChannel, signal: AbortSignal): Promise<Response>
   getCurrentRelease(input: {
     readonly channel: WorkbenchUpdateChannel
     readonly platform: NodeJS.Platform
@@ -170,6 +173,34 @@ export class CloudWorkbenchReleaseSource implements WorkbenchReleaseSource {
     ),
     private readonly request: typeof fetch = fetch
   ) {}
+
+  public async openReleaseEvents(
+    channel: WorkbenchUpdateChannel,
+    signal: AbortSignal
+  ): Promise<Response> {
+    const search = new URLSearchParams({ product: 'workbench', channel })
+    let lastError: unknown
+    for (const baseUrl of await this.endpoints.candidates()) {
+      signal.throwIfAborted()
+      try {
+        const response = await requestReleaseEvents(
+          this.request,
+          `${baseUrl}/v1/releases/events?${search}`,
+          signal
+        )
+        if (isReleaseEventStream(response)) {
+          this.endpoints.markHealthy(baseUrl)
+          return response
+        }
+        await response.body?.cancel()
+        lastError = new Error(`Update event stream returned HTTP ${response.status}.`)
+      } catch (error) {
+        signal.throwIfAborted()
+        lastError = error
+      }
+    }
+    throw lastError ?? new Error('No trusted Workbench update event endpoint is available.')
+  }
 
   public async getCurrentRelease(input: {
     readonly channel: WorkbenchUpdateChannel

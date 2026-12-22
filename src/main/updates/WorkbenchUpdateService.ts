@@ -19,7 +19,7 @@ import type {
 } from './WorkbenchReleaseSource'
 import { validateWorkbenchReleaseCatalog } from './WorkbenchReleaseSource'
 import type { WorkbenchUpdateDownloadCache } from './WorkbenchUpdateDownloadCache'
-import { WorkbenchUpdatePolling } from './WorkbenchUpdatePolling'
+import { ReleaseUpdateEvents } from './ReleaseUpdateEvents'
 import type { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesStore'
 
 interface WorkbenchUpdateServiceOptions {
@@ -28,6 +28,7 @@ interface WorkbenchUpdateServiceOptions {
   readonly platform?: NodeJS.Platform
   readonly arch?: string
   readonly downloadCache?: WorkbenchUpdateDownloadCache
+  readonly isWifi?: () => Promise<boolean>
 }
 
 interface WorkbenchUpdateInstaller extends AppUpdater {
@@ -75,12 +76,9 @@ export class WorkbenchUpdateService {
   #disposed = false
   #disposePromise: Nullable<Promise<void>> = null
   #removePreparationListener?: () => void
-  readonly #polling = new WorkbenchUpdatePolling(
-    async () => {
-      await this.checkForUpdates()
-    },
-    (error) => this.#log.caught('automatic update check failed; will retry', error)
-  )
+  readonly #events?: ReleaseUpdateEvents
+  #probingWifi = false
+  #cancelledAutomaticVersion?: string
 
   public constructor(
     private readonly releases: WorkbenchReleaseSource,
@@ -92,6 +90,16 @@ export class WorkbenchUpdateService {
     this.#isPackaged = options.isPackaged
     this.#platform = options.platform ?? process.platform
     this.#arch = options.arch ?? process.arch
+    if (releases.openReleaseEvents) {
+      this.#events = new ReleaseUpdateEvents(
+        (signal) => releases.openReleaseEvents!(this.preferences.channel, signal),
+        async () => {
+          await this.#checkPromise?.catch(() => undefined)
+          if (!this.#disposed) await this.checkForUpdates()
+        },
+        (error) => this.#log.caught('update subscription failed; will reconnect', error)
+      )
+    }
     this.#state = {
       revision: 0,
       phase: 'idle',
@@ -165,11 +173,15 @@ export class WorkbenchUpdateService {
 
   public start(): void {
     if (!this.#isPackaged || !expectedFiles(this.#platform)) return
-    this.#polling.start()
+    this.#events?.start()
   }
 
   public wake(): void {
-    this.#polling.wake()
+    this.#tryAutomaticDownload()
+  }
+
+  public reconnect(): void {
+    this.#events?.reconnect()
   }
 
   public checkForUpdates(): Promise<WorkbenchUpdateState> {
@@ -343,6 +355,7 @@ export class WorkbenchUpdateService {
   public async cancelDownload(): Promise<WorkbenchUpdateState> {
     if (this.#state.phase !== 'paused') return this.getState()
     const targetVersion = this.#state.targetVersion
+    this.#cancelledAutomaticVersion = targetVersion
     this.#feed?.resume()
     this.#downloadController?.abort()
     this.#downloadCancellation?.cancel()
@@ -363,10 +376,9 @@ export class WorkbenchUpdateService {
       ...state
     } = this.#stateWithoutRevision()
     this.#setState({ ...state, automaticDownloads: enabled })
-    if (enabled && this.#state.phase === 'available') {
-      void this.downloadUpdate().catch((error) => {
-        this.#log.caught('automatic update download failed', error)
-      })
+    if (enabled) {
+      this.#cancelledAutomaticVersion = undefined
+      this.#tryAutomaticDownload()
     }
     return this.getState()
   }
@@ -411,7 +423,9 @@ export class WorkbenchUpdateService {
       throw error
     }
     if (this.#updater) this.#updater.allowPrerelease = channel !== 'stable'
+    this.#cancelledAutomaticVersion = undefined
     this.#setState({ phase: 'idle' })
+    this.reconnect()
     return this.checkForUpdates()
   }
 
@@ -423,7 +437,7 @@ export class WorkbenchUpdateService {
   public dispose(): Promise<void> {
     if (this.#disposePromise) return this.#disposePromise
     this.#disposed = true
-    this.#polling.dispose()
+    this.#events?.dispose()
     const channelChanges = this.#channelChangeTail
     this.#disposePromise = Promise.resolve().then(async () => {
       // 先撤当前 feed，不能让队中的检查等它，而关闭又只等队尾。
@@ -538,11 +552,37 @@ export class WorkbenchUpdateService {
           artifact.version === info.version
       ) ?? null
     this.#setState({ phase: 'available', targetVersion: info.version })
-    if (this.preferences.automaticDownloads) {
-      void this.downloadUpdate().catch((error) => {
+    this.#tryAutomaticDownload()
+  }
+
+  #tryAutomaticDownload(): void {
+    if (
+      this.#disposed ||
+      this.#probingWifi ||
+      this.#downloadPromise ||
+      this.#state.phase !== 'available' ||
+      !this.preferences.automaticDownloads ||
+      this.#state.targetVersion === this.#cancelledAutomaticVersion ||
+      !this.options.isWifi
+    )
+      return
+    this.#probingWifi = true
+    const revision = this.#state.revision
+    void this.options
+      .isWifi()
+      .then((wifi) => {
+        this.#probingWifi = false
+        if (revision !== this.#state.revision) {
+          this.#tryAutomaticDownload()
+        } else if (wifi && !this.#disposed && !this.#downloadPromise) {
+          return this.downloadUpdate()
+        }
+        return undefined
+      })
+      .catch((error) => {
+        this.#probingWifi = false
         this.#log.caught('automatic update download failed', error)
       })
-    }
   }
 
   readonly #handleNotAvailable = (): void => {
