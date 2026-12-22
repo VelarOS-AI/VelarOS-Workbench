@@ -1,5 +1,5 @@
 appId: com.velaros.workbench
-productName: VelarOS Workbench
+productName: VelarOS ADE
 copyright: Copyright © VelarOS
 
 directories:
@@ -54,12 +54,14 @@ extraResources:
       - "lib/*/diagnosticMessages.generated.json"
 
 mac:
+  # Keep the executable path used by existing installations and the update verifier.
+  executableName: VelarOS Workbench
   category: public.app-category.developer-tools
   forceCodeSigning: true
   hardenedRuntime: true
   notarize: true
   fileAssociations:
-    - name: Workbench File
+    - name: ADE File
       rank: Alternate
       # Finder's content types do not reliably distinguish source files by extension (e.g. .ts).
       ext:
@@ -192,18 +194,18 @@ mac:
         - xsd
         - xsl
         - xslt
-    - name: Workbench Image
+    - name: ADE Image
       role: Viewer
       rank: Alternate
       ext: [png, svg, webp]
   extendInfo:
     CFBundleDocumentTypes:
-      - CFBundleTypeName: Workbench Project Folder
+      - CFBundleTypeName: ADE Project Folder
         CFBundleTypeRole: Editor
         LSHandlerRank: Alternate
         LSItemContentTypes:
           - public.folder
-      - CFBundleTypeName: Workbench File
+      - CFBundleTypeName: ADE File
         CFBundleTypeRole: Editor
         LSHandlerRank: Alternate
         LSItemContentTypes:
@@ -238,6 +240,8 @@ dmg:
   sign: true
 
 win:
+  # Keep the executable path used by existing installations and the update verifier.
+  executableName: VelarOS Workbench
   icon: resources/icons/icon.ico
   extraResources:
     - from: build/electron/main/workbench-recycle.exe
@@ -260,8 +264,8 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   menuCategory: VelarOS
-  shortcutName: VelarOS Workbench
-  uninstallDisplayName: VelarOS Workbench
+  shortcutName: VelarOS ADE
+  uninstallDisplayName: VelarOS ADE
   installerLanguages:
     - en_US
     - zh_CN

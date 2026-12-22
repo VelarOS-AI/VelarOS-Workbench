@@ -1,6 +1,6 @@
 # Language Support
 
-VelarOS Workbench bundles editor syntax independently of optional local compiler toolchains.
+VelarOS ADE bundles editor syntax independently of optional local compiler toolchains.
 
 Agent Python scripts use the interpreter and pinned packages assembled by
 `bun run prepare:agent-runtime`. Release builds carry that runtime with the
@@ -17,7 +17,7 @@ project interpreter or environment.
   `pyright-langserver` remains a development fallback.
 - Vue (`.vue`): SFC template directives/interpolations, TypeScript/JavaScript script blocks,
   and CSS/Less/SCSS/Sass style blocks. The bundled `@vue/language-server` is pinned to
-  2.2.12 and runs in standalone mode with Workbench's TypeScript SDK, so script and
+  2.2.12 and runs in standalone mode with ADE's TypeScript SDK, so script and
   template semantics work without a separate tsserver plugin or project-installed server.
   Keep this pin until a replacement supports standalone operation or the host implements
   the newer server's companion TypeScript protocol.
@@ -64,7 +64,7 @@ executable resolution includes native binaries and `.cmd` / `.bat` SDK launchers
 
 ## Velar built-in contribution contract
 
-Workbench is a general editor host. Its renderer and shared core modules
+ADE is a general editor host. Its renderer and shared core modules
 contain no `.vel` association, Velar tokenizer, Velar command, or Velar protocol
 branch. The built-in renderer contribution and shared service descriptor contribute
 those capabilities at their composition roots and are bundled by default. This is
@@ -82,12 +82,12 @@ globally reserved source names.
 It detects `velar.json` and contributes install/update plus generic
 check/format/dev/test/build command metadata to the host. Dependency commands
 remain Velar contribution data and do not add npm or Velar branches to the
-generic Workbench command surface. It contains no
+generic ADE command surface. It contains no
 parser, analyzer, emitter, or compiler dependency; semantic behavior comes only
 from the independently installed project-local `velar lsp` process. When a
 format-v2 project declares `@velarscript/web`, that package contributes Web
 keywords, types, modules, JSX, lifecycle semantics, completion, and semantic
-tokens through the project-local compiler/LSP rather than through Workbench.
+tokens through the project-local compiler/LSP rather than through ADE.
 
 The shared LSP host carries completion, diagnostics, hover, formatting,
 definition, references, rename, document symbols, signature help, type inlay
@@ -106,7 +106,7 @@ JS/TS, Python, and injected Velar documents, so shadowed names are not merged.
 Completion is equally server-owned. The installed Velar analyzer supplies
 visible lexical symbols with shadowing and declaration-order rules, plus exact
 member signatures for records, classes, collections, resources, actions,
-enums, and runtime Types. Workbench maps ordinary standard completion items; it
+enums, and runtime Types. ADE maps ordinary standard completion items; it
 has no Velar scope walker, expression resolver, Core member list, or Web-state
 model. The compiler selectively indexes checked callable/member-bearing
 intermediate expressions, so collection literals and chains such as
@@ -116,12 +116,12 @@ and source-backed record/class members navigate by owner identity through import
 aliases and inheritance. Compiler-owned references and rename include typed
 record keys/destructuring and complete inherited class contracts, preserving
 shorthand local bindings and rejecting hierarchy collisions atomically;
-Workbench still performs only generic LSP mapping.
+ADE still performs only generic LSP mapping.
 The same server-owned context filter distinguishes prefix-matched JSX tag names, checked
 component props, native Web attributes/directives, and contextually typed object
 keys. It removes ordinary keyword noise at those structural positions, offers
 only missing record fields, and restores visible lexical symbols as soon as the
-cursor enters a value. Workbench keeps no tag, prop, or record-field catalog.
+cursor enters a value. ADE keeps no tag, prop, or record-field catalog.
 
 The shared stdio transport accepts at most an 8 KiB response header and a
 16 MiB request or response body. Malformed JSON, a missing length, or oversized
@@ -131,28 +131,28 @@ requests have a 15-second deadline; a stalled request is removed, receives the
 standard `$/cancelRequest` notification, and fails without permanently blocking
 the editor action or language-server shutdown.
 
-Workbench negotiates the standard LSP capabilities advertised by the
+ADE negotiates the standard LSP capabilities advertised by the
 project-local Velar language server instead of pinning a Velar-specific
 protocol number. A normal compiler, language-server, or companion-library
-update therefore does not require a Workbench rebuild. Workbench restarts the
+update therefore does not require an ADE rebuild. ADE restarts the
 owned server automatically when its resolved executable, `velar.json`, package
 manifest, or dependency lock changes. The language-side integration contract
 lives in `VelarScript/docs/contributing/workbench-integration.md`.
 
 Language/compiler/editor changes are shipped together: specification and
-examples, compiler, LSP, Workbench adapter, contract tests, then real editor and
+examples, compiler, LSP, ADE adapter, contract tests, then real editor and
 browser validation.
 
 The pre-release cross-repository gate accepts a Velar release-rehearsal
 directory, installs every declared tarball into a temporary project, and
 drives diagnostics, completion, inferred-type hints, and same-document symbol
-highlights through the real generic Workbench host:
+highlights through the real generic ADE host:
 
 ```bash
 bun run test:velar:installed -- /absolute/path/to/VelarScript/release/rehearsal
 
 # Also prove project-local companion packages without linking their source
-# into Workbench.
+# into ADE.
 bun run test:velar:installed -- \
   /absolute/path/to/VelarScript/release/rehearsal \
   /absolute/path/to/VelarScript-Libraries
@@ -182,28 +182,28 @@ component, `</bu` with the native `button`, the `Choice` start tag with checked 
 typed `FormDraft` object with its missing fields, without ordinary keyword
 noise. Component-prop identity remains compiler-owned;
 native attributes and the protected implicit `children` contract do not create
-a Workbench JSX model.
+an ADE JSX model.
 The installed `ScoreCard` sample also uses a real `constructor()` member. The
 gate proves that the packed parser accepts it and compiler completion returns
-`constructor`; Workbench adds no constructor or class-initialization rule.
+`constructor`; ADE adds no constructor or class-initialization rule.
 Its ordered history is now `private`: outside instance completion omits it,
 while completion on `self` inside `ScoreCard` includes the checked
-`List<number>` field. Workbench only injects `private` highlighting and maps the
+`List<number>` field. ADE only injects `private` highlighting and maps the
 compiler's ordinary LSP result; it owns no class visibility or inheritance
 rule.
 The sample also exposes a documented `get summary() -> string` property. The
 installed compiler owns its read-only type and native getter lowering, while
-Workbench contributes `get` highlighting and displays the ordinary property
+ADE contributes `get` highlighting and displays the ordinary property
 completion, documentation, and definition target without implementing an
 accessor model.
 The same packed sample uses a strict comparison chain and verifies its inferred
 `bool` through generic hover and inlay hints. Parsing, single-evaluation
 lowering, short-circuiting, and ordered-type rejection remain compiler-owned.
 It also verifies `///` declaration documentation in completion and hover. The
-generic LSP mapper already carries standard documentation fields; Workbench
+generic LSP mapper already carries standard documentation fields; ADE
 does not parse, associate, persist, or type-check Velar comments.
 The gate supplies only the generic language host's project-root/containment/
-relative-path contract; it does not instantiate the wider Workbench workspace
+relative-path contract; it does not instantiate the wider ADE workspace
 runtime, so compiler-editor compatibility remains independently testable during
 unrelated Platform package migrations.
 
@@ -219,7 +219,7 @@ and diagnostics expose only non-overlapping current-file edits that still match
 the unchanged document. The installed gate proves declaration/property tokens
 and the preferred `===`-to-`==` edit without a Velar-specific host branch.
 
-This command is intentionally separate from the normal Workbench test suite so
+This command is intentionally separate from the normal ADE test suite so
 the editor repository never acquires a source or package dependency on the
 compiler repository.
 
@@ -227,23 +227,23 @@ The same installed run creates a one-source-project Desktop application and
 resolves `velar/desktop`, permission-scoped `velar/fs`, and the Desktop
 environment snapshot through the ordinary project-local LSP. On macOS it also
 builds the installed thin WKWebView package, checks its external Node >=24 and
-size-budget metadata, and runs the native bundle smoke. Workbench does not
+size-budget metadata, and runs the native bundle smoke. ADE does not
 embed a Desktop adapter or reinterpret Desktop as Electron; it consumes the
 language extension contract exactly like any other Vel project.
 
 ## Runtime ownership
 
-- Pyright is an application dependency and is included by the normal Workbench
+- Pyright is an application dependency and is included by the normal ADE
   install/package flow; the packaged-app verifier checks both its manifest and
   language-server entry point. Users do not install a Python plugin.
 - The Velar compiler remains the project's toolchain so its compiler and
-  language server stay on the same version. Workbench resolves
+  language server stay on the same version. ADE resolves
   `node_modules/.bin/velar` before `PATH` and consumes the capabilities that
   server advertises.
 - VelarScript companion packages remain ordinary project dependencies. They
   are discovered by the project-local compiler/LSP and are never bundled into
-  Workbench.
-- The Workbench app, compiler, and companion packages are independently
+  ADE.
+- The ADE app, compiler, and companion packages are independently
   releasable. The installed acceptance gate checks their public boundary; none
   is linked into another product in-process.
 - Missing or invalid servers fail with an actionable language-service error;

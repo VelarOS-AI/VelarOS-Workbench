@@ -3,7 +3,7 @@
   "version": "0.4.92",
   "private": true,
   "license": "Apache-2.0",
-  "description": "VelarOS Workbench standalone Electron IDE.",
+  "description": "VelarOS ADE standalone Electron IDE.",
   "desktopName": "velaros-workbench.desktop",
   "author": {
     "name": "VelarOS",

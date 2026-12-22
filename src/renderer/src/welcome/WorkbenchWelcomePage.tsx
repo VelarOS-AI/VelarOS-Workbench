@@ -35,7 +35,7 @@ export function WorkbenchWelcomePage({
       <div className="workbench-welcome__panel">
         <section className="workbench-welcome__hero">
           <Stack gap="xs">
-            <Title level={1}>VelarOS Workbench</Title>
+            <Title level={1}>VelarOS ADE</Title>
             <Text tone="secondary">{t('welcome.tagline')}</Text>
           </Stack>
           <Stack gap="sm" className="workbench-welcome__actions">

@@ -141,10 +141,10 @@ function row(html: string, title: string): RenderedRow {
 void describe('keymap preset selector', () => {
   void test('shows the chosen preset with its one-line description', () => {
     const expectations: Array<[WorkbenchKeymapPresetId, string, string]> = [
-      ['workbench', 'Workbench', "Workbench's own keys: a mix of VS Code and JetBrains."],
+      ['workbench', 'ADE', "ADE's own keys: a mix of VS Code and JetBrains."],
       ['vscode', 'VS Code', 'The default keys of VS Code.'],
       ['jetbrains', 'JetBrains', 'The default keys of IntelliJ IDEA and WebStorm.'],
-      ['vim', 'Vim', 'Workbench keys, plus Vim modal editing in the file editor.'],
+      ['vim', 'Vim', 'ADE keys, plus Vim modal editing in the file editor.'],
     ]
     for (const [preset, label, description] of expectations) {
       const html = renderShortcuts({ preset, platform: Mac })
@@ -327,18 +327,18 @@ void describe('read-only editor key list', () => {
     assert.deepEqual(chinese[0], { ...chinese[0]!, title: '转到定义', keys: ['Cmd+B'] })
   })
 
-  void test('a key that differs from the Workbench preset shows the Workbench key underneath', () => {
+  void test('a key that differs from the ADE preset shows the ADE key underneath', () => {
     const vscode = renderEditorKeys('vscode', Mac)
-    assert.equal(row(vscode, 'Rename symbol').note, 'Workbench preset: Shift+F6')
-    assert.equal(row(vscode, 'Quick fix').note, 'Workbench preset: Alt+Enter / Cmd+.')
-    assert.equal(row(vscode, 'Expand selection').note, 'Workbench preset: Not set')
+    assert.equal(row(vscode, 'Rename symbol').note, 'ADE preset: Shift+F6')
+    assert.equal(row(vscode, 'Quick fix').note, 'ADE preset: Alt+Enter / Cmd+.')
+    assert.equal(row(vscode, 'Expand selection').note, 'ADE preset: Not set')
     // 没变的不标。
     assert.equal(row(vscode, 'Go to definition').note, '')
     assert.equal(row(vscode, 'Save').note, '')
 
     const jetbrains = renderEditorKeys('jetbrains', Windows, 'zh-CN')
-    assert.equal(row(jetbrains, '向下复制行').note, 'Workbench 方案：Shift+Alt+↓')
-    assert.equal(row(jetbrains, '向上复制行').note, 'Workbench 方案：Shift+Alt+↑')
+    assert.equal(row(jetbrains, '向下复制行').note, 'ADE 方案：Shift+Alt+↓')
+    assert.equal(row(jetbrains, '向上复制行').note, 'ADE 方案：Shift+Alt+↑')
     assert.deepEqual(row(jetbrains, '向上复制行').keys, ['未设置'])
 
     // Workbench 与 Vim 方案：没有哪一行标着「变了」。
@@ -411,10 +411,10 @@ void describe('read-only editor key list', () => {
         workbench:
           'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one.',
         vscode:
-          'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one. Where a key differs from the Workbench preset, the Workbench key is shown underneath.',
+          'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one. Where a key differs from the ADE preset, the ADE key is shown underneath.',
         jetbrains:
-          'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one. Where a key differs from the Workbench preset, the Workbench key is shown underneath.',
-        vim: 'The Vim preset uses the same keys as the Workbench preset; they are listed here and cannot be changed one by one. Keys that Vim uses in the current mode (such as Ctrl+D, Ctrl+F and Ctrl+R in normal mode) go to Vim first.',
+          'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one. Where a key differs from the ADE preset, the ADE key is shown underneath.',
+        vim: 'The Vim preset uses the same keys as the ADE preset; they are listed here and cannot be changed one by one. Keys that Vim uses in the current mode (such as Ctrl+D, Ctrl+F and Ctrl+R in normal mode) go to Vim first.',
       }
     )
     for (const key of Object.values(WorkbenchEditorKeysDescriptionKeys))

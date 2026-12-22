@@ -945,7 +945,7 @@ export function StandaloneWorkbenchPagePresentation({
           <aside
             className={styles.rightToolPanel}
             data-open={surface.isRightToolOpen}
-            aria-label="Workbench Agent"
+            aria-label="ADE Agent"
           >
             <div className={styles.rightToolContent}>
               {chatMounted && (

@@ -27,7 +27,7 @@ const LazyWorkbenchWorkspaceShell = lazyWithPreload(async () => {
 })
 
 /**
- * 独立 Workbench 应用的产品壳：起手页 ↔ 工作台按项目状态切换。
+ * 独立 ADE 应用的产品壳：起手页 ↔ 工作台按项目状态切换。
  *
  * 无项目 = 起手页（新建 / 打开 / 最近项目）；打开项目 = 完整工作台。
  * 项目状态唯一权威在 main 侧项目枢纽，这里只投影。两层 Provider：本地化（应用自持语言包）与产品运行时；
@@ -44,7 +44,7 @@ export function StandaloneWorkbenchApp(): ReactElement {
   const isWelcomeReady = projectHub.kind === 'ready' && !projectHub.state.currentProject
 
   useEffect(() => {
-    document.title = projectName || 'VelarOS Workbench'
+    document.title = projectName || 'VelarOS ADE'
   }, [projectName])
 
   useEffect(() => {

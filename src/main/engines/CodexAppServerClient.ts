@@ -115,7 +115,7 @@ export class CodexAppServerClient {
       await this.request('initialize', {
         clientInfo: {
           name: 'velaros-workbench',
-          title: 'VelarOS Workbench',
+          title: 'VelarOS ADE',
           version: clientVersion,
         },
         capabilities: { experimentalApi: true, requestAttestation: false },

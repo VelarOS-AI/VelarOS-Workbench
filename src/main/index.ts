@@ -135,7 +135,7 @@ import { createDefaultWorkbenchMainCapabilityProviders } from './WorkbenchMainCa
  *
  * Windows 正式版将 Workbench 数据放在安装目录，开发版和其他平台使用各自的 Electron 用户目录。
  */
-const WorkbenchProductName = 'VelarOS Workbench'
+const WorkbenchProductName = 'VelarOS ADE'
 const WorkbenchWindowWidth = 1280
 const WorkbenchWindowHeight = 800
 const PlatformNames: Partial<Record<NodeJS.Platform, string>> = {
@@ -175,6 +175,13 @@ if (process.platform === 'win32') {
 }
 if (WorkbenchIsDevelopmentRuntime) {
   app.setPath('userData', join(process.cwd(), '.velaros', 'data', 'workbench-app'))
+} else if (!app.commandLine.hasSwitch('user-data-dir')) {
+  // The display name changed. Keep the existing profile and single-instance lock.
+  const base = app.getPath('appData')
+  const displayPath = join(base, WorkbenchProductName)
+  for (const key of ['userData', 'sessionData'] as const) {
+    if (app.getPath(key) === displayPath) app.setPath(key, join(base, 'VelarOS Workbench'))
+  }
 }
 
 let windowManager: Nullable<WorkbenchWindowManager> = null
@@ -691,7 +698,7 @@ if (dataRootDir)
     const settingsWindows = new WorkbenchSettingsWindows({
       windows: windowManager,
       createWindow: (owner) => {
-        const window = createAuxiliaryWindow(owner, 'VelarOS Workbench Settings')
+        const window = createAuxiliaryWindow(owner, 'VelarOS ADE Settings')
         window.setMaximizable(false)
         window.setFullScreenable(false)
         // Windows minimizes owned windows into small desktop tiles instead of the taskbar.
@@ -716,8 +723,8 @@ if (dataRootDir)
         if (!sender || !owner || signal.aborted) return false
         const result = await dialog.showMessageBox(owner, {
           type: 'question',
-          title: 'Connect a Workbench Agent',
-          message: `Allow ${clientName} to operate this Workbench project?`,
+          title: 'Connect an ADE Agent',
+          message: `Allow ${clientName} to operate this ADE project?`,
           detail: `${projectRoot}\n\nThe client can inspect and navigate the IDE, read editor buffers, and request approval for edits, settings changes, and project commands. Press Esc to pause its control.`,
           buttons: ['Decline', 'Allow'],
           defaultId: 0,

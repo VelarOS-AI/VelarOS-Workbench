@@ -1,6 +1,6 @@
-# Workbench Agent 操作协议
+# ADE Agent 操作协议
 
-内置 VelarOS Agent 和外部 MCP 客户端通过同一套动作控制当前项目窗口。文件、编辑器、面板、设置和运行控制台由 Workbench 执行真实的界面操作。
+内置 VelarOS Agent 和外部 MCP 客户端通过同一套动作控制当前项目窗口。文件、编辑器、面板、设置和运行控制台由 ADE 执行真实的界面操作。
 
 ## 内置 Agent
 
@@ -31,7 +31,7 @@ try {
 
 ## 外部客户端
 
-先在 Workbench 中打开项目，再注册随应用提供的 stdio MCP 适配器。开发版端点文件位于项目仓库的 `.velaros/data/workbench-app/workbench-agent.json`。Windows 安装版使用安装目录下的 `data/workbench-agent.json`，其他平台安装版使用 Electron 用户目录中的同名文件。安装版适配器位于 `resources/workbench-agent-mcp.mjs`。
+先在 ADE 中打开项目，再注册随应用提供的 stdio MCP 适配器。开发版端点文件位于项目仓库的 `.velaros/data/workbench-app/workbench-agent.json`。Windows 安装版使用安装目录下的 `data/workbench-agent.json`，其他平台安装版使用 Electron 用户目录中的同名文件。安装版适配器位于 `resources/workbench-agent-mcp.mjs`。
 
 ```powershell
 codex mcp add velaros-workbench -- node "D:/Projects/VelarOS-Workbench/scripts/workbench-agent-mcp.mjs" --endpoint "D:/Projects/VelarOS-Workbench/.velaros/data/workbench-app/workbench-agent.json" --project "D:/Projects/VelarOS-Workbench"
@@ -66,7 +66,7 @@ codex mcp add velaros-workbench -- node "D:/Projects/VelarOS-Workbench/scripts/w
 | `editor.applyEdits` | 文档目标。每处改动传 `{ oldText, newText }` 或 `{ from, to, text }`，按缓冲区顺序排列且互不重叠。立即应用，默认显示红绿差异块和「撤销」。关闭标签时改动块消失，文件内容按编辑器正常流程保存 |
 | `editor.demonstrate` | 文档目标。按顺序播放 `{ steps: [{ text, at?, replace?, intervalMs? }, { pauseMs }] }`。省略 `at` 从当前光标开始，可用文字步骤写注释或源码。每段播完才提交到缓冲区 |
 | `editor.save` | 文档目标。按编辑器正常流程保存 |
-| `editor.annotate` | 文档目标，`{ annotations: [{ startLine, endLine, title?, body }] }`。行号从 1 开始且包含两端。Workbench 会打开第一条讲解。讲解范围发生变化后会移除对应气泡 |
+| `editor.annotate` | 文档目标，`{ annotations: [{ startLine, endLine, title?, body }] }`。行号从 1 开始且包含两端。ADE 会打开第一条讲解。讲解范围发生变化后会移除对应气泡 |
 | `search.start` | `{ kind: 'files' 或 'text', query }`。返回匹配结果和任务引用。开启显示时使用全局搜索弹窗 |
 | `search.results` | 搜索任务目标。可用 `after` 和 `limit` 分页 |
 | `settings.read` | `{ key }` |
@@ -80,14 +80,14 @@ codex mcp add velaros-workbench -- node "D:/Projects/VelarOS-Workbench/scripts/w
 
 ## 控制权与暂停
 
-一个窗口同时由一个 Agent 控制。进入控制后，项目窗口顶部显示可拖动提示 **VelarOS is using your Workbench · 按Esc退出**，边缘显示主题色光晕。内置 Agent 沿用聊天权限策略，需要确认时显示原有聊天审批卡。控制结束时恢复临时搜索、配置窗口和运行面板。打开的文件和已提交到缓冲区的编辑会保留。
+一个窗口同时由一个 Agent 控制。进入控制后，项目窗口顶部显示可拖动提示 **VelarOS is controlling ADE · 按Esc退出**，边缘显示主题色光晕。内置 Agent 沿用聊天权限策略，需要确认时显示原有聊天审批卡。控制结束时恢复临时搜索、配置窗口和运行面板。打开的文件和已提交到缓冲区的编辑会保留。
 
 Esc 交回控制、取消待执行动作并发出 `control.paused`。演示中尚未播完的片段会撤回，已完成的片段会保留。内置聊天收到「继续」时，Agent 会拿到上次完成、中断和未执行的步骤。用户撤销差异块时，原会话的下一轮会收到撤销的位置与片段。外部客户端可以通过 `watch` 读取暂停，并在用户允许继续后重新进入控制。
 
 ## 本地项目记忆
 
-Workbench 只授予当前工作区的项目库。开启记忆和辅助模型自动保存时，成功交付后的独立请求可对用户明确声明的持续约定分类，例如分支、交付检查和兼容范围。助手不决定工作区或正文，不从工作区内容学习用户偏好。撤权、删除、取消及显式修改优先。关闭自动保存不影响已有约定的读取。
+ADE 只授予当前工作区的项目库。开启记忆和辅助模型自动保存时，成功交付后的独立请求可对用户明确声明的持续约定分类，例如分支、交付检查和兼容范围。助手不决定工作区或正文，不从工作区内容学习用户偏好。撤权、删除、取消及显式修改优先。关闭自动保存不影响已有约定的读取。
 
 同工作区后续普通用户任务按主题预取至多三条有效约定，仅在首个接纳帧的动态分区 `runtime.recalledMemory` 提供。检索不调用模型，明确检索和用户要求的存删继续通过现有记忆接口执行。
 
-更正只影响当前工作区对应的自动规则。例如“更正：这个项目以后统一用 pnpm”只替换对应包管理器。明确指出“之前关于分支的项目约定记错了”时只撤回分支规则。管理列表排除停用版本，读取列表和成功自动写入可触发分批回收，删除仍核对显示版本。Desktop 与 Workbench 并发编辑同一工作区时，手动版本优先。
+更正只影响当前工作区对应的自动规则。例如“更正：这个项目以后统一用 pnpm”只替换对应包管理器。明确指出“之前关于分支的项目约定记错了”时只撤回分支规则。管理列表排除停用版本，读取列表和成功自动写入可触发分批回收，删除仍核对显示版本。Desktop 与 ADE 并发编辑同一工作区时，手动版本优先。

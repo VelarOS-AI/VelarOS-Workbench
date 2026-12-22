@@ -1,19 +1,19 @@
-# VelarOS-Workbench
+# VelarOS ADE
 
-VelarOS Workbench is the independently releasable IDE application in the VelarOS ecosystem. It owns
+VelarOS ADE is the independently releasable IDE application in the VelarOS ecosystem. It owns
 project navigation, editing, language intelligence, Git, terminals, run surfaces and local project
 history, and runs its chat on the VelarOS Platform agent runtime with the shared `@velaros-ai/ui`
 conversation surface.
 
-Workbench is open source under the [Apache License 2.0](LICENSE). This repository contains the
+ADE is open source under the [Apache License 2.0](LICENSE). This repository contains the
 application source and can be developed without a checkout of VelarOS Desktop.
 
-Workbench uses one project per window so multiple projects can stay open with isolated editor, Git,
+ADE uses one project per window so multiple projects can stay open with isolated editor, Git,
 terminal, language-service, and Agent state. Open folders from the start screen or File menu, pass a
-folder to the application from the operating system, or drag one or more folders into a Workbench
+folder to the application from the operating system, or drag one or more folders into an ADE
 window. Opening an already active folder focuses its existing window.
 
-The repository itself is the Workbench application. It is a single package and all product code
+The repository itself is the ADE application. It is a single package and all product code
 lives directly below the root `src/`:
 
 - `src/main`: Electron main process, the conversation runtime host and privileged capability
@@ -24,7 +24,7 @@ lives directly below the root `src/`:
 
 The repository intentionally has no dependency on VelarOS Desktop internals. It consumes the
 VelarOS Platform and UI through their public package entry points only; the app owns the Electron
-implementation behind the semantic Workbench host.
+implementation behind the semantic ADE host.
 
 The chat uses the same Platform Agent runtime and standard Node execution environment as Desktop
 project workspaces. Programs run on the bundled Node with ESM, top-level await and the standard npm
@@ -33,7 +33,7 @@ and the session browser are available through the Platform's generated capabilit
 errors and tool calls appear in the conversation and remain available in saved history.
 
 Project sessions expose code editing, language queries and browser debugging through Platform's
-capability discovery. Agents read contracts and import npm tools when needed. Workbench supplies
+capability discovery. Agents read contracts and import npm tools when needed. ADE supplies
 ts-morph, Prettier, jsonc-parser, ast-grep and Playwright alongside the base Node tools; dependencies
 installed in the project take precedence. Package discovery reads metadata, and implementations load
 on import. Settings → AI manages memory and the project sandbox. Long-term memory is scoped to each
@@ -55,7 +55,7 @@ after the main process accepts them. A rejected submission stays available for r
 queue delivery preserves the next draft being edited. Reopening an unfinished run shows it as
 interrupted so the next message can continue the original task.
 
-Workbench supplies reply language, plan and goal mode instructions, and the project's AI rules
+ADE supplies reply language, plan and goal mode instructions, and the project's AI rules
 (`.velar/rules.md`, `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/`,
 `.github/copilot-instructions.md`). Conversation state lives outside the project in the Platform store.
 “Ask every time” confirms each complete Node program and project write. Standard mode runs programs
@@ -72,14 +72,14 @@ A chat session can also be handed to an external agent engine: the Claude Code a
 tools installed on the machine. The composer's model menu lists each engine the user has installed,
 with the models it reports (an installed engine that is signed out shows as disabled, with the
 reason); the choice belongs to the session and is fixed once it has messages, and new sessions start
-with the last choice. Workbench bundles neither engine. It starts the user's `claude` with its
+with the last choice. ADE bundles neither engine. It starts the user's `claude` with its
 stream-json protocol (the one the Agent SDK uses), one process per turn resumed with `--resume`, and
 keeps one `codex app-server` (JSON-RPC over stdio) for all Codex sessions, stopped after five idle
-minutes. Sign-in, models, tools, rule files and conversation history stay with the engine; Workbench
+minutes. Sign-in, models, tools, rule files and conversation history stay with the engine; ADE
 remembers which engine session belongs to which chat session (`agent-engines/sessions.json` in the
 data directory), draws the engine's answer, thinking, tool calls and plan in the conversation, and
 answers its permission requests with the same Settings mode: Claude Code asks through the control
-channel and Workbench decides (standard mode asks only for dangerous commands and writes outside the
+channel and ADE decides (standard mode asks only for dangerous commands and writes outside the
 project); Codex runs sandboxed to the project with `on-request` (standard), `untrusted` (ask every
 time) or full access (never ask). Questions an engine asks become question cards. Engine turns get the
 same checkpoint, AI changes card and language-service refresh; messages sent while an engine runs are
@@ -111,7 +111,7 @@ bun run dev
 
 准备命令只从声明的 GitHub Release 恢复正式包，不猜 release tag。
 缺少缓存时需要安装并配置 `gh`，归档来自公开的 Platform 与 UI 仓库；不需要私有 npm registry token。
-Platform 与 UI 改动由对应 owner 构建为固定归档，Workbench
+Platform 与 UI 改动由对应 owner 构建为固定归档，ADE
 只消费公开入口，不引用兄弟仓源码或共享 node_modules。基础和扩展必须同版切换。
 
 开发验证按影响范围选择类型检查分区、Biome 检查和必要行为测试，复用已通过结果；完整 `bun run check` 留给需要全量检查的交付。
@@ -120,7 +120,7 @@ overrides / resolutions 仅用于开发配置，正式产品清单与发布库�
 更新受控清单和快照后用 Bun 刷新锁文件，审查再提交。
 正式发布门只接受已发布来源；此前 0.9.1 的本机候选来源与消费证明保留为历史证据，不再是当前发行状态。
 源码仓库中的旧 CI 与锁文件刷新
-Actions 仍是静态停用哨兵；正式发布由本公开仓库的 `release-workbench.yml` 承载，使用固定 Workbench 提交在各平台原生 runner 上检查与打包。
+Actions 仍是静态停用哨兵；正式发布由本公开仓库的 `release-workbench.yml` 承载，使用固定 ADE 提交在各平台原生 runner 上检查与打包。
 
 Platform 的本地存储用 `node:sqlite`，bun 里没有：会话运行时的集成测试
 （`scripts/test/conversationRuntime.test.mjs`）先用 bun 打包，再在 Node 里跑，`bun run test` 已包含它。
@@ -128,7 +128,7 @@ Platform 的本地存储用 `node:sqlite`，bun 里没有：会话运行时的�
 会打开应用窗口的原生 UI 测试需要显式传入 `--show-window`，例如
 `node tests/workbench-history-window.electron.mjs --show-window`。
 
-Workbench ships syntax support for VelarScript, JavaScript / TypeScript, Python, Java, C#, Go,
+ADE ships syntax support for VelarScript, JavaScript / TypeScript, Python, Java, C#, Go,
 Rust, Vue, Dart, Swift, Kotlin, WebAssembly text, GLSL, and related Web/project formats.
 Its generic editor core has no Velar-specific branches. The app
 injects its built-in Velar contribution for syntax and project-local `velar lsp` connectivity,
@@ -146,7 +146,7 @@ package path); `afterPack` checks that every static import of those packages res
 `app.asar`. Release staging verifies pinned dependency snapshots and registry packages before an official build. Signing and notarization credentials are supplied by the release
 environment; they are never stored in this repository. Official packages and candidates are produced
 on matching native hosts, either locally or through the
-[Workbench release workflow](https://github.com/VelarOS-AI/VelarOS-Workbench/actions/workflows/release-workbench.yml)
+[ADE release workflow](https://github.com/VelarOS-AI/VelarOS-Workbench/actions/workflows/release-workbench.yml)
 hosted in this repository's `release-candidates` environment. Native builds may run in parallel; platform
 finalization is serialized to preserve every verified platform in the signed catalog. Electron Builder
 publishing remains disabled, and this repository's old CI sentinels remain inactive.
@@ -158,7 +158,7 @@ The public candidate release uses separate manifests: `candidate-*.json` marks a
 while the Ed25519-signed schema-2 `catalog-*.json` is the only manifest Cloud imports. The catalog
 includes the exact bilingual entry for the current version from
 `resources/release-notes/workbench.json`; staging and finalization fail closed when that entry is
-missing or invalid. After upload, an agent publishes an exact Workbench version with Cloud's
+missing or invalid. After upload, an agent publishes an exact ADE version with Cloud's
 `release:software:production` command; no administrator page or interactive password is part of the
 release path.
 

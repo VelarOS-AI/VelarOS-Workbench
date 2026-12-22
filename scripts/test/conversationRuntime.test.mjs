@@ -342,7 +342,7 @@ test('executes native Node and project edits, refreshes the IDE and preserves pr
   )
   assert.match(record.changes[0].patches[0], /^\+after$/mu)
   const request = JSON.stringify(f.frames[0])
-  assert.match(request, /你是 VelarOS Workbench（一个 IDE）里的编程助手/u)
+  assert.match(request, /你是 VelarOS ADE（一个 IDE）里的编程助手/u)
   assert.match(request, /Shell 和 Python 用 #，Node 用 \/\//u)
   assert.deepEqual(branch(f.frames[0], 'execute', 'workbench.project/file-changes').use, {
     module: 'velaros:project',

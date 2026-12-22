@@ -47,7 +47,7 @@ await writeFile(
   `
 import { dialog } from 'electron'
 const show = dialog.showMessageBox.bind(dialog)
-dialog.showMessageBox = (window, options) => options.title === 'Connect a Workbench Agent'
+dialog.showMessageBox = (window, options) => options.title === 'Connect an ADE Agent'
   ? Promise.resolve({ response: 1, checkboxChecked: false })
   : show(window, options)
 await import(${JSON.stringify(pathToFileURL(resolve(entry)).href)})
@@ -115,7 +115,7 @@ try {
     .toBe(true)
   page.on('pageerror', (error) => console.error('Workbench page error', error.message))
   await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 25_000 })
-  await page.getByRole('button', { name: 'Workbench Agent', exact: true }).click()
+  await page.getByRole('button', { name: 'ADE Agent', exact: true }).click()
   const addMenu = page.getByRole('button', { name: /添加文件和能力|Add files and capabilities/u })
   const indicator = page.locator('[data-slot="switch"]')
   const toggle = page
@@ -163,7 +163,7 @@ try {
         id === 'editor.open' && inputSchema.properties.path.description.includes('relative')
     )
   )
-  const banner = page.getByText('VelarOS is using your Workbench · 按Esc退出', { exact: true })
+  const banner = page.getByText('VelarOS is controlling ADE · 按Esc退出', { exact: true })
   const batch = unwrap(
     await call('run', {
       steps: [
@@ -230,7 +230,7 @@ try {
     (entry) => /^(Project|项目)/u.test(entry.label) && entry.role === 'button'
   )
   assert.ok(projectControl, JSON.stringify(ui.items.map(({ label }) => label)))
-  assert.ok(!ui.items.some(({ label }) => label === 'Workbench Agent'))
+  assert.ok(!ui.items.some(({ label }) => label === 'ADE Agent'))
   await action('ui.perform', { verb: 'focus' }, projectControl.ref)
   assert.equal(
     await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),

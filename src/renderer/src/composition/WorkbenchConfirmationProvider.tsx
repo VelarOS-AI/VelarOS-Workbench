@@ -72,7 +72,7 @@ export function WorkbenchConfirmationProvider({ children }: { children: ReactNod
           }}
         >
           <DialogHeader>
-            <DialogTitle>VelarOS Workbench</DialogTitle>
+            <DialogTitle>VelarOS ADE</DialogTitle>
             <DialogDescription style={{ whiteSpace: 'pre-line' }}>
               {confirmation?.message}
             </DialogDescription>

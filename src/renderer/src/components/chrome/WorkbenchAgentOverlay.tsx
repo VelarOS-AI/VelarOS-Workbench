@@ -74,7 +74,7 @@ function WorkbenchAgentBanner({ clientName }: { clientName: string }): ReactElem
         event.stopPropagation()
       }}
     >
-      VelarOS is using your Workbench · 按Esc退出
+      VelarOS is controlling ADE · 按Esc退出
     </span>
   )
 }

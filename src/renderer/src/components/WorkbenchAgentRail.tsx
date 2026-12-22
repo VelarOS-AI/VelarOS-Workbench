@@ -44,8 +44,8 @@ export function WorkbenchAgentRail({
         variant="ghost"
         size="icon-sm"
         className={styles.rightToolButton}
-        title="Workbench Agent"
-        label="Workbench Agent"
+        title="ADE Agent"
+        label="ADE Agent"
         data-workbench-agent-private
         data-active={isOpen && activeEngine === null}
         onClick={() => select(null)}

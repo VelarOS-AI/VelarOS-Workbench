@@ -33,6 +33,6 @@ export function removeInstalledUserData(installRoot: string): void {
   const entry = lstatSync(root, { throwIfNoEntry: false })
   if (!entry) return
   if (!entry.isDirectory() || !ownsDataRoot(root))
-    throw new AppError('FORBIDDEN', 'The data directory is not owned by VelarOS Workbench')
+    throw new AppError('FORBIDDEN', 'The data directory is not owned by VelarOS ADE')
   rmSync(root, { recursive: true })
 }

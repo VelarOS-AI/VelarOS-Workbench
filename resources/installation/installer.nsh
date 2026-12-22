@@ -147,10 +147,10 @@ Var WorkbenchCheckbox
 ; electron-builder 在页面与语言初始化后调用，保证 MUI 界面变量和语言常量已定义。
 !macro customHeader
 !ifndef BUILD_UNINSTALLER
-LangString WorkbenchDataInvalid ${LANG_ENGLISH} "Choose a writable installation folder that can contain VelarOS Workbench data."
-LangString WorkbenchDataInvalid ${LANG_SIMPCHINESE} "请选择可写、可存放 VelarOS Workbench 数据的安装目录。"
-LangString WorkbenchOpenFolder ${LANG_ENGLISH} "Open with VelarOS Workbench"
-LangString WorkbenchOpenFolder ${LANG_SIMPCHINESE} "在 VelarOS Workbench 中打开"
+LangString WorkbenchDataInvalid ${LANG_ENGLISH} "Choose a writable installation folder that can contain VelarOS ADE data."
+LangString WorkbenchDataInvalid ${LANG_SIMPCHINESE} "请选择可写、可存放 VelarOS ADE 数据的安装目录。"
+LangString WorkbenchOpenFolder ${LANG_ENGLISH} "Open with VelarOS ADE"
+LangString WorkbenchOpenFolder ${LANG_SIMPCHINESE} "在 VelarOS ADE 中打开"
 !else
 LangString WorkbenchRemoveTitle ${LANG_ENGLISH} "Uninstall options"
 LangString WorkbenchRemoveTitle ${LANG_SIMPCHINESE} "卸载与数据"
@@ -160,8 +160,8 @@ LangString WorkbenchRemoveData ${LANG_ENGLISH} "Also delete the chats, local his
 LangString WorkbenchRemoveData ${LANG_SIMPCHINESE} "同时删除此安装目录中的聊天记录、本地历史和设置"
 LangString WorkbenchRemoveFailed ${LANG_ENGLISH} "Some data could not be removed. The program will still be uninstalled."
 LangString WorkbenchRemoveFailed ${LANG_SIMPCHINESE} "部分数据未能删除，软件仍会继续卸载。"
-LangString WorkbenchProgramRemoveFailed ${LANG_ENGLISH} "Could not remove VelarOS Workbench program files."
-LangString WorkbenchProgramRemoveFailed ${LANG_SIMPCHINESE} "无法移除 VelarOS Workbench 程序文件。"
+LangString WorkbenchProgramRemoveFailed ${LANG_ENGLISH} "Could not remove VelarOS ADE program files."
+LangString WorkbenchProgramRemoveFailed ${LANG_SIMPCHINESE} "无法移除 VelarOS ADE 程序文件。"
 
 Function un.WorkbenchDataPage
   !insertmacro MUI_HEADER_TEXT "$(WorkbenchRemoveTitle)" "$(WorkbenchRemoveNote)"

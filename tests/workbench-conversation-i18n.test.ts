@@ -26,7 +26,7 @@ void describe('Workbench conversation localization contract', () => {
   })
 
   void test('layers deliberate Workbench wording over the shared catalog', () => {
-    assert.equal(translateWorkbenchAppMessage('en-US', 'chat.placeholder'), 'Ask Workbench…')
+    assert.equal(translateWorkbenchAppMessage('en-US', 'chat.placeholder'), 'Ask ADE…')
     assert.equal(translateWorkbenchAppMessage('zh-CN', 'status.completed'), '已完成')
     assert.equal(
       translateWorkbenchAppMessage('zh-CN', 'chat.goalDockContinueGuidance'),

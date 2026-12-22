@@ -32,7 +32,7 @@ import { SettingRow, WorkbenchSettingsPill } from './WorkbenchSettingsParts'
 
 /** 方案的名字是产品名，两种界面语言里一样。 */
 const PresetLabels: Record<WorkbenchKeymapPresetId, string> = {
-  workbench: 'Workbench',
+  workbench: 'ADE',
   vscode: 'VS Code',
   jetbrains: 'JetBrains',
   vim: 'Vim',
@@ -285,7 +285,7 @@ export function WorkbenchKeymapSettings({
   )
 }
 
-/** 「编辑器按键」那一段标题下面的说明：各方案说的不一样（有没有与 Workbench 不同的键、Vim 先拿哪些键）。 */
+/** 「编辑器按键」那一段标题下面的说明：各方案说的不一样（有没有与 ADE 不同的键、Vim 先拿哪些键）。 */
 export const WorkbenchEditorKeysDescriptionKeys: Record<
   WorkbenchKeymapPresetId,
   WorkbenchMessageKey
@@ -297,8 +297,8 @@ export const WorkbenchEditorKeysDescriptionKeys: Record<
 }
 
 /**
- * 设置里「编辑器按键」那一段：编辑器命令在所选方案下各是哪几个键，只读。与 Workbench 方案不一样的，名字
- * 下面标着 Workbench 方案的键，换了方案一眼看得出变了哪些。
+ * 设置里「编辑器按键」那一段：编辑器命令在所选方案下各是哪几个键，只读。与 ADE 方案不一样的，名字
+ * 下面标着 ADE 方案的键，换了方案一眼看得出变了哪些。
  */
 export function WorkbenchEditorKeysSettings({
   preset,

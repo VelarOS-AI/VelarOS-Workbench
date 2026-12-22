@@ -59,9 +59,9 @@ const Accents: Array<{ value: WorkbenchAccent; labelKey: string; color: string }
   { value: 'slate', labelKey: 'settingsAccentSlate', color: 'var(--workbench-accent-slate)' },
 ]
 
-const PreviewCode = `import { Workbench } from './core/workbench'
+const PreviewCode = `import { ADE } from './core/ade'
 
-export class VelarOSWorkbench extends Workbench {
+export class VelarOSApp extends ADE {
   async start() {
     await super.start()
     this.setup()
@@ -91,7 +91,7 @@ function WorkbenchThemePreview({
     >
       <div className={styles.workbenchSettingsPreviewHeader}>
         <CodeIcon size={15} weight="bold" />
-        <span>VelarOS Workbench</span>
+        <span>VelarOS ADE</span>
       </div>
       <div className={styles.workbenchSettingsPreviewBody} aria-hidden="true" inert>
         <div className={styles.workbenchSettingsPreviewFiles}>

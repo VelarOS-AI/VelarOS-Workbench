@@ -63,9 +63,7 @@ export function WorkbenchProjectLoading({ projectName }: { projectName?: string 
               <span className={styles.projectControlBadge}>
                 {projectName?.trim().slice(0, 2).toLocaleUpperCase() || 'WB'}
               </span>
-              <span className={styles.projectControlName}>
-                {projectName ?? 'VelarOS Workbench'}
-              </span>
+              <span className={styles.projectControlName}>{projectName ?? 'VelarOS ADE'}</span>
             </div>
             <span className="workbench-project-loading__branch" />
             <span className="workbench-project-loading__search workbench-project-loading__tool" />

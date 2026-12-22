@@ -16,7 +16,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
   sidebar: {
     newChat: 'New chat',
     archiveDialogTitle: 'Archive “{title}”?',
-    archiveDialogDescription: 'The chat will be hidden from Workbench while its messages are kept.',
+    archiveDialogDescription: 'The chat will be hidden from ADE while its messages are kept.',
     archiveConfirmAction: 'Archive',
     archivePendingAction: 'Archiving…',
   },
@@ -47,7 +47,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     goalDockActionPause: 'Pause goal',
     goalDockActionContinue: 'Continue goal',
     goalDockActionRemove: 'Remove goal',
-    placeholder: 'Ask Workbench…',
+    placeholder: 'Ask ADE…',
     running: 'Running…',
     composerRunProfile_auto: 'Auto',
     composerInputTooLong: 'This message has {count} characters; the limit is {max}.',
@@ -108,7 +108,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     agentProcessForceStop: 'Force stop',
     agentProcessStatus: { running: 'Running', exited: 'Exited', unknown: 'Unknown' },
 
-    title: 'Workbench',
+    title: 'ADE',
     addProject: 'Add Project',
     addingProject: 'Choosing…',
     removeProject: 'Remove project',
@@ -485,7 +485,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     quickOpenSymbolsTruncated:
       'Too many symbols: only the first {count} are listed, type a name to narrow them down',
     commandPaletteTitle: 'Command Palette',
-    commandPaletteCaption: 'Run a Workbench command by name',
+    commandPaletteCaption: 'Run an ADE command by name',
     commandPaletteEmpty: 'No matching commands',
     commandGoToFile: 'Go to File…',
     commandGoToLine: 'Go to Line…',
@@ -1297,7 +1297,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsOverviewDescription: 'Make the workbench feel like yours.',
     settingsThemeLight: 'Light',
     settingsThemeDark: 'Dark',
-    settingsThemePreview: 'Workbench preview in the selected theme',
+    settingsThemePreview: 'ADE preview in the selected theme',
     settingsFineTune: 'Fine-tune',
     settingsAppearanceMore: 'Density and language',
     settingsAppliedInstantly: 'Changes apply instantly.',
@@ -1333,7 +1333,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
       'Configure provider connections and code completion. Choose the conversation model in the chat composer.',
     settingsModelProvider: 'Provider',
     settingsModelProviderDescription:
-      'Workbench reads the available models dynamically from the selected provider.',
+      'ADE reads the available models dynamically from the selected provider.',
     settingsModelProviderDisabled:
       'The {provider} service is currently unavailable and cannot be selected.',
     settingsModelCatalogLoading: 'Loading available models from {provider}…',
@@ -1354,7 +1354,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsModelRemoveFailed: 'Failed to remove model connection',
     settingsModelBaseUrl: 'API URL',
     settingsModelBaseUrlDescription:
-      'Enter the OpenAI-compatible API root for the gateway. Workbench loads /models after Enter or blur.',
+      'Enter the OpenAI-compatible API root for the gateway. ADE loads /models after Enter or blur.',
     settingsModelBaseUrlPlaceholder: 'For example, https://gateway.example.com/v1',
     settingsModelApiKey: 'API key',
     settingsModelApiKeyDescription:
@@ -1402,7 +1402,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     chatOperateWorkbench: 'IDE Control',
     chatOperateWorkbenchDescription:
       'Let the agent open files, search, edit, change settings, and run commands in this IDE.',
-    chatStopFailed: 'Workbench could not confirm that the current execution stopped. Try again.',
+    chatStopFailed: 'ADE could not confirm that the current execution stopped. Try again.',
     chatStarterSuggestions: 'Starter suggestions',
     chatStarterOverviewTitle: 'Understand the project',
     chatStarterOverviewPrompt:
@@ -1418,17 +1418,17 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsProject: 'Project',
     settingsProjectDescription: 'Current project window and exit actions.',
     settingsAccount: 'Account',
-    settingsAccountDescription: 'Workbench account used when its built-in Agent starts a chat.',
-    settingsAccountCurrent: 'Workbench account',
+    settingsAccountDescription: 'ADE account used when its built-in Agent starts a chat.',
+    settingsAccountCurrent: 'ADE account',
     settingsAccountLoading: 'Reading the local VelarOS account…',
     settingsAccountSignedOut: 'Signed out',
-    settingsAccountSignedOutDescription: 'Workbench is not currently linked to an account.',
-    settingsAccountSignIn: 'Sign in to Workbench',
+    settingsAccountSignedOutDescription: 'ADE is not currently linked to an account.',
+    settingsAccountSignIn: 'Sign in to ADE',
     settingsAccountSignInDescription:
       'Sign in in your browser. An existing local VelarOS session can be reused without a system credential prompt.',
-    settingsAccountSignOut: 'Sign out of Workbench',
+    settingsAccountSignOut: 'Sign out of ADE',
     settingsAccountSignOutDescription:
-      'Disconnect only Workbench. Desktop and other VelarOS products keep their own account bindings.',
+      'Disconnect only ADE. Desktop and other VelarOS products keep their own account bindings.',
     settingsAccountSignInAction: 'Sign in',
     settingsAccountSignOutAction: 'Sign out',
     settingsAccountChanging: 'Please wait…',
@@ -1527,10 +1527,10 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAiChangesAutoOpen: 'Open AI changes after each run',
     settingsAiChangesAutoOpenDescription:
       "When a chat run changes files, open that run's diffs in the editor afterwards (read-only, additions in green and deletions in red).",
-    settingsAiRulesDescription: 'Review project rules injected into Workbench AI.',
+    settingsAiRulesDescription: 'Review project rules injected into ADE AI.',
     settingsKeymapDescription:
       'Pick a keymap preset; the app-wide shortcuts below can still be changed one by one.',
-    settingsLanguageDescription: 'Switch Workbench labels and prompt language.',
+    settingsLanguageDescription: 'Switch ADE labels and prompt language.',
     settingsUpdatesDescription: 'Update checks and automatic downloads.',
     settingsUpdateChannel: 'Update channel',
     settingsUpdateChannelDescription:
@@ -1540,19 +1540,19 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsUpdateChannelPreview: 'Preview',
     settingsAutomaticUpdates: 'Automatically download updates',
     settingsAutomaticUpdatesDescription:
-      'Check in the background and download new Workbench versions automatically. Enabled by default.',
+      'Check in the background and download new ADE versions automatically. Enabled by default.',
     settingsCheckForUpdates: 'Check for updates',
     settingsCheckingForUpdates: 'Checking…',
     settingsCurrentVersion: 'Current version',
     settingsUpdateIdle: 'Already up to date',
-    settingsUpdateAvailable: 'Workbench {version} is ready to download.',
-    settingsUpdateDownloaded: 'Workbench {version} is ready. Restart to install.',
+    settingsUpdateAvailable: 'ADE {version} is ready to download.',
+    settingsUpdateDownloaded: 'ADE {version} is ready. Restart to install.',
     settingsUpdateError: 'Update check failed: {error}',
     settingsDownloadUpdate: 'Download',
     settingsRestartToUpdate: 'Restart and update',
-    updateDownloading: 'Downloading Workbench {version} · {percent}% · click to pause',
-    updatePaused: 'Workbench {version} paused at {percent}% · click to continue',
-    updateDownloaded: 'Workbench {version} is ready · click to restart',
+    updateDownloading: 'Downloading ADE {version} · {percent}% · click to pause',
+    updatePaused: 'ADE {version} paused at {percent}% · click to continue',
+    updateDownloaded: 'ADE {version} is ready · click to restart',
     updateVerifying: 'Download complete. Verifying the update…',
     updatePreparing: 'Extracting and checking installation files…',
     updateVerifyingShort: 'Verifying',
@@ -1564,7 +1564,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     updateCancel: 'Cancel download',
     settingsAdvancedDescription: 'Product improvement and advanced preferences.',
     settingsTheme: 'Theme',
-    settingsThemeDescription: 'Workbench chrome and editor colors.',
+    settingsThemeDescription: 'ADE chrome and editor colors.',
     settingsThemeLightModern: 'Light Modern',
     settingsThemeLightModernDescription: 'Neutral light, VSCode default',
     settingsThemeDarkModern: 'Dark Modern',
@@ -1660,7 +1660,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAiRulesTruncatedCount: '{count} truncated',
     settingsAiRulesOmittedCount: '{count} omitted',
     settingsWorkbenchLanguage: 'Interface language',
-    settingsWorkbenchLanguageDescription: 'Switch labels and workbench prompts.',
+    settingsWorkbenchLanguageDescription: 'Switch labels and ADE prompts.',
     settingsShortcutConflict: 'Some shortcuts use the same key sequence.',
     settingsShortcutRecording: 'Press keys',
     settingsShortcutReset: 'Reset shortcut',
@@ -1671,7 +1671,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
       'List the functions, classes and variables of the current file and jump to one by name; typing @ in Quick Open switches to it too.',
     settingsShortcutCommandPalette: 'Command palette',
     settingsShortcutCommandPaletteDescription:
-      'Run Workbench commands by name; typing > in Quick Open switches to it too.',
+      'Run ADE commands by name; typing > in Quick Open switches to it too.',
     settingsShortcutFindInFiles: 'Search in project',
     settingsShortcutFindInFilesDescription:
       'Open search and replace in the sidebar; a selection within one line becomes the query.',
@@ -1726,20 +1726,18 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsShortcutCloseRightToolDescription: 'Close the active right-side tool window.',
     settingsShortcutUnassigned: 'Not set',
     settingsKeymapPreset: 'Keymap preset',
-    settingsKeymapPresetWorkbenchDescription:
-      "Workbench's own keys: a mix of VS Code and JetBrains.",
+    settingsKeymapPresetWorkbenchDescription: "ADE's own keys: a mix of VS Code and JetBrains.",
     settingsKeymapPresetVscodeDescription: 'The default keys of VS Code.',
     settingsKeymapPresetJetbrainsDescription: 'The default keys of IntelliJ IDEA and WebStorm.',
-    settingsKeymapPresetVimDescription:
-      'Workbench keys, plus Vim modal editing in the file editor.',
+    settingsKeymapPresetVimDescription: 'ADE keys, plus Vim modal editing in the file editor.',
     settingsEditorKeys: 'Editor keys',
     settingsEditorKeysDescription:
       'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one.',
     settingsEditorKeysChangedDescription:
-      'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one. Where a key differs from the Workbench preset, the Workbench key is shown underneath.',
+      'Keys inside the editor follow the keymap preset; they are listed here and cannot be changed one by one. Where a key differs from the ADE preset, the ADE key is shown underneath.',
     settingsEditorKeysVimDescription:
-      'The Vim preset uses the same keys as the Workbench preset; they are listed here and cannot be changed one by one. Keys that Vim uses in the current mode (such as Ctrl+D, Ctrl+F and Ctrl+R in normal mode) go to Vim first.',
-    settingsEditorKeysWorkbenchKey: 'Workbench preset: {shortcut}',
+      'The Vim preset uses the same keys as the ADE preset; they are listed here and cannot be changed one by one. Keys that Vim uses in the current mode (such as Ctrl+D, Ctrl+F and Ctrl+R in normal mode) go to Vim first.',
+    settingsEditorKeysWorkbenchKey: 'ADE preset: {shortcut}',
     settingsEditorKeyGoToDefinition: 'Go to definition',
     settingsEditorKeyFindReferences: 'Find references',
     settingsEditorKeyCallHierarchy: 'Call hierarchy',

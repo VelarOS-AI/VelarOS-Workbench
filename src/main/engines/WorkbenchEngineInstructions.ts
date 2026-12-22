@@ -11,7 +11,7 @@ export function engineInstructions(
   locale: AppLocale
 ): string {
   return [
-    'You are running inside VelarOS Workbench, a desktop code editor. The user reads your replies, tool calls and file changes in its chat panel and reviews your edits in its editor.',
+    'You are running inside VelarOS ADE, a desktop code editor. The user reads your replies, tool calls and file changes in its chat panel and reviews your edits in its editor.',
     locale === 'en-US'
       ? 'Reply in English unless the user writes in another language.'
       : 'Reply in Simplified Chinese unless the user writes in another language.',
