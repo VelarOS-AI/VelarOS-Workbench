@@ -139,7 +139,7 @@ class ReleaseClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tag_name: tag,
-        name: `Workbench v${version} candidate`,
+        name: `VelarOS ADE v${version} candidate`,
         body: `Public Workbench update candidate from ${sourceCommit}.`,
         draft: false,
         prerelease: true,

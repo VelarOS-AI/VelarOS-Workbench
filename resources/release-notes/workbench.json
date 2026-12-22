@@ -1,7 +1,33 @@
 {
   "schemaVersion": 1,
-  "product": "VelarOS Workbench",
+  "product": "VelarOS ADE",
   "releases": [
+    {
+      "version": "0.4.93",
+      "releasedAt": "2026-12-22",
+      "title": {
+        "zh": "VelarOS ADE 全新品牌",
+        "en": "Introducing VelarOS ADE"
+      },
+      "added": {
+        "zh": [
+          "应用更名为 VelarOS ADE，并采用新的钴蓝双箭头图标。",
+          "原有项目、设置、用户数据与应用内更新沿用现有位置。"
+        ],
+        "en": [
+          "The app is now VelarOS ADE, with a new cobalt double-arrow icon.",
+          "Existing projects, settings, user data, and in-app updates keep their current locations."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "统计上报失败时复用原有批次，关闭统计后取消上报。"
+        ],
+        "en": [
+          "Analytics retries reuse the original batch and stop when analytics is disabled."
+        ]
+      }
+    },
     {
       "version": "0.4.92",
       "releasedAt": "2026-12-22",

@@ -76,7 +76,7 @@ export async function loadWorkbenchReleaseNote(version, notesPath = defaultNotes
   const document = JSON.parse(await readFile(notesPath, 'utf8'))
   if (
     document?.schemaVersion !== 1 ||
-    document.product !== 'VelarOS Workbench' ||
+    document.product !== 'VelarOS ADE' ||
     !Array.isArray(document.releases)
   ) {
     throw new Error(`Workbench release notes document is invalid: ${notesPath}`)
