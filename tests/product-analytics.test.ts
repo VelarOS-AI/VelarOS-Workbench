@@ -259,13 +259,15 @@ describe('WorkbenchProductAnalyticsReporter', () => {
     const dataRoot = await mkdtemp(join(tmpdir(), 'workbench-analytics-retry-test-'))
     temporaryRoots.push(dataRoot)
     let now = Date.parse('2026-08-27T00:00:00.000Z')
+    const bodies: string[] = []
     let attempts = 0
     const reporter = await WorkbenchProductAnalyticsReporter.create({
       dataRoot,
       appVersion: '1.2.3',
       isActive: () => true,
       now: () => now,
-      fetchImpl: (async () => {
+      fetchImpl: (async (_input, init) => {
+        bodies.push(String(init?.body))
         attempts += 1
         return new Response(null, { status: attempts === 1 ? 503 : 202 })
       }) as typeof fetch,
@@ -285,6 +287,10 @@ describe('WorkbenchProductAnalyticsReporter', () => {
     now += 9 * 60_000
     await reporter!.flush()
     expect(attempts).toBe(2)
+    expect(bodies[1]).toBe(bodies[0])
+    await reporter!.flush(true)
+    expect(JSON.parse(bodies[2]!)).toMatchObject({ activeSeconds: 120 })
+    expect(JSON.parse(bodies[2]!).eventId).not.toBe(JSON.parse(bodies[0]!).eventId)
   })
 
   test('an old upload cannot subtract usage collected after analytics is re-enabled', async () => {
@@ -322,6 +328,7 @@ describe('WorkbenchProductAnalyticsReporter', () => {
       expect(requests).toHaveLength(1)
 
       reporter!.setEnabled(false)
+      expect(requests[0]?.signal?.aborted).toBe(true)
       reporter!.setEnabled(true)
       reporter!.recordRunStarted({
         executionId: 'new-run',

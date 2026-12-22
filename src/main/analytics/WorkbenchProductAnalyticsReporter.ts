@@ -109,6 +109,8 @@ export class WorkbenchProductAnalyticsReporter {
   #sampleTimer: ReturnType<typeof setInterval> | undefined
   #uploadTimer: ReturnType<typeof setInterval> | undefined
   #uploading: Promise<void> | undefined
+  #pendingBody: string | undefined
+  #request: AbortController | undefined
   #enabled: boolean
   #noticeResolved = false
   #reportingAllowed = false
@@ -153,6 +155,10 @@ export class WorkbenchProductAnalyticsReporter {
     this.#lastSampleAt = this.#now()
     if (!enabled) {
       this.#pendingActiveSeconds = 0
+      this.#pendingBody = undefined
+      this.#request?.abort()
+      this.#currentWorkspace = null
+      this.#knownSessions.clear()
       this.#metrics = emptyMetrics()
       this.#runStartedAt.clear()
     }
@@ -312,7 +318,7 @@ export class WorkbenchProductAnalyticsReporter {
     this.#sample()
     if (!this.#enabled) return Promise.resolve()
     const now = this.#now()
-    if (this.#pendingActiveSeconds < 1) return Promise.resolve()
+    if (!this.#pendingBody && this.#pendingActiveSeconds < 1) return Promise.resolve()
     if (!this.#noticeResolved) {
       if (this.#pendingActiveSeconds >= FirstReportThresholdSeconds) this.#onNoticeRequired()
       return Promise.resolve()
@@ -320,17 +326,29 @@ export class WorkbenchProductAnalyticsReporter {
     if (!this.#reportingAllowed) return Promise.resolve()
     if (!force && now - this.#lastUploadAttemptAt < UploadIntervalMs) return Promise.resolve()
     this.#lastUploadAttemptAt = now
-    const activeSeconds = this.#pendingActiveSeconds
-    const pendingMetrics = this.#metrics
-    const metrics = cloneMetrics(pendingMetrics)
-    const operation = this.#upload(now, activeSeconds, metrics)
-      .then(() => {
-        if (this.#metrics !== pendingMetrics) return
-        this.#pendingActiveSeconds = Math.max(0, this.#pendingActiveSeconds - activeSeconds)
-        subtractMetrics(pendingMetrics, metrics)
+    // Preserve the event ID and batch boundaries when a response is lost.
+    if (!this.#pendingBody) {
+      this.#pendingBody = this.#serialize(now, this.#pendingActiveSeconds, this.#metrics)
+      this.#metrics = emptyMetrics()
+      this.#pendingActiveSeconds = 0
+    }
+    const body = this.#pendingBody
+    const request = new AbortController()
+    this.#request = request
+    const operation = this.#upload(body, request.signal)
+      .then((response) => {
+        if (this.#pendingBody !== body) return
+        if (
+          response.ok ||
+          response.status === 400 ||
+          response.status === 413 ||
+          response.status === 422
+        )
+          this.#pendingBody = undefined
       })
       .catch(() => undefined)
       .finally(() => {
+        this.#request = undefined
         if (this.#uploading === operation) this.#uploading = undefined
       })
     this.#uploading = operation
@@ -342,7 +360,9 @@ export class WorkbenchProductAnalyticsReporter {
     if (this.#uploadTimer) clearInterval(this.#uploadTimer)
     this.#sampleTimer = undefined
     this.#uploadTimer = undefined
+    const retrying = Boolean(this.#pendingBody)
     await this.flush(true)
+    if (retrying && !this.#pendingBody && this.#pendingActiveSeconds > 0) await this.flush(true)
   }
 
   #sample(): void {
@@ -364,11 +384,7 @@ export class WorkbenchProductAnalyticsReporter {
     })
   }
 
-  async #upload(
-    occurredAt: number,
-    activeSeconds: number,
-    metrics: WorkbenchMetrics
-  ): Promise<void> {
+  #serialize(occurredAt: number, activeSeconds: number, metrics: WorkbenchMetrics): string {
     let remainingWorkspaceSeconds = activeSeconds
     const workspaces = [...metrics.workspaces.entries()].slice(0, 32).map(([path, value]) => {
       const workspaceSeconds = Math.min(value.activeSeconds, remainingWorkspaceSeconds)
@@ -379,52 +395,55 @@ export class WorkbenchProductAnalyticsReporter {
         activeSeconds: workspaceSeconds,
       }
     })
-    const response = await this.#fetch(`${VelarOSCloudBaseUrl}/v1/analytics/activity`, {
+    return JSON.stringify({
+      eventId: randomUUID(),
+      sessionId: this.#sessionId,
+      installationId: this.#installationId,
+      product: 'workbench',
+      occurredAt: new Date(occurredAt).toISOString(),
+      activeSeconds,
+      appVersion: this.#appVersion,
+      platform:
+        process.platform === 'darwin' ||
+        process.platform === 'win32' ||
+        process.platform === 'linux'
+          ? process.platform
+          : 'other',
+      arch: process.arch,
+      conversationCount: metrics.conversationCount,
+      toolCallCount: metrics.toolCallCount,
+      toolSuccessCount: metrics.toolSuccessCount,
+      toolFailureCount: metrics.toolFailureCount,
+      inputTokens: metrics.inputTokens,
+      outputTokens: metrics.outputTokens,
+      peakContextWindowPercent: metrics.peakContextWindowPercent,
+      workspaces,
+      models: [...metrics.models.values()].filter((model) => model.calls > 0).slice(0, 32),
+      counters: [...metrics.counters].slice(0, 32).map(([name, count]) => ({ name, count })),
+      measurements:
+        metrics.runDurationCount > 0
+          ? [
+              {
+                name: 'run.ms',
+                count: metrics.runDurationCount,
+                total: metrics.runDurationTotal,
+                maximum: metrics.runDurationMaximum,
+              },
+            ]
+          : [],
+    })
+  }
+
+  async #upload(body: string, signal: AbortSignal): Promise<Response> {
+    return this.#fetch(`${VelarOSCloudBaseUrl}/v1/analytics/activity`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        eventId: randomUUID(),
-        sessionId: this.#sessionId,
-        installationId: this.#installationId,
-        product: 'workbench',
-        occurredAt: new Date(occurredAt).toISOString(),
-        activeSeconds,
-        appVersion: this.#appVersion,
-        platform:
-          process.platform === 'darwin' ||
-          process.platform === 'win32' ||
-          process.platform === 'linux'
-            ? process.platform
-            : 'other',
-        arch: process.arch,
-        conversationCount: metrics.conversationCount,
-        toolCallCount: metrics.toolCallCount,
-        toolSuccessCount: metrics.toolSuccessCount,
-        toolFailureCount: metrics.toolFailureCount,
-        inputTokens: metrics.inputTokens,
-        outputTokens: metrics.outputTokens,
-        peakContextWindowPercent: metrics.peakContextWindowPercent,
-        workspaces,
-        models: [...metrics.models.values()].filter((model) => model.calls > 0).slice(0, 32),
-        counters: [...metrics.counters].slice(0, 32).map(([name, count]) => ({ name, count })),
-        measurements:
-          metrics.runDurationCount > 0
-            ? [
-                {
-                  name: 'run.ms',
-                  count: metrics.runDurationCount,
-                  total: metrics.runDurationTotal,
-                  maximum: metrics.runDurationMaximum,
-                },
-              ]
-            : [],
-      }),
-      signal: AbortSignal.timeout(15_000),
+      body,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     })
-    if (!response.ok) throw new Error(`Analytics returned HTTP ${response.status}.`)
   }
 
   #bumpCounter(name: CounterName): void {
@@ -462,54 +481,6 @@ function emptyMetrics(): WorkbenchMetrics {
     runDurationTotal: 0,
     runDurationMaximum: 0,
   }
-}
-
-function cloneMetrics(value: WorkbenchMetrics): WorkbenchMetrics {
-  return {
-    ...value,
-    models: new Map([...value.models].map(([key, item]) => [key, { ...item }])),
-    workspaces: new Map([...value.workspaces].map(([key, item]) => [key, { ...item }])),
-    counters: new Map(value.counters),
-  }
-}
-
-function subtractMetrics(target: WorkbenchMetrics, captured: WorkbenchMetrics): void {
-  target.conversationCount = subtract(target.conversationCount, captured.conversationCount)
-  target.toolCallCount = subtract(target.toolCallCount, captured.toolCallCount)
-  target.toolSuccessCount = subtract(target.toolSuccessCount, captured.toolSuccessCount)
-  target.toolFailureCount = subtract(target.toolFailureCount, captured.toolFailureCount)
-  target.inputTokens = subtract(target.inputTokens, captured.inputTokens)
-  target.outputTokens = subtract(target.outputTokens, captured.outputTokens)
-  if (target.peakContextWindowPercent <= captured.peakContextWindowPercent) {
-    target.peakContextWindowPercent = 0
-  }
-  for (const [key, value] of captured.models) {
-    const current = target.models.get(key)
-    if (!current) continue
-    current.calls = subtract(current.calls, value.calls)
-    current.failures = subtract(current.failures, value.failures)
-    current.inputTokens = subtract(current.inputTokens, value.inputTokens)
-    current.outputTokens = subtract(current.outputTokens, value.outputTokens)
-    if (current.calls + current.inputTokens + current.outputTokens === 0) target.models.delete(key)
-  }
-  for (const [key, value] of captured.workspaces) {
-    const current = target.workspaces.get(key)
-    if (!current) continue
-    current.activeSeconds = subtract(current.activeSeconds, value.activeSeconds)
-    current.conversationCount = subtract(current.conversationCount, value.conversationCount)
-    current.toolCallCount = subtract(current.toolCallCount, value.toolCallCount)
-    if (current.activeSeconds + current.conversationCount + current.toolCallCount === 0) {
-      target.workspaces.delete(key)
-    }
-  }
-  for (const [name, value] of captured.counters) {
-    const remaining = subtract(target.counters.get(name) ?? 0, value)
-    if (remaining > 0) target.counters.set(name, remaining)
-    else target.counters.delete(name)
-  }
-  target.runDurationCount = subtract(target.runDurationCount, captured.runDurationCount)
-  target.runDurationTotal = subtract(target.runDurationTotal, captured.runDurationTotal)
-  if (target.runDurationMaximum <= captured.runDurationMaximum) target.runDurationMaximum = 0
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -551,8 +522,4 @@ function fileOperationCounters(toolName: string): CounterName[] {
     counters.push('files.deleted')
   }
   return counters
-}
-
-function subtract(current: number, captured: number): number {
-  return Math.max(0, current - captured)
 }
