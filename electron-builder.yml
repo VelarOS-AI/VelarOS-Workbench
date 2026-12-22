@@ -62,25 +62,136 @@ mac:
     - name: Workbench File
       rank: Alternate
       # Finder's content types do not reliably distinguish source files by extension (e.g. .ts).
-      ext: [
+      ext:
         # Text, Markdown, and patches
-        txt, text, log, csv, tsv, md, markdown, mdown, mdx, diff, patch,
+        - txt
+        - text
+        - log
+        - csv
+        - tsv
+        - md
+        - markdown
+        - mdown
+        - mdx
+        - diff
+        - patch
         # Web, JavaScript, and TypeScript
-        htm, html, css, less, sass, scss, vue,
-        cjs, js, jsx, mjs, javascript, cts, ts, tsx, mts, typescript,
+        - htm
+        - html
+        - css
+        - less
+        - sass
+        - scss
+        - vue
+        - cjs
+        - js
+        - jsx
+        - mjs
+        - javascript
+        - cts
+        - ts
+        - tsx
+        - mts
+        - typescript
         # C and C++
-        c, h, cc, cpp, cxx, c++, hh, hpp, hxx, h++, inl, ipp, tpp,
-        ixx, cppm, ccm, cxxm, c++m, mpp,
+        - c
+        - h
+        - cc
+        - cpp
+        - cxx
+        - c++
+        - hh
+        - hpp
+        - hxx
+        - h++
+        - inl
+        - ipp
+        - tpp
+        - ixx
+        - cppm
+        - ccm
+        - cxxm
+        - c++m
+        - mpp
         # Other source languages and shaders
-        vel, py, pyi, python, java, cs, csx, csharp, 'c#', go, golang, rs, rust,
-        dart, swift, kt, kts, kotlin, groovy, gradle, wat, wast, webassembly,
-        glsl, vert, frag, geom, tesc, tese, comp, vsh, fsh, sql, bash, sh, zsh, shell, fish,
+        - vel
+        - py
+        - pyi
+        - python
+        - java
+        - cs
+        - csx
+        - csharp
+        - "c#"
+        - go
+        - golang
+        - rs
+        - rust
+        - dart
+        - swift
+        - kt
+        - kts
+        - kotlin
+        - groovy
+        - gradle
+        - wat
+        - wast
+        - webassembly
+        - glsl
+        - vert
+        - frag
+        - geom
+        - tesc
+        - tese
+        - comp
+        - vsh
+        - fsh
+        - sql
+        - bash
+        - sh
+        - zsh
+        - shell
+        - fish
         # Configuration, project files, and structured data
-        json, jsonc, yaml, yml, toml, cfg, conf, config, env, ini, properties,
-        dockerfile, containerfile, gitignore, makefile, cmake, lock, mod, sum, work,
-        atom, csproj, fsproj, vbproj, vcxproj, shproj, plist, proj, props, resx, rss,
-        sln, slnf, slnx, targets, xml, xsd, xsl, xslt,
-      ]
+        - json
+        - jsonc
+        - yaml
+        - yml
+        - toml
+        - cfg
+        - conf
+        - config
+        - env
+        - ini
+        - properties
+        - dockerfile
+        - containerfile
+        - gitignore
+        - makefile
+        - cmake
+        - lock
+        - mod
+        - sum
+        - work
+        - atom
+        - csproj
+        - fsproj
+        - vbproj
+        - vcxproj
+        - shproj
+        - plist
+        - proj
+        - props
+        - resx
+        - rss
+        - sln
+        - slnf
+        - slnx
+        - targets
+        - xml
+        - xsd
+        - xsl
+        - xslt
     - name: Workbench Image
       role: Viewer
       rank: Alternate
