@@ -1,18 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="cobalt" x1=".16" y1=".87" x2=".86" y2=".2">
+      <stop stop-color="#102346" />
+      <stop offset=".32" stop-color="#183e8b" />
+      <stop offset=".68" stop-color="#285dce" />
+      <stop offset="1" stop-color="#568bef" />
+    </linearGradient>
+    <linearGradient id="ink" x1=".12" y1=".6" x2="1" y2=".45">
+      <stop stop-color="#111a2c" />
+      <stop offset=".5" stop-color="#142544" />
+      <stop offset="1" stop-color="#1b469b" />
+    </linearGradient>
+  </defs>
   <rect x="44" y="44" width="424" height="424" rx="92" fill="#f8f8f7" />
-  <rect
-    x="62"
-    y="62"
-    width="388"
-    height="388"
-    rx="78"
-    fill="none"
-    stroke="#e4e4df"
-    stroke-width="8"
-  />
-
   <path
-    d="M132 150 H192 L222 300 L256 226 L290 300 L320 150 H380 L336 370 H284 L256 306 L228 370 H176 Z"
-    fill="#181818"
+    fill="url(#cobalt)"
+    d="M150 155H219C250 155 267 163 285 181L364 256L285 331C267 349 250 357 219 357H150L206 302H239L287 256L239 210H206Z"
   />
+  <path fill="url(#ink)" d="M151 230H209L236 256L209 282H151L178 256Z" />
 </svg>

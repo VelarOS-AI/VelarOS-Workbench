@@ -57,8 +57,9 @@ body:has(.workbench-native-caption) {
   text-overflow: ellipsis;
 }
 .workbench-native-caption-icon {
-  font-size: 10px;
-  font-weight: 800;
+  flex: none;
+  width: 20px;
+  height: 20px;
 }
 
 /* The shared dialog portals to the body. Keep it below the Windows caption. */

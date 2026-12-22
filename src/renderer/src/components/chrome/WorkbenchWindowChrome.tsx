@@ -1,5 +1,7 @@
 import { type ReactElement, type ReactNode, useEffect, useState } from 'react'
 
+import workbenchAppIconUrl from '../../../../../resources/icons/icon.svg?url'
+
 import '../../styles/workbenchWindowChrome.css'
 
 /** Windows supplies the caption buttons; the non-selectable drag region uses app tokens. */
@@ -40,9 +42,12 @@ export function WorkbenchWindowChrome({ children }: { children: ReactNode }): Re
     <div className="workbench-native-window" data-full-screen={fullScreen}>
       {!fullScreen && (
         <header className="workbench-native-caption" aria-label={title}>
-          <span className="workbench-native-caption-icon" aria-hidden="true">
-            W
-          </span>
+          <img
+            className="workbench-native-caption-icon"
+            src={workbenchAppIconUrl}
+            alt=""
+            draggable={false}
+          />
           <span>{title}</span>
         </header>
       )}
