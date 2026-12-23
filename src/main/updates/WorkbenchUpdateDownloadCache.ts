@@ -97,6 +97,10 @@ export class WorkbenchUpdateDownloadCache {
     }
   }
 
+  public async discardPartial(artifact: WorkbenchReleaseArtifact): Promise<void> {
+    await rm(join(this.directory, `${packageIdentity(artifact)}.partial`), { force: true })
+  }
+
   public stream(path: string, range?: { start: number; end: number }): ReadStream {
     return createReadStream(path, range)
   }

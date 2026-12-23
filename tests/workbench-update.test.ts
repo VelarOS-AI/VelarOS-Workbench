@@ -1,5 +1,8 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { WorkbenchUpdateDownloadCache } from '../src/main/updates/WorkbenchUpdateDownloadCache'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -754,3 +757,161 @@ describe('CloudWorkbenchReleaseSource', () => {
     expect(healthyUrls).toEqual(['https://8.152.209.233/api'])
   })
 })
+
+for (const mode of ['active', 'paused', 'completed', 'superseded', 'rollback'] as const) {
+  test(`release notification during ${mode} download respects the verification boundary`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'update-replacement-'))
+    const directory = join(root, 'downloads')
+    const base = await releaseSource().getCurrentRelease({
+      channel: 'stable',
+      platform: 'darwin',
+      arch: 'arm64',
+    })
+    const old = '1.2.9'
+    const latest = '1.2.12'
+    const firstNotification =
+      mode === 'superseded' ? '1.2.10' : mode === 'rollback' ? '1.2.8' : latest
+    let published = old
+    let checked = old
+    let stream!: ReadableStreamDefaultController<Uint8Array>
+    const lookup = Promise.withResolvers<void>()
+    const releaseLookup = Promise.withResolvers<void>()
+    const partial = Promise.withResolvers<void>()
+    const finished = Promise.withResolvers<void>()
+    const paused = Promise.withResolvers<void>()
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const files: string[] = []
+    const installs: string[] = []
+    const bytes = Buffer.from('package')
+    const source: WorkbenchReleaseSource = {
+      openReleaseEvents: async (_channel, signal) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              stream = controller
+              signal.addEventListener('abort', () => controller.close(), { once: true })
+            },
+          }),
+          { headers: { 'Content-Type': 'text/event-stream' } }
+        ),
+      getCurrentRelease: async () => {
+        const version = published
+        if (version === firstNotification) {
+          lookup.resolve()
+          await releaseLookup.promise
+        }
+        return {
+          ...base,
+          catalog: {
+            ...base.catalog,
+            artifacts: base.catalog.artifacts.map((artifact) => ({
+              ...artifact,
+              version,
+              ...(artifact.format === 'zip'
+                ? {
+                    fileName: `${version}.zip`,
+                    downloadPath: `/v1/releases/download/${version}`,
+                    sizeBytes: bytes.length,
+                    sha256: createHash('sha256').update(bytes).digest('hex'),
+                  }
+                : {}),
+            })),
+          },
+        }
+      },
+      fetchArtifact: async (input, init) => {
+        const version = input.downloadPath.split('/').at(-1)!
+        files.push(version)
+        assert.equal(new Headers(init?.headers).get('range'), null)
+        if (version !== old) return new Response(bytes)
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              body = controller
+              controller.enqueue(bytes.subarray(0, 1))
+              init!.signal!.addEventListener(
+                'abort',
+                () => controller.error(new Error('aborted')),
+                { once: true }
+              )
+            },
+          })
+        )
+      },
+    }
+    const updater = Object.assign(new FakeUpdater(), {
+      checkForUpdates: async () => {
+        checked = published
+        updater.emit('update-available', { version: checked, files: [{ url: `${checked}.zip` }] })
+        return { isUpdateAvailable: true }
+      },
+      downloadUpdate: async () => {
+        installs.push(checked)
+        updater.emit('update-downloaded', { version: checked })
+        return []
+      },
+    })
+    const service = new WorkbenchUpdateService(
+      source,
+      updater as unknown as AppUpdater,
+      new WorkbenchUpdatePreferencesStore(root),
+      {
+        downloadCache: new WorkbenchUpdateDownloadCache(directory),
+        currentVersion: '1.0.0',
+        platform: 'darwin',
+        arch: 'arm64',
+        isPackaged: true,
+      }
+    )
+    service.subscribe((state) => {
+      if (state.transferredBytes === 1) partial.resolve()
+      if (state.phase === 'paused' && state.targetVersion === latest) paused.resolve()
+      if (state.phase === 'downloaded') finished.resolve()
+    })
+    try {
+      service.start()
+      await service.checkForUpdates()
+      const first = service.downloadUpdate()
+      await partial.promise
+      if (mode === 'paused') {
+        await service.pauseDownload()
+        await first
+      }
+      published = firstNotification
+      stream.enqueue(new TextEncoder().encode('event: release\ndata: {}\n\n'))
+      await lookup.promise
+      if (mode === 'completed') {
+        body.enqueue(bytes.subarray(1))
+        body.close()
+        await finished.promise
+      }
+      if (mode === 'superseded') {
+        published = latest
+        stream.enqueue(new TextEncoder().encode('event: release\ndata: {}\n\n'))
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      releaseLookup.resolve()
+      if (mode === 'rollback') {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        assert.equal(service.getState().phase, 'downloading')
+        body.enqueue(bytes.subarray(1))
+        body.close()
+      }
+      await first
+      if (mode === 'paused') {
+        await paused.promise
+        assert.deepEqual(files, [old])
+        assert.deepEqual(await readdir(directory), [])
+        await service.downloadUpdate()
+      }
+      await finished.promise
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      assert.deepEqual(files, mode === 'completed' || mode === 'rollback' ? [old] : [old, latest])
+      assert.deepEqual(installs, [mode === 'completed' || mode === 'rollback' ? old : latest])
+    } finally {
+      releaseLookup.resolve()
+      await service.dispose()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+}

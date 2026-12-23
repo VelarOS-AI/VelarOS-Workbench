@@ -51,6 +51,10 @@ export class ReleaseUpdateEvents {
     private readonly onError: (error: unknown) => void
   ) {}
 
+  public get hasPendingRelease(): boolean {
+    return this.#invalidated
+  }
+
   public start(): void {
     if (this.#running || this.#disposed) return
     this.#running = true

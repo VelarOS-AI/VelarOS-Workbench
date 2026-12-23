@@ -63,6 +63,7 @@
         "@types/node": "^22.19.17",
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",
+        "@types/semver": "7.8.0",
         "@typescript/native": "npm:typescript@7.0.2",
         "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.29/velaros-ai-ui-1.1.29.tgz",
         "@vitejs/plugin-react": "^4.3.0",
@@ -90,6 +91,7 @@
         "prettier": "3.9.9",
         "react-arborist": "^3.5.0",
         "react-dom": "^19.2.5",
+        "semver": "7.7.4",
         "sonner": "^2.0.7",
         "streamdown": "^2.5.0",
         "tailwindcss": "^4.0.0",
@@ -816,6 +818,8 @@
     "@types/react-dom": ["@types/react-dom@19.2.3", "", { "peerDependencies": { "@types/react": "^19.2.0" } }, "sha512-jp2L/eY6fn+KgVVQAOqYItbF0VY/YApe5Mz2F0aykSO8gx31bYCZyvSeYxCHKvzHG5eZjc+zyaS5BrBWya2+kQ=="],
 
     "@types/responselike": ["@types/responselike@1.0.3", "", { "dependencies": { "@types/node": "*" } }, "sha512-H/+L+UkTV33uf49PH5pCAUBVPNj2nDBXTN+qS1dOwyyg24l3CcicicCA7ca+HMvJBZcFgl5r8e+RR6elsb4Lyw=="],
+
+    "@types/semver": ["@types/semver@7.8.0", "", {}, "sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ=="],
 
     "@types/trusted-types": ["@types/trusted-types@2.0.7", "", {}, "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="],
 

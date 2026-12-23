@@ -1,6 +1,8 @@
 import { CancellationError, CancellationToken } from 'builder-util-runtime'
 import type { AppUpdater, ProgressInfo, UpdateDownloadedEvent, UpdateInfo } from 'electron-updater'
 
+import { gt, prerelease, valid } from 'semver'
+
 import { Log } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { TimerScope } from '@velaros-ai/velaros/core/utils/TimerScope'
@@ -63,6 +65,7 @@ export class WorkbenchUpdateService {
   #state: WorkbenchUpdateState
   #feed: Nullable<WorkbenchReleaseFeedServer> = null
   #checkPromise: Nullable<Promise<WorkbenchUpdateState>> = null
+  #cancelPromise?: Promise<WorkbenchUpdateState>
   #channelChangeTail: Promise<void> = Promise.resolve()
   #downloadPromise: Nullable<Promise<WorkbenchUpdateState>> = null
   #downloadCancellation: Nullable<CancellationToken> = null
@@ -70,6 +73,7 @@ export class WorkbenchUpdateService {
   #release: Nullable<ResolvedWorkbenchReleaseCatalog> = null
   #selectedArtifact: Nullable<WorkbenchReleaseArtifact> = null
   readonly #cached = new Map<string, string>()
+  #replacementMode?: 'download' | 'paused'
   #installingCached = false
   #updater: WorkbenchUpdateInstaller | null = null
   #updaterPromise: Promise<AppUpdater> | null = null
@@ -93,10 +97,7 @@ export class WorkbenchUpdateService {
     if (releases.openReleaseEvents) {
       this.#events = new ReleaseUpdateEvents(
         (signal) => releases.openReleaseEvents!(this.preferences.channel, signal),
-        async () => {
-          await this.#checkPromise?.catch(() => undefined)
-          if (!this.#disposed) await this.checkForUpdates()
-        },
+        () => this.#reconcileRelease(),
         (error) => this.#log.caught('update subscription failed; will reconnect', error)
       )
     }
@@ -184,6 +185,24 @@ export class WorkbenchUpdateService {
     this.#events?.reconnect()
   }
 
+  #canReplaceDownload(): boolean {
+    return ['downloading', 'retrying', 'paused'].includes(this.#state.phase)
+  }
+
+  async #reconcileRelease(): Promise<void> {
+    await this.#channelChangeTail
+    await this.#cancelPromise
+    await this.#checkPromise?.catch((error: unknown) => {
+      this.#log.debug('Previous update check failed before release notification', { error })
+    })
+    if (this.#disposed) return
+    if (this.#canReplaceDownload() && this.#state.targetVersion) {
+      await this.#startCheck(this.#state.targetVersion)
+    } else if (!this.#downloadPromise && this.#state.phase !== 'downloaded') {
+      await this.checkForUpdates()
+    }
+  }
+
   public checkForUpdates(): Promise<WorkbenchUpdateState> {
     if (
       this.#downloadPromise ||
@@ -192,10 +211,16 @@ export class WorkbenchUpdateService {
       this.#state.phase === 'downloaded'
     )
       return Promise.resolve(this.getState())
+    return this.#startCheck()
+  }
+
+  #startCheck(replacingVersion?: string): Promise<WorkbenchUpdateState> {
     if (this.#checkPromise) return this.#checkPromise
-    const operation = this.#performCheck().finally(() => {
-      if (this.#checkPromise === operation) this.#checkPromise = null
-    })
+    const operation = Promise.resolve()
+      .then(() => this.#performCheck(replacingVersion))
+      .finally(() => {
+        if (this.#checkPromise === operation) this.#checkPromise = null
+      })
     this.#checkPromise = operation
     return operation
   }
@@ -335,7 +360,7 @@ export class WorkbenchUpdateService {
 
   public async resumeDownload(): Promise<WorkbenchUpdateState> {
     if (this.#state.phase !== 'paused') return this.getState()
-    if (this.options.downloadCache) {
+    if (this.options.downloadCache || !this.#downloadPromise) {
       await this.#downloadPromise
       if (this.#state.phase !== 'paused' || this.#disposed) return this.getState()
       void this.downloadUpdate().catch((error) => {
@@ -352,7 +377,20 @@ export class WorkbenchUpdateService {
     return this.getState()
   }
 
-  public async cancelDownload(): Promise<WorkbenchUpdateState> {
+  public cancelDownload(): Promise<WorkbenchUpdateState> {
+    if (this.#cancelPromise) return this.#cancelPromise
+    const operation = this.#cancelPausedDownload().finally(() => {
+      this.#cancelPromise = undefined
+    })
+    this.#cancelPromise = operation
+    return operation
+  }
+
+  async #cancelPausedDownload(): Promise<WorkbenchUpdateState> {
+    if (this.#state.phase !== 'paused') return this.getState()
+    await this.#checkPromise?.catch((error: unknown) => {
+      this.#log.debug('Update check failed before cancellation', { error })
+    })
     if (this.#state.phase !== 'paused') return this.getState()
     const targetVersion = this.#state.targetVersion
     this.#cancelledAutomaticVersion = targetVersion
@@ -424,6 +462,7 @@ export class WorkbenchUpdateService {
     }
     if (this.#updater) this.#updater.allowPrerelease = channel !== 'stable'
     this.#cancelledAutomaticVersion = undefined
+    this.#replacementMode = undefined
     this.#setState({ phase: 'idle' })
     this.reconnect()
     return this.checkForUpdates()
@@ -476,10 +515,45 @@ export class WorkbenchUpdateService {
     return this.#disposePromise
   }
 
-  async #performCheck(): Promise<WorkbenchUpdateState> {
+  async #beginReplacement(
+    replacingVersion: string,
+    artifacts: readonly WorkbenchReleaseArtifact[]
+  ): Promise<boolean> {
+    const version = artifacts[0]?.version
+    // 目录返回期间可能已收齐字节并开始校验，此时要让原安装继续。
+    if (
+      this.#events?.hasPendingRelease ||
+      (!this.#canReplaceDownload() && this.#state.phase !== 'error') ||
+      this.#state.targetVersion !== replacingVersion ||
+      !version ||
+      !valid(version) ||
+      !gt(version, replacingVersion) ||
+      (this.preferences.channel === 'stable' && prerelease(version)) ||
+      !artifacts.some(
+        (artifact) =>
+          artifact.format.toLowerCase() === (this.#platform === 'linux' ? 'appimage' : 'zip')
+      )
+    )
+      return false
+    this.#replacementMode =
+      this.#state.phase === 'paused' || this.#downloadController?.signal.aborted
+        ? 'paused'
+        : 'download'
+    const oldArtifact = this.#selectedArtifact
+    this.#setState({ phase: 'checking' })
+    this.#downloadController?.abort()
+    this.#downloadCancellation?.cancel()
+    this.#feed?.resume()
+    await this.#downloadPromise
+    if (this.#disposed) return false
+    if (oldArtifact) await this.options.downloadCache?.discardPartial(oldArtifact)
+    return !this.#disposed
+  }
+
+  async #performCheck(replacingVersion?: string): Promise<WorkbenchUpdateState> {
     if (this.#disposed || !this.#isPackaged || !expectedFiles(this.#platform))
       return this.getState()
-    this.#setState({ phase: 'checking' })
+    if (!replacingVersion) this.#setState({ phase: 'checking' })
     try {
       const release = await this.releases.getCurrentRelease({
         channel: this.preferences.channel,
@@ -491,8 +565,12 @@ export class WorkbenchUpdateService {
         platform: this.#platform,
         arch: this.#arch,
       })
-      // The verified catalog can prove there is no version change without initializing the
-      // platform installer, differential downloader, or local update-feed server.
+      if (this.#disposed) return this.getState()
+      if (
+        replacingVersion &&
+        !(await this.#beginReplacement(replacingVersion, release.catalog.artifacts))
+      )
+        return this.getState()
       if (
         release.catalog.artifacts.length === 0 ||
         release.catalog.artifacts.every((artifact) => artifact.version === this.#currentVersion)
@@ -524,11 +602,20 @@ export class WorkbenchUpdateService {
       })
       const result = await this.updater.checkForUpdates()
       if (!result?.isUpdateAvailable) await this.#replaceFeed(null)
+      if (this.#replacementMode === 'download' && this.#state.phase === 'available') {
+        void this.downloadUpdate().catch((error: unknown) => {
+          this.#log.caught('replacement update download failed', error)
+        })
+      }
       return this.getState()
     } catch (error) {
+      // 查询失败时保留还在工作的旧下载和 feed，订阅层负责重新连接。
+      if (replacingVersion && !this.#replacementMode) throw error
       await this.#replaceFeed(null)
       this.#setError(error)
       throw error
+    } finally {
+      if (this.#state.phase !== 'error') this.#replacementMode = undefined
     }
   }
 
@@ -552,8 +639,13 @@ export class WorkbenchUpdateService {
           artifact.format === format &&
           artifact.version === info.version
       ) ?? null
-    this.#setState({ phase: 'available', targetVersion: info.version })
-    this.#tryAutomaticDownload()
+    if (this.#replacementMode && !this.#selectedArtifact)
+      throw new AppError('SECURITY', 'Replacement metadata does not select the admitted package.')
+    this.#setState({
+      phase: this.#replacementMode === 'paused' ? 'paused' : 'available',
+      targetVersion: info.version,
+    })
+    if (!this.#replacementMode) this.#tryAutomaticDownload()
   }
 
   #tryAutomaticDownload(): void {
