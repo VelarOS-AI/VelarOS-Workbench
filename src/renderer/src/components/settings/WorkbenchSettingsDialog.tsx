@@ -1,5 +1,4 @@
 import {
-  Fragment,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -14,6 +13,7 @@ import {
   ArrowCounterClockwiseIcon,
   ArrowSquareOutIcon,
   CodeIcon,
+  FolderOpenIcon,
   FileTextIcon,
   GameControllerIcon,
   GearSixIcon,
@@ -66,7 +66,7 @@ import {
   StandaloneWorkbenchCompletionDisabledOptionValue,
   StandaloneWorkbenchFollowChatOptionValue,
   type StandaloneWorkbenchModelConfig,
-  updateStandaloneWorkbenchModelConfig,
+  updateStandaloneWorkbenchModelConfig as writeModelConfig,
   useStandaloneWorkbenchModelConfig,
 } from '@renderer/runtime/standaloneWorkbenchModelConfig'
 import { useStableWorkbenchMessageTranslate } from '@renderer/runtime/useStableWorkbenchMessaging'
@@ -105,6 +105,7 @@ import {
   WorkbenchEditorKeysSettings,
   WorkbenchKeymapSettings,
 } from './WorkbenchKeymapSettings'
+import { WorkbenchModelConnectionCards } from './WorkbenchModelConnectionCards'
 import { WorkbenchMemorySettings } from './WorkbenchMemorySettings'
 import {
   cleanWorkbenchModelCatalogError,
@@ -237,18 +238,14 @@ export function WorkbenchSettingsDialog({
     !isStandaloneWorkbenchManagedProviderId(modelConfig.provider) || !!selectedManagedProvider
   const connections = useMemo(listWorkbenchConnections, [modelConfig])
   const protocol = workbenchProviderProtocol(modelConfig.provider)
-  const visibleModelProviders = listStandaloneWorkbenchVisibleModelProviderPresets(
-    managedModels,
-    connections
-  )
+  const visibleModelProviders = listStandaloneWorkbenchVisibleModelProviderPresets(managedModels)
   const modelProviderPreset =
-    visibleModelProviders.find((provider) => provider.id === modelConfig.provider) ??
+    visibleModelProviders.find((provider) => provider.id === protocol) ??
     getStandaloneWorkbenchModelProviderPreset(modelConfig.provider)
   const modelProviderOptions = createStandaloneWorkbenchModelProviderOptions(
     managedModels,
     (provider) => t('workbench.settingsModelProviderDisabled', { provider }),
-    modelConfig.provider,
-    connections
+    protocol
   )
   const timers = useTimerScope('WorkbenchSettingsDialog')
   const [activeSection, setActiveSection] = useState<WorkbenchSettingsSectionId>(
@@ -603,7 +600,7 @@ export function WorkbenchSettingsDialog({
         getStandaloneWorkbenchModelConfig().provider !== provider
       )
         return
-      updateStandaloneWorkbenchModelConfig({ apiKey, baseURL })
+      writeModelConfig({ apiKey, baseURL })
       messageLatest.current.success({
         title: tLatest.current('workbench.settingsModelKeyVerified'),
       })
@@ -629,6 +626,16 @@ export function WorkbenchSettingsDialog({
   function closeDialog(): void {
     commitModelConnectionDrafts()
     onOpenChange(false)
+  }
+
+  function updateStandaloneWorkbenchModelConfig(
+    patch: Partial<StandaloneWorkbenchModelConfig>
+  ): void {
+    try {
+      writeModelConfig(patch)
+    } catch (error) {
+      reportSettingSaveFailure('workbench.settingsModel', error)
+    }
   }
 
   function reportSettingSaveFailure(titleKey: string, error: unknown): void {
@@ -957,16 +964,63 @@ export function WorkbenchSettingsDialog({
   }
 
   function renderModelSection(): ReactElement {
+    const keyControl = (
+      <div className={styles.workbenchSettingsModelKeyControl}>
+        <Input
+          size="sm"
+          type="password"
+          aria-label={t('workbench.settingsModelApiKey')}
+          autoComplete="off"
+          value={modelApiKeyDraft}
+          disabled={isVerifyingModelKey}
+          placeholder={t('workbench.settingsModelApiKeyPlaceholder')}
+          onChange={(event) => setModelApiKeyDraft(event.currentTarget.value)}
+          onBlur={commitModelApiKeyDraft}
+          onKeyDown={handleModelConnectionDraftKeyDown}
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={
+            isVerifyingModelKey ||
+            !modelApiKeyDraft.trim() ||
+            (modelProviderPreset.baseURLConfigurable && !modelBaseURLDraft.trim())
+          }
+          onClick={() => void verifyModelApiKey()}
+        >
+          {t(
+            isVerifyingModelKey
+              ? 'workbench.settingsModelKeyVerifying'
+              : 'workbench.settingsTavilyVerify'
+          )}
+        </Button>
+      </div>
+    )
     return (
       <div className={styles.workbenchSettingsSectionPanel}>
         <SettingRow
           title={t('workbench.settingsModelProvider')}
           description={`${t('workbench.settingsModelProviderDescription')} ${modelCatalogDescription}`}
         >
+          <IconButton
+            size="icon-sm"
+            variant="ghost"
+            label={t('workbench.settingsModelRevealFile')}
+            onClick={() =>
+              void window.velarosWorkbenchModel
+                .revealPreferences()
+                .catch((error) =>
+                  reportSettingSaveFailure('workbench.settingsModelRevealFile', error)
+                )
+            }
+          >
+            <FolderOpenIcon size={16} />
+          </IconButton>
           <Select
             size="sm"
             className={styles.workbenchSettingsSelectTrigger}
-            value={modelConfig.provider}
+            aria-label={t('workbench.settingsModelProvider')}
+            value={protocol}
             options={modelProviderOptions}
             onChange={(providerId) => {
               if (
@@ -976,8 +1030,11 @@ export function WorkbenchSettingsDialog({
               )
                 return
               const provider = visibleModelProviders.find((entry) => entry.id === providerId)
+              const first = connections.find(
+                (row) => workbenchProviderProtocol(row.provider) === providerId
+              )
               selectStandaloneWorkbenchModelProvider(
-                providerId,
+                first?.provider ?? providerId,
                 provider
                   ? {
                       model: provider.defaultModel,
@@ -988,108 +1045,66 @@ export function WorkbenchSettingsDialog({
             }}
           />
         </SettingRow>
-        {(modelProviderPreset.baseURLConfigurable || !modelProviderPreset.apiKeyOptional) &&
+        {modelProviderPreset.baseURLConfigurable && managedSelectionVisible && (
+          <WorkbenchModelConnectionCards
+            key={protocol}
+            rows={connections.filter((row) => workbenchProviderProtocol(row.provider) === protocol)}
+            selected={modelConfig.provider}
+            t={t}
+            disabled={isVerifyingModelKey}
+            onSelect={selectStandaloneWorkbenchModelProvider}
+            onAdd={addWorkbenchConnection}
+            onRemove={(id) =>
+              void removeWorkbenchConnection(id).catch((error) =>
+                reportSettingSaveFailure('workbench.settingsModelRemoveFailed', error)
+              )
+            }
+          >
+            <label>
+              <span>{t('workbench.settingsModelConnectionName')}</span>
+              <Input
+                key={`${modelConfig.provider}:${modelConfig.displayName}`}
+                size="sm"
+                defaultValue={modelConfig.displayName ?? ''}
+                disabled={isVerifyingModelKey}
+                onBlur={(event) => {
+                  const name = event.currentTarget.value.trim()
+                  if (name !== modelConfig.displayName)
+                    updateStandaloneWorkbenchModelConfig({ displayName: name })
+                }}
+                onKeyDown={handleModelConnectionDraftKeyDown}
+              />
+            </label>
+            <label>
+              <span>{t('workbench.settingsModelBaseUrl')}</span>
+              <Input
+                size="sm"
+                type="url"
+                autoComplete="url"
+                spellCheck={false}
+                disabled={isVerifyingModelKey}
+                value={modelBaseURLDraft}
+                placeholder={t('workbench.settingsModelBaseUrlPlaceholder')}
+                onChange={(event) => setModelBaseURLDraft(event.currentTarget.value)}
+                onBlur={commitModelBaseURLDraft}
+                onKeyDown={handleModelConnectionDraftKeyDown}
+              />
+            </label>
+            <div>
+              <span>{t('workbench.settingsModelApiKey')}</span>
+              {keyControl}
+            </div>
+          </WorkbenchModelConnectionCards>
+        )}
+        {!modelProviderPreset.baseURLConfigurable &&
+          !modelProviderPreset.apiKeyOptional &&
           managedSelectionVisible && (
-            <Fragment key={modelConfig.provider}>
-              {modelProviderPreset.baseURLConfigurable && (
-                <>
-                  <SettingRow title={t('workbench.settingsModelConnectionName')}>
-                    <Input
-                      size="sm"
-                      aria-label={t('workbench.settingsModelConnectionName')}
-                      key={modelConfig.displayName}
-                      defaultValue={modelConfig.displayName ?? ''}
-                      placeholder={getStandaloneWorkbenchModelProviderPreset(protocol).label}
-                      onBlur={(event) =>
-                        updateStandaloneWorkbenchModelConfig({
-                          displayName: event.currentTarget.value.trim(),
-                        })
-                      }
-                      onKeyDown={handleModelConnectionDraftKeyDown}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    title={t('workbench.settingsModelBaseUrl')}
-                    description={t('workbench.settingsModelBaseUrlDescription')}
-                  >
-                    <Input
-                      size="sm"
-                      type="url"
-                      autoComplete="url"
-                      spellCheck={false}
-                      disabled={isVerifyingModelKey}
-                      value={modelBaseURLDraft}
-                      placeholder={t('workbench.settingsModelBaseUrlPlaceholder')}
-                      onChange={(event) => setModelBaseURLDraft(event.currentTarget.value)}
-                      onBlur={commitModelBaseURLDraft}
-                      onKeyDown={handleModelConnectionDraftKeyDown}
-                    />
-                  </SettingRow>
-                </>
-              )}
-              <SettingRow
-                title={t('workbench.settingsModelApiKey')}
-                description={t('workbench.settingsModelApiKeyDescription')}
-              >
-                <div className={styles.workbenchSettingsModelKeyControl}>
-                  <Input
-                    size="sm"
-                    type="password"
-                    autoComplete="off"
-                    value={modelApiKeyDraft}
-                    disabled={isVerifyingModelKey}
-                    placeholder={t('workbench.settingsModelApiKeyPlaceholder')}
-                    onChange={(event) => setModelApiKeyDraft(event.currentTarget.value)}
-                    onBlur={commitModelApiKeyDraft}
-                    onKeyDown={handleModelConnectionDraftKeyDown}
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                      isVerifyingModelKey ||
-                      !modelApiKeyDraft.trim() ||
-                      (modelProviderPreset.baseURLConfigurable && !modelBaseURLDraft.trim())
-                    }
-                    onClick={() => void verifyModelApiKey()}
-                  >
-                    {t(
-                      isVerifyingModelKey
-                        ? 'workbench.settingsModelKeyVerifying'
-                        : 'workbench.settingsTavilyVerify'
-                    )}
-                  </Button>
-                </div>
-              </SettingRow>
-              {modelProviderPreset.baseURLConfigurable && (
-                <SettingRow title={getStandaloneWorkbenchModelProviderPreset(protocol).label}>
-                  <div className={styles.workbenchSettingsModelKeyControl}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isVerifyingModelKey}
-                      onClick={addWorkbenchConnection}
-                    >
-                      {t('workbench.settingsModelAddConnection')}
-                    </Button>
-                    {protocol !== modelConfig.provider && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isVerifyingModelKey}
-                        onClick={() =>
-                          void removeWorkbenchConnection().catch((error) =>
-                            reportSettingSaveFailure('workbench.settingsModelRemoveFailed', error)
-                          )
-                        }
-                      >
-                        {t('workbench.settingsModelRemoveConnection')}
-                      </Button>
-                    )}
-                  </div>
-                </SettingRow>
-              )}
-            </Fragment>
+            <SettingRow
+              title={t('workbench.settingsModelApiKey')}
+              description={t('workbench.settingsModelApiKeyDescription')}
+            >
+              {keyControl}
+            </SettingRow>
           )}
         {managedCatalogError && (
           <div className={styles.workbenchSettingsModelFeedback} role="status">

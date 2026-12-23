@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
+import { WorkbenchProfileFields } from '@shared/workbenchModelPreferences'
 import type { ChatProviderId } from '@velaros-ai/velaros/model/contracts'
 
 import { isStandaloneWorkbenchModelProviderSelectable } from './standaloneWorkbenchManagedModels'
@@ -9,6 +10,12 @@ import {
   type WorkbenchConnection,
   workbenchProviderProtocol,
 } from './standaloneWorkbenchModelCatalog'
+
+import {
+  ModelConfigStorageKey,
+  readModelPreferences,
+  writeModelPreferences,
+} from './workbenchModelPreferences'
 
 export interface StandaloneWorkbenchModelConfig {
   provider: ChatProviderId
@@ -29,7 +36,6 @@ interface ModelConfigSnapshot extends StandaloneWorkbenchModelConfig {
   readonly apiKeyReady: boolean
 }
 
-const ModelConfigStorageKey = 'velaros-workbench-app:model-config'
 type ModelProviderProfile = Pick<
   StandaloneWorkbenchModelConfig,
   | 'displayName'
@@ -70,18 +76,19 @@ function readInitialModelConfig(): StandaloneWorkbenchModelConfig {
 
   const legacyAiCompletionEnabled = consumeLegacyAiCompletionEnabled()
   try {
-    const raw = window.localStorage.getItem(ModelConfigStorageKey)
-    if (!raw) {
-      const config = {
-        ...DefaultModelConfig,
-        completionModel:
-          legacyAiCompletionEnabled === false ? '' : DefaultModelConfig.completionModel,
-      }
-      if (legacyAiCompletionEnabled !== undefined) persistNonSecretModelConfig(config)
-      return config
+    const preferences = readModelPreferences()
+    const protocol = workbenchProviderProtocol(preferences.provider)
+    const selected =
+      protocol !== preferences.provider && !preferences.profiles[preferences.provider]
+        ? (Object.keys(preferences.profiles).find(
+            (id) => workbenchProviderProtocol(id) === protocol
+          ) ?? protocol)
+        : preferences.provider
+    const stored = {
+      ...preferences.profiles[selected],
+      provider: selected,
+      commitMessageInstructions: preferences.commitMessageInstructions,
     }
-
-    const stored = JSON.parse(raw) as Record<string, unknown>
     const provider = getStandaloneWorkbenchModelProviderPreset(
       typeof stored.provider === 'string' ? stored.provider : DefaultModelConfig.provider
     )
@@ -172,32 +179,33 @@ function persistNonSecretModelConfig(config: StandaloneWorkbenchModelConfig): vo
     commitMessageModel: config.commitMessageModel,
     baseURL: config.baseURL,
   }
-  modelProviderProfiles.set(config.provider, profile)
-  if (typeof window === 'undefined') return
-
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')
-    const profiles = { ...stored?.profiles, [config.provider]: profile }
-    window.localStorage.setItem(
-      ModelConfigStorageKey,
-      JSON.stringify({
-        provider: config.provider,
-        ...profile,
-        commitMessageInstructions: config.commitMessageInstructions,
-        profiles,
-      })
-    )
-  } catch {
-    // 设置仍对当前进程生效；非敏感偏好持久化失败不阻断聊天。
+  if (typeof window === 'undefined') {
+    modelProviderProfiles.set(config.provider, profile)
+    return
   }
+
+  const previous = readModelPreferences()
+  if (
+    previous.provider === config.provider &&
+    previous.commitMessageInstructions === config.commitMessageInstructions &&
+    WorkbenchProfileFields.every(
+      (field) => previous.profiles[config.provider]?.[field] === profile[field]
+    )
+  )
+    return
+  writeModelPreferences(previous, {
+    provider: config.provider,
+    commitMessageInstructions: config.commitMessageInstructions,
+    profiles: { ...previous.profiles, [config.provider]: profile },
+  })
+  modelProviderProfiles.set(config.provider, profile)
 }
 
 function readModelProviderProfile(provider: ChatProviderId): Partial<ModelProviderProfile> {
   if (currentConfig.provider === provider) return currentConfig
   if (typeof window === 'undefined') return modelProviderProfiles.get(provider) ?? {}
   try {
-    const stored = JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')
-    const profile = stored?.profiles?.[provider]
+    const profile = readModelPreferences().profiles[provider]
     return {
       displayName: typeof profile?.displayName === 'string' ? profile.displayName : '',
       model: typeof profile?.model === 'string' ? profile.model : undefined,
@@ -223,8 +231,7 @@ export function listWorkbenchConnections(): WorkbenchConnection[] {
   )
   if (typeof window !== 'undefined') {
     try {
-      profiles =
-        JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')?.profiles ?? profiles
+      profiles = readModelPreferences().profiles
     } catch {
       // 当前窗口仍可使用内存中的配置。
     }
@@ -233,6 +240,13 @@ export function listWorkbenchConnections(): WorkbenchConnection[] {
     ([id, profile]) => {
       const preset = getStandaloneWorkbenchModelProviderPreset(id)
       if (preset.id !== id || !preset.baseURLConfigurable) return []
+      if (
+        id === workbenchProviderProtocol(id) &&
+        !profile.baseURL &&
+        !profile.displayName &&
+        !profile.model
+      )
+        return []
       return [
         {
           provider: preset.id,
@@ -251,19 +265,35 @@ export function addWorkbenchConnection(): void {
   selectStandaloneWorkbenchModelProvider(id)
 }
 
-export async function removeWorkbenchConnection(): Promise<void> {
-  const id = currentConfig.provider
+export async function removeWorkbenchConnection(id = currentConfig.provider): Promise<void> {
   const protocol = workbenchProviderProtocol(id)
-  if (protocol === id) return
+  if (!listWorkbenchConnections().some((row) => row.provider === id)) return
   await window.velarosWorkbenchModel.setApiKey({ provider: id, apiKey: '' })
-  if (currentConfig.provider === id) selectStandaloneWorkbenchModelProvider(protocol)
+  const previous = readModelPreferences()
+  const profiles = { ...previous.profiles }
+  if (id === protocol) profiles[id] = { baseURL: '', model: '', completionModel: '' }
+  else delete profiles[id]
+  const selected = currentConfig.provider === id
+  const next = selected
+    ? listWorkbenchConnections().find(
+        (row) => row.provider !== id && workbenchProviderProtocol(row.provider) === protocol
+      )
+    : undefined
+  if (selected && !next) profiles[protocol] = { baseURL: '', model: '', completionModel: '' }
+  writeModelPreferences(previous, {
+    ...previous,
+    provider: selected ? (next?.provider ?? protocol) : previous.provider,
+    profiles,
+  })
   modelProviderProfiles.delete(id)
-  const stored = JSON.parse(window.localStorage.getItem(ModelConfigStorageKey) ?? '{}')
-  if (stored?.profiles) {
-    delete stored.profiles[id]
-    window.localStorage.setItem(ModelConfigStorageKey, JSON.stringify(stored))
+  if (selected) {
+    apiKeyHydrationRequest += 1
+    if (currentConfig.automaticMemory) void window.velarosWorkbenchConversation?.revokeAssistant()
+    currentConfig = { ...readInitialModelConfig(), apiKeyReady: !next }
+    if (next) void hydrateApiKeyForProvider(next.provider)
+  } else {
+    currentConfig = { ...currentConfig }
   }
-  currentConfig = { ...currentConfig }
   for (const listener of listeners) listener()
 }
 
@@ -291,6 +321,15 @@ function applyStandaloneWorkbenchModelConfig(
   patch: Partial<ModelConfigSnapshot>,
   persistApiKey = Object.prototype.hasOwnProperty.call(patch, 'apiKey')
 ): void {
+  const sameProvider = patch.provider === undefined || patch.provider === currentConfig.provider
+  const next = {
+    ...currentConfig,
+    ...patch,
+    apiKeyReady:
+      patch.apiKeyReady ?? (persistApiKey || (sameProvider && currentConfig.apiKeyReady)),
+  }
+  if (Object.keys(patch).some((key) => key !== 'apiKey' && key !== 'apiKeyReady'))
+    persistNonSecretModelConfig(next)
   if (
     typeof window !== 'undefined' &&
     currentConfig.automaticMemory &&
@@ -299,14 +338,7 @@ function applyStandaloneWorkbenchModelConfig(
     )
   )
     void window.velarosWorkbenchConversation?.revokeAssistant()
-  const sameProvider = patch.provider === undefined || patch.provider === currentConfig.provider
-  currentConfig = {
-    ...currentConfig,
-    ...patch,
-    apiKeyReady:
-      patch.apiKeyReady ?? (persistApiKey || (sameProvider && currentConfig.apiKeyReady)),
-  }
-  persistNonSecretModelConfig(currentConfig)
+  currentConfig = next
   if (persistApiKey) {
     apiKeyMutationVersion += 1
     persistApiKeyForProvider(currentConfig.provider, currentConfig.apiKey)
@@ -351,12 +383,13 @@ async function hydrateApiKeyForProvider(provider: string): Promise<void> {
 export function hydrateStandaloneWorkbenchModelApiKey(): void {
   if (initialApiKeyHydrationStarted) return
   initialApiKeyHydrationStarted = true
-  window.addEventListener('storage', (event) => {
-    if (event.key !== ModelConfigStorageKey && event.key !== ModelCredentialRevisionKey) return
+  const refresh = (credentialsChanged = false) => {
     if (currentConfig.automaticMemory) void window.velarosWorkbenchConversation?.revokeAssistant()
     const next = readInitialModelConfig()
     const sameProvider =
-      next.provider === currentConfig.provider && next.baseURL === currentConfig.baseURL
+      !credentialsChanged &&
+      next.provider === currentConfig.provider &&
+      next.baseURL === currentConfig.baseURL
     currentConfig = {
       ...next,
       apiKey: sameProvider ? currentConfig.apiKey : '',
@@ -364,6 +397,19 @@ export function hydrateStandaloneWorkbenchModelApiKey(): void {
     }
     for (const listener of listeners) listener()
     void hydrateApiKeyForProvider(next.provider)
+  }
+  window.velarosWorkbenchModel?.onPreferencesChanged?.(() => {
+    readModelPreferences(true)
+    refresh(true)
+  })
+  window.addEventListener('storage', (event) => {
+    if (
+      event.key === ModelCredentialRevisionKey ||
+      (event.key === ModelConfigStorageKey && !window.velarosWorkbenchModel?.readPreferences)
+    )
+      refresh(
+        !!window.velarosWorkbenchModel?.readPreferences && event.key === ModelCredentialRevisionKey
+      )
   })
   void hydrateApiKeyForProvider(currentConfig.provider)
 }

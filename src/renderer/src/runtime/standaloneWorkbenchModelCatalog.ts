@@ -34,6 +34,7 @@ const WorkbenchProviderLabels: Readonly<Partial<Record<ChatProviderId, string>>>
   velaros: getWorkbenchManagedModelProviderLabel('velaros'),
   'velar-dev': getWorkbenchManagedModelProviderLabel('velar-dev'),
   'openai-responses': 'Codex CLI',
+  'anthropic-messages': 'Anthropic Messages',
 }
 
 function resolveCompletionModel(models: readonly string[], defaultModel: string): string {
@@ -80,7 +81,7 @@ export const StandaloneWorkbenchModelProviderPresets: readonly StandaloneWorkben
 
 // 每组连接使用独立标识。协议仅用于查找内置预设和创建出线请求。
 const ConnectionPattern =
-  /^(openai-compatible-gateway|openai-responses|anthropic-messages):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
+  /^(openai-compatible-gateway|openai-responses|anthropic-messages):[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/u
 
 export function workbenchProviderProtocol(provider: string): string {
   return ConnectionPattern.exec(provider)?.[1] ?? provider
@@ -162,23 +163,21 @@ export function listStandaloneWorkbenchVisibleModelProviderPresets(
 export function createStandaloneWorkbenchModelProviderOptions(
   managedModels: readonly WorkbenchManagedModelProvider[],
   disabledDescription: (providerLabel: string) => string,
-  selectedProviderId?: string,
-  connections: readonly WorkbenchConnection[] = []
+  selectedProviderId?: string
 ): Array<{ value: ChatProviderId; label: string; description: string; disabled: boolean }> {
-  const options = listStandaloneWorkbenchVisibleModelProviderPresets(
-    managedModels,
-    connections
-  ).map((provider) => {
-    const disabled =
-      provider.managedByCloud &&
-      !managedModels.find((entry) => entry.providerId === provider.id)?.enabled
-    return {
-      value: provider.id,
-      label: provider.label,
-      description: disabled ? disabledDescription(provider.label) : provider.description,
-      disabled,
+  const options = listStandaloneWorkbenchVisibleModelProviderPresets(managedModels).map(
+    (provider) => {
+      const disabled =
+        provider.managedByCloud &&
+        !managedModels.find((entry) => entry.providerId === provider.id)?.enabled
+      return {
+        value: provider.id,
+        label: provider.label,
+        description: disabled ? disabledDescription(provider.label) : provider.description,
+        disabled,
+      }
     }
-  })
+  )
   // Keep a stored cloud selection legible while authorization is loading or unavailable.
   // This display-only entry never grants access or silently changes the user's provider.
   if (

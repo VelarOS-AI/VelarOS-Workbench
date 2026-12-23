@@ -315,6 +315,19 @@ const memoryBridge: WorkbenchMemoryBridge = {
 }
 
 const modelBridge: WorkbenchModelBridge = {
+  readPreferences: (seed) => {
+    const reply = ipcRenderer.sendSync(WorkbenchModelChannels.readPreferences, seed)
+    if (reply.error) throw new Error(reply.error)
+    return reply.value
+  },
+  updatePreferences: (before, after) => {
+    const reply = ipcRenderer.sendSync(WorkbenchModelChannels.updatePreferences, before, after)
+    if (reply.error) throw new Error(reply.error)
+    return reply.value
+  },
+  onPreferencesChanged: (listener) =>
+    subscribe(WorkbenchModelChannels.preferencesChanged, listener),
+  revealPreferences: () => ipcRenderer.invoke(WorkbenchModelChannels.revealPreferences),
   listProviderModels: (request) =>
     ipcRenderer.invoke(WorkbenchModelChannels.listProviderModels, request),
   listManagedProviders: () => ipcRenderer.invoke(WorkbenchModelChannels.listManagedProviders),

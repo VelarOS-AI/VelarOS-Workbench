@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, shell, type IpcMainEvent, type WebContents } from 'electron'
 
 import type { ProviderModelCatalogApi } from '@velaros-ai/velaros/model'
 import type { ChatProviderId, ListProviderModelsRequest } from '@velaros-ai/velaros/model/contracts'
@@ -13,6 +13,7 @@ import {
 import type { WorkbenchAccountService } from '../account/WorkbenchAccountService'
 
 import { WorkbenchModelCredentialStore } from './WorkbenchModelCredentialStore'
+import { WorkbenchModelPreferencesFile } from './WorkbenchModelPreferencesFile'
 
 export function registerWorkbenchModelIpc(
   getService: () => Promise<ProviderModelCatalogApi>,
@@ -20,6 +21,35 @@ export function registerWorkbenchModelIpc(
   accountService: WorkbenchAccountService
 ): () => void {
   const credentialStore = new WorkbenchModelCredentialStore(dataRootDir)
+  const subscribers = new Set<WebContents>()
+  const publish = (except?: WebContents) => {
+    for (const web of subscribers)
+      if (web !== except && !web.isDestroyed()) web.send(WorkbenchModelChannels.preferencesChanged)
+  }
+  const file = new WorkbenchModelPreferencesFile(dataRootDir, publish)
+  const readPreferences = (event: IpcMainEvent, seed: unknown) => {
+    const web = event.sender
+    if (!subscribers.has(web)) {
+      subscribers.add(web)
+      web.once('destroyed', () => subscribers.delete(web))
+    }
+    try {
+      event.returnValue = { value: file.read(seed) }
+    } catch (error) {
+      event.returnValue = { error: String(error) }
+    }
+  }
+  const updatePreferences = (event: IpcMainEvent, before: unknown, after: unknown) => {
+    try {
+      event.returnValue = { value: file.update(before, after) }
+      publish(event.sender)
+    } catch (error) {
+      event.returnValue = { error: String(error) }
+    }
+  }
+  ipcMain.on(WorkbenchModelChannels.readPreferences, readPreferences)
+  ipcMain.on(WorkbenchModelChannels.updatePreferences, updatePreferences)
+  ipcMain.handle(WorkbenchModelChannels.revealPreferences, () => shell.showItemInFolder(file.path))
   ipcMain.handle(WorkbenchModelChannels.listProviderModels, async (_event, request: unknown) => {
     const parsed = readListProviderModelsRequest(request)
     const providerId = readManagedProviderId(parsed.provider)
@@ -30,15 +60,25 @@ export function registerWorkbenchModelIpc(
   ipcMain.handle(WorkbenchModelChannels.listManagedProviders, () =>
     accountService.getManagedModelAccess()
   )
-  ipcMain.handle(WorkbenchModelChannels.getApiKey, (_event, request: unknown) =>
-    credentialStore.getApiKey(readApiKeyRequest(request).provider)
-  )
-  ipcMain.handle(WorkbenchModelChannels.setApiKey, (_event, request: unknown) => {
+  ipcMain.handle(WorkbenchModelChannels.getApiKey, (_event, request: unknown) => {
+    const { provider } = readApiKeyRequest(request)
+    return file.apiKey(provider) ?? credentialStore.getApiKey(provider)
+  })
+  ipcMain.handle(WorkbenchModelChannels.setApiKey, async (_event, request: unknown) => {
     const update = readApiKeyUpdate(request)
-    return credentialStore.setApiKey(update.provider, update.apiKey)
+    await credentialStore.setApiKey(update.provider, update.apiKey)
+    if (
+      file.apiKey(update.provider) !== undefined &&
+      file.apiKey(update.provider) !== update.apiKey
+    )
+      file.clearKeyOverride(update.provider)
   })
 
   return () => {
+    file.close()
+    ipcMain.off(WorkbenchModelChannels.readPreferences, readPreferences)
+    ipcMain.off(WorkbenchModelChannels.updatePreferences, updatePreferences)
+    ipcMain.removeHandler(WorkbenchModelChannels.revealPreferences)
     ipcMain.removeHandler(WorkbenchModelChannels.listProviderModels)
     ipcMain.removeHandler(WorkbenchModelChannels.listManagedProviders)
     ipcMain.removeHandler(WorkbenchModelChannels.getApiKey)

@@ -2,12 +2,17 @@ import type {
   ListProviderModelsRequest,
   ProviderModelCatalog,
 } from '@velaros-ai/velaros/model/contracts'
+import type { WorkbenchModelPreferences } from './workbenchModelPreferences'
 
 export const WorkbenchModelChannels = {
   listProviderModels: 'workbench-app:model:list-provider-models',
   listManagedProviders: 'workbench-app:model:list-managed-providers',
   getApiKey: 'workbench-app:model:get-api-key',
   setApiKey: 'workbench-app:model:set-api-key',
+  readPreferences: 'workbench-app:model:read-preferences',
+  updatePreferences: 'workbench-app:model:update-preferences',
+  preferencesChanged: 'workbench-app:model:preferences-changed',
+  revealPreferences: 'workbench-app:model:reveal-preferences',
 } as const
 
 export type WorkbenchManagedModelProviderId = 'velaros' | 'velar-dev'
@@ -57,6 +62,13 @@ export interface WorkbenchModelApiKeyUpdate extends WorkbenchModelApiKeyRequest 
 }
 
 export interface WorkbenchModelBridge {
+  readPreferences: (seed: WorkbenchModelPreferences) => WorkbenchModelPreferences
+  updatePreferences: (
+    before: WorkbenchModelPreferences,
+    after: WorkbenchModelPreferences
+  ) => WorkbenchModelPreferences
+  onPreferencesChanged: (listener: () => void) => () => void
+  revealPreferences: () => Promise<void>
   listProviderModels: (request: WorkbenchListProviderModelsRequest) => Promise<ProviderModelCatalog>
   listManagedProviders: () => Promise<WorkbenchManagedModelAccessSnapshot>
   getApiKey: (request: WorkbenchModelApiKeyRequest) => Promise<string>

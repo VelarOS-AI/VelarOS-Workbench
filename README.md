@@ -86,6 +86,27 @@ same checkpoint, AI changes card and language-service refresh; messages sent whi
 queued rather than injected, and Velar's memory, web search, browser and goal auto-continue do not
 apply to engine sessions.
 
+## Editing model connections on disk
+
+In **Settings → AI → Model**, click the folder icon next to the provider to reveal `model-settings.json`. ADE loads it at startup and reloads saved edits in open windows. Changes made in Settings are saved to the same file. On the first launch with this version, ADE imports the existing model preferences.
+
+Each entry under `profiles` is a connection. Use the existing connection ID when editing it. To add another, use `openai-compatible-gateway`, `openai-responses` or `anthropic-messages` followed by a colon and a unique name. Set `provider` to the ID you want to use by default.
+
+```json
+{
+  "provider": "openai-responses:team",
+  "profiles": {
+    "openai-responses:team": {
+      "displayName": "Team",
+      "baseURL": "https://gateway.example.com/v1",
+      "model": "your-model-id"
+    }
+  }
+}
+```
+
+Keys entered in Settings stay in ADE’s encrypted credential store. An optional `apiKey` inside a file profile is stored in plain text and takes precedence for that connection. Omit it to use the locally saved credential. An invalid edit leaves the last loaded settings in effect until the file is corrected.
+
 ## Documentation
 
 - [Architecture and implementation](docs/workbench-internals.md): process ownership, editor, Git, terminal, debugger and runtime behavior.

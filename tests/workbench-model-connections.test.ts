@@ -5,7 +5,10 @@ import { join } from 'node:path'
 
 import { WorkbenchModelCredentialStore } from '../src/main/model/WorkbenchModelCredentialStore'
 import { loadWorkbenchProviderModelCatalog } from '../src/renderer/src/hooks/useWorkbenchProviderModelCatalog'
-import { listStandaloneWorkbenchVisibleModelProviderPresets } from '../src/renderer/src/runtime/standaloneWorkbenchModelCatalog'
+import {
+  createStandaloneWorkbenchModelProviderOptions,
+  listStandaloneWorkbenchVisibleModelProviderPresets,
+} from '../src/renderer/src/runtime/standaloneWorkbenchModelCatalog'
 import {
   addWorkbenchConnection,
   getStandaloneWorkbenchModelConfig,
@@ -124,6 +127,30 @@ test('named connections isolate credentials, same model IDs and saved profiles',
     const reopened = new WorkbenchModelCredentialStore(root)
     expect(await reopened.getApiKey(secondary)).toBe('')
     expect(await reopened.getApiKey(primary)).toBe(a.apiKey)
+    addWorkbenchConnection()
+    const replacement = getStandaloneWorkbenchModelConfig().provider
+    updateStandaloneWorkbenchModelConfig(b)
+    await removeWorkbenchConnection(primary)
+    expect(getStandaloneWorkbenchModelConfig().provider).toBe(replacement)
+    expect(listWorkbenchConnections().filter((row) => row.provider === primary)).toHaveLength(0)
+    await removeWorkbenchConnection(replacement)
+    expect(getStandaloneWorkbenchModelConfig()).toMatchObject({
+      provider: primary,
+      baseURL: '',
+      apiKey: '',
+    })
+    expect(
+      listWorkbenchConnections().filter((row) => row.provider.startsWith(primary))
+    ).toHaveLength(0)
+    addWorkbenchConnection()
+    expect(
+      listWorkbenchConnections().filter((row) => row.provider.startsWith(primary))
+    ).toHaveLength(1)
+    const options = createStandaloneWorkbenchModelProviderOptions([], (label) => label, replacement)
+    expect(options.some((row) => row.value.includes(':'))).toBe(false)
+    expect(options.find((row) => row.value === 'anthropic-messages')?.label).toBe(
+      'Anthropic Messages'
+    )
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'window', descriptor)
     else Reflect.deleteProperty(globalThis, 'window')
