@@ -29,6 +29,7 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     composerImageCountLimit: '一次最多上传 {max} 张图片。',
     composerImageBatchLimit: '图片编码后合计超过 {max} MiB。',
     composerImageEmpty: '“{name}”是一张空图片。',
+    damagedSession: '{title}（已损坏）',
     historySaveFailedTitle: '聊天历史未能保存',
     historySaveFailedDescription:
       '浏览器存储写入失败（可能已满）。当前对话仍可继续，但重启后可能丢失；已尝试写入本地备份。',

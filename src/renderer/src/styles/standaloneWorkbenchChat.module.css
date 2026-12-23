@@ -130,3 +130,7 @@
     transform: rotate(360deg);
   }
 }
+
+.workbenchChatSessionMenuItem[data-damaged="true"] {
+  color: var(--workbench-text-muted);
+}

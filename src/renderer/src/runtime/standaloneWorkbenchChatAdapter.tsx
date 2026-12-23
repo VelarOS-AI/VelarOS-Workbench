@@ -207,9 +207,16 @@ import {
 import { resolveWorkbenchClipboardFilePath } from './workbenchClipboardFile'
 import { workbenchMessage } from './workbenchMessageHost'
 
+import {
+  readStandaloneChatHistory,
+  restoreStandaloneHistoryEntries,
+  readDamagedChatText,
+} from './standaloneChatHistory'
+
 const log = Log.tag('workbench-chat-adapter')
 
 interface StandaloneChatState extends StandaloneConversationRuntime {
+  readonly damage?: { original: unknown }
   readonly projectRoot: string
   readonly sessionId: string
   readonly folderId: string
@@ -344,34 +351,41 @@ function createState(
     return empty
   }
   if (!restoreStored || !projectRoot || typeof window === 'undefined') return registerEmpty()
-  try {
-    const raw = window.localStorage.getItem(chatStorageKey(projectRoot))
-    if (!raw) return registerEmpty()
-    const stored = JSON.parse(raw) as Record<string, unknown>
-    if (stored.version !== 2 || !Array.isArray(stored.sessions)) return registerEmpty()
-    const restored = stored.sessions
-      .map((candidate) => restoreStoredState(candidate, empty))
-      .filter((candidate): candidate is StandaloneChatState => candidate !== null)
-    if (restored.length === 0) return registerEmpty()
-    for (const session of restored) {
-      const registeredRoot = resolveStandaloneChatSessionProjectRoot(session.sessionId)
-      if (registeredRoot && registeredRoot !== projectRoot)
-        throw new AppError('CONFLICT', '会话已绑定到其它项目。')
+  const raw = window.localStorage.getItem(chatStorageKey(projectRoot))
+  if (raw === null) return registerEmpty()
+  const stored = readStandaloneChatHistory(raw)
+  const restored = restoreStandaloneHistoryEntries(
+    stored.sessions,
+    (candidate) => {
+      const registered = resolveStandaloneChatSessionProjectRoot(String(candidate.sessionId))
+      if (registered && registered !== projectRoot) return null
+      return restoreStoredState(candidate, empty)
+    },
+    (original, existingId) => {
+      const registered = existingId && resolveStandaloneChatSessionProjectRoot(existingId)
+      const sessionId =
+        existingId && (!registered || registered === projectRoot) ? existingId : nextId('damaged')
+      return {
+        ...empty,
+        sessionId,
+        folderId: `folder-${sessionId}`,
+        engine: readWorkbenchEngineSelection(asRecord(original).engine),
+        messages: readDamagedChatText(original),
+        damage: { original },
+      }
     }
-    for (const session of restored) registerStandaloneChatSession(session.sessionId, projectRoot)
-    const activeSessionId =
-      typeof stored.activeSessionId === 'string' ? stored.activeSessionId : restored[0]!.sessionId
-    const active =
-      restored.find((candidate) => candidate.sessionId === activeSessionId) ?? restored[0]!
-    inactiveStates.set(
-      stateKey(projectRoot),
-      restored.filter((candidate) => candidate.sessionId !== active.sessionId)
-    )
-    return active
-  } catch (error) {
-    if (error instanceof AppError) throw error
-    return registerEmpty()
-  }
+  )
+  for (const session of restored)
+    if (!session.damage) registerStandaloneChatSession(session.sessionId, projectRoot)
+  const active =
+    restored.find((item) => item.sessionId === stored.activeSessionId && !item.damage) ??
+    restored.find((item) => !item.damage) ??
+    registerEmpty()
+  inactiveStates.set(
+    stateKey(projectRoot),
+    restored.filter((item) => item !== active)
+  )
+  return active
 }
 
 function restoreStoredState(
@@ -388,9 +402,7 @@ function restoreStoredState(
     withExpiredInteractions(
       withSettledToolCalls(
         withSettledScripts(
-          withoutConversationPreviews(
-            sanitizeStandaloneChatMessages(stored.messages.filter(isStoredChatMessage))
-          )
+          withoutConversationPreviews(sanitizeStandaloneChatMessages(stored.messages))
         ),
         runStoppedText()
       )
@@ -450,6 +462,7 @@ function updateState(
     const targetIndex = inactive.findIndex((candidate) => candidate.sessionId === targetSessionId)
     if (targetIndex < 0) return
     const current = inactive[targetIndex]!
+    if (current.damage) return
     const next = updater(current)
     if (next === current) return
     const nextInactive = [...inactive]
@@ -459,6 +472,7 @@ function updateState(
     for (const listener of listeners) listener()
     return
   }
+  if (active.damage) return
   const next = updater(active)
   if (next === active) return
   states.set(key, next)
@@ -497,7 +511,7 @@ async function syncWorkbenchPeerCatalog(projectRoot: string): Promise<void> {
   const result = await window.velarosWorkbenchSessionPeers.catalog({
     projectRoot,
     members: readAllStates(projectRoot)
-      .filter((state) => !state.engine)
+      .filter((state) => !state.engine && !state.damage)
       .map((state) => ({
         sessionId: state.sessionId,
         title: readStandaloneChatTitle(state).slice(0, 500),
@@ -516,7 +530,7 @@ function activateState(projectRoot: string, sessionId: string): boolean {
   if (active.sessionId === sessionId) return true
   const inactive = inactiveStates.get(key) ?? []
   const next = inactive.find((candidate) => candidate.sessionId === sessionId)
-  if (!next) return false
+  if (!next || (next.damage && !next.messages.length)) return false
   states.set(key, next)
   inactiveStates.set(key, [active, ...inactive.filter((candidate) => candidate !== next)])
   persistState(next, { immediate: true })
@@ -560,7 +574,13 @@ async function prepareWorkbenchPeerTask(
     await conversationRecovery.ensureProject(projectRoot)
     conversationRecovery.assertSubmission(submission)
     const target = readSession(projectRoot, task.sessionId)
-    if (!target || target.engine || isActiveChatRun(target.status) || activeRuns.has(targetKey))
+    if (
+      !target ||
+      target.damage ||
+      target.engine ||
+      isActiveChatRun(target.status) ||
+      activeRuns.has(targetKey)
+    )
       throw new AppError('CONFLICT', '目标会话暂时无法接收任务。')
     const scope = { runId: task.inputId, turnId: nextId('turn') }
     const message: ChatMessage = {
@@ -625,7 +645,7 @@ async function prepareWorkbenchPeerTask(
 function prepareWorkbenchPeerGuidance(task: WorkbenchPeerTask, signal: AbortSignal): void {
   const target = readSession(task.projectRoot, task.sessionId)
   const run = findActiveRun(task.projectRoot, task.sessionId)
-  if (!target || target.engine || !run || !isActiveChatRun(target.status))
+  if (!target || target.damage || target.engine || !run || !isActiveChatRun(target.status))
     throw new AppError('CONFLICT', '目标会话当前没有活动运行，不能追加引导。')
   signal.throwIfAborted()
   updateSession(task.projectRoot, task.sessionId, (state) => ({
@@ -744,12 +764,12 @@ function ensureConversationEventSubscription(): void {
 
 const conversationRecovery = new StandaloneWorkbenchConversationRecovery<ActiveConversationRun>({
   recover: (request) => window.velarosWorkbenchConversation.recover(request),
-  readSessions: readAllStates,
+  readSessions: (root) => readAllStates(root).filter((session) => !session.damage),
   readRun: findActiveRun,
   createRun: (header, sessionOwner) => {
     const { projectRoot, sessionId } = header
     const session = readSession(projectRoot, sessionId)
-    if (!session) throw new AppError('CANCELLED', '会话恢复已撤销。')
+    if (!session || session.damage) throw new AppError('CANCELLED', '会话恢复已撤销。')
     const message = session.messages.find((item) => item.id === header.inputId)
     const scope = {
       runId: message?.runId ?? header.inputId,
@@ -1034,6 +1054,7 @@ function readProjectRuntimeFieldIdentities(state: StandaloneChatState): unknown[
   return [
     state.sessionId,
     state.folderId,
+    state.damage,
     state.engine,
     readStandaloneChatTitle(state),
     state.messages.length === 0,
@@ -1099,6 +1120,7 @@ function buildStandaloneProjectRuntime(
     entries: allStates.map((candidate) => ({
       sessionId: candidate.sessionId,
       title: readStandaloneChatTitle(candidate),
+      damaged: candidate.damage ? true : undefined,
       projectRoot: candidate.projectRoot,
       updatedAt: candidate.lastRunFinishedAt ?? candidate.lastRunStartedAt ?? 0,
       isEmpty: candidate.messages.length === 0,
@@ -1126,7 +1148,9 @@ function buildStandaloneProjectRuntime(
         const active = getState(normalizedRoot)
         if ((active.engine?.id ?? null) === engineId) return
         const inactive = inactiveStates.get(key) ?? []
-        const previous = inactive.find((candidate) => (candidate.engine?.id ?? null) === engineId)
+        const previous = inactive.find(
+          (candidate) => !candidate.damage && (candidate.engine?.id ?? null) === engineId
+        )
         const next = previous ?? {
           ...createState(normalizedRoot, false),
           engine: engineId ? { id: engineId } : null,
@@ -1142,6 +1166,7 @@ function buildStandaloneProjectRuntime(
         const inactive = inactiveStates.get(key) ?? []
         const unstarted = inactive.find(
           (candidate) =>
+            !candidate.damage &&
             candidate.engine?.id === active.engine?.id &&
             candidate.messages.length === 0 &&
             !isActiveChatRun(candidate.status)
@@ -1168,7 +1193,7 @@ function buildStandaloneProjectRuntime(
               : draft
           )
         inactiveStates.set(key, [
-          { ...active, ...configuration },
+          active.damage ? active : { ...active, ...configuration },
           ...inactive.filter((candidate) => candidate !== unstarted),
         ])
         states.set(key, next)
@@ -1177,19 +1202,16 @@ function buildStandaloneProjectRuntime(
         return true
       },
       // 面板的「归档当前聊天会话」传的是项目文件夹：归档的是当前这个会话。
-      archiveSession: async (targetFolderId) => {
+      archiveSession: async (sessionId) => {
         const key = stateKey(normalizedRoot)
         const active = getState(normalizedRoot)
         const inactive = inactiveStates.get(key) ?? []
-        const target =
-          targetFolderId === folderId
-            ? active
-            : [active, ...inactive].find((candidate) => candidate.folderId === targetFolderId)
+        const target = [active, ...inactive].find((candidate) => candidate.sessionId === sessionId)
         if (!target || isActiveChatRun(target.status)) return
-        releaseRemovedSession(target)
+        if (!target.damage) releaseRemovedSession(target)
         if (target.sessionId === active.sessionId) {
           const replacement = inactive.find(
-            (candidate) => candidate.engine?.id === active.engine?.id
+            (candidate) => !candidate.damage && candidate.engine?.id === active.engine?.id
           )
           const remaining = inactive.filter((candidate) => candidate !== replacement)
           const next = replacement ?? {
@@ -1220,7 +1242,24 @@ function buildStandaloneProjectRuntime(
 // 会话面
 // ---------------------------------------------------------------------------------------------
 
-function StandaloneWorkbenchChatSessionSurface({
+function StandaloneWorkbenchChatSessionSurface(
+  props: WorkbenchChatSessionSurfaceProps
+): ReactElement {
+  const chat = useStandaloneChatState(props.projectRoot)
+  if (chat.damage)
+    return (
+      <section className={styles.damagedChatTranscript} aria-label={readStandaloneChatTitle(chat)}>
+        {chat.messages.map((message) => (
+          <p key={message.id}>
+            {message.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')}
+          </p>
+        ))}
+      </section>
+    )
+  return <WritableChatSessionSurface {...props} />
+}
+
+function WritableChatSessionSurface({
   projectRoot,
   currentFilePath,
   openFilePaths,
@@ -2656,8 +2695,12 @@ function readStandaloneChatTitle(state: StandaloneChatState): string {
     .map((block) => block.text)
     .join(' ')
     .trim()
-  if (!title) return ''
-  return title.length > 36 ? `${title.slice(0, 36)}…` : title
+  const short = title && title.length > 36 ? `${title.slice(0, 36)}…` : title
+  if (state.damage)
+    return translateWorkbenchAppMessage(readWorkbenchAppLocale(), 'chat.damagedSession', {
+      title: short || translateWorkbenchAppMessage(readWorkbenchAppLocale(), 'sidebar.newChat'),
+    })
+  return short ?? ''
 }
 
 function createTextMessage(role: ChatMessage['role'], text: string): ChatMessage {
@@ -2903,6 +2946,7 @@ function readPersistedFieldIdentities(state: StandaloneChatState): unknown[] {
 const serializePersistedUsageTelemetry = createStandaloneUsageTelemetrySerializer()
 
 function serializeStoredState(state: StandaloneChatState): Record<string, unknown> {
+  if (state.damage) return { sessionId: state.sessionId, damagedHistory: state.damage.original }
   return {
     sessionId: state.sessionId,
     folderId: state.folderId,
@@ -2976,17 +3020,6 @@ function backupChatHistoryToDisk(key: string, payload: string): void {
     .catch((error: unknown) => {
       log.error('聊天历史备份通道不可用', { key, error })
     })
-}
-
-function isStoredChatMessage(value: unknown): value is ChatMessage {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const record = value as Record<string, unknown>
-  return (
-    typeof record.id === 'string' &&
-    (record.role === 'user' || record.role === 'assistant') &&
-    typeof record.timestamp === 'number' &&
-    Array.isArray(record.blocks)
-  )
 }
 
 export const standaloneWorkbenchChatAdapter: WorkbenchChatCompositionAdapter = {

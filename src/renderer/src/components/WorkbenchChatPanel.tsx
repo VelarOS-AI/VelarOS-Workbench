@@ -11,6 +11,7 @@ import {
 import {
   ArchiveIcon,
   ChatCircleTextIcon,
+  FileXIcon,
   PlusIcon,
   SpinnerGapIcon,
   TerminalWindowIcon,
@@ -59,6 +60,8 @@ import {
 } from '../models/chat/workbenchChatSessionGroups'
 import { WorkbenchAgentEngineBrandIcon } from '../runtime/conversation/WorkbenchAgentEngineBrandIcon'
 
+import { WorkbenchContextMenu } from './chrome/WorkbenchContextMenu'
+
 type WorkbenchChatFolderGroup = WorkbenchChatSessionGroup
 type WorkbenchChatFolderMember = WorkbenchChatSessionMember
 
@@ -94,6 +97,7 @@ interface WorkbenchChatSessionMenuProps {
   open: boolean
   title: string
   onOpenChange: (open: boolean) => void
+  onContextMember: (member: WorkbenchChatFolderMember, x: number, y: number) => void
   onSelectMember: (member: WorkbenchChatFolderMember) => void
 }
 
@@ -155,6 +159,7 @@ function WorkbenchChatSessionMenu({
   title,
   onOpenChange,
   onSelectMember,
+  onContextMember,
 }: WorkbenchChatSessionMenuProps): ReactElement {
   const styles = useWorkbenchProductRuntime().ui.chatPanel
   const renderItems = (menu: BusinessCascadingMenuRenderProps): ReactElement => {
@@ -190,11 +195,22 @@ function WorkbenchChatSessionMenu({
                   role: 'menuitem',
                 })}
                 data-active={active}
+                data-damaged={member.damaged}
+                aria-disabled={(member.damaged && member.isEmpty) || undefined}
+                onContextMenu={(event) => {
+                  if (!member.damaged) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  menu.close()
+                  onContextMember(member, event.clientX, event.clientY)
+                }}
                 onClick={() => {
+                  if (member.damaged && member.isEmpty) return
                   menu.close()
                   onSelectMember(member)
                 }}
               >
+                {member.damaged && <FileXIcon size={16} aria-hidden />}
                 <span className={styles.workbenchChatSessionMenuText}>
                   <span className={styles.workbenchChatSessionMenuTitle}>
                     {resolveWorkbenchChatSessionLabel(member, fallbackTitle)}
@@ -242,7 +258,11 @@ function WorkbenchChatSessionMenu({
           data-open={open}
           disabled={disabled}
         >
-          {engineId ? (
+          {members.some(
+            (member) => member.memberSessionId === activeMemberSessionId && member.damaged
+          ) ? (
+            <FileXIcon size={16} aria-hidden />
+          ) : engineId ? (
             <WorkbenchAgentEngineBrandIcon engineId={engineId} size={16} />
           ) : (
             <ChatCircleTextIcon
@@ -283,7 +303,12 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
   const { activeMemberSessionId, activeSessionId, deletingSessionId, diskSessionHydrated, groups } =
     chat.sessionList
   const { addProjectSession, archiveSession, selectSession, startProjectChat } = chat.actions
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [archiveTarget, setArchiveTarget] = useState<WorkbenchChatFolderMember | null>(null)
+  const [contextMenu, setContextMenu] = useState<{
+    member: WorkbenchChatFolderMember
+    x: number
+    y: number
+  } | null>(null)
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false)
   const scrollNavigatorHidden = useChatScrollNavigatorHidden(WorkbenchChatScrollNavigatorVisibility)
   const pendingStartFolderIdRef = useRef<Nullable<string>>(null)
@@ -412,16 +437,16 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
     if (isStartNewChatDisabled) return
 
     void startWorkbenchChatSession()
-    setDeleteDialogOpen(false)
+    setArchiveTarget(null)
     setSessionMenuOpen(false)
   }
 
   const handleArchiveSession = async (): Promise<void> => {
-    if (isDeleteDisabled || !activeGroup) return
+    if (!archiveTarget || archiveTarget.isStreaming || deletingSessionId) return
 
     try {
-      await archiveSession(activeGroup.folderId)
-      setDeleteDialogOpen(false)
+      await archiveSession(archiveTarget.memberSessionId)
+      setArchiveTarget(null)
     } catch (error) {
       onArchiveError?.(error)
     }
@@ -446,6 +471,7 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
             title={t('workbench.chatSessionSelect')}
             onOpenChange={setSessionMenuOpen}
             onSelectMember={selectWorkbenchChatSessionMember}
+            onContextMember={(member, x, y) => setContextMenu({ member, x, y })}
           />
           <IconButton
             variant="ghost"
@@ -495,7 +521,7 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
           label={t('workbench.archiveChatSession')}
           title={t('workbench.archiveChatSession')}
           disabled={isDeleteDisabled}
-          onClick={() => setDeleteDialogOpen(true)}
+          onClick={() => setArchiveTarget(activeProjectMember ?? null)}
         >
           {isDeletingActiveGroup ? (
             <SpinnerGapIcon size={15} className={styles.spinIcon} />
@@ -528,7 +554,28 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
           </div>
         )}
       </div>
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      {contextMenu && (
+        <WorkbenchContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          ariaLabel={t('workbench.chatSessionSelect')}
+          onDismiss={() => setContextMenu(null)}
+          items={[
+            {
+              id: 'archive',
+              label: t('sidebar.archiveConfirmAction'),
+              icon: <ArchiveIcon size={15} />,
+              onSelect: () => setArchiveTarget(contextMenu.member),
+            },
+          ]}
+        />
+      )}
+      <Dialog
+        open={!!archiveTarget}
+        onOpenChange={(open) => {
+          if (!open) setArchiveTarget(null)
+        }}
+      >
         <DialogContent
           showClose={!isDeletingActiveGroup}
           className="velar-confirm-dialog"
@@ -538,7 +585,11 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
         >
           <DialogHeader>
             <DialogTitle>
-              {t('sidebar.archiveDialogTitle', { title: activeGroupLabel })}
+              {t('sidebar.archiveDialogTitle', {
+                title: archiveTarget
+                  ? resolveWorkbenchChatSessionLabel(archiveTarget, t('sidebar.newChat'))
+                  : activeGroupLabel,
+              })}
             </DialogTitle>
             <DialogDescription>{t('sidebar.archiveDialogDescription')}</DialogDescription>
           </DialogHeader>
@@ -547,14 +598,14 @@ export const WorkbenchChatPanel = memo(function WorkbenchChatPanel({
               variant="outline"
               size="sm"
               disabled={isDeletingActiveGroup}
-              onClick={() => setDeleteDialogOpen(false)}
+              onClick={() => setArchiveTarget(null)}
             >
               {t('common.cancel')}
             </Button>
             <Button
               variant="outline"
               size="sm"
-              disabled={isDeleteDisabled}
+              disabled={!archiveTarget || archiveTarget.isStreaming || !!deletingSessionId}
               onClick={() => void handleArchiveSession()}
             >
               {isDeletingActiveGroup && <SpinnerGapIcon size={14} className={styles.spinIcon} />}

@@ -9,6 +9,7 @@ import { type WorkbenchChatSessionGroup } from '@renderer/composition/WorkbenchC
  * 就一直停在加载态；会话菜单也只列得出一个会话。
  */
 export interface StandaloneSessionListEntry {
+  readonly damaged?: boolean
   readonly sessionId: string
   readonly title: string
   readonly projectRoot: string
@@ -32,6 +33,7 @@ export function projectStandaloneSessionGroups(input: {
   if (!input.projectRoot) return []
   const members = input.entries.map((entry) => ({
     itemId: entry.sessionId,
+    damaged: entry.damaged,
     memberSessionId: entry.sessionId,
     title: entry.title,
     workspaceTitle: '',

@@ -620,3 +620,14 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.damagedChatTranscript {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  color: var(--workbench-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

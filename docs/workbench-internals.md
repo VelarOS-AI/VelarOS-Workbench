@@ -39,6 +39,8 @@ Windows 正式版在安装目录的 `data/` 保存 Workbench 数据，聊天和�
 
 ## 会话运行时
 
+会话选择器以灰色损坏文件图标标识受损会话。有可读文字时可打开只读页，无可读文字时保留右键归档操作。保存其他会话时，损坏记录一并保留；整个项目存档不能解析时保留原始字符串。
+
 聊天由 `src/main/conversation/` 装配 Platform 的 ScriptAct 运行时：
 
 - **一轮一个运行时**：`WorkbenchConversationSession` 每轮 `createRuntime`，项目根使用真实路径；

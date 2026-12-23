@@ -61,6 +61,7 @@ export interface WorkbenchChatSessionSnapshot {
 }
 
 export interface WorkbenchChatSessionMember {
+  readonly damaged?: boolean
   readonly itemId: string
   readonly memberSessionId: string
   readonly title: string
@@ -108,7 +109,7 @@ export interface WorkbenchChatProjectRuntime {
   readonly actions: {
     openAgentChat: (engineId: Nullable<WorkbenchAgentEngineId>) => void
     addProjectSession: (folderId: string, projectRoot: string) => Promise<boolean>
-    archiveSession: (folderId: string) => Promise<void>
+    archiveSession: (sessionId: string) => Promise<void>
     selectSession: (folderId: string, memberSessionId: string) => void
     startProjectChat: (projectRoot: string) => string
   }
