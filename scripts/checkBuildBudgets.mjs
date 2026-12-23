@@ -14,7 +14,8 @@ const limits = Object.freeze({
   // Git blame includes the revision reader and annotation controls.
   // File-tree actions, shared confirmations and cancellable file-operation progress add a small amount of renderer code.
   // The 1.1.25 UI plus 0.4.83 settings and Git controls measure 19,127,101 bytes.
-  rendererJavaScript: 19_150_000,
+  // UI 1.1.31 and damaged-conversation recovery add a small amount of renderer code.
+  rendererJavaScript: 19_160_000,
   rendererStyles: 850_000,
   rendererLargestAsset: 2_300_000,
 })
@@ -72,7 +73,7 @@ export async function checkBuildBudgets(root = process.cwd()) {
   const metrics = await inspectBundle(root)
   const failures = Object.entries(limits)
     .filter(([name, limit]) => metrics[name] > limit)
-    .map(([name, limit]) => `${name}: ${formatBytes(metrics[name])} > ${formatBytes(limit)}`)
+    .map(([name, limit]) => `${name}: ${metrics[name]} bytes > ${limit} bytes`)
 
   for (const [name, value] of Object.entries(metrics)) {
     console.log(`${name}: ${formatBytes(value)} / ${formatBytes(limits[name])}`)

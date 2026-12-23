@@ -3,7 +3,7 @@
   "product": "VelarOS ADE",
   "releases": [
     {
-      "version": "0.4.95",
+      "version": "0.4.96",
       "releasedAt": "2026-12-23",
       "title": {
         "zh": "受损会话恢复与源文件链接改进",
