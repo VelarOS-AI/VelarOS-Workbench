@@ -498,6 +498,7 @@ export class WorkbenchUpdateService {
         release.catalog.artifacts.every((artifact) => artifact.version === this.#currentVersion)
       ) {
         await this.#replaceFeed(null)
+        await this.options.downloadCache?.cleanInstalledArtifacts(release.catalog.artifacts)
         this.#setState({ phase: 'idle' })
         return this.getState()
       }

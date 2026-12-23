@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -97,3 +97,47 @@ for (const mode of ['pause', 'disconnect', 'ignore-range', 'bad-range', 'bad-has
     }
   })
 }
+
+void test('installed version reclaims both package copies and preserves a pending newer update', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'installed-update-'))
+  const directory = join(root, 'downloads')
+  const pendingDirectory = join(root, 'pending')
+  const download = (cache: WorkbenchUpdateDownloadCache) =>
+    cache.download(
+      artifact,
+      async () => new Response(body),
+      new AbortController().signal,
+      () => {}
+    )
+  const cacheFor = (version: string) =>
+    new WorkbenchUpdateDownloadCache(directory, { version, pendingDirectory })
+  try {
+    await mkdir(pendingDirectory)
+    const native = join(pendingDirectory, artifact.fileName)
+    const partial = await download(cacheFor('0.1.0'))
+    await writeFile(native, body)
+    const other = join(pendingDirectory, 'next.zip')
+    await writeFile(other, 'next')
+    // 空目录响应只等待启动回收，用于模拟离线重启。
+    await cacheFor('0.1.0').cleanInstalledArtifacts([])
+    assert.deepEqual(await readFile(partial), body)
+    assert.deepEqual(await readFile(native), body)
+    await cacheFor(artifact.version).cleanInstalledArtifacts([])
+    await assert.rejects(readFile(partial), { code: 'ENOENT' })
+    await assert.rejects(readFile(native), { code: 'ENOENT' })
+    await assert.rejects(readFile(join(directory, 'prepared-package.json')), { code: 'ENOENT' })
+    assert.equal(await readFile(other, 'utf8'), 'next')
+
+    // 升级自未写回执的版本；已验证目录仍能识别原来的缓存文件名。
+    await download(new WorkbenchUpdateDownloadCache(directory))
+    await writeFile(native, body)
+    const installed = cacheFor(artifact.version)
+    await installed.cleanInstalledArtifacts([{ ...artifact, version: '9.0.0' }])
+    assert.deepEqual(await readFile(native), body)
+    await installed.cleanInstalledArtifacts([artifact])
+    await assert.rejects(readFile(partial), { code: 'ENOENT' })
+    await assert.rejects(readFile(native), { code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron'
+import { getAppCacheDir } from 'electron-updater/out/AppAdapter.js'
 
 import { Log } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
@@ -91,7 +92,13 @@ export function installWorkbenchUpdateRuntime(
       isPackaged: app.isPackaged,
       isWifi: isUpdateWifi,
       downloadCache: new WorkbenchUpdateDownloadCache(
-        join(app.getPath('userData'), 'update-downloads')
+        join(app.getPath('userData'), 'update-downloads'),
+        app.isPackaged
+          ? {
+              version: app.getVersion(),
+              pendingDirectory: join(getAppCacheDir(), 'velaros-workbench-updater', 'pending'),
+            }
+          : undefined
       ),
     }
   )

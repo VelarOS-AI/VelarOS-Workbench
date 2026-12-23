@@ -1,16 +1,93 @@
 // 更新产物持久缓存：只向安装器交付完整且通过目录 SHA-256 校验的文件。
 import { createHash } from 'node:crypto'
 import { constants, createReadStream, type ReadStream } from 'node:fs'
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { Log } from '@velaros-ai/velaros/core'
+import { z } from 'zod'
+
+import { writeTextFileAtomically } from '@velaros-ai/velaros/core/utils/FilePersistence'
+import { Log, readErrnoCode } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
 import type { WorkbenchReleaseArtifact } from './WorkbenchReleaseSource'
 
+const Receipt = z.object({
+  version: z.string(),
+  identity: z.string().regex(/^[a-f0-9]{64}$/u),
+  fileName: z.string().regex(/^[a-z0-9][a-z0-9._+ -]*\.(zip|appimage|exe)$/iu),
+})
+
+function packageIdentity(artifact: WorkbenchReleaseArtifact): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        artifact.version,
+        artifact.platform,
+        artifact.arch,
+        artifact.fileName,
+        artifact.sizeBytes,
+        artifact.sha256,
+      ])
+    )
+    .digest('hex')
+}
+
 export class WorkbenchUpdateDownloadCache {
-  public constructor(private readonly directory: string) {}
+  private readonly startupCleanup: Promise<void>
+  private readonly receiptPath: string
+
+  public constructor(
+    private readonly directory: string,
+    private readonly installation?: { version: string; pendingDirectory: string }
+  ) {
+    this.receiptPath = join(directory, 'prepared-package.json')
+    this.startupCleanup = this.recoverInstalledPackage().catch((error: unknown) => {
+      Log.tag('WorkbenchUpdateDownloadCache').caught('installed update cleanup failed', error)
+    })
+  }
+
+  private async recoverInstalledPackage(): Promise<void> {
+    if (!this.installation) return
+    const text = await readFile(this.receiptPath, 'utf8').catch((error: unknown) => {
+      if (readErrnoCode(error) !== 'ENOENT') throw error
+      return null
+    })
+    if (text === null) return
+    const receipt = Receipt.parse(JSON.parse(text))
+    if (receipt.version !== this.installation.version) return
+    await this.removePackage(receipt)
+    await rm(this.receiptPath, { force: true })
+  }
+
+  private async removePackage(receipt: z.infer<typeof Receipt>): Promise<void> {
+    await rm(join(this.directory, `${receipt.identity}.partial`), { force: true })
+    await rm(join(this.installation!.pendingDirectory, receipt.fileName), { force: true })
+  }
+
+  // 已发布的旧客户端没有写回执，可从当前安装版本的已验证目录重建缓存身份。
+  public async cleanInstalledArtifacts(
+    artifacts: readonly WorkbenchReleaseArtifact[]
+  ): Promise<void> {
+    await this.startupCleanup
+    if (!this.installation) return
+    for (const artifact of artifacts) {
+      if (
+        artifact.version !== this.installation.version ||
+        artifact.artifactRole === 'update-metadata'
+      )
+        continue
+      const receipt = Receipt.safeParse({
+        version: artifact.version,
+        fileName: artifact.fileName,
+        identity: packageIdentity(artifact),
+      })
+      if (receipt.success)
+        await this.removePackage(receipt.data).catch((error: unknown) => {
+          Log.tag('WorkbenchUpdateDownloadCache').caught('installed update cleanup failed', error)
+        })
+    }
+  }
 
   public async clear(): Promise<void> {
     await mkdir(this.directory, { recursive: true })
@@ -30,18 +107,8 @@ export class WorkbenchUpdateDownloadCache {
     signal: AbortSignal,
     onProgress: (transferred: number) => void
   ): Promise<string> {
-    const identity = createHash('sha256')
-      .update(
-        JSON.stringify([
-          artifact.version,
-          artifact.platform,
-          artifact.arch,
-          artifact.fileName,
-          artifact.sizeBytes,
-          artifact.sha256,
-        ])
-      )
-      .digest('hex')
+    await this.startupCleanup
+    const identity = packageIdentity(artifact)
     await mkdir(this.directory, { recursive: true })
     const path = join(this.directory, `${identity}.partial`)
     // 单一更新任务持有缓存；仅保留当前身份，避免跨版本大文件无限增长。
@@ -127,6 +194,14 @@ export class WorkbenchUpdateDownloadCache {
     if (hash.digest('hex') !== artifact.sha256) {
       await rm(path, { force: true })
       throw new AppError('SECURITY', 'Update SHA-256 mismatch.')
+    }
+    if (this.installation) {
+      await writeTextFileAtomically(
+        this.receiptPath,
+        JSON.stringify({ version: artifact.version, identity, fileName: artifact.fileName })
+      ).catch((error: unknown) => {
+        Log.tag('WorkbenchUpdateDownloadCache').caught('update cleanup receipt write failed', error)
+      })
     }
     return path
   }
