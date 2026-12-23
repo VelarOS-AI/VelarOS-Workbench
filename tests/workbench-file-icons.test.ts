@@ -82,6 +82,16 @@ void describe('Workbench file icon surface', () => {
     }
   })
 
+  void test('paints both React marks using their own file type color', () => {
+    for (const extension of ['jsx', 'tsx']) {
+      const markup = renderToStaticMarkup(
+        createElement(WorkbenchFileTypeIcon, { fileName: `View.${extension}` })
+      )
+      assert.match(markup, /data-monochrome="true"/u)
+      assert.ok(markup.includes(`var(--workbench-file-${extension})`))
+    }
+  })
+
   void test('routes every file-bearing Workbench surface through the shared icon resolver', () => {
     for (const relativePath of [
       'src/renderer/src/components/files/FileSearchResults.tsx',

@@ -139,7 +139,7 @@ export function WorkbenchFileTypeIcon(props: WorkbenchFileTypeIconProps): ReactE
         {...iconProps}
         data-file-icon-kind={builtinVariant}
         data-language-logo="devicon"
-        data-monochrome={builtinVariant === 'tsx' || undefined}
+        data-monochrome="true"
         data-file-icon-transformed={!!transform || undefined}
         size={size}
         color={iconColor}

@@ -6,6 +6,8 @@ import {
   amberDark,
   blue,
   blueDark,
+  brown,
+  brownDark,
   gray,
   grayDark,
   green,
@@ -337,7 +339,6 @@ export function getWorkbenchColorTokens(
     javascript: 'amber',
     typescript: 'blue',
     tsx: 'blue',
-    jsx: 'blue',
     css: 'rose',
     scss: 'rose',
     sass: 'rose',
@@ -352,6 +353,7 @@ export function getWorkbenchColorTokens(
   } as const
   for (const [name, family] of Object.entries(fileFamilies))
     tokens[`--workbench-file-${name}`] = tokens[`--status-${family}`]!
+  tokens['--workbench-file-jsx'] = dark ? brownDark.brown11 : brown.brown11
   tokens['--workbench-file-vue'] = dark ? tokens['--status-green']! : '#227b5c'
   tokens['--workbench-file-media'] = tokens['--status-red']!
   tokens['--workbench-file-presentation'] = tokens['--status-amber']!

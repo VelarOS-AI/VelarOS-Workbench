@@ -43,6 +43,8 @@ describe('Workbench appearance preferences', () => {
       expect(light['--workbench-file-vue']).toBe('#227b5c')
       expect(dark['--workbench-file-vue']).toBe(dark['--status-green'])
       expect(dark['--workbench-file-vue']).not.toBe(light['--workbench-file-vue'])
+      expect(light['--workbench-file-jsx']).toBe('#815e46')
+      expect(dark['--workbench-file-jsx']).toBe('#dbb594')
     }
   })
   test('offers two neutral themes and two visually distinct color themes', () => {
