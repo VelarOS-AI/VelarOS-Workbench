@@ -42,7 +42,7 @@ void describe('Workbench cross-platform lifecycle', () => {
     )
     assert.equal(
       resolvePackagedWorkbenchPaths('/tmp/mac-arm64', 'darwin').appArchive,
-      join('/tmp/mac-arm64', 'VelarOS Workbench.app', 'Contents', 'Resources', 'app.asar')
+      join('/tmp/mac-arm64', 'VelarOS ADE.app', 'Contents', 'Resources', 'app.asar')
     )
     assert.equal(
       resolvePackagedWorkbenchPaths('C:\\release\\win-unpacked', 'win32').appArchive,

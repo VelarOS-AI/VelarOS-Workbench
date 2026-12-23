@@ -10,7 +10,8 @@ import { assertExternalEsmArchive } from './externalEsmArchive.mjs'
 import prepareWindowsUpdater from './prepareWindowsUpdater.mjs'
 import { assertPackagedPython } from './pythonRuntime.mjs'
 
-const ProductFilename = 'VelarOS Workbench'
+const MacAppBundle = 'VelarOS ADE.app'
+const WindowsExecutable = 'VelarOS Workbench.exe'
 const packagedPlatforms = new Set(['darwin', 'win32', 'linux'])
 const requiredLayoutRules = [
   /\.wb_filePanel\b[^{}]*\{[^}]*display:\s*flex/u,
@@ -24,7 +25,7 @@ function archivePath(...segments) {
 function resolvePackagedWorkbenchPaths(appOutDir, platformName) {
   const resourcesRoot =
     platformName === 'darwin'
-      ? path.join(appOutDir, `${ProductFilename}.app`, 'Contents', 'Resources')
+      ? path.join(appOutDir, MacAppBundle, 'Contents', 'Resources')
       : path.join(appOutDir, 'resources')
   return {
     appArchive: path.join(resourcesRoot, 'app.asar'),
@@ -64,7 +65,7 @@ async function readWindowsExecutableArchitecture(executablePath) {
 }
 
 async function verifyWindowsX64Executable(appOutDir) {
-  const executablePath = path.join(appOutDir, `${ProductFilename}.exe`)
+  const executablePath = path.join(appOutDir, WindowsExecutable)
   const architecture = await readWindowsExecutableArchitecture(executablePath)
   if (architecture !== 'x64') {
     throw new Error(

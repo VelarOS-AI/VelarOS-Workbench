@@ -54,8 +54,6 @@ extraResources:
       - "lib/*/diagnosticMessages.generated.json"
 
 mac:
-  # Keep the executable path used by existing installations and the update verifier.
-  executableName: VelarOS Workbench
   category: public.app-category.developer-tools
   forceCodeSigning: true
   hardenedRuntime: true
@@ -199,6 +197,8 @@ mac:
       rank: Alternate
       ext: [png, svg, webp]
   extendInfo:
+    # Let the outer bundle take the product name while preserving the main executable.
+    CFBundleExecutable: VelarOS Workbench
     CFBundleDocumentTypes:
       - CFBundleTypeName: ADE Project Folder
         CFBundleTypeRole: Editor

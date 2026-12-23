@@ -462,7 +462,7 @@ jobs:
             process.exit(0);
           }
           // END WORKBENCH SMOKE
-          const executables = { linux: 'linux-unpacked/velaros-workbench', windows: 'win-unpacked/VelarOS Workbench.exe', macos: 'mac-arm64/VelarOS Workbench.app/Contents/MacOS/VelarOS Workbench' };
+          const executables = { linux: 'linux-unpacked/velaros-workbench', windows: 'win-unpacked/VelarOS Workbench.exe', macos: 'mac-arm64/VelarOS ADE.app/Contents/MacOS/VelarOS Workbench' };
           const port = 9338;
           process.env.VELAROS_DATA_ROOT = join(process.env.RUNNER_TEMP, 'workbench-release-data');
           await runWorkbenchSmoke({ executable: resolve('artifacts/desktop', executables[process.env.RELEASE_PLATFORM]), args: [`--remote-debugging-port=${port}`, `--user-data-dir=${join(process.env.RUNNER_TEMP, 'workbench-release-smoke')}`], port });
