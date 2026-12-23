@@ -3,6 +3,28 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.95",
+      "releasedAt": "2026-12-23",
+      "title": {
+        "zh": "受损会话恢复与源文件链接改进",
+        "en": "Damaged conversation recovery and source links"
+      },
+      "added": {
+        "zh": [],
+        "en": []
+      },
+      "fixed": {
+        "zh": [
+          "会话记录损坏时，可只读查看可恢复的文本，并使用可用的右键菜单操作。",
+          "聊天中的源文件链接保留行号。"
+        ],
+        "en": [
+          "Damaged conversations retain recoverable text in read-only mode and expose supported context menu actions.",
+          "Source file links in chat preserve line numbers."
+        ]
+      }
+    },
+    {
       "version": "0.4.94",
       "releasedAt": "2026-12-23",
       "title": {
