@@ -3,6 +3,32 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.94",
+      "releasedAt": "2026-12-23",
+      "title": {
+        "zh": "模型连接与应用更新改进",
+        "en": "Improved model connections and app updates"
+      },
+      "added": {
+        "zh": [
+          "模型连接按厂商分组管理，模型配置文件的更改可在运行时生效。",
+          "发现更新版本时，未完成的下载可切换到新版。应用启动时会清理已安装版本的更新包。"
+        ],
+        "en": [
+          "Manage model connections by provider. Changes to the model configuration file take effect while the app is running.",
+          "Unfinished downloads can switch to a newer release when available. The app removes update packages for installed versions on startup."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "macOS 应用名称显示为 VelarOS ADE，JSX 文件图标随主题调整。"
+        ],
+        "en": [
+          "The macOS app displays the name VelarOS ADE, and JSX file icons adapt to the theme."
+        ]
+      }
+    },
+    {
       "version": "0.4.93",
       "releasedAt": "2026-12-22",
       "title": {
