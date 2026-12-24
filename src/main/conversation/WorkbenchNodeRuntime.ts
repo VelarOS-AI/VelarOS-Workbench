@@ -18,7 +18,9 @@ function standardNodePackageName(): string {
 }
 
 /** 从随产品锁定的依赖解析真实 Node，发行版使用 ASAR 外的原生可执行文件。 */
-export function resolveWorkbenchNodeExecutable(): string {
+export function resolveWorkbenchNodeExecutable(packagedResources?: string): string {
+  if (process.platform === 'win32' && packagedResources)
+    return join(packagedResources, 'app.asar.unpacked/node_modules/node-win-x64/bin/node.exe')
   const require = createRequire(import.meta.url)
   const name = standardNodePackageName()
   const executable = process.platform === 'win32' ? 'node.exe' : 'node'

@@ -126,10 +126,7 @@ try {
           const updater = new WindowsArchiveUpdater(${JSON.stringify({
             appId: info.appId,
             executable: join(installed, info.executable),
-            nodeExecutable: join(
-              installed,
-              'resources/app.asar.unpacked/node_modules/node-win-x64/bin/node.exe'
-            ),
+            maintenanceFile: join(installed, 'resources/windows-maintenance.ps1'),
             workerFile: join(installed, 'resources/windows-update.cjs'),
             userDataDirectory: profile,
           })});

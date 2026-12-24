@@ -47,7 +47,8 @@ export class WorkbenchReleaseFeedServer implements WorkbenchReleaseFeedServerApi
     private readonly cachedArtifact?: (
       artifact: WorkbenchReleaseArtifact,
       range?: { start: number; end: number }
-    ) => Nullable<Readable>
+    ) => Nullable<Readable>,
+    private readonly rewriteVerifiedMetadata?: (metadata: Buffer) => Promise<Buffer>
   ) {
     const artifacts = new Map(
       releases.catalog.artifacts.map((artifact) => [artifact.fileName, artifact])
@@ -248,7 +249,11 @@ export class WorkbenchReleaseFeedServer implements WorkbenchReleaseFeedServerApi
         }
         if (size !== artifact.sizeBytes || hash.digest('hex') !== artifact.sha256)
           throw new AppError('SECURITY', '更新元数据与已验证目录不一致。')
-        response.end(Buffer.concat(chunks, size))
+        const metadata = Buffer.concat(chunks, size)
+        const native = (await this.rewriteVerifiedMetadata?.(metadata)) ?? metadata
+        signal.throwIfAborted()
+        response.setHeader('Content-Length', String(native.length))
+        response.end(native)
         return
       }
       await this.#pipe(stream, response, signal)

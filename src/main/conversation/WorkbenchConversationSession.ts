@@ -109,7 +109,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
     private readonly featureDirectory: string,
     private readonly nodeExecutable?: string,
     private readonly nodePackagesDirectory?: string,
-    private readonly pythonExecutable?: string | false
+    private readonly resolvePythonExecutable?: () => Promise<string | false | undefined>
   ) {}
 
   public async open(options: ConversationWorkspaceOptions): Promise<ConversationWorkspaceHandle> {
@@ -180,6 +180,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         )
     }
     try {
+      const pythonExecutable = await this.resolvePythonExecutable?.()
+      options.signal.throwIfAborted()
       const executable = this.nodeExecutable ?? resolveWorkbenchNodeExecutable()
       const identity = createHash('sha256')
         .update(`workbench\0${root}\0${options.sessionId}`)
@@ -206,8 +208,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         directory: resolve(options.dataDir, 'node'),
         scriptWorkspace: resolve(options.dataDir, 'script-workspace'),
         executable,
-        pythonExecutable: this.pythonExecutable,
-        environment: this.pythonExecutable
+        pythonExecutable,
+        environment: pythonExecutable
           ? {
               PYTHONNOUSERSITE: '1',
               PYTHONDONTWRITEBYTECODE: '1',
@@ -450,7 +452,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           const environment: Record<string, string> = {
             ...options.environment?.(),
             ...browser?.environment(),
-            ...(this.pythonExecutable && node.python
+            ...(pythonExecutable && node.python
               ? {
                   pythonPackages:
                     'numpy, pandas, matplotlib, openpyxl, xlsxwriter, PIL, pypdf, docx, pptx, requests, bs4, lxml',

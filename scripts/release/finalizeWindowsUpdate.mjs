@@ -26,6 +26,6 @@ const { version } = JSON.parse(
   await readFile(new URL('../../package.json', import.meta.url), 'utf8')
 )
 await finalizeWindowsUpdate(
-  'artifacts/desktop',
+  process.env.VELAROS_WORKBENCH_OUTPUT || 'artifacts/desktop',
   `VelarOS-Workbench-${version}-win-${process.arch}.zip`
 )

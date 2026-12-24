@@ -118,6 +118,7 @@ import {
   WorkbenchSettingsPill,
 } from './WorkbenchSettingsParts'
 import { WorkbenchSettingsUpdateAction } from './WorkbenchSettingsUpdateAction'
+import { WorkbenchPythonFeatureSettings } from './WorkbenchPythonFeatureSettings'
 import { WorkbenchWebSearchSettings } from './WorkbenchWebSearchSettings'
 
 type WorkbenchSettingsSectionId =
@@ -1563,6 +1564,12 @@ export function WorkbenchSettingsDialog({
           revealRequest={modelNavigationRequest}
         >
           {renderModelSection()}
+        </SettingsSubsection>
+        <SettingsSubsection
+          title={t('workbench.settingsFeatures')}
+          description={t('workbench.settingsFeaturesDescription')}
+        >
+          <WorkbenchPythonFeatureSettings />
         </SettingsSubsection>
         <SettingsDisclosure
           title={t('workbench.settingsPermissions')}

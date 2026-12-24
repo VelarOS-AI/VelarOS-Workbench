@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { prepareNodeRuntimePackages } from './nodeRuntimePackages.mjs'
-import { prepareWorkbenchPython } from './pythonRuntime.mjs'
+import { preparePythonFeature } from './preparePythonFeature.mjs'
 
 const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const cache = join(repository, 'build', 'cache')
@@ -12,12 +12,13 @@ await mkdir(cache, { recursive: true })
 const temporary = await mkdtemp(join(cache, 'agent-runtime-'))
 try {
   const prepared = join(temporary, 'prepared')
-  await prepareNodeRuntimePackages(repository, prepared)
-  const destination = join(cache, 'node-runtime')
+  await mkdir(prepared)
+  await prepareNodeRuntimePackages(repository, join(prepared, 'node-runtime'))
+  await preparePythonFeature(prepared)
+  const destination = join(cache, 'agent-packaging')
   await rm(destination, { recursive: true, force: true })
   await rename(prepared, destination)
-  const python = await prepareWorkbenchPython(cache)
-  console.log(`Prepared Workbench Agent runtimes: ${destination}, ${python}`)
+  console.log(`Prepared Workbench Agent resources: ${destination}`)
 } finally {
   await rm(temporary, { recursive: true, force: true })
 }

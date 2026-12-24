@@ -11,6 +11,51 @@ import yaml from 'js-yaml'
 
 import prepareWindowsUpdater from '../scripts/release/prepareWindowsUpdater.mjs'
 
+test('native data helper preserves owned data and removes it on an explicit request', {
+  skip: process.platform !== 'win32',
+  timeout: 15_000,
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'ADE-原生助手-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const directory = join(root, 'Program Files')
+  const external = join(root, 'Keep Outside')
+  const data = join(directory, 'data')
+  await Promise.all([mkdir(directory), mkdir(external)])
+  const run = (action) =>
+    execFileSync(
+      join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        resolve('resources/updates/windows-maintenance.ps1'),
+        action,
+        directory,
+      ],
+      { windowsHide: true, encoding: 'utf8', timeout: 10_000 }
+    )
+  run('configure')
+  assert.equal(
+    await readFile(join(data, '.velaros-workbench-data'), 'utf8'),
+    'com.velaros.workbench:data:1'
+  )
+  const history = join(data, 'history.json')
+  await writeFile(history, 'keep owned data')
+  await writeFile(join(external, 'sentinel'), 'outside install')
+  await symlink(external, join(data, 'linked-folder'), 'junction')
+  run('configure')
+  assert.equal(await readFile(history, 'utf8'), 'keep owned data')
+  run('remove')
+  await assert.rejects(stat(data), { code: 'ENOENT' })
+  assert.equal(await readFile(join(external, 'sentinel'), 'utf8'), 'outside install')
+  await mkdir(data)
+  await writeFile(history, 'foreign data')
+  assert.throws(() => run('remove'), /not owned/u)
+  assert.equal(await readFile(history, 'utf8'), 'foreign data')
+})
+
 test('Windows Setup preserves installed data across upgrades and default uninstall', {
   skip: process.platform !== 'win32',
   timeout: 90_000,
@@ -26,7 +71,6 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
   const data = join(program, 'data')
   const profile = join(root, 'roaming')
   const legacy = join(profile, 'VelarOS Workbench')
-  const nodeDir = join(appOutDir, 'resources/app.asar.unpacked/node_modules/node-win-x64/bin')
   const executable = `${productName}.exe`
   const applicationKey = `Software\\Classes\\Applications\\${executable}`
   const openWithKey = `HKCU\\${applicationKey}`
@@ -52,9 +96,8 @@ test('Windows Setup preserves installed data across upgrades and default uninsta
   }
 
   try {
-    await Promise.all([mkdir(nodeDir, { recursive: true }), mkdir(legacy, { recursive: true })])
+    await Promise.all([mkdir(appOutDir, { recursive: true }), mkdir(legacy, { recursive: true })])
     await Promise.all([
-      copyFile(resolve('node_modules/node-win-x64/bin/node.exe'), join(nodeDir, 'node.exe')),
       writeFile(join(appOutDir, executable), 'fixture'),
       writeFile(join(legacy, 'history.json'), 'legacy data'),
       writeFile(

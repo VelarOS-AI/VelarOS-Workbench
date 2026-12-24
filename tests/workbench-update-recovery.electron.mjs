@@ -62,7 +62,7 @@ try {
       app.setPath('userData', ${JSON.stringify(userDataDir)})
       app.whenReady().then(async () => {
       if (process.env.LOCK_PREVIOUS_ARCHIVE === '1') readFileSync(${JSON.stringify(path.join(workRoot, 'previous/resources/app.asar/0.js'))})
-      const updater = new WindowsArchiveUpdater(${JSON.stringify({ appId: task.appId, executable: path.join(appDir, task.executable), nodeExecutable: process.execPath, workerFile: '', userDataDirectory: userDataDir })})
+      const updater = new WindowsArchiveUpdater(${JSON.stringify({ appId: task.appId, executable: path.join(appDir, task.executable), maintenanceFile: '', workerFile: '', userDataDirectory: userDataDir })})
       updater.on('error', error => { console.error(error); app.exit(1) })
       await updater.recovery
       console.info('PASS native ASAR recovery cleanup')

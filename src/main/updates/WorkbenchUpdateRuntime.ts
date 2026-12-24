@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron'
 import { getAppCacheDir } from 'electron-updater/out/AppAdapter.js'
@@ -7,7 +7,6 @@ import { Log } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
 
 import { isWorkbenchUpdateChannel, WorkbenchUpdateChannels } from '../../shared/workbenchUpdate'
-import { resolveWorkbenchNodeExecutable } from '../conversation/WorkbenchNodeRuntime'
 import { resolveVelarOSOfficialWebsiteMarket } from '../VelarOSOfficialWebsite'
 
 import { deferWindowsStartupDuringUpdate, WindowsArchiveUpdater } from './WindowsArchiveUpdater'
@@ -41,9 +40,29 @@ export function deferWorkbenchStartupForWindowsUpdate(paths: readonly string[]):
   )
 }
 
+export function createWorkbenchCloudEndpointResolver(request: typeof fetch) {
+  const market = resolveVelarOSOfficialWebsiteMarket({
+    configuredMarket: process.env.VELAROS_MARKET,
+    locale: app.getLocale(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+  return new WorkbenchCloudEndpointResolver({
+    fetchImpl: request,
+    market,
+    embeddedBaseUrl: WorkbenchEmbeddedCloudBaseUrl,
+    overrideBaseUrl: process.env.VELAROS_CLOUD_URL,
+    manifestUrls: workbenchCloudRoutingManifestUrls(market),
+    routingPublicKeySpki: WorkbenchCloudRoutingPublicKeySpki,
+    minimumRevision: WorkbenchCloudRoutingMinimumRevision,
+    manifestStore: new WorkbenchCloudRoutingManifestFileStore(app.getPath('userData'), market),
+  })
+}
+
 export function installWorkbenchUpdateRuntime(
   dataRootDir: string,
-  request: typeof fetch
+  request: typeof fetch,
+  endpointResolver?: WorkbenchCloudEndpointResolver,
+  canUseCoreUpdate?: () => Promise<boolean>
 ): (execPath: string, paths: readonly string[]) => boolean {
   const preferences = Result.wrapSync(() => new WorkbenchUpdatePreferencesStore(dataRootDir))
   const removeHandlers = (): void => {
@@ -60,42 +79,34 @@ export function installWorkbenchUpdateRuntime(
     app.once('will-quit', removeHandlers)
     return () => false
   }
-  const market = resolveVelarOSOfficialWebsiteMarket({
-    configuredMarket: process.env.VELAROS_MARKET,
-    locale: app.getLocale(),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  })
-  const endpointResolver = new WorkbenchCloudEndpointResolver({
-    fetchImpl: request,
-    market,
-    embeddedBaseUrl: WorkbenchEmbeddedCloudBaseUrl,
-    overrideBaseUrl: process.env.VELAROS_CLOUD_URL,
-    manifestUrls: workbenchCloudRoutingManifestUrls(market),
-    routingPublicKeySpki: WorkbenchCloudRoutingPublicKeySpki,
-    minimumRevision: WorkbenchCloudRoutingMinimumRevision,
-    manifestStore: new WorkbenchCloudRoutingManifestFileStore(app.getPath('userData'), market),
-  })
   const windowsUpdater =
     process.platform === 'win32' && app.isPackaged
       ? new WindowsArchiveUpdater({
           ...windowsUpdateLocation(),
-          nodeExecutable: resolveWorkbenchNodeExecutable(),
+          maintenanceFile: join(process.resourcesPath, 'windows-maintenance.ps1'),
           workerFile: join(process.resourcesPath, 'windows-update.cjs'),
         })
       : null
   const service = new WorkbenchUpdateService(
-    new CloudWorkbenchReleaseSource(endpointResolver, request),
+    new CloudWorkbenchReleaseSource(
+      endpointResolver ?? createWorkbenchCloudEndpointResolver(request),
+      request
+    ),
     windowsUpdater ?? (async () => (await import('electron-updater')).default.autoUpdater),
     preferences.data,
     {
       currentVersion: app.getVersion(),
       isPackaged: app.isPackaged,
       isWifi: isUpdateWifi,
+      canUseCoreUpdate,
       downloadCache: new WorkbenchUpdateDownloadCache(
         join(app.getPath('userData'), 'update-downloads'),
         app.isPackaged
           ? {
               version: app.getVersion(),
+              ...(process.platform === 'darwin'
+                ? { reusableApp: dirname(dirname(dirname(process.execPath))) }
+                : {}),
               pendingDirectory: join(getAppCacheDir(), 'velaros-workbench-updater', 'pending'),
             }
           : undefined

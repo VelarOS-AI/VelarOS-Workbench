@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import {
@@ -66,6 +66,7 @@ import { createWorkbenchConversationRuntime } from './conversation/WorkbenchConv
 import { registerWorkbenchMemoryIpc } from './conversation/WorkbenchMemoryIpc'
 import { WorkbenchMemoryService } from './conversation/WorkbenchMemoryService'
 import { resolveWorkbenchNodeExecutable } from './conversation/WorkbenchNodeRuntime'
+import { WorkbenchPythonFeature } from './conversation/WorkbenchPythonFeature'
 import { resolveWorkbenchPythonExecutable } from './conversation/WorkbenchPythonRuntime'
 import { registerWorkbenchSessionPeersIpc } from './conversation/WorkbenchSessionPeersIpc'
 import { WorkbenchShellHostRegistry } from './conversation/WorkbenchShellHostRegistry'
@@ -101,6 +102,7 @@ import { installWorkbenchWindowState } from './projects/WorkbenchWindowState'
 import { registerWorkbenchWindowStateIpc } from './projects/WorkbenchWindowStateIpc'
 import {
   deferWorkbenchStartupForWindowsUpdate,
+  createWorkbenchCloudEndpointResolver,
   installWorkbenchUpdateRuntime,
 } from './updates/WorkbenchUpdateRuntime'
 import { registerWorkbenchDebugIpc } from './workspace/debug/WorkbenchDebugIpc'
@@ -498,6 +500,14 @@ if (dataRootDir)
       backgroundPages: new WorkbenchBrowserBackgroundPages(),
       resolveGuest: (webContentsId) => webContents.fromId(webContentsId) ?? null,
     })
+    const cloudEndpoints = createWorkbenchCloudEndpointResolver(fetchThroughWorkbenchSystemProxy)
+    const archives = join(process.resourcesPath, 'features', 'plugin-archives')
+    const pythonFeature = new WorkbenchPythonFeature(
+      dataRootDir,
+      app.isPackaged && existsSync(archives) ? archives : undefined,
+      cloudEndpoints,
+      fetchThroughWorkbenchSystemProxy
+    )
     const nodePackagesDirectory = app.isPackaged
       ? join(process.resourcesPath, 'node-runtime')
       : undefined
@@ -550,10 +560,14 @@ if (dataRootDir)
           },
         }
       },
-      nodeExecutable: resolveWorkbenchNodeExecutable(),
-      pythonExecutable: app.isPackaged
-        ? (resolveWorkbenchPythonExecutable(process.resourcesPath) ?? false)
-        : resolveWorkbenchPythonExecutable(join(app.getAppPath(), 'build/cache')),
+      nodeExecutable: resolveWorkbenchNodeExecutable(
+        app.isPackaged ? process.resourcesPath : undefined
+      ),
+      resolvePythonExecutable: async () =>
+        (await pythonFeature.resolve()) ??
+        (app.isPackaged
+          ? false
+          : resolveWorkbenchPythonExecutable(join(app.getAppPath(), 'build/cache'))),
       nodePackagesDirectory,
       shells: shellHosts,
       dataDir: providers.parts.storagePaths.getConversationRuntimeDir(),
@@ -756,18 +770,32 @@ if (dataRootDir)
     ipcMain.handle(WorkbenchSettingsWindowChannels.exitProject, (event) =>
       settingsWindows.exitProject(event.sender)
     )
-    const assertSearchSettingsSender = (event: IpcMainInvokeEvent): void => {
+    const assertSettingsSender = (event: IpcMainInvokeEvent): void => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw new AppError('PERMISSION', 'Web search settings require the main settings frame.')
       settingsWindows.assertSettingsWindow(event.sender)
     }
+    ipcMain.handle(WorkbenchSettingsWindowChannels.getPythonFeature, (event) =>
+      callWithEnvelope(async () => {
+        assertSettingsSender(event)
+        return pythonFeature.state()
+      })
+    )
+    ipcMain.handle(WorkbenchSettingsWindowChannels.updatePythonFeature, (event, action: unknown) =>
+      callWithEnvelope(async () => {
+        assertSettingsSender(event)
+        if (action === 'install') return pythonFeature.install()
+        if (action === 'remove') return pythonFeature.remove()
+        throw new AppError('VALIDATION', 'Unknown Python Feature action.')
+      })
+    )
     ipcMain.handle(WorkbenchSettingsWindowChannels.getWebSearch, (event) => {
-      assertSearchSettingsSender(event)
+      assertSettingsSender(event)
       return webSearchSettings.getSettings()
     })
     ipcMain.handle(WorkbenchSettingsWindowChannels.updateWebSearch, (event, value: unknown) =>
       callWithEnvelope(async () => {
-        assertSearchSettingsSender(event)
+        assertSettingsSender(event)
         return webSearchSettings.update(value)
       })
     )
@@ -929,7 +957,9 @@ if (dataRootDir)
 
     deferUpdateRelaunch = installWorkbenchUpdateRuntime(
       dataRootDir,
-      fetchThroughWorkbenchSystemProxy
+      fetchThroughWorkbenchSystemProxy,
+      cloudEndpoints,
+      () => pythonFeature.hasPreparedData()
     )
     setWorkbenchSystemLanguageSource(() => app.getPreferredSystemLanguages()[0] ?? app.getLocale())
     installProjectHubMenu(windowManager)

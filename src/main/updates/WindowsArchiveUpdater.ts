@@ -28,7 +28,7 @@ const { copyFile, mkdir, open, readFile, readdir, realpath, rename, rm, writeFil
 interface WindowsArchiveUpdaterOptions {
   readonly appId: string
   readonly executable: string
-  readonly nodeExecutable: string
+  readonly maintenanceFile: string
   readonly workerFile: string
   readonly userDataDirectory: string
 }
@@ -57,6 +57,38 @@ interface WindowsUpdateTask {
   readonly sha512: string
   readonly pid: number
   readonly restart: boolean
+}
+
+interface WindowsPreparationWorker {
+  prepare(
+    job: WindowsUpdateTask,
+    directory: string,
+    onProgress: (progress: WorkbenchUpdatePreparationProgress) => void
+  ): Promise<void>
+}
+
+function isRunning(process: ChildProcess): boolean {
+  return process.exitCode === null && process.signalCode === null
+}
+
+function writeControl(
+  task: WindowsUpdateTask,
+  action: 'install' | 'cancel',
+  restart: boolean
+): void {
+  writeTextFileAtomicallySync(
+    join(task.helperDirectory, 'control.json'),
+    JSON.stringify({ jobId: task.jobId, action, restart })
+  )
+}
+
+async function readHelperRecord(directory: string, name: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(join(directory, name), 'utf8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
 }
 
 type WindowsUpdateLocation = Pick<
@@ -113,9 +145,16 @@ export function deferWindowsStartupDuringUpdate(
     if (
       existsSync(terminal) ||
       existsSync(join(task.helperDirectory, `observer-error-${task.jobId}.json`)) ||
-      existsSync(join(task.helperDirectory, `observer-stop-${task.jobId}.json`))
+      existsSync(join(task.helperDirectory, `observer-stop-${task.jobId}.json`)) ||
+      existsSync(join(task.helperDirectory, 'helper-error.json'))
     )
       return false
+    const controlFile = join(task.helperDirectory, 'control.json')
+    if (existsSync(controlFile)) {
+      const control: unknown = JSON.parse(readFileSync(controlFile, 'utf8'))
+      if (isPlainObject(control) && control.jobId === task.jobId && control.action === 'cancel')
+        return false
+    }
     process.kill(ready.workerPid, 0)
     recordRelaunch(task, paths)
     return !existsSync(terminal)
@@ -145,7 +184,7 @@ export class WindowsArchiveUpdater extends AppUpdater {
 
   public deferRelaunch(execPath: string, paths: readonly string[]): boolean {
     const worker = this.#worker
-    if (!worker?.ready || worker.cancelling || !worker.process.connected) return false
+    if (!worker?.ready || worker.cancelling || !isRunning(worker.process)) return false
     if (!this.#installing && (!this.autoInstallOnAppQuit || execPath !== this.options.executable))
       return false
 
@@ -190,17 +229,18 @@ export class WindowsArchiveUpdater extends AppUpdater {
   public override quitAndInstall(_isSilent = true, isForceRunAfter = true): void {
     if (this.#installing) return
     const worker = this.#worker
-    if (!worker?.process.connected || !worker.ready || worker.cancelling) {
+    if (!worker?.ready || worker.cancelling || !isRunning(worker.process)) {
       this.dispatchError(new AppError('CONFLICT', 'Windows update helper is not ready.'))
       return
     }
     this.#installing = true
-    worker.process.send({ restart: isForceRunAfter || this.autoRunAppAfterInstall }, (error) => {
-      if (error) {
-        this.#installing = false
-        this.dispatchError(AppError.from(error, 'IO'))
-      } else this.app.quit()
-    })
+    try {
+      writeControl(worker.task, 'install', isForceRunAfter || this.autoRunAppAfterInstall)
+      this.app.quit()
+    } catch (error) {
+      this.#installing = false
+      this.dispatchError(AppError.from(error, 'IO'))
+    }
   }
 
   async #prepare(archive: string, version: string, sha512: string): Promise<void> {
@@ -233,57 +273,15 @@ export class WindowsArchiveUpdater extends AppUpdater {
       await mkdir(this.options.userDataDirectory, { recursive: true })
       await this.#registerTask(job)
       registered = true
-      await copyFile(this.options.nodeExecutable, join(helperDirectory, 'node.exe'))
-      await copyFile(this.options.workerFile, join(helperDirectory, 'update.cjs'))
-      await writeFile(join(helperDirectory, 'job.json'), JSON.stringify(job))
-      await new Promise<void>((resolve, reject) => {
-        const worker = spawn(
-          join(helperDirectory, 'node.exe'),
-          [join(helperDirectory, 'update.cjs'), 'prepare', helperDirectory],
-          {
-            cwd: helperDirectory,
-            windowsHide: true,
-            stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-            env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: '' },
-          }
-        )
-        let errorText = ''
-        let processError: Nullable<Error> = null
-        const timers = new TimerScope({ name: 'WindowsArchiveUpdater.prepare' })
-        const watchdog = timers.debounce(120_000, () => {
-          processError = new AppError(
-            'TIMEOUT',
-            'Windows update preparation stopped responding. Retry the update.'
-          )
-          worker.kill()
-        })
-        watchdog()
-        worker.on('message', (message: unknown) => {
-          if (!isPlainObject(message) || !isPlainObject(message.progress)) return
-          const { phase, percent, step } = message.progress
-          if (
-            (phase !== 'verifying' && phase !== 'preparing') ||
-            typeof percent !== 'number' ||
-            !Number.isFinite(percent)
-          )
-            return
-          if (step !== undefined && step !== 'extracting' && step !== 'checking-files') return
-          watchdog()
-          for (const listener of this.#preparationListeners) listener({ phase, percent, step })
-        })
-        worker.stderr?.on('data', (bytes: Buffer) => {
-          errorText = (errorText + bytes.toString()).slice(-4000)
-        })
-        worker.once('error', (error) => {
-          processError = error
-        })
-        worker.once('close', (code) => {
-          timers.dispose()
-          if (processError) reject(AppError.from(processError, 'IO'))
-          else if (code === 0) resolve()
-          else reject(new AppError('IO', errorText.trim() || 'Could not prepare Windows update.'))
-        })
+      const worker: WindowsPreparationWorker = require(this.options.workerFile)
+      await worker.prepare(job, helperDirectory, (progress) => {
+        for (const listener of this.#preparationListeners) listener(progress)
       })
+      await copyFile(this.options.maintenanceFile, join(helperDirectory, 'maintenance.ps1'))
+      await writeFile(
+        join(helperDirectory, 'job.json'),
+        JSON.stringify({ ...job, installOnExit: this.autoInstallOnAppQuit })
+      )
       await this.#armWorker(job)
     } catch (error) {
       try {
@@ -324,19 +322,14 @@ export class WindowsArchiveUpdater extends AppUpdater {
   async #releaseWorker(owner: WindowsUpdateWorker): Promise<void> {
     const worker = owner.process
     worker.ref()
-    worker.channel?.ref()
-    try {
-      if (worker.connected) {
-        await new Promise<void>((resolve, reject) => {
-          worker.send({ cancel: true }, (error) => {
-            if (error) reject(error)
-            else resolve()
-          })
-        })
-      } else if (worker.exitCode === null && worker.signalCode === null) worker.kill()
-    } catch (error) {
-      Log.tag('WindowsArchiveUpdater').caught('Windows update cancellation message failed', error)
-      worker.kill()
+    if (isRunning(worker)) {
+      try {
+        writeControl(owner.task, 'cancel', false)
+      } catch (error) {
+        owner.cancelling = false
+        worker.unref()
+        throw error
+      }
     }
     await owner.closed
     if (owner.failure || worker.exitCode !== 0)
@@ -407,22 +400,28 @@ export class WindowsArchiveUpdater extends AppUpdater {
 
   async #armWorker(task: WindowsUpdateTask): Promise<void> {
     const directory = task.helperDirectory
-    // 在发布 downloaded 之前等待独立进程就绪；退出事件里启动进程来不及取得启动回执。
+    const windows = process.env.SystemRoot
+    if (!windows || !isAbsolute(windows))
+      throw new AppError('UNAVAILABLE', 'Windows update requires system PowerShell.')
+    const system = join(windows, 'System32')
+    // 发布下载完成前取得回执。助手持有父进程句柄，并在应用目录外等待退出。
     const worker = spawn(
-      join(directory, 'node.exe'),
+      join(system, 'conhost.exe'),
       [
-        join(directory, 'update.cjs'),
+        '--headless',
+        join(system, 'WindowsPowerShell/v1.0/powershell.exe'),
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        join(directory, 'maintenance.ps1'),
         'watch',
         directory,
-        this.autoInstallOnAppQuit ? 'exit' : 'skip',
       ],
-      {
-        cwd: directory,
-        detached: true,
-        windowsHide: true,
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-        env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: '' },
-      }
+      { cwd: directory, detached: true, windowsHide: true, stdio: 'ignore' }
     )
     const owner: WindowsUpdateWorker = {
       process: worker,
@@ -431,47 +430,59 @@ export class WindowsArchiveUpdater extends AppUpdater {
       ready: false,
       cancelling: false,
     }
-    this.#worker = owner
-    const timers = new TimerScope({ name: 'WindowsArchiveUpdater.arm' })
-    const deadline = timers.after(30_000, () => {
-      owner.failure = new AppError(
-        'TIMEOUT',
-        'Windows update helper did not become ready. Retry the update.'
-      )
-      worker.kill()
+    worker.once('error', (error) => {
+      owner.failure = AppError.from(error, 'IO')
     })
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const fail = (error: AppError): void => {
+    const readFailure = async (): Promise<AppError> => {
+      const diagnostic = await readHelperRecord(directory, 'helper-error.json')
+      return (
+        owner.failure ??
+        new AppError(
+          'IO',
+          isPlainObject(diagnostic) && isString(diagnostic.error)
+            ? diagnostic.error
+            : 'Windows update helper stopped before installation.'
+        )
+      )
+    }
+    const closed = owner.closed
+      .then(async () => {
+        if (owner.ready && !owner.cancelling) {
           owner.ready = false
-          owner.failure ??= error
-          if (!owner.cancelling) this.dispatchError(owner.failure)
-          reject(owner.failure)
+          this.dispatchError(await readFailure())
         }
-        worker.once('error', (error) => fail(AppError.from(error, 'IO')))
-        worker.on('message', (message: { ready?: boolean; error?: string }) => {
-          if (message.error) fail(new AppError('IO', message.error))
-          if (message.ready) {
-            if (owner.cancelling || owner.failure) return
-            owner.ready = true
-            // IPC 保持到父进程退出，但不能让等待退出的子进程反过来阻止应用退出。
-            worker.unref()
-            worker.channel?.unref()
-            resolve()
-          }
-        })
-        worker.once('close', (code) => {
-          if (owner.cancelling && code === 0) {
-            reject(new AppError('CANCELLED', 'Windows update preparation was cancelled.'))
-            return
-          }
-          fail(new AppError('IO', 'Windows update helper stopped before installation.'))
-        })
       })
-      if (owner.failure) throw owner.failure
-    } finally {
-      deadline.cancel()
-      timers.dispose()
+      .catch((error: unknown) => {
+        Log.tag('WindowsArchiveUpdater').caught(
+          'Could not read the update helper diagnostic',
+          error
+        )
+      })
+    try {
+      const deadline = Date.now() + 30_000
+      while (Date.now() < deadline) {
+        if (owner.failure || !isRunning(worker)) throw await readFailure()
+        const ready = await readHelperRecord(directory, `observer-ready-${task.jobId}.json`)
+        if (
+          isPlainObject(ready) &&
+          ready.jobId === task.jobId &&
+          typeof ready.workerPid === 'number' &&
+          Number.isSafeInteger(ready.workerPid) &&
+          ready.workerPid > 0 &&
+          isRunning(worker)
+        ) {
+          owner.ready = true
+          this.#worker = owner
+          worker.unref()
+          return
+        }
+        await Promise.race([closed, TimerScope.sleep(50, { label: 'WindowsArchiveUpdater.arm' })])
+      }
+      throw new AppError('TIMEOUT', 'Windows update helper did not become ready. Retry the update.')
+    } catch (error) {
+      if (isRunning(worker)) worker.kill()
+      await owner.closed
+      throw error
     }
   }
 

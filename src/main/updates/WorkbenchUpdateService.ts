@@ -1,6 +1,7 @@
 import { CancellationError, CancellationToken } from 'builder-util-runtime'
 import type { AppUpdater, ProgressInfo, UpdateDownloadedEvent, UpdateInfo } from 'electron-updater'
 
+import { JSON_SCHEMA, load } from 'js-yaml'
 import { gt, prerelease, valid } from 'semver'
 
 import { Log } from '@velaros-ai/velaros/core'
@@ -13,6 +14,7 @@ import type {
   WorkbenchUpdateState,
 } from '../../shared/workbenchUpdate'
 
+import { selectWorkbenchCoreUpdate } from './CoreUpdateReuse'
 import { WorkbenchReleaseFeedServer } from './WorkbenchReleaseFeedServer'
 import type {
   ResolvedWorkbenchReleaseCatalog,
@@ -30,6 +32,7 @@ interface WorkbenchUpdateServiceOptions {
   readonly platform?: NodeJS.Platform
   readonly arch?: string
   readonly downloadCache?: WorkbenchUpdateDownloadCache
+  readonly canUseCoreUpdate?: () => Promise<boolean>
   readonly isWifi?: () => Promise<boolean>
 }
 
@@ -67,6 +70,7 @@ export class WorkbenchUpdateService {
   #checkPromise: Nullable<Promise<WorkbenchUpdateState>> = null
   #cancelPromise?: Promise<WorkbenchUpdateState>
   #channelChangeTail: Promise<void> = Promise.resolve()
+  #reuse?: ReturnType<typeof selectWorkbenchCoreUpdate>
   #downloadPromise: Nullable<Promise<WorkbenchUpdateState>> = null
   #downloadCancellation: Nullable<CancellationToken> = null
   #downloadController: Nullable<AbortController> = null
@@ -338,7 +342,8 @@ export class WorkbenchUpdateService {
             ((transferred - initialBytes) * 1000) / Math.max(1, Date.now() - started)
           ),
         })
-      }
+      },
+      this.#reuse?.fileName === artifact.fileName ? this.#reuse.entries : undefined
     )
     this.#cached.set(artifact.fileName, path)
   }
@@ -584,10 +589,21 @@ export class WorkbenchUpdateService {
       this.#release = release
       this.#selectedArtifact = null
       this.#cached.clear()
-      const feed = new WorkbenchReleaseFeedServer(this.releases, release, (artifact, range) => {
-        const path = this.#cached.get(artifact.fileName)
-        return path ? this.options.downloadCache!.stream(path, range) : null
-      })
+      this.#reuse = undefined
+      const feed = new WorkbenchReleaseFeedServer(
+        this.releases,
+        release,
+        (artifact, range) => {
+          const path = this.#cached.get(artifact.fileName)
+          return path ? this.options.downloadCache!.stream(path, range) : null
+        },
+        async (bytes) => {
+          if (!(await this.options.canUseCoreUpdate?.())) return bytes
+          const value: unknown = load(bytes.toString('utf8'), { schema: JSON_SCHEMA })
+          this.#reuse = selectWorkbenchCoreUpdate(value, release.catalog.artifacts)
+          return this.#reuse?.bytes ?? bytes
+        }
+      )
       const feedUrl = await feed.listen()
       if (this.#disposed) {
         await feed.close()
