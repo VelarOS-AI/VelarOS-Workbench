@@ -6,6 +6,7 @@ import {
   type SystemWorkspaceFilesChangedEvent,
   type WorkspaceGitFileStatusEntry,
 } from '@shared/contracts/system'
+import { getWorkbenchGitMetadataScope } from '@shared/workbenchGitPath'
 import type { WorkbenchGitFilePatch, WorkbenchGitPatchHunk } from '@shared/workbenchGitPatch'
 
 const log = Log.tag('workbench-git-diff-model')
@@ -18,9 +19,11 @@ export function isWorkbenchGitDiffAffectedByChange(
   item: Pick<WorkspaceGitFileStatusEntry, 'path' | 'originalPath'>,
   event: Pick<SystemWorkspaceFilesChangedEvent, 'paths'>
 ): boolean {
-  return event.paths.some(
-    (path) => path === item.path || path === item.originalPath || path.startsWith('.git/')
-  )
+  return event.paths.some((path) => {
+    if (path === item.path || path === item.originalPath) return true
+    const scope = getWorkbenchGitMetadataScope(path)
+    return scope !== null && item.path.startsWith(scope)
+  })
 }
 
 export interface WorkbenchUnifiedDiffRow {

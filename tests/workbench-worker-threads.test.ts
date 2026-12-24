@@ -461,6 +461,7 @@ void test('resumed child history retains run timestamps and an interrupted task 
   })
   const original: ConversationAgentProjection = {
     id: 'conversation:agent:original-card',
+    phase: 'requesting-model',
     agentId: 'same-agent',
     anchorId: null,
     task: '审计缓存命中率',
@@ -730,4 +731,20 @@ void test('usage retries failed delivery for parent and descendants without doub
     usage.reduce((sum, value) => sum + (value.inputTokens ?? 0), 0),
     300
   )
+})
+
+test('live child script and replay share one board and guard', () => {
+  const { board, emitted } = createBoard()
+  const agent = agentSummary()
+  board.trace(turnTrace('parent', [agent]), anchorOf)
+  const live = (event: object) =>
+    board.live({ sessionId: agent.sessionId } as never, { runId: 'run', ...event } as never)
+  live({ type: 'turn', turnId: 'child' })
+  live({ type: 'program', kind: 'shell', phase: 'start', index: 0 })
+  live({ type: 'program', kind: 'shell', phase: 'delta', index: 0, text: 'echo hello' })
+  live({ type: 'program', kind: 'shell', phase: 'end', index: 0 })
+  const item = emitted.at(-1)?.activity.find((item) => item.kind === 'conversation-script')
+  assert.equal(item?.payload.language, 'shell')
+  board.settle()
+  assert.equal(emitted.at(-1)?.status, 'aborted')
 })

@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 
+import {
+  EmbeddedCloudBaseUrl,
+  type CloudEndpointResolverApi,
+} from '@velaros-ai/host-runtime/CloudRouting'
 import { optionalWhen } from '@velaros-ai/velaros/core'
 import type {
   ModelPricingCatalog,
@@ -25,7 +29,6 @@ import type {
   WorkbenchSharedAccountStore,
 } from './WorkbenchSharedAccountStore'
 
-const DefaultCloudBaseUrl = 'https://8.152.209.233/api'
 const DeviceIdHeader = 'X-VelarOS-Device-Id'
 const GoogleSignInTimeoutMs = 3 * 60_000
 const CloudRequestTimeoutMs = 20_000
@@ -64,6 +67,7 @@ class CloudAccountRequestError extends Error {
 
 export class WorkbenchAccountService {
   readonly #baseUrl: string
+  readonly #endpoints?: Pick<CloudEndpointResolverApi, 'currentBaseUrl' | 'candidates'>
   #refreshOperation: {
     token: string
     revision: number
@@ -84,10 +88,23 @@ export class WorkbenchAccountService {
   public constructor(
     private readonly store: WorkbenchSharedAccountStore,
     private readonly openExternal: (url: string) => Promise<void>,
-    cloudBaseUrl = process.env['VELAROS_CLOUD_URL']?.trim() || DefaultCloudBaseUrl,
+    cloud: string | Pick<CloudEndpointResolverApi, 'currentBaseUrl' | 'candidates'> = process.env[
+      'VELAROS_CLOUD_URL'
+    ]?.trim() || EmbeddedCloudBaseUrl,
     private readonly fetchImpl: typeof fetch = fetch
   ) {
-    this.#baseUrl = cloudBaseUrl.replace(/\/$/u, '')
+    // transport 绑定的逻辑地址保持稳定，只有实际发出请求时才选择当前有效的已验签源站。
+    if (typeof cloud === 'string') this.#baseUrl = cloud.replace(/\/$/u, '')
+    else {
+      this.#endpoints = cloud
+      this.#baseUrl = cloud.currentBaseUrl()
+    }
+  }
+
+  async #requestBaseUrl(): Promise<string> {
+    if (!this.#endpoints) return this.#baseUrl
+    await this.#endpoints.candidates()
+    return this.#endpoints.currentBaseUrl()
   }
 
   public async getState(): Promise<WorkbenchAccountState> {
@@ -251,7 +268,11 @@ export class WorkbenchAccountService {
     this.#assertSessionRevision(revision)
     if (!headers.has('Idempotency-Key')) headers.set('Idempotency-Key', randomUUID())
 
-    const requestInput = input instanceof Request ? new Request(target, input) : target
+    const baseUrl = await this.#requestBaseUrl()
+    this.#assertSessionRevision(revision)
+    const endpoint = new URL(`${baseUrl}${managedModelEndpointPath(providerId)}/chat/completions`)
+    endpoint.search = target.search
+    const requestInput = input instanceof Request ? new Request(endpoint, input) : endpoint
     return this.fetchImpl(requestInput, { ...init, headers })
   }
 
@@ -264,7 +285,7 @@ export class WorkbenchAccountService {
     if (cached && cached.expiresAt > Date.now()) return cached.catalog
 
     try {
-      const response = await this.fetchImpl(`${this.#baseUrl}/v1/model-pricing`, {
+      const response = await this.fetchImpl(`${await this.#requestBaseUrl()}/v1/model-pricing`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(CloudRequestTimeoutMs),
@@ -347,7 +368,7 @@ export class WorkbenchAccountService {
       readonly signal?: AbortSignal
     }
   ): Promise<T> {
-    const response = await this.fetchImpl(`${this.#baseUrl}${path}`, {
+    const response = await this.fetchImpl(`${await this.#requestBaseUrl()}${path}`, {
       method: 'POST',
       signal: AbortSignal.any([
         AbortSignal.timeout(CloudRequestTimeoutMs),
@@ -382,7 +403,9 @@ export class WorkbenchAccountService {
     headers.set('Authorization', `Bearer ${session.accessToken}`)
     headers.set(DeviceIdHeader, await this.store.getDeviceId())
     this.#assertSessionRevision(revision)
-    const response = await this.fetchImpl(`${this.#baseUrl}${path}`, { ...init, headers })
+    const responseBaseUrl = await this.#requestBaseUrl()
+    this.#assertSessionRevision(revision)
+    const response = await this.fetchImpl(`${responseBaseUrl}${path}`, { ...init, headers })
     if (response.status !== 401) return response
     await response.body?.cancel()
     const current = await this.store.load()
@@ -397,7 +420,9 @@ export class WorkbenchAccountService {
     if (!sameSessionFamily(refreshed, session))
       throw new Error(workbenchMainText('account.signInRequired'))
     headers.set('Authorization', `Bearer ${refreshed.accessToken}`)
-    const retry = await this.fetchImpl(`${this.#baseUrl}${path}`, { ...init, headers })
+    const retryBaseUrl = await this.#requestBaseUrl()
+    this.#assertSessionRevision(revision)
+    const retry = await this.fetchImpl(`${retryBaseUrl}${path}`, { ...init, headers })
     if (retry.status === 401) {
       await retry.body?.cancel()
       this.#assertSessionRevision(revision)

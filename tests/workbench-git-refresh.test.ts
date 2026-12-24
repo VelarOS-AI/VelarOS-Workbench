@@ -6,6 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { describe, test } from 'bun:test'
 
 import { createWorkbenchGitWorkspaceChangeRefresh } from '../src/renderer/src/hooks/useWorkbenchGitState'
+import {
+  getWorkbenchGitMetadataScope,
+  isWorkbenchGitIgnoreChangeForPath,
+} from '../src/shared/workbenchGitPath'
 
 function readSource(relativePath: string): string {
   return readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
@@ -51,8 +55,49 @@ void describe('Workbench Git state follows the repository with every Git panel c
 
   void test('the watcher reports the repository state files the refresh depends on', () => {
     // 提交、切分支、拉取改的是 .git 里的 HEAD、index、refs：监听照报，别的内部文件不报。
-    const watcher = readSource('src/main/workspace/watch/WorkbenchFileWatcher.ts')
-    for (const name of ['HEAD', 'index', 'packed-refs', 'refs'])
-      assert.match(watcher, new RegExp(`segments\\[1\\] === '${name}'`, 'u'))
+    for (const name of ['HEAD', 'index', 'packed-refs', 'refs/heads/main', 'info/exclude']) {
+      assert.equal(getWorkbenchGitMetadataScope(`.git/${name}`), '')
+      assert.equal(getWorkbenchGitMetadataScope(`repo/.git/${name}`), 'repo/')
+    }
+    assert.equal(getWorkbenchGitMetadataScope('repo/.git/objects/pack/index'), null)
+  })
+
+  void test('multi-repository refreshes use one summary for status and statistics', async () => {
+    const calls: string[] = []
+    const completed = Promise.withResolvers<void>()
+    const refresh = createWorkbenchGitWorkspaceChangeRefresh({
+      refreshLineStats: async () => {
+        calls.push('line-stats')
+      },
+      refreshSummary: async () => {
+        calls.push('summary')
+        completed.resolve()
+      },
+      isGitSurfaceActive: () => true,
+      usesSummaryForLineStats: () => true,
+      lineStatsDelayMs: 5,
+    })
+    try {
+      refresh.schedule()
+      refresh.schedule()
+      await completed.promise
+      assert.deepEqual(calls, ['summary'])
+    } finally {
+      refresh.cancel()
+    }
+  })
+
+  void test('ignore rule and index changes refresh open files within the affected scope', () => {
+    assert.equal(
+      isWorkbenchGitIgnoreChangeForPath('alpha/src/.gitignore', 'alpha/src/app.ts'),
+      true
+    )
+    assert.equal(
+      isWorkbenchGitIgnoreChangeForPath('alpha/src/.gitignore', 'alpha/other/app.ts'),
+      false
+    )
+    assert.equal(isWorkbenchGitIgnoreChangeForPath('alpha/.git/info/exclude', 'alpha/app.ts'), true)
+    assert.equal(isWorkbenchGitIgnoreChangeForPath('alpha/.git/index', 'alpha/app.ts'), true)
+    assert.equal(isWorkbenchGitIgnoreChangeForPath('beta/.git/index', 'alpha/app.ts'), false)
   })
 })

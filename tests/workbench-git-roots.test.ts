@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'bun:test'
 
 import type { SystemWorkspaceGitSummary, WorkspaceGitRoot } from '../src/shared/contracts/system'
+import { buildWorkbenchGitTopBarSummary } from '../src/renderer/src/models/git/workbenchGitTopBarModel'
+import { resolveWorkbenchGitWorkspaceSessionKey } from '../src/renderer/src/models/project/workbenchProjectSessionModel'
 import {
   buildWorkbenchGitRootOptions,
   filterWorkbenchGitEntries,
@@ -63,6 +65,33 @@ const threeRoots = summary([
 ])
 
 void describe('Workbench Git VCS roots', () => {
+  void test('switching Git views keeps the editor session and the top bar shows only the chosen repository', () => {
+    const cleanRoot = root('alpha', 'alpha/', 'main', [])
+    cleanRoot.lineStats = { additions: 0, deletions: 0, changedFiles: 0, binaryFiles: 0 }
+    const container = summary([cleanRoot, root('beta', 'beta/', 'feature', ['beta/a.ts'])])
+    const alpha = narrowWorkbenchGitSummary(container, 'alpha')
+    const beta = narrowWorkbenchGitSummary(container, 'beta')
+    assert.equal(resolveWorkbenchGitWorkspaceSessionKey('project', alpha), 'project')
+    assert.equal(resolveWorkbenchGitWorkspaceSessionKey('project', beta), 'project')
+    assert.equal(
+      resolveWorkbenchGitWorkspaceSessionKey('project', summary([root('a', '', 'main', [])])),
+      'project\0refs/heads/main'
+    )
+    const aggregate = {
+      rootPath: '/repo',
+      repository: true,
+      checkedAt: 2,
+      branch: null,
+      detachedHead: null,
+      lineStats: { additions: 3, deletions: 1, changedFiles: 1, binaryFiles: 0 },
+    }
+    const toolbar = buildWorkbenchGitTopBarSummary(alpha, aggregate)
+    assert.equal(toolbar?.status?.branch, 'main')
+    assert.equal(toolbar?.status?.isClean, true)
+    assert.deepEqual(toolbar?.lineStats, cleanRoot.lineStats)
+    assert.equal(buildWorkbenchGitTopBarSummary(beta, aggregate)?.lineStats.changedFiles, 1)
+  })
+
   void test('a single root needs no selector', () => {
     const single = summary([root('a', '', 'main', ['a.ts'])])
     const options = buildWorkbenchGitRootOptions(single)

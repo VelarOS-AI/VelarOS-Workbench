@@ -15,6 +15,7 @@ import styles from '../../styles/workbenchPageStyles'
 
 interface WorkbenchGitOperationBannerProps {
   operation: WorkspaceGitOperationState
+  repositoryLabel?: string
   /** 项目里还没解决的冲突文件数。 */
   conflictCount: number
   /** 正在跑的那一步（不管是哪里点的）；跑着的时候三个按钮都按不了。 */
@@ -32,6 +33,7 @@ interface WorkbenchGitOperationBannerProps {
  */
 export function WorkbenchGitOperationBanner({
   operation,
+  repositoryLabel,
   conflictCount,
   pending,
   hasUnsavedOpenTabs,
@@ -52,7 +54,7 @@ export function WorkbenchGitOperationBanner({
       <div className={styles.gitOperationBannerCard}>
         <GitMergeIcon size={14} weight="bold" className={styles.gitOperationBannerIcon} />
         <span className={styles.gitOperationBannerTitle}>
-          <strong>{banner.title}</strong>
+          <strong>{repositoryLabel ? `${repositoryLabel} · ${banner.title}` : banner.title}</strong>
           {!!banner.detail && <small title={banner.detail}>{banner.detail}</small>}
         </span>
         <span className={styles.gitOperationBannerHint}>{banner.hint}</span>

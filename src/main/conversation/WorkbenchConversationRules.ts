@@ -10,7 +10,7 @@ import type {
 } from '../../shared/workbenchConversation'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
-import { WorkbenchConsoleCapability } from './WorkbenchConsoleCapability'
+import { AgentConsoleCapability as WorkbenchConsoleCapability } from '@velaros-ai/host-runtime/ConsoleCapability'
 import type {
   ConversationHostInstructionOptions,
   ConversationInput,

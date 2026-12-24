@@ -5,10 +5,8 @@ import { join } from 'node:path'
 
 import { test } from 'bun:test'
 
-import {
-  assertExternalEsmArchive,
-  installedPackage,
-} from '../scripts/release/externalEsmArchive.mjs'
+import { installedPackage } from '@velaros-ai/host-build/archive'
+import { assertExternalEsmArchive } from '../scripts/release/externalEsmArchive.mjs'
 
 test('bundled runtime dependencies retain their identity and resources after hoisting', async () => {
   const root = await mkdtemp(join(tmpdir(), 'velaros-bundled-esm-'))
@@ -81,7 +79,7 @@ test('npm packages named like Node builtins remain discoverable', async () => {
       JSON.stringify({ name: 'assert', version: '2.1.0' })
     )
     assert.equal(installedPackage('assert', root).manifest.version, '2.1.0')
-    assert.equal(installedPackage('missing-workbench-package', root, true), null)
+    assert.equal(installedPackage('missing-workbench-package', root, true), undefined)
     assert.throws(() => installedPackage('missing-workbench-package', root), /依赖未安装/u)
   } finally {
     await rm(root, { recursive: true, force: true })

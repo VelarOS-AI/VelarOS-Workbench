@@ -209,6 +209,40 @@ void describe('project content search: which files', () => {
     )
   })
 
+  void test('a container searches each repository by its own rules and still searches plain folders', async () => {
+    await withProject(
+      {
+        'alpha/.gitignore': 'local.log\ndist/\n',
+        'alpha/local.log': 'needle\n',
+        'alpha/dist/bundle.js': 'needle\n',
+        'alpha/.github/workflows/ci.yml': 'needle\n',
+        'alpha/src/index.ts': 'needle\n',
+        'alpha/node_modules/pkg/index.js': 'needle\n',
+        'beta/local.log': 'needle\n',
+        'beta/generated.ts': 'needle\n',
+        'beta/build/keep.ts': 'needle\n',
+        'empty/local.log': 'needle\n',
+        'notes/readme.txt': 'needle\n',
+      },
+      async ({ root, search }) => {
+        const alpha = join(root, 'alpha')
+        const beta = join(root, 'beta')
+        const empty = join(root, 'empty')
+        for (const directory of [alpha, beta, empty]) await git(directory, ['init', '-q'])
+        await writeFile(join(beta, '.git', 'info', 'exclude'), 'generated.ts\n')
+        await writeFile(join(empty, '.git', 'info', 'exclude'), '*\n')
+
+        assert.deepEqual(pathsOf(await search({ query: 'needle' })), [
+          'alpha/.github/workflows/ci.yml',
+          'alpha/src/index.ts',
+          'beta/build/keep.ts',
+          'beta/local.log',
+          'notes/readme.txt',
+        ])
+      }
+    )
+  })
+
   void test('without Git the folders are walked: dotfiles searched, dot folders and build output skipped', async () => {
     await withProject(
       {

@@ -130,7 +130,7 @@ void describe('Workbench commit panel', () => {
     assert.doesNotMatch(panel, /selectedItems\.length \? selectedItems : changeItems\n/)
     assert.doesNotMatch(panel, /requestRollback\(actionItems\)/)
     assert.match(panel, /requestRollback\(rollbackTargets\)/)
-    assert.match(panel, /setCommitAllRequest\(\[\.\.\.changeItems\]\)/)
+    assert.match(panel, /setCommitAllRequest\(\[\.\.\.commitItems\]\)/)
     assert.match(panel, /<Dialog[\s\S]*open=\{!!commitAllRequest\}/)
     assert.match(panel, /performWorkspaceGitFileAction\([\s\S]*'resolve'/)
   })
@@ -141,6 +141,23 @@ void describe('Workbench commit panel', () => {
     assert.equal(isWorkbenchGitDiffAffectedByChange(renamed, { paths: ['src/old.ts'] }), true)
     assert.equal(isWorkbenchGitDiffAffectedByChange(renamed, { paths: ['.git/HEAD'] }), true)
     assert.equal(isWorkbenchGitDiffAffectedByChange(renamed, { paths: ['src/other.ts'] }), false)
+    const child = { path: 'alpha/src/file.ts' }
+    assert.equal(isWorkbenchGitDiffAffectedByChange(child, { paths: ['alpha/.git/index'] }), true)
+    assert.equal(isWorkbenchGitDiffAffectedByChange(child, { paths: ['beta/.git/index'] }), false)
+  })
+
+  void test('routes collapsed untracked folders to the file tree instead of the text preview', () => {
+    const adapter = readSource(
+      'src/renderer/src/components/embedded/workbenchEmbeddedKernelAdapter.ts'
+    )
+    assert.match(
+      adapter,
+      /function openChangedDirectory[\s\S]*?revealFile\(directory\)[\s\S]*?workbench\.openDirectory\(directory\)/u
+    )
+    assert.match(
+      adapter,
+      /onOpenDiff: \(item\) => \{\s*if \(item\.group === 'untracked' && item\.path\.endsWith\('\/'\)\) \{\s*openChangedDirectory\(item\.path\)\s*return/u
+    )
   })
 
   void test('refreshes the Git log in place instead of flashing a loading state', () => {

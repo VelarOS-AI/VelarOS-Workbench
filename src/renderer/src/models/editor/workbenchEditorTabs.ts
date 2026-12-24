@@ -26,7 +26,7 @@ export const WORKBENCH_EDITOR_READ_MAX_CHARS = 300_000
 export function mayAffectWorkbenchDiagnostics(event: SystemWorkspaceFilesChangedEvent): boolean {
   return event.paths.some((path) => {
     const parts = path.toLowerCase().split('/')
-    if (parts[0] === '.git' || parts.includes('.vs') || parts.includes('obj')) return false
+    if (parts.includes('.git') || parts.includes('.vs') || parts.includes('obj')) return false
     return !parts.includes('bin') || /\.(?:csx?|csproj|[cm]?[jt]sx?|py|go|rs)$/iu.test(path)
   })
 }
@@ -57,6 +57,15 @@ export function hasFileSnapshotChanged(
     currentFile.textIssue !== diskFile.textIssue ||
     !isSameWorkbenchImagePreview(currentFile.imagePreview, diskFile.imagePreview)
   )
+}
+
+/** 忽略状态可以单独更新，编辑器仍保留原来的正文快照。 */
+export function mergeWorkbenchEditorGitMetadata(
+  currentFile: WorkbenchReadFileResult,
+  diskFile: WorkbenchReadFileResult
+): WorkbenchReadFileResult {
+  if (!!currentFile.gitIgnored === !!diskFile.gitIgnored) return currentFile
+  return { ...currentFile, gitIgnored: diskFile.gitIgnored }
 }
 
 /**

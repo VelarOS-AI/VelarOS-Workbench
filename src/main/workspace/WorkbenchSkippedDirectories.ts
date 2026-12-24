@@ -1,3 +1,5 @@
+import type { Dirent } from 'node:fs'
+
 /**
  * 文件搜索与文件监听按位置对待的目录（文件树照样列出它们）。
  *
@@ -16,6 +18,11 @@
 const InternalDirectoryNames: ReadonlySet<string> = new Set(['.codegraph', '.data', '.git'])
 const DependencyDirectoryNames: ReadonlySet<string> = new Set(['node_modules'])
 const RootBuildOutputDirectoryNames: ReadonlySet<string> = new Set(['build', 'dist', 'out'])
+
+/** 普通仓库用目录，子模块和链接工作树用文件。 */
+export function isWorkbenchGitMarker(entry: Dirent): boolean {
+  return entry.name === '.git' && (entry.isDirectory() || entry.isFile())
+}
 
 /** 版本库与应用自己的数据目录：里面的东西不是项目文件。 */
 export function isInternalProjectDirectory(name: string): boolean {

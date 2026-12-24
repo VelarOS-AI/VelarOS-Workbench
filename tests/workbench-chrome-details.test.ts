@@ -67,6 +67,14 @@ void describe('Workbench window and chat chrome details', () => {
     )
     const debug = scopedName('src/renderer/src/styles/WorkbenchDebugPanel.module.css')
     assert.notEqual(debug, 'wb_root')
+    const gauge = path.resolve(
+      'node_modules/@velaros-ai/ui/dist/conversation/status/ChatContextUsageGauge.module.css'
+    )
+    for (const name of ['iconRing', 'iconOnly']) {
+      const actual = generateScopedName(name, gauge, '')
+      assert.ok(actual.endsWith('_' + name))
+      assert.notEqual(actual, generateScopedName(name, path.resolve('other.module.css'), ''))
+    }
     assert.notEqual(
       debug,
       scopedName('src/renderer/src/styles/WorkbenchRunConfigurationsDialog.module.css')
@@ -153,10 +161,7 @@ void describe('Workbench window and chat chrome details', () => {
     const windowFactories = listSourceFiles('src/main').filter((file) =>
       /new BrowserWindow\(/u.test(readSource(file))
     )
-    const hiddenPages = [
-      path.join('src/main', 'browser', 'WorkbenchBrowserBackgroundPages.ts'),
-      path.join('src/main', 'conversation', 'WorkbenchWebSearchPages.ts'),
-    ]
+    const hiddenPages = [path.join('src/main', 'browser', 'WorkbenchBrowserBackgroundPages.ts')]
     assert.deepEqual(
       windowFactories.sort(),
       [...hiddenPages, path.join('src/main', 'index.ts')].sort()
@@ -345,7 +350,6 @@ void describe('Workbench window and chat chrome details', () => {
     const sharedGauge = readSource(
       'node_modules/@velaros-ai/ui/dist/conversation/status/ChatContextUsageGauge.module.css'
     )
-    const viteConfig = readSource('electron.vite.config.ts')
 
     assert.match(indicator, /<span className=\{styles\.gauge\}>\s*<ChatContextUsageGauge/u)
     assert.match(styles, /\.gauge \{\n\s*display: contents;/u)
@@ -354,10 +358,9 @@ void describe('Workbench window and chat chrome details', () => {
       styles,
       /\.gauge\s+\[class\*=["']_iconOnly["']\]\s*\{\s*border-color: transparent;/u
     )
-    // 覆写要命中的那圈描边确实还画在共享包的 `.iconRing` 上，类名按 `velar_<哈希>_<local>` 生成。
+    // 覆写要命中的那圈描边确实还画在共享包的 `.iconRing` 上，类名保留本地名后缀。
     // 规则体里嵌着 @supports 块：只在顶层右花括号（行首的 `}`）之前找。
     assert.match(sharedGauge, /\n\.iconRing \{(?:(?!\n\}).)*?box-shadow: inset 0 0 0 1px/su)
-    assert.match(viteConfig, /return `velar_\$\{fileHash\}_\$\{name\}`/u)
   })
 
   void test('colors the run totals like the file rows and keeps the changed-file rows compact', () => {

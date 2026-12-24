@@ -2,9 +2,9 @@
  * 内容搜索要搜的文件清单：工程相对路径（`/` 分隔），按目录一层层排好（见 workbenchSearchPathSortKey）。
  *
  * - Git 仓库：`git ls-files --stage` 列被跟踪的文件，`git ls-files --others --exclude-standard` 列没被忽略的
- *   新文件——.gitignore、.git/info/exclude 与全局忽略文件都算数，一次搜索只问这两次，不逐个目录去问。
+ *   新文件——.gitignore、.git/info/exclude 与全局忽略文件都算数，每个仓库批量列一次。
  *   清单里的子模块与没被跟踪的嵌套仓库在它们自己里面再这样列一次。
- * - 不是 Git 仓库、Git 用不了，或者 Git 什么也没列出来（工程目录本身被上层仓库忽略了）：逐个目录遍历。
+ * - 不是 Git 仓库、Git 用不了，或者工程目录本身被上层仓库忽略了：逐目录遍历，遇到仓库时再按 Git 列。
  *
  * 两种方式都不进内部目录（`.git`、`.codegraph`、`.data`）与依赖目录（`node_modules`），被跟踪了也不进。
  * 遍历时还跳过根目录下的构建产物（`build` / `dist` / `out`）与点号开头的目录（`.venv`、`.next` 之类常常
@@ -13,7 +13,7 @@
  *
  * 快速打开按文件名找文件用的是另一份清单（SearchIndex.listProjectFiles）：那份不看 .gitignore。
  */
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { execa } from 'execa'
@@ -28,6 +28,7 @@ import {
 import {
   isGeneratedProjectDirectory,
   isInternalProjectDirectory,
+  isWorkbenchGitMarker,
   shouldSkipProjectDirectory,
 } from './WorkbenchSkippedDirectories'
 
@@ -89,7 +90,7 @@ async function listDirectory(
 ): Promise<void> {
   const listed = await listGitFiles(projectRoot, directory, options)
   if (!listed) {
-    await walkDirectory(projectRoot, directory, options, paths)
+    await walkDirectory(projectRoot, directory, options, paths, depth, false)
     return
   }
 
@@ -115,7 +116,7 @@ interface GitFileListing {
   nestedRepositories: string[]
 }
 
-/** 不是 Git 仓库、Git 出错或什么也没列出来时返回 null，由调用方改为遍历。 */
+/** 不是 Git 仓库、Git 出错或搜索根被上层仓库忽略时，由调用方改为遍历。 */
 async function listGitFiles(
   projectRoot: string,
   directory: string,
@@ -145,7 +146,12 @@ async function listGitFiles(
     if (record.endsWith('/')) nestedRepositories.add(prefix + record.slice(0, -1))
     else files.add(prefix + record)
   }
-  if (files.size === 0 && nestedRepositories.size === 0) return null
+  if (files.size === 0 && nestedRepositories.size === 0) {
+    // 仓库里的 `*` 也可能匹配 `.`。仓库自己的空清单仍然作数。
+    const marker = await lstat(join(cwd, '.git')).catch(() => null)
+    if (!marker && (await runGitListing(cwd, ['check-ignore', '-q', '--', '.'], options.signal)))
+      return null
+  }
 
   return { files: [...files], nestedRepositories: [...nestedRepositories] }
 }
@@ -175,14 +181,25 @@ async function walkDirectory(
   projectRoot: string,
   directory: string,
   options: WorkbenchContentSearchFileListingOptions,
-  paths: string[]
+  paths: string[],
+  depth: number,
+  checkForRepository: boolean
 ): Promise<void> {
   if (options.signal?.aborted) return
 
   const entries = await readdir(directory ? join(projectRoot, directory) : projectRoot, {
     withFileTypes: true,
   }).catch(() => [])
+  if (
+    checkForRepository &&
+    depth < MaxNestedRepositoryDepth &&
+    entries.some(isWorkbenchGitMarker)
+  ) {
+    await listDirectory(projectRoot, directory, options, paths, depth + 1)
+    return
+  }
   for (const entry of entries) {
+    if (entry.name === '.git') continue
     const path = directory ? `${directory}/${entry.name}` : entry.name
     if (entry.isDirectory()) {
       if (
@@ -191,7 +208,7 @@ async function walkDirectory(
         isWorkbenchSearchDirectoryExcluded(options.filter, path)
       )
         continue
-      await walkDirectory(projectRoot, path, options, paths)
+      await walkDirectory(projectRoot, path, options, paths, depth, true)
     } else if (entry.isFile() && isWorkbenchSearchPathIncluded(options.filter, path)) {
       paths.push(path)
     }

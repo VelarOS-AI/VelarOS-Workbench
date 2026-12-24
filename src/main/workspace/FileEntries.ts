@@ -80,6 +80,7 @@ class DirectoryEntries {
     includeHidden: boolean,
     atProjectRoot: boolean
   ): boolean {
+    if (name === '.git') return false
     if (isDirectory && shouldSkipProjectDirectory(name, atProjectRoot)) return false
 
     if (!includeHidden && name.startsWith('.')) return false

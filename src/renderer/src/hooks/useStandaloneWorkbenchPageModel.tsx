@@ -70,6 +70,7 @@ import {
 import {
   type PersistedWorkbenchEditorCursor,
   workbenchProjectSessionKey,
+  resolveWorkbenchGitWorkspaceSessionKey,
 } from '@renderer/models/project/workbenchProjectSessionModel'
 import type { WorkbenchLightEditorTab } from '@renderer/types/workbenchTypes'
 
@@ -222,10 +223,15 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     isCommandPanelCollapsed: surface.isCommandPanelCollapsed,
   })
   const gitState = useWorkbenchGitState({ activeProject: project, gitSurfacesActive })
-  const head = gitState.summary?.status ?? gitState.lineStatsSnapshot
-  const observedSessionKey =
-    head || gitState.summary?.repository === false
-      ? workbenchProjectSessionKey(project.id, head ?? undefined, gitState.summary?.operation)
+  const observedSessionKey = resolveWorkbenchGitWorkspaceSessionKey(
+    project.id,
+    gitState.rawSummary,
+    gitState.lineStatsSnapshot
+  )
+  const firstGitRoot = gitState.rawSummary?.roots[0]
+  const legacyContainerSessionKey =
+    gitState.isGitContainer && firstGitRoot
+      ? workbenchProjectSessionKey(project.id, firstGitRoot.status, firstGitRoot.operation)
       : null
   // Git 刷新失败时保留当前分支的会话归属。首次打开无法读取 Git 时仍可使用项目状态。
   const lastSessionKey = useRef<Nullable<string>>(null)
@@ -236,6 +242,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     project,
     sessionKey:
       observedSessionKey ?? lastSessionKey.current ?? (gitState.error ? project.id : null),
+    legacyContainerSessionKey,
     previewTabsEnabled: workbenchPreferences.preferences.editorPreviewTabs,
     sessionCursorByPathRef,
   })
@@ -699,6 +706,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
         )
         if (result.previousBranch === result.branch) releaseSnapshot?.()
         if (projectCheckout) gitState.acceptSummary(result.summary)
+        else await workbench.reloadProjectFromDisk()
         void gitState.refresh()
         return result
       } catch (error) {
@@ -710,6 +718,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
     }
   )
   const renameBranchSession = useMemoizedFn((from: string, to: string): void => {
+    if (gitState.isGitContainer) return
     workbench.renameSession(
       workbenchProjectSessionKey(project.id, { branch: from, detachedHead: null }),
       workbenchProjectSessionKey(project.id, { branch: to, detachedHead: null })
@@ -727,7 +736,8 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   // 冲突文件在编辑器里解决完、存了盘：问一句要不要标记为已解决。
   useWorkbenchMergeResolutionOffer({
     workspaceRoot: toNullable(workbench.activeProject?.rootPath),
-    changeItems: gitState.changeItems,
+    summary: gitState.rawSummary,
+    changeItems: gitState.allChangeItems,
     openTabs: workbench.openTabs,
     onResolved: refreshGitPanelWithWorkspace,
     translate,
@@ -763,8 +773,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
         if (
           previous &&
           summary &&
-          workbenchProjectSessionKey(project.id, summary.status ?? undefined, summary.operation) !==
-            previous
+          resolveWorkbenchGitWorkspaceSessionKey(project.id, summary) !== previous
         )
           return
         releaseSnapshot()

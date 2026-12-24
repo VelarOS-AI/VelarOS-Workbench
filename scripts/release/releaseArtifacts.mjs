@@ -525,8 +525,21 @@ async function verifyMacUpdateMetadata(directory, artifacts) {
       entriesByName.set(name, entry)
     }
 
+    const core = document.velarosCore
+    if (core !== undefined) {
+      const actual = packageIdentities.get(core?.url)
+      if (
+        !core?.url?.endsWith('-core.zip') ||
+        !actual ||
+        core.size !== actual.size ||
+        core.sha512 !== actual.sha512 ||
+        entriesByName.has(core.url)
+      ) {
+        throw new Error(`${metadataName} has an invalid ADE core package.`)
+      }
+    }
     for (const name of packageNames) {
-      if (!entriesByName.has(name)) {
+      if (!entriesByName.has(name) && name !== core?.url) {
         throw new Error(`${metadataName} does not describe final package ${name}.`)
       }
     }
@@ -589,8 +602,8 @@ async function findApplicationBundle(root, depth = 0) {
 async function verifyMacDistribution(releaseDir, version, execute) {
   const artifacts = await collectPlatformArtifacts(releaseDir, 'macos', version)
   const dmgFiles = artifacts.filter((name) => name.toLowerCase().endsWith('.dmg'))
-  const zipFile = artifacts.find((name) => name.toLowerCase().endsWith('.zip'))
-  if (dmgFiles.length === 0 || !zipFile) {
+  const zipFiles = artifacts.filter((name) => name.toLowerCase().endsWith('.zip'))
+  if (dmgFiles.length === 0 || zipFiles.length === 0) {
     throw new Error('macOS Workbench distribution verification requires both DMG and ZIP.')
   }
   for (const name of dmgFiles) {
@@ -606,6 +619,13 @@ async function verifyMacDistribution(releaseDir, version, execute) {
     ])
   }
 
+  const architectures = new Set()
+  for (const zip of zipFiles) architectures.add(await verifyMacUpdateZip(releaseDir, zip, execute))
+  if (architectures.size !== 1) throw new Error('ADE macOS packages disagree on architecture.')
+  return [...architectures][0]
+}
+
+async function verifyMacUpdateZip(releaseDir, zipFile, execute) {
   const extractionRoot = await mkdtemp(path.join(tmpdir(), 'workbench-release-identity-'))
   try {
     await execute('ditto', ['-x', '-k', path.join(releaseDir, zipFile), extractionRoot])

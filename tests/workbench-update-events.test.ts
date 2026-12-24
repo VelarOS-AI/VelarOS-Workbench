@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { ReleaseUpdateEvents } from '../src/main/updates/ReleaseUpdateEvents'
+import { ReleaseUpdateEvents } from '@velaros-ai/host-runtime/ReleaseUpdateEvents'
 
 test('reconciles on initial and renewed streams and coalesces changes during a check', async () => {
   const encode = new TextEncoder()

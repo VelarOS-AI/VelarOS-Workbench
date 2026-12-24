@@ -36,4 +36,10 @@ async function resolveLocalElectron({ packager, platformName, arch, version }) {
 export default {
   extends: './electron-builder.yml',
   electronDist: resolveLocalElectron,
+  ...(process.platform === 'win32' && {
+    electronFuses: {
+      runAsNode: true,
+      enableNodeOptionsEnvironmentVariable: true,
+    },
+  }),
 }

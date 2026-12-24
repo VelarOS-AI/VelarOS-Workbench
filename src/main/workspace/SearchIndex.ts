@@ -47,6 +47,7 @@ import {
   listWorkbenchContentSearchFiles,
   sortWorkbenchSearchPaths,
 } from './ProjectFileListing'
+import { isWorkbenchGitMarker } from './WorkbenchSkippedDirectories'
 
 const DEFAULT_SEARCH_LIMIT = 50
 const MAX_SEARCH_LIMIT = 200
@@ -276,7 +277,7 @@ class SearchIndex {
     // 目录读出来的顺序随文件系统，按名字排好，截断时留下哪些才确定。
     entries.sort((left, right) => compareCodeUnits(left.name, right.name))
 
-    const atProjectRoot = !directory.relativePath
+    const atProjectRoot = !directory.relativePath || entries.some(isWorkbenchGitMarker)
     const listing: WorkbenchProjectFileListListing = { files: [], directories: [] }
     for (const entry of entries) {
       const isDirectory = entry.isDirectory()
@@ -388,7 +389,8 @@ class SearchIndex {
     options.state.visitedRealPaths.add(options.realPath)
 
     const entries = await readdir(options.realPath, { withFileTypes: true }).catch(() => [])
-    const atProjectRoot = options.requestedPath === options.projectRoot
+    const atProjectRoot =
+      options.requestedPath === options.projectRoot || entries.some(isWorkbenchGitMarker)
     for (const entry of entries) {
       const manifest =
         options.projectManifests && entry.isFile() && isWorkbenchProjectManifest(entry.name)

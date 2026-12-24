@@ -95,6 +95,11 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
     if (!model.surface.isFilePanelOpen) model.surface.toggleFilePanel()
     void workbench.revealEntryPath(path)
   }
+  function openChangedDirectory(path: string): void {
+    const directory = path.slice(0, -1)
+    revealFile(directory)
+    void workbench.openDirectory(directory)
+  }
 
   /**
    * 编辑区里一组的面板输入。动作都落在这一组正在显示的文件上（带着它的路径）：在哪一组的编辑器里按的
@@ -298,15 +303,23 @@ export function buildStandaloneWorkbenchEmbeddedKernelModel(
         selectedFilePath: workbench.selectedFilePath,
         rootOptions: gitState.rootOptions,
         selectedRootId: gitState.selectedRootId,
+        pushRootId: gitState.topBarRootId,
         onSelectRoot: gitState.selectRoot,
         onRefresh: model.actions.refreshGitPanel,
       },
       activeDiffItem: editorNavigation.diffItem,
       onOpenDiff: (item) => {
+        if (item.group === 'untracked' && item.path.endsWith('/')) {
+          openChangedDirectory(item.path)
+          return
+        }
         model.actions.showEditorSurface()
         editorNavigation.openDiff(item)
       },
-      onOpenFile: (path) => void editorNavigation.selectFile(path),
+      onOpenFile: (path) => {
+        if (path.endsWith('/')) openChangedDirectory(path)
+        else void editorNavigation.selectFile(path)
+      },
       onOpenGitTool: () => model.surface.openBottomTool('git'),
     },
     editor: {

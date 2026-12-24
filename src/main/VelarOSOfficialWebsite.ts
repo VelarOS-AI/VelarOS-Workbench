@@ -1,35 +1,20 @@
-export type VelarOSOfficialWebsiteMarket = 'cn' | 'global'
-export type VelarOSAccountMarket = 'cn' | 'en'
-
-export const VelarOSOfficialWebsiteOrigins: Readonly<Record<VelarOSOfficialWebsiteMarket, string>> =
-  {
-    cn: 'https://velaros.cn',
-    global: 'https://global.velaros.cn',
-  }
-
-/**
- * Workbench 面向用户打开官网时的唯一市场判定入口。
- * Cloud API 地址独立管理，不允许把源站地址复用成公开网页地址。
- */
-export function resolveVelarOSOfficialWebsiteMarket(input: {
-  readonly configuredMarket?: string
-  readonly locale: string
-  readonly timeZone: string
-}): VelarOSOfficialWebsiteMarket {
-  if (input.configuredMarket === 'cn' || input.configuredMarket === 'global')
-    return input.configuredMarket
-  return input.locale.toLowerCase() === 'zh-cn' || input.timeZone === 'Asia/Shanghai'
-    ? 'cn'
-    : 'global'
+import {
+  accountMarketToWebsiteMarket,
+  VelarOSWebsiteOrigins as VelarOSOfficialWebsiteOrigins,
+  type VelarOSWebsiteMarket as VelarOSOfficialWebsiteMarket,
+  type VelarOSAccountMarket,
+} from '@velaros-ai/host-runtime/OfficialWebsite'
+export {
+  VelarOSOfficialWebsiteOrigins,
+  type VelarOSOfficialWebsiteMarket,
+  type VelarOSAccountMarket,
 }
-
+export { resolveVelarOSWebsiteMarket as resolveVelarOSOfficialWebsiteMarket } from '@velaros-ai/host-runtime/OfficialWebsite'
 export function resolveVelarOSOfficialWebsiteOrigin(
   market: VelarOSOfficialWebsiteMarket,
   accountMarket?: VelarOSAccountMarket
 ): string {
-  if (accountMarket === 'cn') return VelarOSOfficialWebsiteOrigins.cn
-  if (accountMarket === 'en') return VelarOSOfficialWebsiteOrigins.global
-  return VelarOSOfficialWebsiteOrigins[market]
+  return VelarOSOfficialWebsiteOrigins[accountMarketToWebsiteMarket(accountMarket) ?? market]
 }
 
 export function resolveVelarOSOfficialWebsiteUrl(

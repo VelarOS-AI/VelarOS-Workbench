@@ -7,7 +7,10 @@ import {
   type WorkbenchCloudEndpointProvider,
 } from './WorkbenchCloudEndpointResolver'
 
-import { isReleaseEventStream, requestReleaseEvents } from './ReleaseUpdateEvents'
+import {
+  isReleaseEventStream,
+  requestReleaseEvents,
+} from '@velaros-ai/host-runtime/ReleaseUpdateEvents'
 
 export const VelarOSCloudBaseUrl = 'https://global.velaros.cn/api'
 

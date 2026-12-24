@@ -1,3 +1,8 @@
+import type {
+  HostUpdateState,
+  HostUpdatePhase,
+  HostUpdatePreparationProgress,
+} from '@velaros-ai/host-runtime/UpdateLifecycle'
 export const WorkbenchUpdateChannels = {
   getState: 'workbench-app:update:get-state',
   check: 'workbench-app:update:check',
@@ -21,39 +26,9 @@ export function isWorkbenchUpdateChannel(value: unknown): value is WorkbenchUpda
   )
 }
 
-export type WorkbenchUpdatePhase =
-  | 'idle'
-  | 'checking'
-  | 'available'
-  | 'downloading'
-  | 'retrying'
-  | 'verifying'
-  | 'preparing'
-  | 'paused'
-  | 'downloaded'
-  | 'error'
-
-export interface WorkbenchUpdateState {
-  readonly revision: number
-  readonly phase: WorkbenchUpdatePhase
-  readonly currentVersion: string
-  readonly channel: WorkbenchUpdateChannel
-  readonly targetVersion?: string
-  readonly automaticDownloads: boolean
-  readonly percent?: number
-  readonly transferredBytes?: number
-  readonly totalBytes?: number
-  readonly bytesPerSecond?: number
-  readonly retryAttempt?: number
-  readonly preparationStep?: 'extracting' | 'checking-files'
-  readonly error?: string
-}
-
-export interface WorkbenchUpdatePreparationProgress {
-  readonly phase: 'verifying' | 'preparing'
-  readonly percent: number
-  readonly step?: 'extracting' | 'checking-files'
-}
+export type WorkbenchUpdatePhase = HostUpdatePhase
+export type WorkbenchUpdateState = HostUpdateState<WorkbenchUpdateChannel>
+export type WorkbenchUpdatePreparationProgress = HostUpdatePreparationProgress
 
 export interface WorkbenchUpdateBridge {
   getState: () => Promise<WorkbenchUpdateState>

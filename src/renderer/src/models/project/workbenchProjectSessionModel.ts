@@ -12,7 +12,12 @@ import {
   type WorkbenchEditorGroupsLayout,
 } from '../editor/workbenchEditorGroups'
 import { ROOT_PATH } from '../shared/workbenchUtils'
+import { isWorkbenchGitContainer } from '../git/workbenchGitRoots'
 
+import type {
+  SystemWorkspaceGitLineStatsSnapshot,
+  SystemWorkspaceGitSummary,
+} from '@shared/contracts/system'
 import type {
   WorkspaceGitDetachedHead,
   WorkspaceGitOperationState,
@@ -161,6 +166,20 @@ export function workbenchProjectSessionKey(
   if (branch) return `${projectId}\0refs/heads/${branch}`
   if (head?.detachedHead) return `${projectId}\0commit/${head.detachedHead.sha}`
   return projectId
+}
+
+/** 容器共享一份编辑器布局，Git 面板选择仓库时不切换会话。 */
+export function resolveWorkbenchGitWorkspaceSessionKey(
+  projectId: string,
+  summary: Nullable<SystemWorkspaceGitSummary>,
+  snapshot?: Nullable<SystemWorkspaceGitLineStatsSnapshot>
+): Nullable<string> {
+  if (isWorkbenchGitContainer(summary) || summary?.repository === false) return projectId
+
+  const head = summary?.status ?? snapshot
+  return summary || head?.branch || head?.detachedHead
+    ? workbenchProjectSessionKey(projectId, head ?? undefined, summary?.operation)
+    : null
 }
 
 /** 第一次识别 Git 分支时，把旧的项目级状态交给当前分支。 */

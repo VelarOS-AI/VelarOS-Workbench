@@ -2,10 +2,16 @@ import { useEffect, useMemo, useRef } from 'react'
 import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import type { WorkbenchGitChangeItem } from '@renderer/models/git/workbenchGitModel'
 import { scanWorkbenchMergeResolutions } from '@renderer/models/git/workbenchMergeResolution'
+import {
+  findWorkbenchGitRootForPath,
+  resolveWorkbenchGitSelectedRootPath,
+} from '@renderer/models/git/workbenchGitRoots'
 import type { WorkbenchOpenEditorTab } from '@renderer/types/workbenchTypes'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 import { Result } from '@velaros-ai/velaros/core/result'
+
+import type { SystemWorkspaceGitSummary } from '@shared/contracts/system'
 
 import type { useStableWorkbenchMessageTranslate } from '../runtime/useStableWorkbenchMessaging'
 import { useLatest } from '../support/genericHooks'
@@ -15,6 +21,7 @@ const OfferDurationMs = 15_000
 
 interface UseWorkbenchMergeResolutionOfferOptions {
   workspaceRoot: Nullable<string>
+  summary: Nullable<SystemWorkspaceGitSummary>
   changeItems: readonly WorkbenchGitChangeItem[]
   openTabs: readonly WorkbenchOpenEditorTab[]
   /** 标记之后刷新 Git 状态（提交面板里这一行从「合并冲突」挪走）。 */
@@ -31,6 +38,7 @@ interface UseWorkbenchMergeResolutionOfferOptions {
  */
 export function useWorkbenchMergeResolutionOffer({
   workspaceRoot,
+  summary,
   changeItems,
   openTabs,
   onResolved,
@@ -38,6 +46,7 @@ export function useWorkbenchMergeResolutionOffer({
 }: UseWorkbenchMergeResolutionOfferOptions): void {
   const markersRef = useRef<ReadonlyMap<string, boolean>>(new Map())
   const onResolvedLatest = useLatest(onResolved)
+  const summaryLatest = useLatest(summary)
   const conflictedPaths = useMemo(
     () =>
       new Set(changeItems.filter((item) => item.group === 'conflicted').map((item) => item.path)),
@@ -60,11 +69,18 @@ export function useWorkbenchMergeResolutionOffer({
 
     async function markResolved(path: string): Promise<void> {
       if (!workspaceRoot) return
+      const latest = summaryLatest.current
+      const root = findWorkbenchGitRootForPath(latest?.roots ?? [], path)
+      const repositoryPath = resolveWorkbenchGitSelectedRootPath(
+        latest,
+        root?.id ?? null,
+        workspaceRoot
+      )
       try {
         Result.unwrap(
           await workbenchHost.kernel.workspace.performWorkspaceGitFileAction(
-            workspaceRoot,
-            [path],
+            repositoryPath,
+            [path.slice(root?.scope.length ?? 0)],
             'resolve'
           )
         )
@@ -97,5 +113,13 @@ export function useWorkbenchMergeResolutionOffer({
           onClick: () => void markResolved(path),
         },
       })
-  }, [conflictedPaths, messageLatest, onResolvedLatest, openTabs, tLatest, workspaceRoot])
+  }, [
+    conflictedPaths,
+    messageLatest,
+    onResolvedLatest,
+    openTabs,
+    summaryLatest,
+    tLatest,
+    workspaceRoot,
+  ])
 }

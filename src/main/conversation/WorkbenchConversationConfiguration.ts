@@ -6,8 +6,8 @@ import type { AgentModelResolverApi, ModelDriver } from '@velaros-ai/velaros/mod
 
 import type { WorkbenchConversationSendRequest } from '../../shared/workbenchConversation'
 
-import { ConversationContextCapacity } from './ConversationContextCapacity'
-import { ConversationModelDriver } from './ConversationModelDriver'
+import { ConversationContextCapacity } from '@velaros-ai/host-runtime/ConversationContextCapacity'
+import { ConversationModelDriver } from '@velaros-ai/host-runtime/ConversationModelDriver'
 import type { ConversationRunConfiguration } from './WorkbenchConversationTypes'
 
 const CapacityCacheEntries = 128

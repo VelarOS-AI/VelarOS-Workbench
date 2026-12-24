@@ -48,7 +48,7 @@ try {
   await fs.writeFile(path.join(userDataDir, 'windows-update-owner.json'), JSON.stringify(task))
   await fs.writeFile(
     path.join(userDataDir, `windows-update-result-${jobId}.json`),
-    JSON.stringify({ ...task, success: true, cancelled: false, workerExited: true })
+    JSON.stringify({ ...task, success: true, cancelled: false, workerExited: true, error: '' })
   )
   await fs.writeFile(path.join(userDataDir, 'keep.json'), 'keep user data')
   await fs.writeFile(path.join(appDir, 'Example App.exe'), 'keep installed app')
@@ -62,7 +62,7 @@ try {
       app.setPath('userData', ${JSON.stringify(userDataDir)})
       app.whenReady().then(async () => {
       if (process.env.LOCK_PREVIOUS_ARCHIVE === '1') readFileSync(${JSON.stringify(path.join(workRoot, 'previous/resources/app.asar/0.js'))})
-      const updater = new WindowsArchiveUpdater(${JSON.stringify({ appId: task.appId, executable: path.join(appDir, task.executable), nodeExecutable: process.execPath, workerFile: '', userDataDirectory: userDataDir })})
+      const updater = new WindowsArchiveUpdater(${JSON.stringify({ appId: task.appId, executable: path.join(appDir, task.executable), maintenanceFile: '', workerFile: '', userDataDirectory: userDataDir })})
       updater.on('error', error => { console.error(error); app.exit(1) })
       await updater.recovery
       console.info('PASS native ASAR recovery cleanup')

@@ -262,7 +262,7 @@ void describe('Workbench Git remote actions: what the interface tracks', () => {
     )
     assert.match(hook, /cancelWorkspaceGitAction\(operation\.id\)/u)
     assert.match(control, /useWorkbenchGitRemoteAction\(workspaceRoot\)/u)
-    assert.match(commitPanel, /useWorkbenchGitRemoteAction\(repositoryPath\)/u)
+    assert.match(commitPanel, /useWorkbenchGitRemoteAction\(pushRootPath\)/u)
     for (const source of [control, commitPanel]) {
       assert.doesNotMatch(source, /performWorkspaceGitAction\(/u)
     }

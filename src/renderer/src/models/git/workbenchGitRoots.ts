@@ -2,6 +2,7 @@ import type {
   SystemWorkspaceGitSummary,
   WorkspaceGitFileStatusEntry,
 } from '@shared/contracts/system'
+import type { WorkspaceGitRoot } from '@shared/contracts/workspaceGit'
 
 /**
  * 界面不再提供“所有仓库”这一档（一个仓库一个标签）。
@@ -56,6 +57,21 @@ export function filterWorkbenchGitEntries(
   return root.status.entries
 }
 
+/** 工作区相对路径所属的仓库。 */
+export function findWorkbenchGitRootForPath(
+  roots: readonly WorkspaceGitRoot[],
+  path: string
+): WorkspaceGitRoot | undefined {
+  return (
+    roots.find((root) => root.scope && path.startsWith(root.scope)) ??
+    roots.find((root) => !root.scope)
+  )
+}
+
+export function isWorkbenchGitContainer(summary: Nullable<SystemWorkspaceGitSummary>): boolean {
+  return !!summary?.roots?.some((root) => root.scope)
+}
+
 /** 顶栏与状态栏显示的分支：选中仓库自己的。 */
 export function resolveWorkbenchGitDisplayBranch(
   summary: Nullable<SystemWorkspaceGitSummary>,
@@ -67,7 +83,7 @@ export function resolveWorkbenchGitDisplayBranch(
   return root.status.branch
 }
 
-/** 按选中的仓库收窄一份快照：顶栏分支、进行中的操作、分支菜单都只看这个仓库。 */
+/** 按选中的仓库收窄一份快照：分支、操作和计数都取这个仓库。 */
 export function narrowWorkbenchGitSummary(
   summary: Nullable<SystemWorkspaceGitSummary>,
   selectedId: Nullable<string>
@@ -75,7 +91,13 @@ export function narrowWorkbenchGitSummary(
   const roots = summary?.roots ?? []
   if (!summary || roots.length === 0) return summary
   const root = roots.find((candidate) => candidate.id === selectedId) ?? roots[0]!
-  return { ...summary, status: root.status, branches: root.branches, operation: root.operation }
+  return {
+    ...summary,
+    status: root.status,
+    branches: root.branches,
+    operation: root.operation,
+    lineStats: root.lineStats,
+  }
 }
 
 /**

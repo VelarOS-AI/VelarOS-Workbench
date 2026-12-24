@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 
 import type { ActTurnTrace } from '@velaros-ai/velaros/contracts'
 
-import { ConversationScriptBoard } from '../src/main/conversation/ConversationScripts'
+import { scriptPresentation } from '../src/main/conversation/ConversationPresentation'
+import { ConversationScriptBoard } from '@velaros-ai/host-runtime/ConversationScripts'
 import {
   applyWorkbenchConversationNotice,
   withSettledScripts,
@@ -11,7 +12,7 @@ import type { ConversationScriptProjection } from '../src/shared/workbenchConver
 
 test('repair trace replaces only rejected drafts and never restores unchecked source on replay', () => {
   const events: ConversationScriptProjection[] = []
-  const board = new ConversationScriptBoard((event) => events.push(event))
+  const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
   const program = { type: 'program' as const, runId: 'r', kind: 'execute' as const, index: 0 }
   for (const phase of ['start', 'delta', 'end'] as const)
     board.program('a', { ...program, phase, text: phase === 'delta' ? 'console.log(1))' : '' })
@@ -66,7 +67,7 @@ test('repair trace replaces only rejected drafts and never restores unchecked so
 
 test('queued scripts survive IPC, complete across turns and retain output', () => {
   const events: ConversationScriptProjection[] = []
-  const board = new ConversationScriptBoard((event) => events.push(event))
+  const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
   const program = {
     type: 'program' as const,
     runId: 'run',
@@ -125,7 +126,7 @@ test('queued scripts survive IPC, complete across turns and retain output', () =
 
 test('blob cards settle only after acceptance, rejected cards are discarded', () => {
   const events: ConversationScriptProjection[] = []
-  const board = new ConversationScriptBoard((event) => events.push(event))
+  const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
   const event = {
     type: 'program' as const,
     runId: 'run',
@@ -163,7 +164,7 @@ test('blob cards settle only after acceptance, rejected cards are discarded', ()
 test('late native program events reuse adopted cards without phantom cancellation or losing output', () => {
   for (const initialStatus of ['running', 'succeeded'] as const) {
     const events: ConversationScriptProjection[] = []
-    const board = new ConversationScriptBoard((event) => events.push(event))
+    const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
     const trace = (status: 'running' | 'succeeded') =>
       ({
         runId: 'run',
@@ -219,7 +220,7 @@ test('late native program events reuse adopted cards without phantom cancellatio
 
 test('old pending turns cannot replace the latest observation registration', () => {
   const events: ConversationScriptProjection[] = []
-  const board = new ConversationScriptBoard((event) => events.push(event))
+  const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
   const trace = (
     turnId: string,
     sequence: number,
@@ -320,7 +321,7 @@ test('old pending turns cannot replace the latest observation registration', () 
 
 test('observe invocations are bounded before publishing and preserve trace data', () => {
   const events: ConversationScriptProjection[] = []
-  const board = new ConversationScriptBoard((event) => events.push(event))
+  const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
   const trace = {
     runId: 'run',
     turnId: 'registered',
@@ -391,7 +392,7 @@ test('observe invocations are bounded before publishing and preserve trace data'
   })
 })
 
-test('full trace output is shortened for display without discarding completion', () => {
+test('rejects oversized notices after the producer has bounded trace output', () => {
   const payload: ConversationScriptProjection = {
     id: 'conversation:script:long',
     runId: 'run',
@@ -421,16 +422,36 @@ test('full trace output is shortened for display without discarding completion',
     'conversation-script',
     payload
   )
-  expect(state.messages[0].blocks[0]).toMatchObject({
-    status: 'succeeded',
-    calls: [
-      { output: 'x'.repeat(6000), outputTruncated: true },
+  expect(state.messages).toHaveLength(0)
+})
+
+test('a shell card keeps its interpreter when its completion has no language', () => {
+  const events: ConversationScriptProjection[] = []
+  const board = new ConversationScriptBoard((event) => events.push(event), scriptPresentation)
+  const program = {
+    type: 'program' as const,
+    runId: 'r',
+    kind: 'shell' as const,
+    index: 0,
+    text: '',
+  }
+  board.program('t', { ...program, phase: 'start' })
+  board.program('t', { ...program, phase: 'end' })
+  board.trace({
+    runId: 'r',
+    turnId: 't',
+    executions: [
       {
-        input: 'i'.repeat(2000),
-        output: 'o'.repeat(6000),
-        inputTruncated: true,
-        outputTruncated: true,
+        executionId: 'e',
+        position: 0,
+        source: 'echo hello',
+        status: 'succeeded',
+        durationMs: 10,
+        failure: null,
       },
     ],
-  })
+    invocations: [],
+    observation: {},
+  } as unknown as ActTurnTrace)
+  expect(events.at(-1)).toMatchObject({ language: 'shell', status: 'succeeded' })
 })

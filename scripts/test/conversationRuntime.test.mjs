@@ -136,7 +136,7 @@ async function fixture(t, generate, options = {}) {
   }
   const runtime = createWorkbenchConversationRuntime({
     nodeExecutable: process.execPath,
-    pythonExecutable: options.pythonExecutable,
+    resolvePython: options.resolvePython,
     scripts: options.scripts,
     shells,
     dataDir: join(directory, 'state'),
@@ -873,12 +873,12 @@ test('host image capability delivers project images and enforces the project pat
   timeout: 30_000,
 }, async (t) => {
   const png =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+9sAAAAASUVORK5CYII='
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
   const f = await fixture(t, async function* (frame, _signal, call) {
     if (call === 1)
       yield execute(
         frame,
-        "// 查看项目图片\nimport assert from 'node:assert/strict';import {view} from 'velaros:images';const result=await view({files:[{path:'tiny.png'},{path:'../outside.png'}]});assert.deepEqual(result.files[0].sent,{width:1,height:1});assert.equal(result.files[1].error.code,'PERMISSION');console.log('IMAGE-BOUNDARY-VERIFIED');"
+        "// 查看项目图片\nimport assert from 'node:assert/strict';import {view} from 'velaros:images';const result=await view({files:[{path:'tiny.png'},{path:'../outside.png'},{path:'broken.png'}]});assert.equal(result.files[2].error.code,'VALIDATION');assert.deepEqual(result.files[0].sent,{width:1,height:1});assert.equal(result.files[1].error.code,'PERMISSION');console.log('IMAGE-BOUNDARY-VERIFIED');"
       )
     else {
       assert.equal(frame.images.length, 1)
@@ -888,6 +888,9 @@ test('host image capability delivers project images and enforces the project pat
     yield { type: 'finish', reason: 'stop' }
   })
   await writeFile(join(f.workspace, 'tiny.png'), Buffer.from(png, 'base64'))
+  const corrupt = Buffer.from(png, 'base64')
+  corrupt[52] ^= 1 // IDAT 校验和
+  await writeFile(join(f.workspace, 'broken.png'), corrupt)
   await writeFile(join(f.directory, 'outside.png'), Buffer.from(png, 'base64'))
   await f.runtime.submit(f.sink, f.request('查看项目图片')).completed
   assert.equal(f.frames.length, 2)
@@ -1825,6 +1828,77 @@ test('project Codex skills are discoverable and load as text without installatio
   assert.match(receipt?.processOutput ?? '', /CHECK_SHEET_TOTALS/u)
 })
 
+test('disabled Python is not resolved through PATH for ADE chat', async (t) => {
+  let started = false
+  let checks = 0
+  const f = await fixture(
+    t,
+    async function* (frame) {
+      if (!started) {
+        started = true
+        yield execute(frame, 'print(123*456)', { language: 'python' })
+      } else yield done(frame)
+      yield { type: 'finish', reason: 'stop' }
+    },
+    {
+      resolvePython: async () => {
+        checks++
+        return undefined
+      },
+    }
+  )
+  const run = f.runtime.submit(f.sink, f.request('计算乘积'))
+  await run.accepted
+  await run.completed
+  assert.ok(checks > 0)
+  assert.ok(started)
+  assert.equal(
+    f.events.some(
+      (event) =>
+        event.kind === 'conversation-script' &&
+        event.payload.status === 'succeeded' &&
+        event.payload.language === 'python'
+    ),
+    false
+  )
+})
+
+test('removing the Python installation revokes an already opened ADE session', async (t) => {
+  const generation = new AbortController()
+  let started = false
+  const f = await fixture(
+    t,
+    async function* (frame) {
+      if (!started) {
+        started = true
+        generation.abort()
+        yield execute(frame, 'print(123*456)', { language: 'python' })
+      } else yield done(frame)
+      yield { type: 'finish', reason: 'stop' }
+    },
+    {
+      resolvePython: async () => ({
+        name: 'python',
+        generation: 'removed',
+        executable: process.execPath,
+        revoked: generation.signal,
+      }),
+    }
+  )
+  const run = f.runtime.submit(f.sink, f.request('计算乘积'))
+  await run.accepted
+  await run.completed
+  assert.ok(started)
+  assert.ok(
+    f.events.some(
+      (event) =>
+        event.kind === 'conversation-script' &&
+        event.payload.status === 'failed' &&
+        event.payload.language === 'python'
+    )
+  )
+})
+
 test('Python host traces identify the actual interpreter and deliver its output', async (t) => {
   const pythonExecutable = process.env.WORKBENCH_TEST_PYTHON_EXECUTABLE
   const python = pythonExecutable ?? (process.platform === 'win32' ? 'python.exe' : 'python3')
@@ -1843,7 +1917,15 @@ test('Python host traces identify the actual interpreter and deliver its output'
       } else yield done(frame)
       yield { type: 'finish', reason: 'stop' }
     },
-    { pythonExecutable }
+    {
+      resolvePython: async () => ({
+        name: 'python',
+        generation: 'fixture',
+        executable: spawnSync(python, ['-c', 'import sys;print(sys.executable)'], {
+          encoding: 'utf8',
+        }).stdout.trim(),
+      }),
+    }
   )
   const run = f.runtime.submit(f.sink, f.request('计算乘积'))
   await run.accepted

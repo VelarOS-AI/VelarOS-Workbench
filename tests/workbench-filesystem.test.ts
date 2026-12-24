@@ -18,6 +18,7 @@ import {
 } from '../src/renderer/src/models/files/workbenchTreeMutation'
 
 import { createFakeTrash, refuseTrash } from './helpers/fakeTrash'
+import { git, initRepository, withTempDirectory } from './helpers/gitRepository'
 
 const execFileAsync = promisify(execFile)
 
@@ -184,6 +185,52 @@ void describe('Workbench project file tree', () => {
     } finally {
       await rm(projectRoot, { recursive: true, force: true })
     }
+  })
+
+  void test('uses each repository’s ignore rules for tree entries and editor reads', async () => {
+    await withTempDirectory(async (projectRoot) => {
+      const alpha = join(projectRoot, 'alpha')
+      const beta = join(projectRoot, 'beta')
+      await mkdir(join(alpha, 'node_modules', 'lib'), { recursive: true })
+      await mkdir(join(beta, 'node_modules', 'lib'), { recursive: true })
+      await initRepository(alpha)
+      const betaGitDir = join(projectRoot, '.beta-git')
+      await git(beta, ['init', '--separate-git-dir', betaGitDir])
+      await writeFile(join(alpha, '.gitignore'), 'node_modules/\n*.log\n')
+      await writeFile(join(betaGitDir, 'info', 'exclude'), 'local.svg\n')
+      for (const repo of [alpha, beta]) {
+        await writeFile(join(repo, 'output.log'), 'log\n')
+        await writeFile(join(repo, 'node_modules', 'lib', 'index.js'), 'export {}\n')
+      }
+      await writeFile(join(beta, 'local.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+
+      const service = new WorkbenchProjectFileSystem()
+      const alphaTree = await service.listDirectory({ projectRoot, path: 'alpha' })
+      const betaTree = await service.listDirectory({
+        projectRoot,
+        path: 'beta',
+        includeHidden: true,
+      })
+      assert.ok(!betaTree.entries.some(({ name }) => name === '.git'))
+      assert.equal(alphaTree.entries.find(({ name }) => name === 'node_modules')?.gitIgnored, true)
+      assert.equal(betaTree.entries.find(({ name }) => name === 'node_modules')?.gitIgnored, false)
+      assert.equal(
+        (await service.readTextFile({ projectRoot, path: 'alpha/output.log' })).gitIgnored,
+        true
+      )
+      assert.equal(
+        (await service.readTextFile({ projectRoot, path: 'beta/output.log' })).gitIgnored,
+        false
+      )
+      assert.equal(
+        (await service.readImageFile({ projectRoot, path: 'beta/local.svg' })).gitIgnored,
+        true
+      )
+
+      await git(alpha, ['add', '-f', 'node_modules/lib/index.js'])
+      const tracked = await service.listDirectory({ projectRoot, path: 'alpha/node_modules/lib' })
+      assert.equal(tracked.entries.find(({ name }) => name === 'index.js')?.gitIgnored, false)
+    })
   })
 
   void test('lists and reads entries whose names start with two dots', async () => {

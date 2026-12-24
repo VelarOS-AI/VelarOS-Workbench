@@ -8,6 +8,7 @@ import { describe, test } from 'bun:test'
 import { createWorkbenchAppParts } from '../src/main/workspace/Parts'
 
 import { refuseTrash } from './helpers/fakeTrash'
+import { initRepository } from './helpers/gitRepository'
 
 /**
  * 快速打开的整份文件清单：跳过规则与文件搜索相同，点号开头的文件照列；链接只列指向工程里文件的那些；
@@ -64,6 +65,33 @@ void describe('Workbench project file list', () => {
           'src/build/compile.ts',
           'packages/app/dist/index.js',
           'src/deep/nested/leaf.ts',
+        ])
+      }
+    )
+  })
+
+  void test('applies quick-open build exclusions at each repository root', async () => {
+    await withProject(
+      {
+        'alpha/.gitignore': '*.log\n',
+        'alpha/dist/bundle.js': '',
+        'alpha/src/dist/source.ts': '',
+        'alpha/node_modules/pkg/index.js': '',
+        'alpha/ignored.log': '',
+        'beta/build/bundle.js': '',
+        'beta/source.ts': '',
+        'notes/dist/notes.txt': '',
+      },
+      async (projectRoot, { search }) => {
+        await initRepository(join(projectRoot, 'alpha'))
+        await initRepository(join(projectRoot, 'beta'))
+        const result = await search.listProjectFiles({ projectRoot })
+        assert.deepEqual(result.files, [
+          'alpha/.gitignore',
+          'alpha/ignored.log',
+          'beta/source.ts',
+          'notes/dist/notes.txt',
+          'alpha/src/dist/source.ts',
         ])
       }
     )

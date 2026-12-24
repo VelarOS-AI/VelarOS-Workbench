@@ -21,6 +21,7 @@ import {
   buildWorkbenchGitRootOptions,
   WorkbenchGitAllRootsId,
   filterWorkbenchGitEntries,
+  isWorkbenchGitContainer,
   resolveWorkbenchGitDisplayBranch,
   narrowWorkbenchGitSummary,
   resolveWorkbenchGitHistoryRootId,
@@ -45,6 +46,8 @@ interface WorkbenchGitWorkspaceChangeRefreshOptions {
   refreshSummary: () => Promise<void>
   /** Git 界面（Git 面板、提交面板、聊天里的改动卡）开着没有。 */
   isGitSurfaceActive: () => boolean
+  /** 容器快照已有各仓库的行统计，单独拉取会重复扫描。 */
+  usesSummaryForLineStats?: () => boolean
   lineStatsDelayMs?: number
   treeDecorationDelayMs?: number
 }
@@ -58,12 +61,17 @@ export function createWorkbenchGitWorkspaceChangeRefresh({
   refreshLineStats,
   refreshSummary,
   isGitSurfaceActive,
+  usesSummaryForLineStats = () => false,
   lineStatsDelayMs = WorkbenchGitWorkspaceChangeRefreshDelayMs,
   treeDecorationDelayMs = WorkbenchGitTreeDecorationRefreshDelayMs,
 }: WorkbenchGitWorkspaceChangeRefreshOptions): CoalescedRefresh {
   const topBarAndSurfaces = createCoalescedRefresh({
     delayMs: lineStatsDelayMs,
     run: async () => {
+      if (usesSummaryForLineStats()) {
+        if (isGitSurfaceActive()) await refreshSummary()
+        return
+      }
       await Promise.all([refreshLineStats(), isGitSurfaceActive() ? refreshSummary() : undefined])
     },
   })
@@ -74,8 +82,9 @@ export function createWorkbenchGitWorkspaceChangeRefresh({
 
   return {
     schedule: () => {
-      topBarAndSurfaces.schedule()
-      if (!isGitSurfaceActive()) treeDecorations.schedule()
+      const surfacesActive = isGitSurfaceActive()
+      if (surfacesActive || !usesSummaryForLineStats()) topBarAndSurfaces.schedule()
+      if (!surfacesActive) treeDecorations.schedule()
     },
     cancel: () => {
       topBarAndSurfaces.cancel()
@@ -130,6 +139,10 @@ export function useWorkbenchGitState({
     enabled: projectEnabled,
     refreshOnMount: true,
   })
+  const scopedSummary = isWorkbenchGitSnapshotForProjectRoot(summary, activeProject)
+    ? summary
+    : null
+  const isGitContainer = isWorkbenchGitContainer(scopedSummary)
 
   const {
     snapshot: lineStatsSnapshot,
@@ -138,13 +151,14 @@ export function useWorkbenchGitState({
     isGitMissing: isLineStatsGitMissing,
     refresh: refreshLineStats,
   } = useWorkspaceGitLineStats(workspaceRoot, {
-    enabled: projectEnabled,
+    enabled: projectEnabled && !isGitContainer,
     refreshOnMount: true,
   })
 
   const refreshSummaryLatest = useLatest(refreshSummary)
   const refreshLineStatsLatest = useLatest(refreshLineStats)
   const gitSurfacesActiveLatest = useLatest(gitSurfacesActive)
+  const isGitContainerLatest = useLatest(isGitContainer)
   // 选中的根跨刷新记住；根消失时由 resolveWorkbenchGitSelectedRootId 退回。
   const [rememberedRootId, setRememberedRootId] = useState<Nullable<string>>(null)
   // 顶栏的仓库选择和底部面板各自独立，互不影响。
@@ -156,6 +170,7 @@ export function useWorkbenchGitState({
         await refreshSummaryLatest.current()
       },
       isGitSurfaceActive: () => gitSurfacesActiveLatest.current,
+      usesSummaryForLineStats: () => isGitContainerLatest.current,
     })
   )
   // 换项目（或卸载）时撤掉给上一个项目排着的那一次。
@@ -172,15 +187,19 @@ export function useWorkbenchGitState({
     return subscribeWorkbenchAgentProjectWrites(workspaceRoot, workspaceChangeRefresh.schedule)
   }, [workspaceChangeRefresh, workspaceRoot])
 
-  const scopedSummary = isWorkbenchGitSnapshotForProjectRoot(summary, activeProject)
-    ? summary
-    : null
-  const scopedLineStatsSnapshot = isWorkbenchGitSnapshotForProjectRoot(
-    lineStatsSnapshot,
-    activeProject
-  )
-    ? lineStatsSnapshot
-    : null
+  const scopedLineStatsSnapshot =
+    isGitContainer && scopedSummary
+      ? {
+          rootPath: scopedSummary.rootPath,
+          repository: scopedSummary.repository,
+          checkedAt: scopedSummary.checkedAt,
+          lineStats: scopedSummary.lineStats,
+          branch: null,
+          detachedHead: null,
+        }
+      : isWorkbenchGitSnapshotForProjectRoot(lineStatsSnapshot, activeProject)
+        ? lineStatsSnapshot
+        : null
 
   const canShowGitBranchControl = resolveWorkbenchCanShowGitBranchControl(
     scopedSummary,
@@ -290,6 +309,7 @@ export function useWorkbenchGitState({
     acceptSummary,
     allChangeItems,
     rawSummary: scopedSummary,
+    isGitContainer,
     changeItems,
     canShowGitBranchControl,
     decorations,

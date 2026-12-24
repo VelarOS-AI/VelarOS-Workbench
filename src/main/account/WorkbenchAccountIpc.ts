@@ -1,12 +1,13 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 
+import { workbenchWindows } from '../workbenchWindows'
 import { WorkbenchAccountChannels, type WorkbenchAccountState } from '../../shared/workbenchAccount'
 
 import type { WorkbenchAccountService } from './WorkbenchAccountService'
 
 export function registerWorkbenchAccountIpc(service: WorkbenchAccountService): () => void {
   const publish = (state: WorkbenchAccountState): WorkbenchAccountState => {
-    for (const window of BrowserWindow.getAllWindows()) {
+    for (const window of workbenchWindows()) {
       if (!window.isDestroyed()) window.webContents.send(WorkbenchAccountChannels.changed, state)
     }
     return state

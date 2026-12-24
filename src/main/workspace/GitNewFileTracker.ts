@@ -9,7 +9,7 @@
  * 探针随片5 终端面接入时再统一。
  */
 import { realpath, stat } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 
 import { execa } from 'execa'
 
@@ -47,43 +47,35 @@ class GitNewFileTracker {
 
     if (isEmpty(requestedPaths)) return result
 
+    const trackedFiles = new Set<string>()
     try {
-      const gitRoot = await this.findGitRoot(normalizedRoot)
-      if (!gitRoot) {
-        result.skippedPaths = requestedPaths
-        return result
-      }
-
-      result.repository = true
       const existingFiles = await this.filterExistingFiles(requestedPaths)
-      if (!existingFiles.length) {
-        result.skippedPaths = requestedPaths
-        return result
-      }
+      const groups = await this.groupFilesByRepository(normalizedRoot, existingFiles)
+      result.repository = groups.size > 0
+      for (const [gitRoot, files] of groups) {
+        const relativePaths = this.toGitRelativePaths(gitRoot, files)
+        const untrackedPaths = await this.listUntrackedPaths(gitRoot, relativePaths)
+        if (!untrackedPaths.length) continue
 
-      const relativePaths = this.toGitRelativePaths(gitRoot, existingFiles)
-      const untrackedPaths = await this.listUntrackedPaths(gitRoot, relativePaths)
-      if (!untrackedPaths.length) {
-        result.skippedPaths = requestedPaths
-        return result
+        await this.runGit(gitRoot, ['--literal-pathspecs', 'add', '--', ...untrackedPaths])
+        const scope = getRelativePathInsideRoot(normalizedRoot, gitRoot)
+        const prefix = scope && scope !== '.' ? `${toPortableRelativePath(scope)}/` : ''
+        for (const path of untrackedPaths) {
+          result.trackedPaths.push(prefix + path)
+          trackedFiles.add(resolve(gitRoot, path))
+        }
       }
-
-      await this.runGit(gitRoot, ['add', '--', ...untrackedPaths])
-      result.trackedPaths = untrackedPaths
-      const tracked = new Set(untrackedPaths)
-      result.skippedPaths = relativePaths.filter((path) => !tracked.has(path))
-      return result
     } catch (error) {
       const message = this.getErrorMessage(error)
       result.error = message
-      result.skippedPaths = requestedPaths
       this.log.warn('自动追踪 Git 新文件失败', {
         rootPath: normalizedRoot,
         paths: requestedPaths,
         error: message,
       })
-      return result
     }
+    result.skippedPaths = requestedPaths.filter((path) => !trackedFiles.has(path))
+    return result
   }
 
   private normalizeCandidatePaths(rootPath: string, paths: readonly string[]): string[] {
@@ -115,6 +107,32 @@ class GitNewFileTracker {
     }
   }
 
+  /** 容器工作区按一级子目录批量处理，每个仓库只查询一次。 */
+  private async groupFilesByRepository(
+    projectRoot: string,
+    existingFiles: readonly string[]
+  ): Promise<Map<string, readonly string[]>> {
+    const inside = existingFiles.filter((file) => getRelativePathInsideRoot(projectRoot, file))
+    const gitRoot = await this.findGitRoot(projectRoot)
+    if (gitRoot) return new Map([[gitRoot, inside]])
+
+    const candidates = new Map<string, string[]>()
+    for (const file of inside) {
+      const path = getRelativePathInsideRoot(projectRoot, file)!
+      const separator = path.indexOf(sep)
+      if (separator === -1) continue
+      const directory = join(projectRoot, path.slice(0, separator))
+      const files = candidates.get(directory)
+      if (files) files.push(file)
+      else candidates.set(directory, [file])
+    }
+    const groups = new Map<string, readonly string[]>()
+    for (const [directory, files] of candidates) {
+      if ((await this.findGitRoot(directory)) === directory) groups.set(directory, files)
+    }
+    return groups
+  }
+
   private async filterExistingFiles(paths: readonly string[]): Promise<string[]> {
     const files: string[] = []
     for (const path of paths) {
@@ -144,6 +162,7 @@ class GitNewFileTracker {
     if (isEmpty(relativePaths)) return []
 
     const output = await this.runGit(gitRoot, [
+      '--literal-pathspecs',
       'ls-files',
       '--others',
       '--exclude-standard',

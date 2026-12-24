@@ -545,6 +545,14 @@ void describe('Workbench Git service', () => {
       const working = await service.getDiff(container, { side: 'unstaged', path })
       assert.match(working.diff, /-beta base\n\+beta changed/u)
       assert.equal((await service.getFileAtCommit(container, 'HEAD', path)).content, 'beta base\n')
+      const history = await service.getLog(container, { path })
+      assert.deepEqual(
+        history.commits.map((commit) => commit.path),
+        [path]
+      )
+      const blame = await service.getBlame(container, { path, commitSha: 'HEAD' })
+      assert.deepEqual(blame.lines, [0])
+      assert.equal(blame.origins?.[0]?.path, path)
       const [hunk] = parseWorkbenchGitFilePatches(working.diff)[0]?.hunks ?? []
       assert.ok(hunk)
       const staged = await service.applyHunks(container, { action: 'stage', path, hunks: [hunk] })
@@ -613,6 +621,30 @@ void describe('Workbench Git service', () => {
       const lineStats = await service.getLineStats(container)
       assert.equal(lineStats.repository, true)
       assert.equal(lineStats.branch, null)
+    })
+  }, 30_000)
+
+  void test('finds repositories after ordinary directories without a repository count cap', async () => {
+    await withTempDirectory(async (container) => {
+      await Promise.all(
+        Array.from({ length: 65 }, (_, i) => mkdir(join(container, `archive-${i}`)))
+      )
+      const names = Array.from({ length: 13 }, (_, i) => `repo-${String(i).padStart(2, '0')}`)
+      for (const name of names) {
+        const repository = join(container, name)
+        await mkdir(repository)
+        await initRepository(repository)
+      }
+      await writeFile(join(container, names[12], 'last.txt'), 'last\n')
+
+      const service = createService()
+      const summary = await service.getSummary(container)
+      assert.deepEqual(
+        summary.roots.map((root) => root.scope),
+        names.map((name) => `${name}/`)
+      )
+      assert.deepEqual(entryCodes(summary), ['?? repo-12/last.txt'])
+      assert.equal((await service.getLineStats(container)).lineStats.changedFiles, 1)
     })
   }, 30_000)
 })

@@ -10,6 +10,8 @@ import {
   isWorkbenchFileEditable,
   resolveWorkbenchEditorEditMode,
 } from '../src/renderer/src/models/editor/workbenchEditorEditMode'
+import { mergeWorkbenchEditorGitMetadata } from '../src/renderer/src/models/editor/workbenchEditorTabs'
+import type { WorkbenchReadFileResult } from '../src/shared/contracts/workbench'
 
 function readSource(relativePath: string): string {
   return readFileSync(path.resolve(process.cwd(), relativePath), 'utf8')
@@ -19,6 +21,16 @@ const trackedFile = { gitIgnored: false, truncated: false }
 const ignoredFile = { gitIgnored: true, truncated: false }
 
 describe('editor read-only / edit mode', () => {
+  test('refreshing Git metadata updates the default mode and preserves the current file snapshot', () => {
+    const current = { ...trackedFile, content: 'original\n' } as WorkbenchReadFileResult
+    const disk = { ...current, gitIgnored: true, content: 'changed on disk\n' }
+    const refreshed = mergeWorkbenchEditorGitMetadata(current, disk)
+    assert.equal(resolveWorkbenchEditorEditMode(refreshed, null), 'read-only')
+    assert.equal(refreshed.content, 'original\n')
+    assert.equal(resolveWorkbenchEditorEditMode(refreshed, 'edit'), 'edit')
+    assert.equal(mergeWorkbenchEditorGitMetadata(refreshed, disk), refreshed)
+  })
+
   test('ignored files open read-only, other files open editable', () => {
     assert.equal(resolveWorkbenchEditorEditMode(ignoredFile, null), 'read-only')
     assert.equal(resolveWorkbenchEditorEditMode(trackedFile, null), 'edit')

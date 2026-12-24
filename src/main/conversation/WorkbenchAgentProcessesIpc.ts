@@ -2,11 +2,12 @@ import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 
+import { workbenchWindows } from '../workbenchWindows'
 import { WorkbenchAgentProcessesChannels as Channels } from '../../shared/workbenchAgentProcesses'
 import { callWithEnvelope } from '../workspace/ipcBoundary'
 
@@ -73,7 +74,7 @@ export function registerWorkbenchAgentProcessesIpc(options: {
     })
   )
   const off = options.shells.addBackgroundTasksListener((change) => {
-    for (const window of BrowserWindow.getAllWindows()) {
+    for (const window of workbenchWindows()) {
       const project = options.windows
         .getHubForWebContents(window.webContents)
         ?.getState().currentProject

@@ -45,7 +45,9 @@ function workbenchCssModuleName(name: string, filename: string): string {
     return `wb_${name}`
 
   // 编号样式段和聊天壳共享类名；其余组件与 UI 包按文件隔离，避免 root/icon 等常见名称冲突。
-  const fileHash = createHash('sha256').update(normalizedFilename).digest('base64url').slice(0, 6)
+  // 使用仓内路径保证不同检出目录生成相同的类名。保留本地名后缀供宿主样式定位。
+  const key = relative(repoRoot, normalizedFilename).replaceAll('\\', '/')
+  const fileHash = createHash('sha256').update(key).digest('base64url').slice(0, 6)
   return `velar_${fileHash}_${name}`
 }
 

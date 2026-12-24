@@ -39,11 +39,11 @@ extraResources:
   - from: resources/licenses/jetbrains-intellij-icons.NOTICE
     to: licenses/jetbrains-intellij-icons.NOTICE
   # electron-builder 的复制器会跳过映射根的 node_modules；从缓存父目录映射整个运行环境。
-  - from: build/cache
+  - from: build/cache/agent-packaging
     to: .
     filter:
       - node-runtime/**/*
-      - python-runtime/**/*
+      - features/plugin-archives/**/*
   - from: node_modules/typescript
     to: typescript
     filter:
@@ -243,6 +243,9 @@ win:
   # Keep the executable path used by existing installations and the update verifier.
   executableName: VelarOS Workbench
   icon: resources/icons/icon.ico
+  # The application supplies a small Electron launcher at the legacy command path.
+  files:
+    - "!node_modules/node-win-{arm64,x64}/**/*"
   extraResources:
     - from: build/electron/main/workbench-recycle.exe
       to: windows-execution/workbench-recycle.exe

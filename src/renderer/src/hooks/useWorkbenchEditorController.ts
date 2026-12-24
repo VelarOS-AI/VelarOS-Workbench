@@ -50,6 +50,7 @@ import {
 import {
   buildExternalChangeNoticeKey,
   hasFileSnapshotChanged,
+  mergeWorkbenchEditorGitMetadata,
   isDirtyTab,
   mayAffectWorkbenchDiagnostics,
   movePath,
@@ -87,6 +88,7 @@ import {
   type WorkbenchLanguageServiceFileEdit,
   type WorkbenchReadFileResult,
 } from '@shared/contracts/workbench'
+import { isWorkbenchGitIgnoreChangeForPath } from '@shared/workbenchGitPath'
 import { isWorkbenchImagePreviewPath } from '@shared/workbenchImage'
 import {
   type WorkbenchTextFormat,
@@ -1146,14 +1148,16 @@ export function useWorkbenchEditorController({
       }
 
       if (outcome.diskFile) {
+        const file = mergeWorkbenchEditorGitMetadata(tab.file, outcome.diskFile)
         if (!hasFileSnapshotChanged(tab.file, outcome.diskFile)) {
-          if (tab.externalChange) {
+          if (file !== tab.file || tab.externalChange) {
             nextTabs.set(tab.path, {
               ...tab,
+              file,
               externalChange: undefined,
             })
             changed = true
-            externalDetected = true
+            externalDetected ||= !!tab.externalChange
           }
           continue
         }
@@ -1167,6 +1171,7 @@ export function useWorkbenchEditorController({
           }
           nextTabs.set(tab.path, {
             ...tab,
+            file,
             externalChange,
           })
           notifyExternalFileChangedOnce(tab.path, externalChange, !!tab.file.imagePreview)
@@ -1378,11 +1383,14 @@ export function useWorkbenchEditorController({
     enabled: !!activeProject,
     onChanged: (event) => {
       if (document.visibilityState === 'hidden') return
-      if (!mayAffectWorkbenchDiagnostics(event)) return
+      const affectsDiagnostics = mayAffectWorkbenchDiagnostics(event)
       // The watcher already batches bursts. Re-read only the open tabs in this batch.
       const affectedTabs = [...openTabsByPathLatest.current.keys()].filter((path) =>
         event.paths.some(
-          (changed) => isSameOrChildPath(path, changed) || isSameOrChildPath(changed, path)
+          (changed) =>
+            isWorkbenchGitIgnoreChangeForPath(changed, path) ||
+            (affectsDiagnostics &&
+              (isSameOrChildPath(path, changed) || isSameOrChildPath(changed, path)))
         )
       )
       runRefreshOpenFilesFromDisk(affectedTabs)

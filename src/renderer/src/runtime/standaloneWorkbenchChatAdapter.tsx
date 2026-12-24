@@ -22,6 +22,7 @@ import {
 } from '@renderer/hooks/useWorkbenchProviderModelCatalog'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
+import { isConversationCommandOutputProjection } from '@velaros-ai/host-runtime/ConversationGuards'
 import { type BrowserElementSelection } from '@velaros-ai/capabilities/browser/contracts'
 import { imageUpload } from '@velaros-ai/capabilities/images/renderer'
 import {
@@ -46,8 +47,6 @@ import {
 } from '@velaros-ai/ui/conversation/contracts'
 import {
   isEmpty,
-  isPlainObject,
-  isString,
   Log,
   mapDefined,
   optionalWhen,
@@ -831,11 +830,7 @@ function applyConversationEnvelope(
       return
     }
     if (event.kind === ConversationCommandOutputNotice) {
-      if (
-        isPlainObject(event.payload) &&
-        isString(event.payload.id) &&
-        isString(event.payload.text)
-      )
+      if (isConversationCommandOutputProjection(event.payload))
         applyWorkbenchScriptLiveOutput({ id: event.payload.id, text: event.payload.text })
       return
     }

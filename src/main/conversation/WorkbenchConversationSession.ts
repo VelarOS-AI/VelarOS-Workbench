@@ -4,6 +4,12 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
+  conversationExecution,
+  type PythonInstallation,
+  PythonPackages,
+} from '@velaros-ai/host-runtime/ConversationExecution'
+import { LoginConfirmation } from '@velaros-ai/host-runtime/ConversationInteractions'
+import {
   type BrowserOperationContext,
   browserOperations,
   cdpOperations,
@@ -38,7 +44,7 @@ import type {
   PreparedInvocation,
   ToolConfirmationDecisionOptions,
 } from '@velaros-ai/velaros/kernel'
-import { createNodeExecutionEnvironment, resolveNodeRuntimeBinding } from '@velaros-ai/velaros/node'
+import { resolveNodeRuntimeBinding } from '@velaros-ai/velaros/node'
 
 import {
   agentError,
@@ -56,7 +62,7 @@ import {
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import { isRelativePathInsideRoot } from '../workspace/PathContainmentHelper'
 
-import { LoginConfirmation, WorkbenchCapabilityConfirmation } from './ConversationInteractions'
+import { WorkbenchCapabilityConfirmation } from './ConversationPresentation'
 import { createWorkbenchConsoleModule } from './WorkbenchConsoleModule'
 import {
   bindWorkbenchConversationExecution,
@@ -109,7 +115,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
     private readonly featureDirectory: string,
     private readonly nodeExecutable?: string,
     private readonly nodePackagesDirectory?: string,
-    private readonly pythonExecutable?: string | false
+    private readonly resolvePython?: () => Promise<PythonInstallation | undefined>
   ) {}
 
   public async open(options: ConversationWorkspaceOptions): Promise<ConversationWorkspaceHandle> {
@@ -180,6 +186,8 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         )
     }
     try {
+      const installation = await this.resolvePython?.()
+      options.signal.throwIfAborted()
       const executable = this.nodeExecutable ?? resolveWorkbenchNodeExecutable()
       const identity = createHash('sha256')
         .update(`workbench\0${root}\0${options.sessionId}`)
@@ -201,41 +209,34 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         binding,
       })
       const shell = this.shells.host(root, sandbox ? 'workspace-write' : 'danger-full-access')
-      const node = createNodeExecutionEnvironment({
-        cwd: root,
-        directory: resolve(options.dataDir, 'node'),
-        scriptWorkspace: resolve(options.dataDir, 'script-workspace'),
-        executable,
-        pythonExecutable: this.pythonExecutable,
-        environment: this.pythonExecutable
-          ? {
-              PYTHONNOUSERSITE: '1',
-              PYTHONDONTWRITEBYTECODE: '1',
-              PYTHONPATH: undefined,
-              PYTHONHOME: undefined,
-              MPLBACKEND: 'Agg',
-            }
-          : undefined,
-        packageDirectory: this.nodePackagesDirectory,
-        runtime: resolveWorkbenchNodeEnvironment(this.nodePackagesDirectory),
-        host: {
-          ...shell,
-          runCommand: async (...args) => {
-            const finish = options.activity?.beginCommand()
-            try {
-              return await shell.runCommand(...args)
-            } finally {
-              finish?.()
-            }
+      const { node, available } = conversationExecution(
+        {
+          cwd: root,
+          directory: resolve(options.dataDir, 'node'),
+          scriptWorkspace: resolve(options.dataDir, 'script-workspace'),
+          executable,
+          packageDirectory: this.nodePackagesDirectory,
+          runtime: resolveWorkbenchNodeEnvironment(this.nodePackagesDirectory),
+          host: {
+            ...shell,
+            runCommand: async (...args) => {
+              const finish = options.activity?.beginCommand()
+              try {
+                return await shell.runCommand(...args)
+              } finally {
+                finish?.()
+              }
+            },
           },
+          authorize: async (request, signal) => {
+            options.signal.throwIfAborted()
+            if (options.confirmationMode === 'ask-every-time') await confirm(request.source, signal)
+          },
+          output: options.showCommandOutput,
+          ...(options.scripts ? { scripts: options.scripts } : {}),
         },
-        authorize: async (request, signal) => {
-          options.signal.throwIfAborted()
-          if (options.confirmationMode === 'ask-every-time') await confirm(request.source, signal)
-        },
-        output: options.showCommandOutput,
-        ...(options.scripts ? { scripts: options.scripts } : {}),
-      })
+        { signal: options.signal, current: () => installation }
+      )
       const crossProjectApprovals = new Map<string, Promise<ApprovalDecision>>()
       const authorizeCrossProject = async (target: string, signal: AbortSignal): Promise<void> => {
         signal.throwIfAborted()
@@ -450,10 +451,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           const environment: Record<string, string> = {
             ...options.environment?.(),
             ...browser?.environment(),
-            ...(this.pythonExecutable && node.python
+            ...(available()
               ? {
-                  pythonPackages:
-                    'numpy, pandas, matplotlib, openpyxl, xlsxwriter, PIL, pypdf, docx, pptx, requests, bs4, lxml',
+                  pythonPackages: PythonPackages,
                 }
               : {}),
             cwd: root,
@@ -489,6 +489,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           maxSessions: Number.MAX_SAFE_INTEGER,
         },
         agents: {
+          onEvent: options.showAgentEvent,
           profiles: {
             worker: {
               description: `在当前项目内完成子任务；继承主任务的模型连接与推理设置。`,

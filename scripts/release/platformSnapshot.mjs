@@ -2,11 +2,11 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+const HostPackages = new Set(['@velaros-ai/host-runtime', '@velaros-ai/host-build'])
 const platformSnapshotDirectory = 'build/runtime-packages'
 const PlatformRepository = 'VelarOS-AI/VelarOS-Platform'
 const UiRepository = 'VelarOS-AI/VelarOS-UI'
@@ -107,7 +107,7 @@ async function readPlatformSnapshot(root) {
     )
       throw new Error(`Invalid dependency snapshot source: ${key}`)
     if (source.kind === 'github-release') {
-      if (!/^v\d+\.\d+\.\d+$/u.test(source.tag ?? ''))
+      if (!/^(?:v|host-(?:build|runtime)@)\d+\.\d+\.\d+$/u.test(source.tag ?? ''))
         throw new Error(`Invalid GitHub release source: ${key}`)
     } else if (source.kind === 'frozen-local-candidate') {
       if (
@@ -145,6 +145,12 @@ async function readPlatformSnapshot(root) {
       typeof entry.source !== 'string' ||
       !Object.hasOwn(snapshot.sources, entry.source) ||
       source.repository !== (entry.name === '@velaros-ai/ui' ? UiRepository : PlatformRepository) ||
+      (HostPackages.has(entry.name)
+        ? source.kind !== 'github-release' ||
+          source.tag !== entry.name.slice('@velaros-ai/'.length) + '@' + entry.version ||
+          entry.fileName !==
+            'velaros-ai-' + entry.name.slice('@velaros-ai/'.length) + '-' + entry.version + '.tgz'
+        : /^host-(?:build|runtime)@/u.test(source.tag ?? '')) ||
       (entry.name === '@velaros-ai/ui' && source.tag !== `v${entry.version}`)
     )
       throw new Error(`Invalid dependency snapshot source: ${entry.name}`)
@@ -399,68 +405,10 @@ export async function importPlatformCandidate(root, receiptFile) {
   return verifyPlatformSnapshot(root)
 }
 
-/** 发布前从客户端目录解析两个包，拒绝外部调试链接和同版本的错误入口。 */
+/** 发布前从客户端目录解析基础包、能力包和宿主包，拒绝外部调试链接和同版本的错误入口。 */
 export async function verifyInstalledPlatform(root, snapshot) {
-  const modules = await realpath(path.join(root, 'node_modules'))
-  const base = '@velaros-ai/velaros'
-  const capabilities = '@velaros-ai/capabilities'
-  const resolve = createRequire(path.join(root, 'package.json')).resolve
-  const baseEntry = snapshot.packages.find((item) => item.name === base)
-  if (
-    !baseEntry ||
-    snapshot.packages.find((item) => item.name === capabilities)?.version !== baseEntry.version
-  )
-    throw new Error('Platform base and capabilities must use the same release')
-  const baseFile = resolve(base + '/package.json')
-  const capabilityFile = resolve(capabilities + '/package.json')
-  if (createRequire(capabilityFile).resolve(base + '/package.json') !== baseFile)
-    throw new Error('Capabilities and host must load the same Platform instance')
-  for (const [name, file, key] of [
-    [base, baseFile, '.'],
-    [capabilities, capabilityFile, './sessions'],
-  ]) {
-    const entry = snapshot.packages.find((item) => item.name === name)
-    if (!entry || !(await realpath(file)).startsWith(modules + path.sep))
-      throw new Error('Unverified Platform installation or local link: ' + name)
-    const archive = path.join(root, platformSnapshotDirectory, entry.sha256, entry.fileName)
-    const manifest = JSON.parse(await readFile(file, 'utf8'))
-    const target = manifest.exports?.[key]?.import
-    if (!target?.startsWith('./dist/'))
-      throw new Error('Missing Platform export: ' + name + ' ' + key)
-    const packed = execFileSync(
-      'tar',
-      ['-xOf', path.basename(archive), 'package/' + target.slice(2)],
-      {
-        cwd: path.dirname(archive),
-      }
-    )
-    if (
-      manifest.name !== name ||
-      manifest.version !== entry.version ||
-      !packed.equals(await readFile(path.resolve(path.dirname(file), target)))
-    )
-      throw new Error('Installed Platform differs from verified snapshot: ' + name)
-  }
-  // 真实包入口必须能加载；同名同版本也可能缺少当前客户端依赖的行为。
-  execFileSync(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      `
-    import { createSessionTaskHistory } from '@velaros-ai/velaros'
-    import { createActEventProjector } from '@velaros-ai/velaros/renderer'
-    import { sessionsOperations } from '@velaros-ai/capabilities/sessions'
-    const projector = createActEventProjector()
-    const pause = { kind: 'output-limit', message: 'paused' }
-    const run = projector.applyLive({ type: 'state', runId: 'test', status: 'waiting', pause }).runs.test
-    if (!sessionsOperations || run.notice?.kind !== pause.kind || run.failure)
-      throw new Error('Platform pause contract mismatch')
-    await createSessionTaskHistory().close()
-  `,
-    ],
-    { cwd: root, timeout: 15000 }
-  )
+  const { verifyInstalledPlatformPackages } = await import('@velaros-ai/host-build/snapshot')
+  await verifyInstalledPlatformPackages(root, snapshot, { product: 'workbench', ipcPackage: false })
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

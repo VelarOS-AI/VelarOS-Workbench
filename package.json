@@ -29,6 +29,7 @@
     "check:platform-packages": "bun scripts/refreshPrivatePackageLock.mjs --validate-only",
     "check:bundle-budget": "node scripts/checkBuildBudgets.mjs",
     "check": "bun run check:boundaries && bun run check:platform-packages && bun run typecheck && bun run lint && bun run check:format && bun run test && bun run probe && bun run build",
+    "package:split": "bun run build && node scripts/release/packageSplitWorkbench.mjs",
     "package:mac": "bun run build && bun run prepare:agent-runtime && node scripts/release/packageMac.mjs",
     "package:dir": "bun run build && bun run prepare:agent-runtime && node scripts/release/ensureTerminalBackends.mjs darwin && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.mjs --mac --dir -c.mac.identity=null -c.mac.notarize=false -c.mac.forceCodeSigning=false",
     "verify:dir": "node scripts/release/verifyPackagedWorkbench.mjs",
@@ -57,8 +58,8 @@
     "vscode-languageserver-textdocument": "^1.0.12",
     "vscode-markdown-languageservice": "^0.5.0",
     "vscode-uri": "^3.1.0",
-    "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.16/velaros-ai-velaros-1.0.16.tgz",
-    "@velaros-ai/capabilities": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.16/velaros-ai-capabilities-1.0.16.tgz",
+    "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.18/velaros-ai-velaros-1.0.18.tgz",
+    "@velaros-ai/capabilities": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.18/velaros-ai-capabilities-1.0.18.tgz",
     "@vue/language-server": "2.2.12"
   },
   "devDependencies": {
@@ -95,6 +96,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@replit/codemirror-vim": "^6.4.0",
     "@tailwindcss/vite": "^4.0.0",
+    "@types/js-yaml": "4.0.9",
     "@types/semver": "7.8.0",
     "semver": "7.7.4",
     "@types/node": "^22.19.17",
@@ -117,7 +119,6 @@
     "esbuild": "^0.25.0",
     "eslint": "^9.39.4",
     "execa": "^9.6.1",
-    "extract-zip": "2.0.1",
     "jszip": "3.10.1",
     "markdown-it": "^15.0.0",
     "react-arborist": "^3.5.0",
@@ -129,7 +130,8 @@
     "vite": "^7.3.2",
     "zod": "^4.3.6",
     "npm": "12.2.0",
-    "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.31/velaros-ai-ui-1.1.31.tgz",
+    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.2.0/velaros-ai-host-runtime-1.2.0.tgz",
+    "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.33/velaros-ai-ui-1.1.33.tgz",
     "@typescript/native": "npm:typescript@7.0.2",
     "react-dom": "^19.2.5",
     "@codemirror/lang-go": "^6.0.1",
@@ -137,7 +139,8 @@
     "@codemirror/lang-less": "^6.0.2",
     "@codemirror/lang-rust": "^6.0.2",
     "@codemirror/lang-sass": "^6.0.2",
-    "@codemirror/lang-vue": "^0.1.3"
+    "@codemirror/lang-vue": "^0.1.3",
+    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.1.0/velaros-ai-host-build-1.1.0.tgz"
   },
   "repository": {
     "type": "git",

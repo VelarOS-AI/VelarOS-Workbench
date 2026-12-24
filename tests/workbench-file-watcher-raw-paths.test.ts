@@ -77,15 +77,32 @@ void describe('Workbench file watcher raw paths', () => {
 
         port.receive(root, 'dist/app.js')
         port.receive(root, 'src/a.ts')
+        port.receive(root, 'repo/.git/index')
+        port.receive(root, 'repo/.git/objects/aa/bb')
+        port.receive(root, 'repo/node_modules/one/index.js')
+        port.receive(root, 'repo/node_modules/two/index.js')
         port.receive(root, '../outside.ts')
         port.receive(root, null)
         // 原始事件同步交出，不等合并窗口。
-        assert.deepEqual(raw, ['dist/app.js', 'src/a.ts'])
+        assert.deepEqual(raw, [
+          'dist/app.js',
+          'src/a.ts',
+          'repo/.git/index',
+          'repo/.git/objects/aa/bb',
+          'repo/node_modules/one/index.js',
+          'repo/node_modules/two/index.js',
+        ])
         assert.equal(errors, 1)
         await waitForEvent(debouncedEvent.promise)
         // renderer 订阅照旧合并；根目录下构建产物里的改动收成那个目录本身；说不清是哪个文件的事件
         // 按整个根目录（`.`）变了报，不再丢掉。
-        assert.deepEqual(debounced, ['.', 'dist', 'src/a.ts'])
+        assert.deepEqual(debounced, [
+          '.',
+          'dist',
+          'repo/.git/index',
+          'repo/node_modules',
+          'src/a.ts',
+        ])
 
         // 两边都退订之后才关掉这个根上的递归监听。
         observation.stop()

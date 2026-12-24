@@ -1,41 +1,28 @@
-import { createHash } from 'node:crypto'
-import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
 
+import {
+  typeScriptProjects,
+  type TypeScriptProjectConfig,
+  type TypeScriptConfigCandidate,
+} from '@velaros-ai/capabilities/project'
 import * as ts from 'typescript'
 
 import { languageWorkerResourcesPath } from './TypeScriptSdk'
 
-const TypeScriptExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.cts', '.mts', '.cjs', '.mjs'])
-const JavaScriptExtensions = new Set(['.js', '.jsx', '.cjs', '.mjs'])
-const MaxTypeScriptProjectFiles = 2000
-const MaxPackageTypeEntries = 256
-const MaxTypeScriptConfigCandidates = 256
-const SkippedDirectoryNames = new Set([
-  '.data',
-  '.git',
-  '.idea',
-  '.velaros',
-  'build',
-  'coverage',
-  'dist',
-  'node_modules',
-  'out',
-])
-
-export interface TypeScriptProjectConfig {
-  projectRoot: string
-  projectDirectory: string
-  configPath: Nullable<string>
-  compilerOptions: ts.CompilerOptions
-  fileNames: string[]
-  projectReferences?: readonly ts.ProjectReference[]
-  packageJsonPaths: string[]
-  /** 编译选项、配置文件、依赖清单的指纹；不含文件清单。 */
-  optionsFingerprint: string
-  /** 连文件清单一起的指纹。 */
-  fingerprint: string
-}
+export type { TypeScriptProjectConfig }
+const {
+  normalize: normalizeTypeScriptFileName,
+  canonical: canonicalTypeScriptPath,
+  extension: extensionWithDot,
+  read: safeReadFile,
+  extensions: TypeScriptExtensions,
+  skipped: SkippedDirectoryNames,
+  isConfig: isTypeScriptConfigCandidatePath,
+  maxFiles: MaxTypeScriptProjectFiles,
+  cacheKey: getProjectCacheKey,
+} = typeScriptProjects.paths
+export { normalizeTypeScriptFileName }
 
 interface TypeScriptProjectCacheEntry {
   cacheKey: string
@@ -94,7 +81,7 @@ function documentRegistry(): ts.DocumentRegistry {
   sharedDocumentRegistry ??= ts.createDocumentRegistry(ts.sys.useCaseSensitiveFileNames)
   return sharedDocumentRegistry
 }
-const projectConfigCandidates = new Map<string, TypeScriptProjectConfigCandidate[]>()
+const projectConfigCandidates = new Map<string, TypeScriptConfigCandidate[]>()
 /**
  * 按 (项目根, 请求文件) 记住解析好的项目配置。解析一次要找 tsconfig、按 include 全局扫描目录、stat 每个
  * package.json，大项目里要一百多毫秒，而每一次悬浮、补全、诊断都会走到这里。配置文件、package.json 变了整体
@@ -102,11 +89,6 @@ const projectConfigCandidates = new Map<string, TypeScriptProjectConfigCandidate
  * 下一次请求重新解析并按新清单增删根文件。
  */
 const projectConfigMemo = new Map<string, TypeScriptProjectConfig>()
-
-interface TypeScriptProjectConfigCandidate {
-  configPath: string
-  parsed: ts.ParsedCommandLine
-}
 
 function resolveTypeScriptDefaultLibFilePath(
   options: ts.CompilerOptions,
@@ -121,25 +103,6 @@ function resolveTypeScriptDefaultLibFilePath(
   return ts.getDefaultLibFilePath(options)
 }
 
-function extensionWithDot(path: string): string {
-  const index = path.lastIndexOf('.')
-  return index === -1 ? '' : path.slice(index).toLowerCase()
-}
-
-/**
- * 读磁盘上的源文件。开头的 BOM 去掉（与 TypeScript 自己的 `sys.readFile`、编辑器里的正文一致），否则第一行的
- * 行列会比编辑器里多一格，改名、诊断落到没打开的文件上时就错位了。
- */
-function safeReadFile(path: string): Nullable<string> {
-  try {
-    if (!existsSync(path) || !statSync(path).isFile()) return null
-    const content = readFileSync(path, 'utf8')
-    return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
-  } catch {
-    return null
-  }
-}
-
 /** `childPath` 就是 `parentPath`，或者在它下面。 */
 function isPathInside(parentPath: string, childPath: string): boolean {
   const childRelativePath = relative(parentPath, childPath)
@@ -151,458 +114,12 @@ function isPathInside(parentPath: string, childPath: string): boolean {
   )
 }
 
-/** TypeScript 的文件名统一使用正斜杠，覆盖层和磁盘缓存必须使用同一份键。 */
-export function normalizeTypeScriptFileName(path: string): string {
-  return path.replaceAll('\\', '/')
-}
-
-/** 同一个文件的斜杠方向与大小写归成一种，用于比较文件身份。 */
-function canonicalTypeScriptPath(path: string): string {
-  const absolutePath = resolve(path).replaceAll('\\', '/')
-  return ts.sys.useCaseSensitiveFileNames ? absolutePath : absolutePath.toLowerCase()
-}
-
-function typeScriptPathsEqual(left: string, right: string): boolean {
-  return canonicalTypeScriptPath(left) === canonicalTypeScriptPath(right)
-}
-
-function findNearestPackageJsonPath(
-  projectRoot: string,
-  requestAbsolutePath: string
-): Nullable<string> {
-  let directory = dirname(requestAbsolutePath)
-
-  while (isPathInside(projectRoot, directory)) {
-    const packageJsonPath = resolve(directory, 'package.json')
-    if (existsSync(packageJsonPath)) return packageJsonPath
-
-    if (directory === projectRoot) break
-    const parent = dirname(directory)
-    if (parent === directory) break
-    directory = parent
-  }
-
-  return null
-}
-
-function collectPackageJsonPaths(projectRoot: string, requestAbsolutePath: string): string[] {
-  const packageJsonPaths: string[] = []
-  const nearestPackageJsonPath = findNearestPackageJsonPath(projectRoot, requestAbsolutePath)
-  const rootPackageJsonPath = resolve(projectRoot, 'package.json')
-
-  if (nearestPackageJsonPath) packageJsonPaths.push(nearestPackageJsonPath)
-  if (existsSync(rootPackageJsonPath) && !packageJsonPaths.includes(rootPackageJsonPath)) {
-    packageJsonPaths.push(rootPackageJsonPath)
-  }
-
-  return packageJsonPaths
-}
-
-function readPackageModuleType(
-  packageJsonPath: string | undefined
-): Nullable<'module' | 'commonjs'> {
-  if (!packageJsonPath) return null
-  const content = safeReadFile(packageJsonPath)
-  if (!content) return null
-
-  try {
-    const packageJson = JSON.parse(content) as { type?: unknown }
-    return packageJson.type === 'module' ? 'module' : 'commonjs'
-  } catch {
-    return null
-  }
-}
-
-function findTypeScriptConfigPath(
-  projectRoot: string,
-  requestAbsolutePath: string
-): Nullable<string> {
-  const isJavaScript = JavaScriptExtensions.has(extensionWithDot(requestAbsolutePath))
-  const configNames = isJavaScript
-    ? (['jsconfig.json', 'tsconfig.json'] as const)
-    : (['tsconfig.json', 'jsconfig.json'] as const)
-  let directory = dirname(requestAbsolutePath)
-  let nearestConfigPath: Nullable<string> = null
-
-  while (isPathInside(projectRoot, directory)) {
-    for (const configName of configNames) {
-      const configPath = resolve(directory, configName)
-      if (!existsSync(configPath)) continue
-
-      nearestConfigPath ??= configPath
-      const owningConfigPath = findOwningReferencedConfigPath(configPath, requestAbsolutePath)
-      // A workspace-wide root config can overlap its narrower node/web configs.
-      // Prefer those owning configs over loading every product surface into one program.
-      if (
-        owningConfigPath &&
-        (!typeScriptPathsEqual(directory, projectRoot) ||
-          owningConfigPath !== configPath ||
-          isJavaScript)
-      )
-        return owningConfigPath
-    }
-
-    if (directory === projectRoot) break
-    const parent = dirname(directory)
-    if (parent === directory) break
-    directory = parent
-  }
-
-  const projectWideConfigPath = findProjectWideOwningConfigPath(projectRoot, requestAbsolutePath)
-  if (projectWideConfigPath) return projectWideConfigPath
-
-  // 新建且尚未写入 config include 的文件仍应继承最近配置；已存在并被某个配置拥有的文件
-  // 会在上面的包含关系检查中优先命中，避免同时存在 tsconfig/jsconfig 时选错项目。
-  return nearestConfigPath
-}
-
-function parseTypeScriptConfigFile(configPath: string): Nullable<ts.ParsedCommandLine> {
-  const configFile = ts.readConfigFile(configPath, ts.sys.readFile)
-  if (configFile.error) return null
-
-  return ts.parseJsonConfigFileContent(
-    configFile.config,
-    ts.sys,
-    dirname(configPath),
-    undefined,
-    configPath
-  )
-}
-
-function isTypeScriptConfigCandidatePath(projectRoot: string, absolutePath: string): boolean {
-  if (!isPathInside(projectRoot, absolutePath) || !absolutePath.toLowerCase().endsWith('.json'))
-    return false
-
-  const relativePath = relative(projectRoot, absolutePath)
-  const segments = relativePath.split(sep)
-  const fileName = segments.at(-1)?.toLowerCase() ?? ''
-  return (
-    /^(?:tsconfig|jsconfig)(?:\..+)?\.json$/u.test(fileName) ||
-    segments.slice(0, -1).some((segment) => /^(?:tsconfig|tsconfigs)$/iu.test(segment))
-  )
-}
-
-function collectProjectTypeScriptConfigCandidates(
-  projectRoot: string
-): TypeScriptProjectConfigCandidate[] {
-  const cached = projectConfigCandidates.get(projectRoot)
+function collectProjectTypeScriptConfigCandidates(root: string): TypeScriptConfigCandidate[] {
+  const cached = projectConfigCandidates.get(root)
   if (cached) return cached
-
-  const candidates: TypeScriptProjectConfigCandidate[] = []
-  const visit = (directory: string): void => {
-    if (candidates.length >= MaxTypeScriptConfigCandidates) return
-
-    let entries: Dirent[]
-    try {
-      entries = readdirSync(directory, { withFileTypes: true }).sort((left, right) =>
-        left.name.localeCompare(right.name)
-      )
-    } catch {
-      return
-    }
-
-    for (const entry of entries) {
-      if (candidates.length >= MaxTypeScriptConfigCandidates) return
-
-      const absolutePath = normalizeTypeScriptFileName(resolve(directory, entry.name))
-      if (entry.isDirectory()) {
-        if (!SkippedDirectoryNames.has(entry.name)) visit(absolutePath)
-        continue
-      }
-      if (!entry.isFile() || !isTypeScriptConfigCandidatePath(projectRoot, absolutePath)) continue
-
-      const parsed = parseTypeScriptConfigFile(absolutePath)
-      if (parsed) candidates.push({ configPath: absolutePath, parsed })
-    }
-  }
-
-  visit(projectRoot)
-  projectConfigCandidates.set(projectRoot, candidates)
-  return candidates
-}
-
-function findProjectWideOwningConfigPath(
-  projectRoot: string,
-  requestAbsolutePath: string
-): Nullable<string> {
-  const owningCandidates = collectProjectTypeScriptConfigCandidates(projectRoot)
-    .filter(({ parsed }) =>
-      parsed.fileNames.some((path) => typeScriptPathsEqual(path, requestAbsolutePath))
-    )
-    .sort((left, right) => {
-      const fileCountDifference = left.parsed.fileNames.length - right.parsed.fileNames.length
-      if (fileCountDifference !== 0) return fileCountDifference
-
-      const leftDepth = relative(projectRoot, left.configPath).split(sep).length
-      const rightDepth = relative(projectRoot, right.configPath).split(sep).length
-      if (leftDepth !== rightDepth) return rightDepth - leftDepth
-      return left.configPath.localeCompare(right.configPath)
-    })
-
-  return owningCandidates[0]?.configPath ?? null
-}
-
-function findOwningReferencedConfigPath(
-  configPath: string,
-  requestAbsolutePath: string,
-  visited = new Set<string>()
-): Nullable<string> {
-  if (visited.has(configPath)) return null
-  visited.add(configPath)
-
-  const parsed = parseTypeScriptConfigFile(configPath)
-  if (!parsed) return null
-
-  for (const reference of parsed.projectReferences ?? []) {
-    const referencedConfigPath = ts.resolveProjectReferencePath(reference)
-    const owningConfigPath = findOwningReferencedConfigPath(
-      referencedConfigPath,
-      requestAbsolutePath,
-      visited
-    )
-    if (owningConfigPath) return owningConfigPath
-  }
-
-  return parsed.fileNames.some((path) => typeScriptPathsEqual(path, requestAbsolutePath))
-    ? configPath
-    : null
-}
-
-function parseTypeScriptProjectConfig(
-  projectRoot: string,
-  requestAbsolutePath: string
-): TypeScriptProjectConfig {
-  const discoveredConfigPath = findTypeScriptConfigPath(projectRoot, requestAbsolutePath)
-  const configPath = discoveredConfigPath
-  const packageJsonPaths = collectPackageJsonPaths(projectRoot, requestAbsolutePath)
-  const packageModuleType = readPackageModuleType(packageJsonPaths[0])
-  const requestExtension = extensionWithDot(requestAbsolutePath)
-  const isExplicitCommonJs = requestExtension === '.cjs' || requestExtension === '.cts'
-  const projectDirectory = configPath
-    ? dirname(configPath)
-    : packageJsonPaths[0]
-      ? dirname(packageJsonPaths[0])
-      : projectRoot
-  const fallbackOptions: ts.CompilerOptions = {
-    allowJs: true,
-    allowImportingTsExtensions: true,
-    allowSyntheticDefaultImports: true,
-    checkJs: false,
-    esModuleInterop: true,
-    jsx: ts.JsxEmit.ReactJSX,
-    module: isExplicitCommonJs ? ts.ModuleKind.Node16 : ts.ModuleKind.Preserve,
-    moduleDetection:
-      packageModuleType === 'module' ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Auto,
-    moduleResolution: isExplicitCommonJs
-      ? ts.ModuleResolutionKind.Node16
-      : ts.ModuleResolutionKind.Bundler,
-    noEmit: true,
-    resolveJsonModule: true,
-    skipLibCheck: true,
-    target: ts.ScriptTarget.ES2022,
-  }
-
-  const createConfig = (
-    compilerOptions: ts.CompilerOptions,
-    fileNames: string[],
-    projectReferences?: readonly ts.ProjectReference[]
-  ): TypeScriptProjectConfig => {
-    const options = createHash('sha1')
-      .update(configPath ?? 'inferred')
-      .update(projectDirectory)
-      .update(JSON.stringify(compilerOptions))
-    for (const packageJsonPath of packageJsonPaths) {
-      const stats = (() => {
-        try {
-          return statSync(packageJsonPath)
-        } catch {
-          return null
-        }
-      })()
-      options.update(packageJsonPath)
-      options.update(stats ? `${stats.size}:${stats.mtimeMs}` : 'missing')
-    }
-    const optionsFingerprint = options.digest('hex')
-    const fingerprint = createHash('sha1')
-      .update(optionsFingerprint)
-      .update(fileNames.join('\0'))
-      .digest('hex')
-
-    return {
-      projectRoot,
-      projectDirectory,
-      configPath,
-      compilerOptions,
-      fileNames: fileNames.map(normalizeTypeScriptFileName),
-      projectReferences,
-      packageJsonPaths,
-      optionsFingerprint,
-      fingerprint,
-    }
-  }
-
-  if (!configPath) return createConfig(fallbackOptions, [])
-
-  const parsed = parseTypeScriptConfigFile(configPath)
-  if (!parsed) return createConfig(fallbackOptions, [])
-
-  return createConfig(
-    {
-      // Solution-style 根配置常常只声明 paths / references；供 ESLint 等工具使用的
-      // 派生配置继承它之后，也可能没有 module/moduleResolution。TypeScript 此时会退回
-      // 旧 Node10 解析，进而把带 package exports 的现代子路径误报为找不到模块。
-      // 仅为未显式声明的选项补齐 Workbench 的现代项目默认值，项目自己的设置仍然优先。
-      ...fallbackOptions,
-      ...parsed.options,
-      allowJs: JavaScriptExtensions.has(extensionWithDot(requestAbsolutePath))
-        ? true
-        : parsed.options.allowJs,
-      noEmit: true,
-      skipLibCheck: parsed.options.skipLibCheck ?? true,
-    },
-    parsed.fileNames,
-    parsed.projectReferences
-  )
-}
-
-function collectTypeScriptFilesFromDisk(projectDirectory: string): Map<string, string> {
-  const files = new Map<string, string>()
-
-  const visit = (directory: string): void => {
-    if (files.size >= MaxTypeScriptProjectFiles) return
-
-    let entries: Dirent[]
-    try {
-      entries = readdirSync(directory, { withFileTypes: true })
-    } catch {
-      return
-    }
-
-    for (const entry of entries) {
-      if (files.size >= MaxTypeScriptProjectFiles) return
-
-      if (entry.isDirectory()) {
-        if (!SkippedDirectoryNames.has(entry.name)) {
-          visit(resolve(directory, entry.name))
-        }
-        continue
-      }
-
-      if (!entry.isFile()) continue
-
-      const absolutePath = normalizeTypeScriptFileName(resolve(directory, entry.name))
-      if (!TypeScriptExtensions.has(extensionWithDot(absolutePath))) continue
-
-      const content = safeReadFile(absolutePath)
-      if (content != null) {
-        files.set(absolutePath, content)
-      }
-    }
-  }
-
-  visit(projectDirectory)
-  return files
-}
-
-function readPackageDependencyNames(packageJsonPaths: readonly string[]): string[] {
-  const dependencyNames = new Set<string>()
-
-  for (const packageJsonPath of packageJsonPaths) {
-    const content = safeReadFile(packageJsonPath)
-    if (!content) continue
-
-    try {
-      const packageJson = JSON.parse(content) as Record<string, unknown>
-      for (const field of [
-        'dependencies',
-        'devDependencies',
-        'peerDependencies',
-        'optionalDependencies',
-      ]) {
-        const dependencies = packageJson[field]
-        if (!dependencies || typeof dependencies !== 'object' || Array.isArray(dependencies))
-          continue
-        for (const dependencyName of Object.keys(dependencies)) dependencyNames.add(dependencyName)
-      }
-    } catch {
-      // arch-guard:silent-catch-ok 无效 package.json 由编辑器诊断负责；语言服务退化为项目内符号，不中断请求。
-    }
-  }
-
-  return [...dependencyNames].slice(0, MaxPackageTypeEntries)
-}
-
-function collectPackageTypeEntryPaths(
-  config: TypeScriptProjectConfig,
-  requestAbsolutePath: string
-): string[] {
-  const entryPaths = new Set<string>()
-
-  for (const packageName of readPackageDependencyNames(config.packageJsonPaths)) {
-    const resolvedModule = ts.resolveModuleName(
-      packageName,
-      requestAbsolutePath,
-      config.compilerOptions,
-      ts.sys
-    ).resolvedModule
-    if (
-      !resolvedModule ||
-      !TypeScriptExtensions.has(extensionWithDot(resolvedModule.resolvedFileName))
-    ) {
-      continue
-    }
-
-    entryPaths.add(resolvedModule.resolvedFileName)
-  }
-
-  return [...entryPaths]
-}
-
-function collectTypeScriptFilesFromConfig(
-  config: TypeScriptProjectConfig,
-  requestAbsolutePath: string,
-  priorityPaths: string[]
-): Map<string, string> {
-  const files = new Map<string, string>()
-  const seen = new Set<string>()
-
-  const addFile = (inputPath: string): void => {
-    const absolutePath = normalizeTypeScriptFileName(inputPath)
-    if (files.size >= MaxTypeScriptProjectFiles || seen.has(absolutePath)) return
-    if (!TypeScriptExtensions.has(extensionWithDot(absolutePath))) return
-
-    const content = safeReadFile(absolutePath)
-    if (content == null) return
-
-    seen.add(absolutePath)
-    files.set(absolutePath, content)
-  }
-
-  for (const path of priorityPaths) {
-    addFile(path)
-  }
-
-  addFile(requestAbsolutePath)
-
-  if (config.fileNames.length > 0) {
-    for (const fileName of config.fileNames) {
-      addFile(fileName)
-    }
-    return files
-  }
-
-  for (const [path, content] of collectTypeScriptFilesFromDisk(config.projectDirectory)) {
-    if (files.size >= MaxTypeScriptProjectFiles) break
-    if (seen.has(path)) continue
-    seen.add(path)
-    files.set(path, content)
-  }
-
-  return files
-}
-
-function getProjectCacheKey(config: TypeScriptProjectConfig): string {
-  return `${config.projectRoot}\0${config.configPath ?? `inferred:${config.projectDirectory}`}`
+  const configs = typeScriptProjects.candidates(root)
+  projectConfigCandidates.set(root, configs)
+  return configs
 }
 
 function resolveProjectConfig(
@@ -613,7 +130,9 @@ function resolveProjectConfig(
   const cached = projectConfigMemo.get(key)
   if (cached) return cached
 
-  const config = parseTypeScriptProjectConfig(projectRoot, requestAbsolutePath)
+  const config = typeScriptProjects.resolveConfig(projectRoot, requestAbsolutePath, () =>
+    collectProjectTypeScriptConfigCandidates(projectRoot)
+  )
   projectConfigMemo.set(key, config)
   if (projectConfigMemo.size > MaxMemoizedProjectConfigs) {
     const oldest = projectConfigMemo.keys().next().value
@@ -699,7 +218,7 @@ function getOrCreateProjectCache(
   pooledProject?.service.dispose()
   pooledProjects.delete(cacheKey)
 
-  const diskFiles = collectTypeScriptFilesFromConfig(config, requestAbsolutePath, priorityPaths)
+  const diskFiles = typeScriptProjects.files(config, requestAbsolutePath, priorityPaths, false)
   const entry: TypeScriptProjectCacheEntry = {
     cacheKey,
     config,
@@ -720,7 +239,7 @@ export function includeTypeScriptPackageAutoImports(
   entry.packageImportsLoaded = true
   const project = pooledProjects.get(entry.cacheKey)
   let changed = false
-  for (const path of collectPackageTypeEntryPaths(entry.config, requestAbsolutePath)) {
+  for (const path of typeScriptProjects.packageEntries(entry.config, requestAbsolutePath)) {
     const fileName = normalizeTypeScriptFileName(path)
     if (entry.diskFiles.has(fileName) || entry.diskFiles.size >= MaxTypeScriptProjectFiles) continue
     const content = safeReadFile(fileName)
@@ -1052,7 +571,12 @@ export function readMovedTypeScriptFiles(
     return TypeScriptExtensions.has(extensionWithDot(absolutePath))
       ? new Map([[normalizeTypeScriptFileName(absolutePath), content]])
       : new Map()
-  return collectTypeScriptFilesFromDisk(absolutePath)
+  const files = new Map<string, string>()
+  for (const path of typeScriptProjects.sourcePaths(absolutePath)) {
+    const text = safeReadFile(path)
+    if (text !== null) files.set(normalizeTypeScriptFileName(path), text)
+  }
+  return files
 }
 
 /** 为一个项目找请求文件时最多试这么多个：每试一个都要重新解析一遍配置。 */

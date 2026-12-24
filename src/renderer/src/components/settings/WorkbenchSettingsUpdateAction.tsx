@@ -49,7 +49,7 @@ export function WorkbenchSettingsUpdateAction({
   const upToDate =
     phase === 'idle' && manualCheck?.phase === 'current' && manualCheck.channel === state.channel
   const percent = Math.round(Math.max(0, Math.min(100, state.percent ?? 0)))
-  const preparing = phase === 'verifying' || phase === 'preparing'
+  const preparing = phase === 'restarting' || phase === 'verifying' || phase === 'preparing'
   const active = preparing || phase === 'downloading' || phase === 'retrying' || phase === 'paused'
   let label = `${percent}%`
   if (phase === 'paused') label = `${t('workbench.updateResume')} · ${percent}%`

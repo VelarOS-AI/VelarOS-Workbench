@@ -2,6 +2,18 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
 
+import { ConversationCommandOutputBoard } from '@velaros-ai/host-runtime/ConversationCommandOutput'
+import type { PythonInstallation } from '@velaros-ai/host-runtime/ConversationExecution'
+import {
+  awaitingState,
+  ConversationInteractionBoard,
+  interactionKind,
+  platformAnswer,
+} from '@velaros-ai/host-runtime/ConversationInteractions'
+import { ConversationScriptBoard } from '@velaros-ai/host-runtime/ConversationScripts'
+import { ConversationTextBoard } from '@velaros-ai/host-runtime/ConversationText'
+import { ConversationThinkingBoard } from '@velaros-ai/host-runtime/ConversationThinking'
+import { ConversationRunTraces } from '@velaros-ai/host-runtime/ConversationTraceQueue'
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
 import { createSessionTaskHistory, type WorkBrief, type BriefSuggestion } from '@velaros-ai/velaros'
 import type { SessionRecentTask } from '@velaros-ai/capabilities/sessions/contracts'
@@ -37,17 +49,7 @@ import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import type { WorkbenchChatRunChangeStore } from '../workspace/git/WorkbenchChatRunChanges'
 
 import { ConversationAgentBoard } from './ConversationAgents'
-import { ConversationCommandOutputBoard } from './ConversationCommandOutput'
-import {
-  awaitingState,
-  ConversationInteractionBoard,
-  interactionKind,
-  platformAnswer,
-} from './ConversationInteractions'
-import { ConversationScriptBoard } from './ConversationScripts'
-import { ConversationTextBoard } from './ConversationText'
-import { ConversationThinkingBoard } from './ConversationThinking'
-import { ConversationTraceQueue } from './ConversationTraceQueue'
+import { scriptPresentation, WorkbenchCapabilityConfirmation } from './ConversationPresentation'
 import { WorkbenchConversationCommits } from './WorkbenchConversationCommits'
 import {
   buildHostInstructions,
@@ -102,7 +104,7 @@ interface WorkbenchConversationRuntimeOptions {
   scripts?: ConversationWorkspaceOptions['scripts']
   sessions?(request: WorkbenchConversationSendRequest): SessionsSpacePort | undefined
   nodeExecutable?: string
-  pythonExecutable?: string | false
+  resolvePython?: () => Promise<PythonInstallation | undefined>
   nodePackagesDirectory?: string
   /** 应用共用的本机 shell 宿主：每轮借用，会话删除时停掉它的后台任务。 */
   shells: WorkbenchShellHostRegistryApi
@@ -226,7 +228,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           join(this.options.dataDir, 'features'),
           this.options.nodeExecutable,
           this.options.nodePackagesDirectory,
-          this.options.pythonExecutable
+          this.options.resolvePython
         )
     )
     return this.session
@@ -545,8 +547,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     const startedAt = Date.now()
     // 回合 → 所属运行；回合边界与收尾按它读追踪。
     const turns = new Map<string, string>()
-    const scripts = new ConversationScriptBoard((payload) =>
-      sink.notice(ConversationScriptNotice, payload)
+    const scripts = new ConversationScriptBoard(
+      (payload) => sink.notice(ConversationScriptNotice, payload),
+      scriptPresentation
     )
     const agents = new ConversationAgentBoard(
       (payload) => sink.notice(ConversationAgentNotice, payload),
@@ -554,31 +557,41 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       (usage) => sink.state(usage),
       () => run.provider
     )
-    const interactions = new ConversationInteractionBoard((payload) =>
-      sink.notice(ConversationInteractionNotice, payload)
+    const interactions = new ConversationInteractionBoard(
+      (payload) => sink.notice(ConversationInteractionNotice, payload),
+      WorkbenchCapabilityConfirmation.purpose
     )
     this.interactions.set(run, interactions)
     const thinking = new ConversationThinkingBoard((payload) =>
       sink.notice(ConversationThinkingNotice, payload)
     )
-    const text = new ConversationTextBoard((payload) =>
-      sink.notice(ConversationTextNotice, payload)
+    const text = new ConversationTextBoard(
+      (payload) => sink.notice(ConversationTextNotice, payload),
+      'withdraw'
     )
     const commandOutput = new ConversationCommandOutputBoard(
       (payload) => sink.notice(ConversationCommandOutputNotice, payload),
       (executionId) => scripts.cardOf(executionId)
     )
-    let lastTurn: string | undefined
-    // 这一回合的响应派发了执行、还没进下一回合：执行开始到下一回合思考之间，等执行收尾的 waiting 也算
-    let executing = false
-    const traces = new ConversationTraceQueue((turnId, final) =>
-      this.projectTrace(
-        { text, scripts, agents, commandOutput },
-        run,
-        turns.get(turnId)!,
-        turnId,
-        final
-      )
+    const traces = new ConversationRunTraces(
+      [scripts, agents],
+      (turnId, final) =>
+        this.projectTrace(
+          { text, scripts, agents, commandOutput },
+          run,
+          turns.get(turnId)!,
+          turnId,
+          final
+        ),
+      async (turnId) => {
+        const handle = run.handle
+        if (!handle?.trace) return
+        try {
+          await agents.refresh((query) => handle.trace!(query))
+        } catch (error) {
+          log.warn('子任务执行记录读取失败', { turnId, error: AppError.getMessage(error) })
+        }
+      }
     )
     let admitted = false
     let submittedRef: string | undefined
@@ -670,8 +683,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         executionDepth: request.reasoningLevel,
         environment: this.options.environment,
         // 小部件在脚本执行时交来：先把欠着的正文发掉，再按所在运行放进运行消息
+        showAgentEvent: (job, event) => agents.live(job, event),
         showWidget: (widget) => {
-          const runId = lastTurn && turns.get(lastTurn)
+          const runId = traces.lastTurn && turns.get(traces.lastTurn)
           if (!runId) {
             log.warn('还没有模型回合，小部件没处放', { id: widget.id })
             return
@@ -686,7 +700,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             const finish = activity?.beginCommand()
             return () => {
               finish?.()
-              const runId = lastTurn ? (turns.get(lastTurn) ?? null) : null
+              const runId = traces.lastTurn ? (turns.get(traces.lastTurn) ?? null) : null
               sink.notice(ConversationProjectActivityNotice, { runId })
             }
           },
@@ -768,13 +782,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       }
       const session = run.handle.session
       // 运行期间定时重读：执行中的当前回合（父脚本等子任务时也看得到子任务在跑），以及还有子任务在跑的回合
-      traces.watch(() => [
-        ...new Set([
-          ...(executing && lastTurn ? [lastTurn] : []),
-          ...scripts.pendingTurns(),
-          ...agents.pendingTurns(),
-        ]),
-      ])
+      traces.start()
       // 目标模式把这条消息交给 Platform 作目标：首帧读取目标之前写入，已有进行中的目标时保持原样。
       const submitOptions: { goal?: string } = {}
       if (request.executionModes.includes('goal') && input.text) submitOptions.goal = input.text
@@ -785,7 +793,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           sink.state({ kind: 'phase', teamPhase: 'researching' })
         }
         if (event.type === 'reasoning') {
-          if (lastTurn) thinking.append(lastTurn, event.runId, event.text)
+          if (traces.lastTurn) thinking.append(traces.lastTurn, event.runId, event.text)
           continue
         }
         thinking.flush()
@@ -839,15 +847,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
               log.warn('无法清除 Workbench 暂停通知', { error })
             )
           }
-          if (lastTurn) await traces.read(lastTurn, false)
           turns.set(event.turnId, event.runId)
-          lastTurn = event.turnId
-          await traces.read(event.turnId, false)
+          await traces.turn(event.turnId)
         }
-        if (event.type === 'state')
-          executing = event.status === 'executing' || (executing && event.status === 'waiting')
+        if (event.type === 'state') traces.state(event.status)
         // program 事件不带回合身份：它总属于最近开始的那个回合。
-        if (event.type === 'program' && lastTurn) scripts.program(lastTurn, event)
+        if (event.type === 'program' && traces.lastTurn) scripts.program(traces.lastTurn, event)
         if (event.type === 'accepted') scripts.accept(event.turnId)
         if (event.type === 'rejected') {
           scripts.reject(event.turnId)
@@ -907,9 +912,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
       }
       thinking.flush()
-      traces.stop()
       try {
-        for (const turnId of turns.keys()) await traces.read(turnId, true)
+        await traces.finish()
+        if (run.projector) {
+          const previous = run.projector.snapshot()
+          this.projectText(text, previous, run.projector.finish())
+        }
+        text.flush()
+      } catch (error) {
+        failure ??= AppError.from(error)
+      } finally {
         const checkpoint = await run.handle?.session
           .workCheckpoint()
           .catch((error) => Log.tag('WorkBrief').warn('收尾读取工作树失败', { error }))
@@ -918,13 +930,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         agents.settle()
         interactions.settle()
         commandOutput.close()
-        if (run.projector) {
-          const previous = run.projector.snapshot()
-          this.projectText(text, previous, run.projector.finish())
-        }
-        text.flush()
-      } catch (error) {
-        failure ??= AppError.from(error)
       }
       // 即使本轮被停止，已经写到磁盘的项目提交和编辑器保存也要归档。
       if (admitted && commits && turns.size) {
@@ -1055,7 +1060,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         })
       scripts.trace(trace)
       agents.trace(trace, (executionId) => scripts.cardOf(executionId))
-      if (run.handle?.trace) await agents.refresh(run.handle.trace)
       commandOutput.settle(trace)
     } catch (error) {
       log.warn('执行记录读取失败', { turnId, error: AppError.getMessage(error) })

@@ -2,10 +2,12 @@ import { chromium, expect } from '@playwright/test'
 import { afterAll, test } from 'bun:test'
 import { build, stop } from 'esbuild'
 
+import { workbenchAppZhCNMessages } from '../src/renderer/src/i18n/messages/zh-CN'
+
 afterAll(() => stop())
 
 /** 两个仓库并排时的变更面板：一个仓库一个标签，没有“所有仓库”那一档。 */
-test('the changes panel shows one tab per repository', async () => {
+test('the changes panel scopes push, commit, and conflict actions to the correct repository', async () => {
   const bundle = await build({
     stdin: {
       contents: `
@@ -15,26 +17,28 @@ test('the changes panel shows one tab per repository', async () => {
         import { WorkbenchChatProvider } from './src/renderer/src/composition/WorkbenchChatProvider'
         import { WorkbenchConfirmationProvider } from './src/renderer/src/composition/WorkbenchConfirmationProvider'
         import { WorkbenchLocalizationProvider } from './src/renderer/src/i18n/WorkbenchLocalizationProvider'
+        import { installWorkbenchHost } from './src/renderer/src/host/WorkbenchHost'
+        import { useWorkbenchMergeResolutionOffer } from './src/renderer/src/hooks/useWorkbenchMergeResolutionOffer'
+        import { Result } from '@velaros-ai/velaros/core/result'
         import { buildWorkbenchGitChangeItems } from './src/renderer/src/models/git/workbenchGitModel'
         import {
           buildWorkbenchGitRootOptions,
-          filterWorkbenchGitEntries,
-          resolveWorkbenchGitSelectedRootId,
         } from './src/renderer/src/models/git/workbenchGitRoots'
 
         const roots = [
           { id: 'r-platform', scope: 'Platform/', branch: 'main', files: ['Platform/a.ts', 'Platform/b.ts'] },
-          { id: 'r-desktop', scope: 'Desktop/', branch: 'feature', files: ['Desktop/c.ts'] },
+          { id: 'r-desktop', scope: 'Desktop/', branch: 'feature', files: ['Desktop/c.ts'], conflict: true },
         ].map((root) => ({
           id: root.id, scope: root.scope,
           branches: [{ name: root.branch, current: true, upstream: null }],
           lineStats: { additions: 1, deletions: 0, changedFiles: root.files.length, binaryFiles: 0 },
-          operation: null,
+          operation: root.conflict ? { kind: 'merge', detail: 'main' } : null,
           status: {
             branch: root.branch, detachedHead: null, upstream: null, ahead: 0, behind: 0,
             isClean: false, changedFiles: root.files.length, stagedFiles: 0,
-            unstagedFiles: root.files.length, untrackedFiles: 0, conflictedFiles: 0,
-            entries: root.files.map((path) => ({ path, indexStatus: ' ', workTreeStatus: 'M' })),
+            unstagedFiles: root.conflict ? 0 : root.files.length, untrackedFiles: 0,
+            conflictedFiles: root.conflict ? 1 : 0,
+            entries: root.files.map((path) => ({ path, indexStatus: root.conflict ? 'U' : ' ', workTreeStatus: root.conflict ? 'U' : 'M' })),
           },
         }))
 
@@ -42,7 +46,7 @@ test('the changes panel shows one tab per repository', async () => {
           rootPath: '/project', repository: true, checkedAt: 1, roots,
           status: {
             branch: null, detachedHead: null, upstream: null, ahead: 0, behind: 0, isClean: false,
-            changedFiles: 3, stagedFiles: 0, unstagedFiles: 3, untrackedFiles: 0, conflictedFiles: 0,
+            changedFiles: 3, stagedFiles: 0, unstagedFiles: 2, untrackedFiles: 0, conflictedFiles: 1,
             entries: roots.flatMap((root) => root.status.entries),
           },
           branches: [], lineStats: { additions: 3, deletions: 0, changedFiles: 3, binaryFiles: 0 },
@@ -50,41 +54,54 @@ test('the changes panel shows one tab per repository', async () => {
         }
 
         const noop = () => {}
+        window.gitCalls = []
+        function record(call, value) {
+          window.gitCalls.push(call)
+          return Promise.resolve(Result.ok(value))
+        }
+        installWorkbenchHost({ kernel: { workspace: {
+          performWorkspaceGitAction: (root, action, options) =>
+            record([action, root, options.branch], { action: { action, branch: options.branch } }),
+          performWorkspaceGitFileAction: (root, paths, action) =>
+            record([action, root, paths], {}),
+          generateWorkspaceGitCommitMessage: (root, _locale, paths) =>
+            record(['generate', root, paths], { message: 'Update Platform' }),
+          commitWorkspaceGitChanges: (root, _locale, _message, paths) =>
+            record(['commit', root, paths], { commit: { commitSha: '1234567', changedFiles: paths.length } }),
+        } } })
         const chatAdapter = { useProjectRuntime: () => ({}), SessionSurface: () => null }
+        const messages = ${JSON.stringify(workbenchAppZhCNMessages)}
         const i18nValue = {
           locale: 'zh-CN',
           t: (key, params) => {
-            const table = {
-              'workbench.gitRootTabs': '切换仓库',
-              'workbench.gitRootProjectRoot': '项目根',
-              'workbench.commitGroupChanged': '更改',
-              'workbench.gitStageAll': '全部暂存',
-              'workbench.gitClean': '没有改动',
-              'workbench.gitLoading': '正在读取',
-              'workbench.gitNoRepository': '不是仓库',
-              'workbench.commitToolWindow': '提交',
-              'workbench.commitGroupFileCount': '{count} 个文件',
-              'workbench.gitUnstageAll': '全部取消暂存',
-              'workbench.gitMarkResolved': '标记为已解决',
-              'workbench.gitResolveAll': '全部标记为已解决',
-              'workbench.gitRollback': '回滚',
-              'workbench.commitMessagePlaceholder': '提交说明',
-              'workbench.gitCommit': '提交',
-              'workbench.gitPush': '推送',
-              'workbench.commitGroupConflicted': '合并冲突',
-              'workbench.gitGroupStaged': '已暂存',
-              'workbench.commitGroupUnversioned': '未跟踪',
-              'workbench.git.perRootMessages': '各仓库提交说明',
-            }
-            const text = table[key] ?? key
+            const text = key.split('.').reduce((current, part) => current?.[part], messages) ?? key
             return text.replace(/\\{(\\w+)\\}/g, (_m, name) => String(params?.[name] ?? ''))
           },
           setLocale: async () => {},
         }
+        const mergeTranslate = {
+          tLatest: { current: i18nValue.t },
+          messageLatest: { current: {
+            info: ({ action }) => { window.markConflictResolved = action.onClick },
+            success: noop,
+            open: noop,
+          } },
+        }
 
         function App() {
+          const [saved, setSaved] = useState(false)
           const options = buildWorkbenchGitRootOptions(summary)
           const changeItems = buildWorkbenchGitChangeItems(summary.status.entries)
+          useWorkbenchMergeResolutionOffer({
+            workspaceRoot: '/project',
+            summary,
+            changeItems,
+            openTabs: [{ path: 'Desktop/c.ts', file: {
+              content: saved ? 'resolved' : ['<<<<<<< HEAD', 'ours', '=======', 'theirs', '>>>>>>> main'].join('\\n'),
+            } }],
+            onResolved: noop,
+            translate: mergeTranslate,
+          })
           return createElement('main', null,
             createElement('aside', null, createElement(WorkbenchCommitPanel, {
               git: {
@@ -92,10 +109,12 @@ test('the changes panel shows one tab per repository', async () => {
                 changeItems, hasUnsavedOpenTabs: false, isLoading: false,
                 error: null, isGitMissing: false, selectedFilePath: null,
                 rootOptions: options, selectedRootId: options[0]?.id ?? null,
+                pushRootId: 'r-desktop',
                 onSelectRoot: noop, onRefresh: noop,
               },
               activeDiffItem: null, onOpenDiff: noop, onOpenFile: noop, onOpenGitTool: noop,
             })),
+            createElement('button', { onClick: () => setSaved(true) }, 'Save conflict without markers'),
           )
         }
 
@@ -121,7 +140,10 @@ test('the changes panel shows one tab per repository', async () => {
     const page = await browser.newPage()
     page.on('pageerror', (error) => console.error(error))
     page.setDefaultTimeout(5000)
-    await page.setContent('<div id="app"></div>')
+    await page.route('https://workbench.test/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<div id="app"></div>' })
+    )
+    await page.goto('https://workbench.test/')
     await page.addScriptTag({ content: bundle.outputFiles[0]!.text })
 
     const panel = page.getByRole('complementary')
@@ -141,6 +163,33 @@ test('the changes panel shows one tab per repository', async () => {
     await expect(panel.getByText('c.ts', { exact: true }).first()).toBeVisible()
     // 不再按状态分组出“更改 / 未进行版本管理的文件”标题。
     expect(body).not.toContain('未进行版本管理的文件')
+
+    const calls = () => page.evaluate(() => Reflect.get(window, 'gitCalls'))
+    await panel.getByRole('button', { name: '推送', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Desktop')
+    await expect(dialog).toContainText('feature')
+    await dialog.getByRole('button', { name: '确定', exact: true }).click()
+    await expect.poll(calls).toEqual([['upload', '/project/Desktop', 'feature']])
+
+    await panel.getByRole('button', { name: '生成提交信息', exact: true }).click()
+    await expect(panel.getByRole('textbox')).toHaveValue('Update Platform')
+    await panel.getByRole('button', { name: '提交', exact: true }).click()
+    await expect(dialog).toContainText('2 个改动')
+    await dialog.getByRole('button', { name: '提交全部', exact: true }).click()
+    await panel.getByRole('button', { name: '标记为已解决', exact: true }).click()
+    await page.getByRole('button', { name: 'Save conflict without markers' }).click()
+    await expect
+      .poll(() => page.evaluate(() => typeof Reflect.get(window, 'markConflictResolved')))
+      .toBe('function')
+    await page.evaluate(() => Reflect.get(window, 'markConflictResolved')())
+    await expect.poll(calls).toEqual([
+      ['upload', '/project/Desktop', 'feature'],
+      ['generate', '/project', ['Platform/a.ts', 'Platform/b.ts']],
+      ['commit', '/project/Platform', ['a.ts', 'b.ts']],
+      ['resolve', '/project/Desktop', ['c.ts']],
+      ['resolve', '/project/Desktop', ['c.ts']],
+    ])
   } finally {
     await browser.close()
   }

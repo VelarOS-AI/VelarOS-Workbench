@@ -1,3 +1,4 @@
+import type { ActRunEvent, AgentJob } from '@velaros-ai/velaros/agent'
 import type { SessionBriefRunApi } from '@velaros-ai/velaros'
 import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
 import type { SessionsSpacePort } from '@velaros-ai/capabilities/sessions'
@@ -80,6 +81,7 @@ export interface ConversationWorkspaceOptions {
   /** 每帧随当地时间交给模型的宿主环境条目。 */
   environment?: () => Readonly<Record<string, string>>
   /** 把模型用 `velaros:widget` 交来的小部件显示到对话里。 */
+  showAgentEvent?(job: Readonly<AgentJob>, event: ActRunEvent): void
   showWidget(widget: WidgetView): void
   /** 把 Node 执行进程跑着时吐出的输出画到它所在的脚本卡上。 */
   showCommandOutput(output: NodeExecutionOutput): void

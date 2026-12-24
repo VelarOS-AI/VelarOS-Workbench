@@ -18,6 +18,8 @@ export interface WorkbenchGitPanelSessionProps {
   rootOptions: readonly WorkbenchGitRootOption[]
   /** 当前选中的根；WorkbenchGitAllRootsId 表示所有根。 */
   selectedRootId: Nullable<string>
+  /** 仓库推送目标跟随顶栏分支控件。 */
+  pushRootId?: Nullable<string>
   onSelectRoot: (id: string) => void
   onRefresh: () => Promise<void> | void
 }

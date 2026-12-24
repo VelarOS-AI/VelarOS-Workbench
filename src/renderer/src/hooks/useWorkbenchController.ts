@@ -18,6 +18,7 @@ import {
 import type { WorkbenchProject } from '@renderer/models/project/workbenchProjects'
 import {
   moveWorkbenchProjectSession,
+  readWorkbenchProjectSession,
   restoreWorkbenchProjectSession,
   saveWorkbenchProjectSessionSnapshot,
   type WorkbenchProjectSessionSnapshot,
@@ -54,6 +55,7 @@ import { useWorkbenchTreeController } from './useWorkbenchTreeController'
 interface UseWorkbenchControllerOptions {
   project: WorkbenchProject
   sessionKey: Nullable<string>
+  legacyContainerSessionKey?: Nullable<string>
   /** 是否允许跳转到定义、问题等导航操作使用预览标签。 */
   previewTabsEnabled?: boolean
   sessionCursorByPathRef: React.MutableRefObject<Record<string, { line: number; column: number }>>
@@ -80,7 +82,7 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
   const { messageLatest, tLatest } = useStableWorkbenchMessageTranslate()
   const [pendingSessionNavigation, setPendingSessionNavigation] =
     useState<Nullable<EditorNavigationRequest>>(null)
-  const { project, sessionKey, sessionCursorByPathRef } = options
+  const { project, sessionKey, legacyContainerSessionKey, sessionCursorByPathRef } = options
   const sessionNavigationIdRef = useRef(0)
   const [openedSessionKey, setOpenedSessionKey] = useState<Nullable<string>>(null)
   const openedSessionKeyRef = useRef<Nullable<string>>(null)
@@ -433,7 +435,11 @@ export function useWorkbenchController(options: UseWorkbenchControllerOptions) {
         if (!(await tree.loadRootDirectory(project, signal)) || signal.aborted) return
       }
       didStartSessionRestore.current = true
-      const session = restoreWorkbenchProjectSession(project.id, key)
+      const session =
+        restoreWorkbenchProjectSession(project.id, key) ??
+        (key === project.id && legacyContainerSessionKey && legacyContainerSessionKey !== key
+          ? readWorkbenchProjectSession(legacyContainerSessionKey)
+          : null)
       sessionCursorByPathRef.current = { ...session?.cursorByPath }
       if (session) {
         await Promise.all([

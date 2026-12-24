@@ -1,8 +1,9 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { ipcMain, shell } from 'electron'
 
 import { Log } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
 
+import { workbenchWindows } from '../workbenchWindows'
 import {
   WorkbenchProductAnalyticsChannels,
   type WorkbenchProductAnalyticsState,
@@ -51,7 +52,7 @@ export function installWorkbenchProductAnalyticsRuntime(input: {
   })
   const broadcast = (): void => {
     const state = getState()
-    for (const window of BrowserWindow.getAllWindows()) {
+    for (const window of workbenchWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send(WorkbenchProductAnalyticsChannels.changed, state)
       }

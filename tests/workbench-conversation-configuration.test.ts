@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { AgentModelResolverApi } from '@velaros-ai/velaros/model'
 
-import { ConversationContextCapacity } from '../src/main/conversation/ConversationContextCapacity'
+import { ConversationContextCapacity } from '@velaros-ai/host-runtime/ConversationContextCapacity'
 import { createWorkbenchConversationConfiguration } from '../src/main/conversation/WorkbenchConversationConfiguration'
 import type { WorkbenchConversationSendRequest } from '../src/shared/workbenchConversation'
 

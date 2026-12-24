@@ -14,7 +14,7 @@ import type {
   WorkbenchReleaseArtifact,
   WorkbenchReleaseSource,
 } from '../src/main/updates/WorkbenchReleaseSource'
-import { WorkbenchUpdateDownloadCache } from '../src/main/updates/WorkbenchUpdateDownloadCache'
+import { UpdateDownloadCache } from '@velaros-ai/host-runtime/UpdateDownloadCache'
 import { WorkbenchUpdatePreferencesStore } from '../src/main/updates/WorkbenchUpdatePreferencesStore'
 import { WorkbenchUpdateService } from '../src/main/updates/WorkbenchUpdateService'
 import type { WorkbenchUpdateState } from '../src/shared/workbenchUpdate'
@@ -186,7 +186,7 @@ for (const mode of [
           isPackaged: true,
           platform: 'darwin',
           arch: 'arm64',
-          downloadCache: new WorkbenchUpdateDownloadCache(cacheDirectory),
+          downloadCache: new UpdateDownloadCache(cacheDirectory),
         }),
       }
     }

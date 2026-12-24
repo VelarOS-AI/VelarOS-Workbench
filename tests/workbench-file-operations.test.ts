@@ -22,6 +22,7 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import { createWorkbenchAppParts, type WorkbenchAppParts } from '../src/main/workspace/Parts'
 
 import { createFakeTrash } from './helpers/fakeTrash'
+import { initRepository, porcelain } from './helpers/gitRepository'
 
 /**
  * 文件树的新建 / 改名 / 移动：看得到的都能管（点号开头的名字、dist、node_modules……），
@@ -88,6 +89,25 @@ void describe('Workbench file operations', () => {
         'out',
         'packages',
       ])
+    })
+  })
+
+  void test('new files use the owning repository’s staging and ignore rules', async () => {
+    await withWorkspace(async ({ projectRoot, parts }) => {
+      const alpha = join(projectRoot, 'alpha')
+      const beta = join(projectRoot, 'beta')
+      await mkdir(alpha)
+      await mkdir(beta)
+      await initRepository(alpha)
+      await initRepository(beta)
+      await writeFile(join(alpha, '.gitignore'), '*.log\n')
+
+      for (const parentPath of ['alpha', 'beta']) {
+        await parts.files.createEntry({ projectRoot, parentPath, name: 'app.ts', type: 'file' })
+        await parts.files.createEntry({ projectRoot, parentPath, name: 'local.log', type: 'file' })
+      }
+      assert.deepEqual(await porcelain(alpha), ['A  app.ts', '?? .gitignore'])
+      assert.deepEqual(await porcelain(beta), ['A  app.ts', 'A  local.log'])
     })
   })
 

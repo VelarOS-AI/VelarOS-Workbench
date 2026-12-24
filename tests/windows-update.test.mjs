@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -16,7 +17,7 @@ import {
 } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -25,8 +26,57 @@ import { build } from 'esbuild'
 
 const require = createRequire(import.meta.url)
 const JSZip = require('jszip')
-const workerPath = resolve('resources/updates/windows-update.cjs')
-const { digest, prepare, replaceApplication, validateEntry } = require(workerPath)
+const workerPath = fileURLToPath(
+  import.meta.resolve('@velaros-ai/host-runtime/workbench/windows-update.cjs')
+)
+const { digest, prepare, validateEntry } = require(workerPath)
+const maintenanceFile = fileURLToPath(
+  import.meta.resolve('@velaros-ai/host-runtime/workbench/windows-maintenance.ps1')
+)
+const win32 = process.platform === 'win32'
+const powershell = win32
+  ? join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
+  : process.env.VELAROS_TEST_POWERSHELL
+
+async function switchApplication(job, mode = '') {
+  await writeFile(join(job.helperDirectory, 'job.json'), JSON.stringify(job))
+  await promisify(execFile)(
+    powershell,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      `
+      . $env:ADE_MAINTENANCE watch $env:ADE_HELPER
+      $job = Read-Json (Join-Path $env:ADE_HELPER 'job.json')
+      $prepared = Read-Json (Join-Path $env:ADE_HELPER 'prepared.json')
+      $originalMove = \${function:Move-Entry}
+      function Move-Entry([string]$Source, [string]$Destination) {
+        if ($env:ADE_FAILURE -and $Source -ceq (Join-Path $job.workRoot 'next')) {
+          if ($env:ADE_FAILURE -eq 'rollback') {
+            [IO.Directory]::Move((Join-Path $job.workRoot 'previous'), (Join-Path (Split-Path $job.workRoot) 'retained-previous'))
+          }
+          throw 'Directory switch failed'
+        }
+        & $originalMove $Source $Destination
+      }
+      Switch-Application $job $prepared
+    `,
+    ],
+    {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        ADE_MAINTENANCE: maintenanceFile,
+        ADE_HELPER: job.helperDirectory,
+        ADE_FAILURE: mode,
+      },
+      timeout: 20_000,
+    }
+  )
+}
 
 async function fixture(t, overrides = {}, buildExecutable) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'velaros-update-中文 spaces-')))
@@ -137,29 +187,28 @@ async function readReceipt(job) {
   }
   let diagnostic = ''
   try {
-    diagnostic = await readFile(
-      join(job.helperDirectory, `observer-error-${job.jobId}.json`),
-      'utf8'
-    )
+    diagnostic = await readFile(join(job.helperDirectory, 'helper-error.json'), 'utf8')
   } catch (error) {
     if (error.code !== 'ENOENT') throw error
   }
   const facts = await Promise.allSettled([
     readFile(join(job.helperDirectory, 'terminal.json'), 'utf8'),
     readFile(join(job.helperDirectory, `observer-ready-${job.jobId}.json`), 'utf8'),
-    readFile(join(dirname(job.appDir), 'worker-exits.jsonl'), 'utf8'),
   ])
   throw new Error(
     `Windows update completion receipt was not published. ${diagnostic} ${JSON.stringify(facts)}`
   )
 }
 
-test('archive update replaces Electron files while preserving user data, uninstaller and extra files', async (t) => {
+test('archive update replaces Electron files while preserving user data, uninstaller and extra files', {
+  skip: !powershell,
+}, async (t) => {
   const { job, helper } = await fixture(t)
-  const prepared = await prepare(job, helper)
+  await prepare(job, helper)
   const dataFile = join(job.appDir, 'data', 'history.json')
   const before = await stat(dataFile, { bigint: true })
-  const backup = await replaceApplication(job, prepared)
+  await switchApplication(job)
+  const backup = join(job.workRoot, 'previous')
   assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'new exe')
   assert.equal(await readFile(join(job.appDir, 'resources/app.asar'), 'utf8'), 'new asar')
   assert.equal(await readFile(join(job.appDir, 'Uninstall Example App.exe'), 'utf8'), 'uninstaller')
@@ -190,47 +239,27 @@ test('an installation with the old uninstaller requires Setup before archive upd
   assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
 })
 
-test('failed directory switch rolls the old application back', async (t) => {
+test('failed directory switch rolls the old application back', { skip: !powershell }, async (t) => {
   const { job, helper } = await fixture(t)
-  const prepared = await prepare(job, helper)
-  const { rename } = await import('node:fs/promises')
-  await assert.rejects(
-    replaceApplication(job, prepared, async (source, target) => {
-      if (source.endsWith('next')) throw Object.assign(new Error('Disk failure'), { code: 'EIO' })
-      await rename(source, target)
-    }),
-    /Disk failure/u
-  )
+  await prepare(job, helper)
+  await assert.rejects(switchApplication(job, 'replace'), /Directory switch failed/u)
   assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
   assert.equal(await readFile(join(job.appDir, 'resources/app.asar'), 'utf8'), 'old asar')
   assert.equal(await readFile(join(job.appDir, 'data', 'history.json'), 'utf8'), 'installed data')
 })
 
-test('a failed rollback preserves the install error and the previous files', async (t) => {
+test('a failed rollback preserves the install error and the previous files', {
+  skip: !powershell,
+}, async (t) => {
   const { root, job, helper } = await fixture(t)
-  const prepared = await prepare(job, helper)
-  const { rename } = await import('node:fs/promises')
-  const retained = join(root, 'retained-previous')
-  const installError = new Error('Directory switch failed')
+  await prepare(job, helper)
   await assert.rejects(
-    replaceApplication(job, prepared, async (source, target) => {
-      if (source.endsWith('next')) {
-        await rename(join(prepared.workRoot, 'previous'), retained)
-        throw installError
-      }
-      await rename(source, target)
-    }),
-    (error) => {
-      assert.ok(error instanceof AggregateError)
-      assert.strictEqual(error.errors[0], installError)
-      assert.equal(error.errors[1].code, 'ENOENT')
-      assert.equal(error.rollbackFailed, true)
-      return true
-    }
+    switchApplication(job, 'rollback'),
+    /Directory switch failed[\s\S]*rollback\s+(?:\|\s*)?failed/u
   )
-  assert.equal(await readFile(join(retained, job.executable), 'utf8'), 'old exe')
+  assert.equal(await readFile(join(root, 'retained-previous', job.executable), 'utf8'), 'old exe')
   assert.equal(
-    await readFile(join(prepared.workRoot, 'next', 'data', 'history.json'), 'utf8'),
+    await readFile(join(job.workRoot, 'next', 'data', 'history.json'), 'utf8'),
     'installed data'
   )
   assert.equal(
@@ -239,7 +268,18 @@ test('a failed rollback preserves the install error and the previous files', asy
   )
 })
 
-test('rejects corrupt archives, wrong product, wrong version, and modified staging', async (t) => {
+test('preparation rejects a foreign helper and preserves an existing stage', async (t) => {
+  const { job, helper } = await fixture(t)
+  await assert.rejects(prepare(job, job.userDataDir), /Invalid Windows update job/u)
+  const stage = join(job.workRoot, 'next')
+  await mkdir(stage)
+  const existing = join(stage, 'previous-stage.txt')
+  await writeFile(existing, 'keep')
+  await assert.rejects(prepare(job, helper), { code: 'EEXIST' })
+  assert.equal(await readFile(existing, 'utf8'), 'keep')
+})
+
+test('rejects corrupt archives, wrong product, and wrong version', async (t) => {
   const first = await fixture(t)
   await assert.rejects(
     prepare({ ...first.job, sha512: Buffer.alloc(64).toString('base64') }, first.helper),
@@ -249,10 +289,6 @@ test('rejects corrupt archives, wrong product, wrong version, and modified stagi
   await assert.rejects(prepare(wrong.job, wrong.helper), /different application/u)
   const version = await fixture(t, { version: '9.0.0' })
   await assert.rejects(prepare(version.job, version.helper), /version mismatch/u)
-  const prepared = await prepare(first.job, first.helper)
-  await writeFile(join(prepared.workRoot, 'next/resources/app.asar'), 'changed')
-  await assert.rejects(replaceApplication(first.job, prepared), /modified/u)
-  assert.equal(await readFile(join(first.job.appDir, first.job.executable), 'utf8'), 'old exe')
 })
 
 test('rejects traversal, Windows aliases, links and application-local user data', async (t) => {
@@ -276,37 +312,45 @@ test('rejects traversal, Windows aliases, links and application-local user data'
   await assert.rejects(prepare({ ...job, userDataDir: nestedUserData }, helper), /independent/u)
 })
 
+test('the native helper rejects modified staging', { skip: !powershell }, async (t) => {
+  const { job, helper } = await fixture(t)
+  await prepare(job, helper)
+  await writeFile(join(job.workRoot, 'next/resources/app.asar'), 'changed')
+  await assert.rejects(switchApplication(job), /modified/u)
+  assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+})
+
 // The native handoff uses a real Windows Process handle; ZIP and rollback checks above stay portable.
 test('detached updater waits for its parent to exit before applying an update', {
   timeout: 30_000,
   skip: process.platform !== 'win32',
 }, async (t) => {
   const { job, helper } = await fixture(t)
-  const parent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-    stdio: 'ignore',
-  })
+  const parentExecutable = join(job.appDir, job.executable)
+  await copyFile(process.execPath, parentExecutable)
+  const parent = spawn(parentExecutable, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
   t.after(() => {
     if (parent.exitCode === null) parent.kill()
   })
   await once(parent, 'spawn')
   job.pid = parent.pid
   await prepare(job, helper)
-  await writeFile(join(helper, 'job.json'), JSON.stringify(job))
+  await writeFile(join(helper, 'job.json'), JSON.stringify({ ...job, installOnExit: true }))
   await writeFile(join(job.userDataDir, 'windows-update-owner.json'), JSON.stringify(job))
-  const script = join(helper, 'worker.cjs')
-  await build({
-    entryPoints: [workerPath],
-    outfile: script,
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-  })
-  const runtime = join(helper, 'node.exe')
-  await copyFile(process.execPath, runtime)
-  const worker = spawn(runtime, [script, 'apply', helper, 'exit'], {
-    cwd: helper,
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-  })
+  const worker = spawn(
+    powershell,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      maintenanceFile,
+      'watch',
+      helper,
+    ],
+    { cwd: helper, stdio: ['ignore', 'ignore', 'pipe'] }
+  )
   let error = ''
   worker.stderr.on('data', (data) => {
     error += data.toString()
@@ -315,10 +359,19 @@ test('detached updater waits for its parent to exit before applying an update', 
     if (worker.exitCode === null) worker.kill()
   })
   const completed = once(worker, 'exit')
-  const [message] = await once(worker, 'message')
-  assert.equal(message.ready, true)
-  await delay(100)
-  assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+  const ready = join(helper, `observer-ready-${job.jobId}.json`)
+  let receipt
+  const deadline = Date.now() + 8_000
+  while (!receipt && Date.now() < deadline && worker.exitCode === null) {
+    try {
+      receipt = JSON.parse(await readFile(ready, 'utf8'))
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    if (!receipt) await delay(50)
+  }
+  assert.equal(receipt?.workerPid, worker.pid, error)
+  assert.ok((await stat(parentExecutable)).size > 1024)
   parent.kill()
   const [code] = await completed
   assert.equal(code, 0, error)
@@ -352,32 +405,8 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reop
     if (expectsRelaunch) await mkdir(requestedPath)
     const temporaryAlias = join(root, 'temporary-alias')
     await symlink(root, temporaryAlias, 'junction')
-    const bundledWorker = join(root, 'worker.cjs')
-    await build({
-      entryPoints: [workerPath],
-      outfile: bundledWorker,
-      bundle: true,
-      platform: 'node',
-      format: 'cjs',
-    })
-    const exitLedger = join(root, 'worker-exits.jsonl')
-    const observedWorker = join(root, 'observed-worker.cjs')
-    await writeFile(
-      observedWorker,
-      `
-        const { appendFileSync, existsSync } = require('node:fs')
-        process.once('exit', () => appendFileSync(process.env.UPDATE_EXIT_LEDGER, JSON.stringify({
-          command: process.argv[2], directory: process.argv[3], pid: process.pid,
-          directoryExists: existsSync(process.argv[3]),
-        }) + '\\n'))
-        require(${JSON.stringify(bundledWorker)}).run(process.argv[2], process.argv[3]).catch((error) => {
-          if (process.connected) process.send({ error: error.message })
-          console.error(error.message)
-          process.exitCode = 1
-          if (process.connected) process.disconnect()
-        })
-      `
-    )
+    const parentExecutable = join(job.appDir, job.executable)
+    await copyFile(process.execPath, parentExecutable)
     const parentFile = join(root, 'parent.mjs')
     await build({
       stdin: {
@@ -463,29 +492,32 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reop
       ],
     })
     const startParent = (nextAction, version = '1.0.0') =>
-      spawn(process.execPath, [parentFile], {
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: {
-          ...process.env,
-          TMPDIR: temporaryAlias,
-          TMP: temporaryAlias,
-          TEMP: temporaryAlias,
-          UPDATE_ACTION: nextAction,
-          UPDATE_VERSION: version,
-          UPDATE_EXIT_LEDGER: exitLedger,
-          UPDATE_RELAUNCH_LEDGER: relaunchLedger,
-          UPDATE_REQUESTED_PATH: requestedPath,
-          UPDATE_ARCHIVE: job.archive,
-          UPDATE_SHA512: job.sha512,
-          UPDATE_OPTIONS: JSON.stringify({
-            appId: job.appId,
-            executable: join(job.appDir, job.executable),
-            nodeExecutable: process.execPath,
-            workerFile: observedWorker,
-            userDataDirectory: job.userDataDir,
-          }),
-        },
-      })
+      spawn(
+        ['startup', 'recover'].includes(nextAction) ? process.execPath : parentExecutable,
+        [parentFile],
+        {
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+          env: {
+            ...process.env,
+            TMPDIR: temporaryAlias,
+            TMP: temporaryAlias,
+            TEMP: temporaryAlias,
+            UPDATE_ACTION: nextAction,
+            UPDATE_VERSION: version,
+            UPDATE_RELAUNCH_LEDGER: relaunchLedger,
+            UPDATE_REQUESTED_PATH: requestedPath,
+            UPDATE_ARCHIVE: job.archive,
+            UPDATE_SHA512: job.sha512,
+            UPDATE_OPTIONS: JSON.stringify({
+              appId: job.appId,
+              executable: join(job.appDir, job.executable),
+              maintenanceFile,
+              workerFile: workerPath,
+              userDataDirectory: job.userDataDir,
+            }),
+          },
+        }
+      )
     const parent = startParent(action)
     let error = ''
     parent.stderr.on('data', (bytes) => {
@@ -503,17 +535,9 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reop
     ])
     assert.equal(downloaded.downloaded, true)
     const task = downloaded.task
-    const ledger = (await readFile(exitLedger, 'utf8'))
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line))
     const retired =
       action === 'replace' ? downloaded.previousTask : action === 'cancel' ? task : null
     if (retired) {
-      const closedWorker = ledger.find(
-        (entry) => entry.command === 'watch' && entry.directory === retired.helperDirectory
-      )
-      assert.equal(closedWorker?.directoryExists, true, 'helper exists until its runtime exits')
       await assert.rejects(readFile(join(retired.helperDirectory, 'job.json')), {
         code: 'ENOENT',
       })
@@ -524,7 +548,7 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reop
         JSON.parse(await readFile(join(task.helperDirectory, 'job.json'), 'utf8')).jobId,
         task.jobId
       )
-    assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+    assert.ok((await stat(parentExecutable)).size > 1024)
     if (action === 'reopen') {
       const startup = startParent('startup')
       let startupError = ''
@@ -540,7 +564,7 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reop
       await assert.rejects(readFile(join(job.userDataDir, 'windows-update-owner.json')), {
         code: 'ENOENT',
       })
-      assert.equal(await readFile(join(job.appDir, job.executable), 'utf8'), 'old exe')
+      assert.ok((await stat(parentExecutable)).size > 1024)
       return
     }
     const result = await readReceipt(task)
@@ -581,10 +605,7 @@ for (const action of ['close', 'install', 'replace', 'cancel', 'relaunch', 'reop
         JSON.parse(await readFile(join(task.helperDirectory, 'job.json'), 'utf8')).jobId,
         task.jobId
       )
-      assert.equal(
-        await readFile(join(task.workRoot, 'previous', job.executable), 'utf8'),
-        'old exe'
-      )
+      assert.ok((await stat(join(task.workRoot, 'previous', job.executable))).size > 1024)
       await writeFile(resultPath, JSON.stringify(result))
     }
     const successor = startParent('recover', '1.0.1')

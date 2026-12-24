@@ -35,7 +35,7 @@ export interface WorkbenchGitBlameOrigin {
 const UncommittedShaPattern = /^0+$/u
 const BlockHeaderPattern = /^([0-9a-f]{40}|[0-9a-f]{64}) (\d+) (\d+) (\d+)$/u
 
-export function parseWorkbenchGitBlame(output: string, prefix = ''): WorkbenchGitBlame {
+export function parseWorkbenchGitBlame(output: string, prefix = '', scope = ''): WorkbenchGitBlame {
   const commits: WorkbenchGitBlameCommit[] = []
   const indexBySha = new Map<string, number>()
   const lines: number[] = []
@@ -74,7 +74,7 @@ export function parseWorkbenchGitBlame(output: string, prefix = ''): WorkbenchGi
       const separator = row.indexOf(' ', 9)
       const path = unquoteWorkbenchGitPath(row.slice(separator + 1))
       if (separator > 9 && path.startsWith(prefix))
-        previous = { sha: row.slice(9, separator), path: path.slice(prefix.length) }
+        previous = { sha: row.slice(9, separator), path: scope + path.slice(prefix.length) }
     } else if (row.startsWith('filename ') && block) {
       const path = unquoteWorkbenchGitPath(row.slice('filename '.length))
       const key = `${current.sha}\0${path}`
@@ -82,7 +82,7 @@ export function parseWorkbenchGitBlame(output: string, prefix = ''): WorkbenchGi
       if (path.startsWith(prefix))
         origins.push({
           ...block,
-          path: path.slice(prefix.length),
+          path: scope + path.slice(prefix.length),
           previous: previousByFile.get(key),
         })
       block = null

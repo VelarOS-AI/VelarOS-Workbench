@@ -10,7 +10,7 @@ export function isWorkbenchProjectFileListChange(path: string): boolean {
   if (path === WorkbenchWatchWholeRootPath) return true
 
   const segments = path.split('/').filter(Boolean)
-  if (segments[0] === '.git') return false
+  if (segments.includes('.git')) return false
   if (segments.at(-1) === 'node_modules') return false
   return !(segments.length === 1 && ['build', 'dist', 'out'].includes(segments[0]))
 }

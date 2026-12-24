@@ -13,6 +13,8 @@ export const WorkbenchSettingsWindowChannels = {
   exitProject: 'workbench-app:settings-window:exit-project',
   getWebSearch: 'workbench-app:settings-window:get-web-search',
   updateWebSearch: 'workbench-app:settings-window:update-web-search',
+  getPythonFeature: 'workbench-app:settings-window:get-python-feature',
+  updatePythonFeature: 'workbench-app:settings-window:update-python-feature',
 } as const
 
 export type WorkbenchWebSearchProvider = 'browser' | 'tavily' | 'custom'
@@ -29,7 +31,15 @@ export type WorkbenchWebSearchUpdate =
   | { action: 'save'; provider: 'tavily'; apiKey: string }
   | { action: 'save'; provider: 'custom'; endpoint: string; apiKey: string }
 
+export interface WorkbenchPythonFeatureState {
+  version: string | null
+}
+
 export interface WorkbenchSettingsWindowBridge {
+  getPythonFeature: () => Promise<WorkbenchFsCallResult<WorkbenchPythonFeatureState>>
+  updatePythonFeature: (
+    action: 'install' | 'remove'
+  ) => Promise<WorkbenchFsCallResult<WorkbenchPythonFeatureState>>
   open: (target?: WorkbenchSettingsTarget) => Promise<void>
   ready: () => Promise<void>
   onNavigate: (listener: (target: WorkbenchSettingsTarget) => void) => () => void

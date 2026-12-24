@@ -6,6 +6,8 @@ import {
 
 import { type WorkbenchI18nContextValue } from '../../i18n/WorkbenchLocalizationProvider'
 
+import { isWorkbenchGitContainer } from './workbenchGitRoots'
+
 type WorkbenchGitHead = Pick<WorkspaceGitStatusResult, 'branch' | 'detachedHead'>
 
 /** HEAD 有得显示：在分支上，或者是分离的 HEAD。顶栏的 Git 控件出不出现看它，不只认分支。 */
@@ -49,14 +51,14 @@ function buildPartialTopBarStatus(
 }
 
 /**
- * 合并完整 Git 快照与轻量 lineStats：顶栏 +/- 始终跟 lineStats，分支/提交态优先用完整快照。
+ * 单仓库用轻量快照更新计数，容器使用选中仓库完整快照里的行数和状态。
  */
 export function buildWorkbenchGitTopBarSummary(
   fullSummary: Nullable<SystemWorkspaceGitSummary>,
   lineStatsSnapshot: Nullable<SystemWorkspaceGitLineStatsSnapshot>
 ): Nullable<SystemWorkspaceGitSummary> {
   if (fullSummary?.repository && fullSummary.status) {
-    if (!lineStatsSnapshot?.repository) return fullSummary
+    if (!lineStatsSnapshot?.repository || isWorkbenchGitContainer(fullSummary)) return fullSummary
 
     return {
       ...fullSummary,

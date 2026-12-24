@@ -369,8 +369,9 @@ Workbench 方案的键（`components/settings/WorkbenchKeymapSettings.tsx`）。
 正则、替换时的 `$1`，与编辑器里的查找一致，`tests/workbench-text-search.test.ts` 拿两者对照）与
 `src/shared/workbenchSearchGlob.ts`（包含 / 排除的文件）。main 与 renderer 都用它们，行列号与编辑器一致。
 
-- 文件清单（`ProjectFileListing`）：Git 仓库用两次 `git ls-files`（被跟踪的 + 没被忽略的新文件），子模块与
-  嵌套仓库在里面再列；其它工程逐目录遍历，跳过点号开头的目录与根目录下的构建产物。内部目录与依赖目录
+- 文件清单（`ProjectFileListing`）：每个 Git 仓库用两次 `git ls-files`（被跟踪的 + 没被忽略的新文件）。
+  容器工作区、子模块和嵌套仓库都按各自的 Git 规则列文件。普通目录逐层遍历，跳过点号开头的目录与工程根下的
+  构建产物。内部目录与依赖目录
   （`WorkbenchSkippedDirectories`）两种方式都不进；符号链接不跟。二进制文件与超过 1 MB 的不搜。
 - `searchContent` 带 `searchId` 时边搜边把结果推回发起的窗口（第一批一有结果就推，之后每 80 ms 一批），
   可以取消，窗口关了一并取消；最多列 5000 处（每个文件的匹配数照样数全），列到上限就标 `truncated`。
@@ -392,11 +393,11 @@ Workbench 方案的键（`components/settings/WorkbenchKeymapSettings.tsx`）。
 - 没开着的文件交给 `ContentReplace`：重读、按同样的条件重新找匹配（点名的那几处对不上就不换），带着搜索
   时的修改时间与大小保存，替换前的内容先记进本地历史。
 - 页面只留面板的开关与表单（`useWorkbenchProjectSearchPanel`）；搜索、结果与替换（`ProjectSearchView` 与
-  `useWorkbenchProjectSearchEngine`）是单独的一块，不进工作区外壳（外壳 chunk 有体积预算），与 Git、AI
+  `useWorkbenchProjectSearchEngine`）是单独的一块，不进工作区外壳，与 Git、AI
   改动面板一样在窗口空闲时预先加载（`lazyWithPreload`）。编辑区、页面只用得到的行列换算与正则转义在
   `src/shared/workbenchSearchText.ts`，免得把整套匹配规则带进外壳。
-- 快速打开按文件名找文件用的是另一份清单（`SearchIndex.listProjectFiles`）：不看 .gitignore，文件树里看得到
-  的都列；内容搜索的清单听 .gitignore 的。
+- 快速打开按文件名找文件用的是另一份清单（`SearchIndex.listProjectFiles`）。依赖目录与每个仓库根下的构建
+  目录都跳过，其余文件照常按名字查找，包括 Git 忽略的文件。
 
 ## Git
 
@@ -404,6 +405,13 @@ Workbench 方案的键（`components/settings/WorkbenchKeymapSettings.tsx`）。
 （`src/main/workspace/git/`）：每个操作起 `git` 子进程、解析它的输出。数据形状在
 `src/shared/contracts/workspaceGit.ts`，IPC 通道与请求在 `src/shared/workbenchGit.ts`
 （`workbench-app:git:*`，入参在 `WorkbenchGitIpc.ts` 里逐项校验）。
+
+- 容器工作区按文件实际所在的仓库读取忽略规则、差异、文件历史和逐行提交信息。文件树对忽略项使用弱化样式。
+  新建和复制的文件按所属仓库的规则暂存。子仓库的索引、分支引用和本地忽略规则变更会触发状态刷新。
+- 容器工作区的编辑器布局按项目保存，Git 面板切换仓库时保留编辑器与差异标签。提交面板的推送目标取顶栏
+  选中的仓库及分支，并在确认框中显示。冲突和变基只阻止所属仓库的提交。
+- 子仓库按一级目录的 `.git` 标记查找，分批读取。容器用一份状态快照更新文件树和顶栏，顶栏的行数与文件数
+  都取当前仓库。未跟踪目录被折叠为一行时，打开该行会在文件树里展开目录。
 
 - **环境**：登录 shell 的环境全应用只解析一次（`src/main/index.ts` 的 `createShellEnvironment()`，第一次
   用到才起登录 shell，不拖慢启动；读不出来退回应用自己的环境），Agent 的命令、外部引擎和 Git 共用这一个
@@ -895,18 +903,16 @@ JS / TS 的测试文件（`*.test.*`、`*.spec.*`、`__tests__/` 里的）在行
 - **外壳包里只有**：`workbenchDebugBridge.ts`（状态、动作、页面钩子、起调试时动态加载会话那一包）、
   `useWorkbenchDebugShortcuts.ts`、按钮与命令登记。会话、断点存储、面板和编辑器里的扩展都按需加载。
 
-## 生产启动与体积预算
+## 生产启动与体积报告
 
 生产构建的 main 与 renderer 都开启压缩（electron-vite 给 renderer 的默认值是不压，要在配置里自己打开；
 开发构建不压），完整 IDE 工作区在项目打开后按需加载；无项目的起手页不再静态
 加载编辑器、终端和聊天（聊天的 Provider 装在按需加载的工作区外壳里）。Platform 的
 `@velaros-ai/{model,script,velaros}` 不进 main bundle，运行时从 `node_modules` 以原生 ESM 加载
 （清单 `scripts/release/mainExternalEsmPlatformPackages.json`，打包后逐个核对 asar 里的 import 闭包）。`bun run build` 会在输出完成后执行
-`scripts/checkBuildBudgets.mjs`，统计 `index.html` 实际引用的启动 JS/CSS，并同时限制
-main、renderer 总体积与最大功能块。
-
-体积限制统一维护在 `scripts/checkBuildBudgets.mjs`。`bun run build` 检查本次产物；
-单独复核已有产物时运行 `bun run check:bundle-budget`。
+`scripts/checkBuildBudgets.mjs`。共享构建包核对主入口和 `index.html` 引用的本地启动文件，
+并报告主进程、首屏、渲染脚本、样式和最大资源的大小。代码大小不影响构建结果。
+可用原命令 `bun run check:bundle-budget` 复核已有产物。
 
 快速打开、设置、Git 工具窗、提交面板、AI 改动、浏览器、项目搜索和调试面板按需加载；
 `lazyWithPreload.ts` 在空闲时预取。新增面板沿用这一加载方式，保持无项目起手页的依赖精简。
@@ -936,3 +942,11 @@ main、renderer 总体积与最大功能块。
 Workbench 通过 Platform 的工作流 hook 扩展标准流程。项目读写沿同一棵树，编辑器操作按会话授权动态登记。最低档沿用默认直达流程。中档按改动入口做局部检查，高档验证直接调用方，超高和最高档同时检查受影响的边界与失败路径。最高档保留子任务委派。检索交付定位到文件与符号，整理上下文保留未完成编辑和真实测试结果。
 
 用同一模型、思考深度和仓库快照对比通用流程与项目流程。分别记录缺陷修复、跨文件修改和纯定位任务的验收通过率、请求数、无效调用、无关改动与耗时。
+
+## 与 Desktop 共享的宿主服务
+
+ADE 通过 `@velaros-ai/host-runtime` 使用签名路由、设备身份、共享账号池、后台检索窗口、更新状态机和会话投影。账号、托管模型、功能下载和更新共用同一个路由解析器。模型客户端持有固定的逻辑地址，账号服务先校验服务商和请求路径，再将实际请求送往当前有效的源站。项目权限、用量遥测、独立检索分区和更新渠道偏好由 ADE 注入。主进程对调用摘要限长，越界或不完整的通知在进渲染层时整条拒绝。子任务事件和历史回放共用一个会话记录，单个子任务读取失败不影响其他线程的游标。
+
+ADE 使用 `@velaros-ai/capabilities/project` 选择 TypeScript 配置、文件和依赖声明，编辑器保留未保存内容和语言服务池。命令台绑定工作区会话，执行前由 ADE 确认权限，执行和副作用登记由 `@velaros-ai/host-runtime/ConsoleModule` 处理。`ProjectChanges` 按项目相对路径归并提交记录并限制补丁体积。目标卡、实时脚本输出和终端配色来自 `@velaros-ai/ui`，产品提供动作、翻译和主题变量。每个渲染环境独立创建输出存储。
+
+归档依赖收集、Windows Node 启动器、更新验证和安装校验由独立开发依赖 `@velaros-ai/host-build` 提供。升级时在 Platform 运行 `bun scripts/release/sync-platform-consumer.mjs --consumer <产品根目录> --release-ref <版本>`，依次选用 `v1.0.18`、`host-runtime@1.2.0`、`host-build@1.1.0` 和 `ui@1.1.33`。在产品仓执行冻结安装与归档校验。

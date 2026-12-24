@@ -313,6 +313,8 @@ describe('Workbench conversation notices', () => {
   test('sub-agents become worker threads anchored to their script card', () => {
     const agent = {
       id: 'conversation:agent:exec-1:job-1:1',
+      phase: 'requesting-model',
+      activity: [],
       agentId: 'job-1',
       anchorId: 'conversation:script:run-1:turn-1:0',
       task: '\n  查一下测试\n细节',

@@ -380,3 +380,36 @@ test('release preflight rejects a linked Platform even when both packages have t
     await rm(root, { recursive: true, force: true })
   }
 })
+
+for (const id of ['host-runtime', 'host-build'])
+  test(id + ' pins its own release and rejects a base tag', async () => {
+    const root = path.resolve(import.meta.dirname, '..')
+    const snapshot = JSON.parse(
+      await readFile(path.join(root, 'resources/runtime-snapshot.json'), 'utf8')
+    )
+    const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+    const name = '@velaros-ai/' + id
+    const entry = snapshot.packages.find((item: { name: string }) => item.name === name)
+    assert.ok(entry)
+    const source = snapshot.sources[entry.source]
+    assert.equal(source.repository, 'VelarOS-AI/VelarOS-Platform')
+    assert.equal(source.tag, id + '@' + entry.version)
+    assert.equal(
+      manifest.devDependencies[name],
+      'https://github.com/' +
+        source.repository +
+        '/releases/download/' +
+        encodeURIComponent(source.tag) +
+        '/' +
+        entry.fileName
+    )
+    const tmp = await mkdtemp(path.join(tmpdir(), 'velaros-host-release-'))
+    try {
+      await mkdir(path.join(tmp, 'resources'))
+      source.tag = 'v' + entry.version
+      await writeFile(path.join(tmp, 'resources/runtime-snapshot.json'), JSON.stringify(snapshot))
+      await assert.rejects(verifyPlatformSnapshot(tmp), /Invalid dependency snapshot source/)
+    } finally {
+      await rm(tmp, { force: true, recursive: true })
+    }
+  })

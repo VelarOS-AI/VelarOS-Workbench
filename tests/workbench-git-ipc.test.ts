@@ -565,4 +565,35 @@ void describe('Workbench Git IPC requests', () => {
       false
     )
   })
+
+  void test('generates a staged message for the requested repository paths', async () => {
+    const requests: unknown[] = []
+    const { registerWorkbenchGitIpc } = await import('../src/main/workspace/git/WorkbenchGitIpc')
+    registerWorkbenchGitIpc(
+      {
+        generateCommitMessage: async (
+          root: string,
+          _locale: string,
+          paths: string[],
+          options: { staged: boolean }
+        ) => {
+          requests.push([root, paths, options.staged])
+          return { rootPath: root, message: 'Update beta' }
+        },
+      } as never,
+      {} as never,
+      async () => undefined
+    )
+    assert.equal(
+      (
+        await invoke(WorkbenchGitChannels.generateCommitMessage, {
+          workspaceRoot: '/project',
+          staged: true,
+          paths: ['beta/a.ts'],
+        })
+      ).ok,
+      true
+    )
+    assert.deepEqual(requests, [['/project', ['beta/a.ts'], true]])
+  })
 })

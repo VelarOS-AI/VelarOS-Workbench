@@ -13,8 +13,8 @@ import {
   ConversationToolCallNotice,
   type ConversationToolCallProjection,
 } from '../../shared/workbenchConversation'
-import { ConversationTextBoard } from '../conversation/ConversationText'
-import { ConversationThinkingBoard } from '../conversation/ConversationThinking'
+import { ConversationTextBoard } from '@velaros-ai/host-runtime/ConversationText'
+import { ConversationThinkingBoard } from '@velaros-ai/host-runtime/ConversationThinking'
 import type { WorkbenchConversationSink } from '../conversation/WorkbenchConversationRuntime'
 import type { WorkbenchAgentProjectActivityPort } from '../conversation/WorkbenchConversationTypes'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
@@ -89,8 +89,9 @@ export class EngineRunSurface {
   public constructor(private readonly options: EngineRunSurfaceOptions) {
     this.runId = options.runId
     this.sink = options.sink
-    this.text = new ConversationTextBoard((payload) =>
-      this.sink.notice(ConversationTextNotice, payload)
+    this.text = new ConversationTextBoard(
+      (payload) => this.sink.notice(ConversationTextNotice, payload),
+      'withdraw'
     )
     this.thinking = new ConversationThinkingBoard((payload) =>
       this.sink.notice(ConversationThinkingNotice, payload)

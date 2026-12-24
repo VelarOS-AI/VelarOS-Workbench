@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { WorkbenchUpdateDownloadCache } from '../src/main/updates/WorkbenchUpdateDownloadCache'
+import { UpdateDownloadCache } from '@velaros-ai/host-runtime/UpdateDownloadCache'
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -139,6 +139,7 @@ describe('Workbench update preferences startup', () => {
         removeHandler: (channel: string) => handlers.delete(channel),
       },
       app: application,
+      autoUpdater: new EventEmitter(),
       powerMonitor: new EventEmitter(),
       BrowserWindow: {
         getAllWindows: () => {
@@ -450,9 +451,18 @@ describe('Workbench lazy update installer', () => {
     expect(updater.allowPrerelease).toBe(true)
     expect(loads).toBe(1)
     updater.emit('update-downloaded', { version: '1.1.0' })
-    service.restartToUpdate()
+    expect(service.getState().phase).toBe('available')
+    expect(() => service.restartToUpdate()).toThrow()
+    const download = service.downloadUpdate()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    updater.emit('update-downloaded', { version: '1.0.0' })
+    expect(service.getState().phase).toBe('downloading')
+    updater.emit('update-downloaded', { version: '1.1.0' })
+    await service.restartToUpdate()
+    await service.restartToUpdate()
     expect(updater.quitCalls).toBe(1)
     await service.dispose()
+    await download
     expect(updater.listenerCount('update-available')).toBe(0)
   })
 
@@ -856,7 +866,7 @@ for (const mode of ['active', 'paused', 'completed', 'superseded', 'rollback'] a
       updater as unknown as AppUpdater,
       new WorkbenchUpdatePreferencesStore(root),
       {
-        downloadCache: new WorkbenchUpdateDownloadCache(directory),
+        downloadCache: new UpdateDownloadCache(directory),
         currentVersion: '1.0.0',
         platform: 'darwin',
         arch: 'arm64',

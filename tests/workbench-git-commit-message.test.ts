@@ -15,7 +15,14 @@ import {
 } from '../src/renderer/src/models/git/workbenchGitModel'
 import { type WorkspaceGitFileStatusEntry } from '../src/shared/contracts/system'
 
-import { commitAll, createGitService, withRepository } from './helpers/gitRepository'
+import {
+  commitAll,
+  createGitService,
+  git,
+  initRepository,
+  withRepository,
+  withTempDirectory,
+} from './helpers/gitRepository'
 
 function translator(locale: AppLocale): WorkbenchI18nContextValue['t'] {
   return (key, params) => translateWorkbenchAppMessage(locale, key, params)
@@ -93,6 +100,46 @@ void describe('Workbench Git suggested commit messages', () => {
       assert.equal(added.commit.message, '新增 new.ts')
       const removed = await service.commit(root, 'en-US', undefined, ['src/gone.ts'])
       assert.equal(removed.commit.message, 'Remove gone.ts')
+    })
+  })
+
+  void test('generates one message from the selected changes in their own repositories', async () => {
+    await withTempDirectory(async (root) => {
+      for (const name of ['alpha', 'beta']) {
+        const repo = join(root, name)
+        await mkdir(repo)
+        await initRepository(repo)
+        await writeFile(join(repo, 'same.txt'), 'base\n')
+        await commitAll(repo, 'base')
+        await writeFile(join(repo, 'same.txt'), `${name} change\n`)
+      }
+      await git(join(root, 'beta'), ['add', 'same.txt'])
+      const service = createGitService()
+      let calls = 0
+      await service.generateCommitMessage(root, 'en-US', undefined, {
+        generate: async (context) => {
+          calls++
+          assert.match(context, /alpha\/same\.txt/u)
+          assert.match(context, /beta\/same\.txt/u)
+          assert.match(context, /\+alpha change/u)
+          assert.match(context, /\+beta change/u)
+          return 'Update both repositories'
+        },
+      })
+      assert.equal(calls, 1)
+      await service.generateCommitMessage(root, 'en-US', ['beta/same.txt'], {
+        staged: true,
+        generate: async (context) => {
+          assert.match(context, /beta\/same\.txt/u)
+          assert.match(context, /\+beta change/u)
+          assert.doesNotMatch(context, /alpha/u)
+          return 'Update beta'
+        },
+      })
+      assert.equal(
+        (await service.generateCommitMessage(root, 'en-US', ['beta/same.txt'])).message,
+        'Update same.txt'
+      )
     })
   })
 

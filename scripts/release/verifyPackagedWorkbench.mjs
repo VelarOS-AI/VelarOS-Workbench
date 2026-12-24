@@ -8,7 +8,14 @@ import { assertNodeRuntimePackageFiles, assertNodeRuntimePackages } from './node
 
 import { assertExternalEsmArchive } from './externalEsmArchive.mjs'
 import prepareWindowsUpdater from './prepareWindowsUpdater.mjs'
-import { assertPackagedPython } from './pythonRuntime.mjs'
+import {
+  buildWindowsElectronNodeLauncher,
+  verifyPackagedWindowsNode,
+  verifyWindowsNativeNpm,
+  windowsNodeLauncherPath,
+} from './windowsElectronNodeLauncher.mjs'
+
+import { assertPackagedPythonFeature } from './preparePythonFeature.mjs'
 
 const MacAppBundle = 'VelarOS ADE.app'
 const WindowsExecutable = 'VelarOS Workbench.exe'
@@ -175,6 +182,14 @@ async function verifyPackagedWorkbench({
     )
   }
 
+  if (platformName === 'win32') {
+    const windowsNodePackage = /(?:^|[\/])node-win-(?:x64|arm64)(?:[\/]|$)/u
+    assert(
+      !listPackage(paths.appArchive).some((entry) => windowsNodePackage.test(entry)),
+      'Windows app.asar contains a standalone Node package.'
+    )
+  }
+
   const rendererHtml = extractFile(
     paths.appArchive,
     archivePath('build', 'electron', 'renderer', 'index.html')
@@ -283,23 +298,31 @@ async function verifyPackagedWorkbench({
     nodePlatform === 'darwin' && targetArchitecture === 'arm64'
       ? 'node-bin-darwin-arm64'
       : `node-${nodePlatform}-${targetArchitecture}`
-  const nodeBinary = path.join(
-    unpackedModules,
-    nodePackage,
-    'bin',
-    platformName === 'win32' ? 'node.exe' : 'node'
-  )
+  const nodeBinary =
+    platformName === 'win32'
+      ? path.join(paths.resourcesRoot, windowsNodeLauncherPath)
+      : path.join(unpackedModules, nodePackage, 'bin', 'node')
   await access(nodeBinary)
   const nodeResources = path.join(paths.resourcesRoot, 'node-runtime')
-  await assertNodeRuntimePackageFiles(nodeResources)
-  // 同平台同架构再启动发行 Node，核验实际导入与 npm；跨平台仍核验完整文件清单。
+  if (platformName === 'win32') {
+    assert.deepEqual(nodePackages, ['node-win-x64'], 'Unexpected Windows Node package directories.')
+    assert.deepEqual(await readdir(path.dirname(path.dirname(nodeBinary))), ['bin'])
+    assert.deepEqual(await readdir(path.dirname(nodeBinary)), ['node.exe'])
+    assert(
+      (await stat(nodeBinary)).size < 1024 * 1024,
+      'Windows node.exe is not the Electron launcher.'
+    )
+    const version = await verifyPackagedWindowsNode(nodeBinary)
+    await verifyWindowsNativeNpm(
+      nodeBinary,
+      path.join(nodeResources, 'node_modules/npm/bin/npm-cli.js')
+    )
+    console.log(`Verified ADE Windows Electron Node ${version}, npm lifecycle and native addon`)
+  }
   if (platformName === process.platform && targetArchitecture === process.arch)
     await assertNodeRuntimePackages(nodeResources, nodeBinary)
-  await assertPackagedPython(
-    path.join(paths.resourcesRoot, 'python-runtime'),
-    platformName,
-    targetArchitecture
-  )
+  else await assertNodeRuntimePackageFiles(nodeResources)
+  await assertPackagedPythonFeature(paths.resourcesRoot, platformName, targetArchitecture)
   await verifyPackagedTerminalBackend(paths.resourcesRoot, platformName)
 
   for (const standardLibraryFile of [
@@ -367,6 +390,17 @@ async function findPackagedWorkbenchAppOutDir(releaseDir, expectedPlatformName =
 
 export default async function afterPack(context) {
   await prepareWindowsUpdater(context)
+  if (context.electronPlatformName === 'win32') {
+    const resources = context.packager.getResourcesDir(context.appOutDir)
+    const files = await readdir(path.join(resources, 'app.asar.unpacked', 'node_modules'))
+    assert(
+      !files.some((name) => /^node-win-(?:x64|arm64)$/u.test(name)),
+      'The Windows standalone Node runtime was copied before launcher installation.'
+    )
+    await buildWindowsElectronNodeLauncher(context.packager.info.projectDir, resources)
+    // Electron Builder normally flips fuses after this hook. Apply them before probing the final executable.
+    await context.packager.doAddElectronFuses(context)
+  }
   await verifyPackagedWorkbench({
     appOutDir: context.appOutDir,
     platformName: context.electronPlatformName,

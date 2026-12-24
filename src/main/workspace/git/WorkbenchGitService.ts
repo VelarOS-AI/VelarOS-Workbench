@@ -12,7 +12,7 @@ import {
   stat,
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, delimiter, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 import { execa } from 'execa'
@@ -142,10 +142,8 @@ const EmptyBranchInfo = {
   behind: 0,
 } as const
 
-/** 项目根是容器目录时，一层里最多看这么多子目录找仓库，再多就当作普通文件夹。 */
-const NestedScanDirectories = 64
-/** 一个容器目录最多认这么多仓库，避免把家目录这类根扫成一次长任务。 */
-const NestedRepositories = 12
+/** 容器里的 Git 读取分批并发。 */
+const RepositoryReadConcurrency = 8
 // Keep Git's exhaustive similarity pass bounded when an Agent rewrites a large tree.
 const WorkingRenameSimilarityLimit = 500
 /**
@@ -350,9 +348,18 @@ export class WorkbenchGitService {
     } catch (error) {
       // 项目根是容器目录：没有任何一个根落在项目根上时，行统计按全部根合计。
       if (!this.isNotRepositoryError(error)) throw error
-      const roots = await this.readRoots(rootPath)
+      const roots = await this.findNestedRepositories(rootPath)
       const lineStats = { ...EmptyLineStats }
-      for (const root of roots) this.addLineStats(lineStats, root.lineStats)
+      for (let start = 0; start < roots.length; start += RepositoryReadConcurrency) {
+        const batch = await Promise.all(
+          roots
+            .slice(start, start + RepositoryReadConcurrency)
+            .map(({ repository }) =>
+              this.getLineStatsForRoot(repository).catch(() => EmptyLineStats)
+            )
+        )
+        for (const stats of batch) this.addLineStats(lineStats, stats)
+      }
       return {
         rootPath,
         repository: roots.length > 0,
@@ -494,7 +501,11 @@ export class WorkbenchGitService {
     options: Omit<WorkbenchGitBlameRequest, 'workspaceRoot'>
   ): Promise<SystemWorkspaceGitBlameResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
-    const path = this.normalizePathspec(rootPath, options.path)
+    const {
+      repository,
+      scope,
+      paths: [path],
+    } = await this.resolveFileRepository(rootPath, [this.normalizePathspec(rootPath, options.path)])
     const args = ['blame', '--incremental']
     if (options.ignoreWhitespace) args.push('-w')
     if (options.detectMoves) args.push('-M')
@@ -510,15 +521,14 @@ export class WorkbenchGitService {
       args.push('--contents', '-')
     }
     args.push('--', path)
-    const result = await this.runGit(rootPath, args, { allowFailure: true, input })
+    const result = await this.runGit(repository.rootPath, args, { allowFailure: true, input })
     if (result.failed) {
       const output = this.readableGitOutput(result)
       if (/no such path|no such ref|does not have any commits|bad revision 'HEAD'/i.test(output))
         return { rootPath, commits: [], lines: [] }
       this.throwGitFailure(args, result)
     }
-    const { prefix } = await this.openRepository(rootPath)
-    return { rootPath, ...parseWorkbenchGitBlame(result.stdout, prefix) }
+    return { rootPath, ...parseWorkbenchGitBlame(result.stdout, repository.prefix, scope) }
   }
 
   /** 正文里有这种编码写不出的字符（保存时也会被拦下）时按 UTF-8 给 git：那些行本来也算没提交的改动。 */
@@ -556,17 +566,15 @@ export class WorkbenchGitService {
       // 分离的 HEAD 可能停在哪个分支都到不了的提交上；还没有提交时 HEAD 解析不出来，不能带。
       if (await this.readHeadCommit(rootPath)) args.push('HEAD')
     }
-    let file: Nullable<{ path: string; prefix: string }> = null
-    if (options.path) {
-      file = {
-        path: this.normalizePathspec(rootPath, options.path),
-        prefix: (await this.openRepository(rootPath)).prefix,
-      }
+    const file = options.path
+      ? await this.resolveFileRepository(rootPath, [this.normalizePathspec(rootPath, options.path)])
+      : null
+    if (file) {
       // 跟着改名往回找，并列出每个提交里这个文件叫什么：改名之前的提交要按旧路径读内容。
-      args.push('--follow', '--name-status', '-z', '--', this.toLiteralPathspec(file.path))
+      args.push('--follow', '--name-status', '-z', '--', this.toLiteralPathspec(file.paths[0]))
     }
 
-    const result = await this.runGit(rootPath, args, {
+    const result = await this.runGit(file?.repository.rootPath ?? rootPath, args, {
       allowFailure: true,
       maxBuffer: GitListingMaxBytes,
     })
@@ -582,7 +590,7 @@ export class WorkbenchGitService {
     const commits = result.failed
       ? []
       : file
-        ? this.parseFileLog(result.stdout, file.prefix, `${file.prefix}${file.path}`)
+        ? this.parseFileLog(result.stdout, file.repository.prefix, file.paths[0], file.scope)
         : this.parseLog(result.stdout)
     return {
       rootPath,
@@ -603,33 +611,47 @@ export class WorkbenchGitService {
     }
   ): Promise<SystemWorkspaceGitCommitMessageResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
-    const repository = await this.openRepository(rootPath)
-    const status = this.scopeStatus(
-      await this.getStatus(repository),
-      paths?.length ? this.normalizePathspecs(rootPath, paths) : undefined
+    const repositories = await this.resolveRepositoriesAt(rootPath)
+    if (!repositories.length) throw new WorkbenchGitNotRepositoryError()
+    const projectPaths = paths?.length ? this.normalizePathspecs(rootPath, paths) : null
+    const changes: {
+      repository: GitRepository
+      scope: string
+      entries: WorkspaceGitFileStatusEntry[]
+    }[] = []
+    for (const { repository, scope } of repositories) {
+      const scopedPaths = projectPaths?.filter((path) => path.startsWith(scope))
+      if (scopedPaths && !scopedPaths.length) continue
+      const status = this.scopeStatus(
+        await this.getStatus(repository),
+        scopedPaths?.map((path) => path.slice(scope.length))
+      )
+      const entries = options?.staged
+        ? status.entries.filter((entry) => this.isStagedEntry(entry))
+        : status.entries
+      if (entries.length) changes.push({ repository, scope, entries })
+    }
+    const entries = changes.flatMap(({ scope, entries }) =>
+      entries.map((entry) => ({
+        ...entry,
+        path: scope + entry.path,
+        originalPath: entry.originalPath ? scope + entry.originalPath : undefined,
+      }))
     )
-    const scope = options?.staged
-      ? this.summarizeStatus(
-          status,
-          status.entries.filter((entry) => this.isStagedEntry(entry))
-        )
-      : status
-    if (scope.isClean) return { rootPath, message: null }
+    if (!entries.length) return { rootPath, message: null }
     if (options?.generate) {
-      const diffPaths = paths?.length ? this.entryPaths(scope.entries) : []
-      const side = options.staged ? 'staged' : undefined
-      const readDiff = (env?: NodeJS.ProcessEnv) =>
-        this.readWorkingDiff(rootPath, side, diffPaths, env, CommitMessageDiffMaxChars * 4)
-      const newPaths = options.staged
-        ? []
-        : scope.entries
-            .filter((entry) => entry.indexStatus === '?' && !entry.path.endsWith('/'))
-            .slice(0, 20)
-            .map((entry) => entry.path)
-      const diff = newPaths.length
-        ? await this.withWorkingRenameIndex(rootPath, newPaths, readDiff)
-        : await readDiff()
-      const files = scope.entries
+      let diff = ''
+      for (const { repository, scope, entries } of changes) {
+        if (diff.length >= CommitMessageDiffMaxChars) break
+        const output = await this.readCommitMessageDiff(
+          repository.rootPath,
+          entries,
+          options.staged,
+          !!projectPaths
+        )
+        if (output) diff += (scope ? `\n${scope}\n` : '') + output
+      }
+      const files = entries
         .map((entry) =>
           JSON.stringify({
             path: entry.path,
@@ -639,7 +661,7 @@ export class WorkbenchGitService {
         )
         .join('\n')
       const context = [
-        `Changed files (${scope.entries.length}):`,
+        `Changed files (${entries.length}):`,
         files.slice(0, CommitMessageFilesMaxChars),
         '',
         'Git diff (may be abbreviated):',
@@ -649,8 +671,35 @@ export class WorkbenchGitService {
     }
     return {
       rootPath,
-      message: options?.useLocalDraft === false ? null : this.createCommitMessage(scope, locale),
+      message:
+        options?.useLocalDraft === false
+          ? null
+          : this.createCommitMessage(this.summarizeStatus(EmptyBranchInfo, entries), locale),
     }
+  }
+
+  private async readCommitMessageDiff(
+    rootPath: string,
+    entries: WorkspaceGitFileStatusEntry[],
+    staged: boolean | undefined,
+    selected: boolean
+  ): Promise<string> {
+    const paths = selected ? this.entryPaths(entries) : []
+    const readDiff = (env?: NodeJS.ProcessEnv) =>
+      this.readWorkingDiff(
+        rootPath,
+        staged ? 'staged' : undefined,
+        paths,
+        env,
+        CommitMessageDiffMaxChars * 4
+      )
+    const newPaths = staged
+      ? []
+      : entries
+          .filter((entry) => entry.indexStatus === '?' && !entry.path.endsWith('/'))
+          .slice(0, 20)
+          .map((entry) => entry.path)
+    return newPaths.length ? this.withWorkingRenameIndex(rootPath, newPaths, readDiff) : readDiff()
   }
 
   /**
@@ -1981,9 +2030,14 @@ export class WorkbenchGitService {
    * `log --follow --name-status -z` 的输出：每个提交是 `\x1e<字段>\0\n<状态>\0<路径>\0`，改名是
    * `R<相似度>\0<旧路径>\0<新路径>\0`，路径相对仓库根。从新往旧读，记着文件在更早的提交里叫什么。
    */
-  private parseFileLog(raw: string, prefix: string, currentPath: string): WorkspaceGitLogEntry[] {
+  private parseFileLog(
+    raw: string,
+    prefix: string,
+    currentPath: string,
+    scope: string
+  ): WorkspaceGitLogEntry[] {
     const commits: WorkspaceGitLogEntry[] = []
-    let pathInCommit = currentPath
+    let pathInCommit = prefix + currentPath
     for (const record of raw.split('\x1e')) {
       const headerEnd = record.indexOf('\0')
       const header = (headerEnd < 0 ? record : record.slice(0, headerEnd)).trim()
@@ -2005,7 +2059,7 @@ export class WorkbenchGitService {
       }
       // 从项目外面挪进来的文件：挪进来之前的提交不在项目里，不列。
       const path = this.toProjectPath(prefix, pathInCommit)
-      if (path) commits.push({ ...this.parseLogCommit(header), path })
+      if (path) commits.push({ ...this.parseLogCommit(header), path: scope + path })
       pathInCommit = olderPath
     }
     return commits
@@ -2117,10 +2171,16 @@ export class WorkbenchGitService {
    */
   private async readRoots(rootPath: string): Promise<WorkspaceGitRoot[]> {
     const nested = await this.resolveRepositoriesAt(rootPath)
-    const roots = await Promise.all(
-      nested.map(({ repository, scope }) => this.readRoot(repository, scope))
-    )
-    return roots.filter((root): root is WorkspaceGitRoot => root !== null)
+    const roots: WorkspaceGitRoot[] = []
+    for (let start = 0; start < nested.length; start += RepositoryReadConcurrency) {
+      const batch = await Promise.all(
+        nested
+          .slice(start, start + RepositoryReadConcurrency)
+          .map(({ repository, scope }) => this.readRoot(repository, scope))
+      )
+      for (const root of batch) if (root) roots.push(root)
+    }
+    return roots
   }
 
   /** 项目根下的仓库位置；项目根不是仓库时看一层子目录。 */
@@ -2214,29 +2274,29 @@ export class WorkbenchGitService {
     try {
       const children = await readdir(rootPath, { withFileTypes: true })
       names = children
-        .filter((child) => child.isDirectory() && !child.name.startsWith('.'))
+        .filter((child) => child.isDirectory())
         .map((child) => child.name)
         .sort()
     } catch {
       return []
     }
     const found: Array<{ repository: GitRepository; scope: string }> = []
-    for (const name of names.slice(0, NestedScanDirectories)) {
-      if (found.length >= NestedRepositories) break
-      const directory = join(rootPath, name)
-      let repository: GitRepository
-      try {
-        repository = await this.openRepository(directory)
-      } catch (error) {
-        if (this.isNotRepositoryError(error)) continue
-        throw error
-      }
-      // 仓库可能不在项目根下（软链接指到别处），那种不折回来。
-      const inside = relative(rootPath, join(directory, repository.prefix))
-      if (!inside || isAbsolute(inside) || inside === '..' || inside.startsWith(`..${sep}`))
-        continue
-      // 前缀留给外面拼接用：仓库自己的 prefix 仍是相对它自己的仓库根。
-      found.push({ repository, scope: `${inside.split(sep).join('/')}/` })
+    for (let start = 0; start < names.length; start += RepositoryReadConcurrency) {
+      const batch = await Promise.all(
+        names.slice(start, start + RepositoryReadConcurrency).map(async (name) => {
+          const directory = join(rootPath, name)
+          const marker = await lstat(join(directory, '.git')).catch(() => null)
+          if (!marker) return null
+          try {
+            const repository = await this.openRepository(directory)
+            return repository.prefix ? null : { repository, scope: `${name}/` }
+          } catch (error) {
+            if (this.isNotRepositoryError(error)) return null
+            throw error
+          }
+        })
+      )
+      for (const root of batch) if (root) found.push(root)
     }
     return found
   }
@@ -2348,9 +2408,9 @@ export class WorkbenchGitService {
   private async resolveFileRepository(
     rootPath: string,
     paths: string[]
-  ): Promise<{ repository: GitRepository; paths: string[] }> {
+  ): Promise<{ repository: GitRepository; paths: string[]; scope: string }> {
     try {
-      return { repository: await this.openRepository(rootPath), paths }
+      return { repository: await this.openRepository(rootPath), paths, scope: '' }
     } catch (error) {
       const firstPath = paths[0] ?? ''
       const separator = firstPath.indexOf('/')
@@ -2363,6 +2423,7 @@ export class WorkbenchGitService {
       return {
         repository: await this.openRepository(directory),
         paths: paths.map((path) => path.slice(scope.length)),
+        scope,
       }
     }
   }

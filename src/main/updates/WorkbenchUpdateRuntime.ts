@@ -1,13 +1,15 @@
-import { join } from 'node:path'
+import { UpdateDownloadCache } from '@velaros-ai/host-runtime/UpdateDownloadCache'
+import { isUpdateWifi } from '@velaros-ai/host-runtime/UpdateNetwork'
+import { workbenchWindows } from '../workbenchWindows'
+import { dirname, join } from 'node:path'
 
-import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron'
+import { app, autoUpdater as nativeUpdater, ipcMain, powerMonitor } from 'electron'
 import { getAppCacheDir } from 'electron-updater/out/AppAdapter.js'
 
 import { Log } from '@velaros-ai/velaros/core'
 import { Result } from '@velaros-ai/velaros/core/result'
 
 import { isWorkbenchUpdateChannel, WorkbenchUpdateChannels } from '../../shared/workbenchUpdate'
-import { resolveWorkbenchNodeExecutable } from '../conversation/WorkbenchNodeRuntime'
 import { resolveVelarOSOfficialWebsiteMarket } from '../VelarOSOfficialWebsite'
 
 import { deferWindowsStartupDuringUpdate, WindowsArchiveUpdater } from './WindowsArchiveUpdater'
@@ -20,8 +22,6 @@ import {
   WorkbenchEmbeddedCloudBaseUrl,
 } from './WorkbenchCloudEndpointResolver'
 import { CloudWorkbenchReleaseSource } from './WorkbenchReleaseSource'
-import { isUpdateWifi } from './UpdateNetwork'
-import { WorkbenchUpdateDownloadCache } from './WorkbenchUpdateDownloadCache'
 import { WorkbenchUpdatePreferencesStore } from './WorkbenchUpdatePreferencesStore'
 import { WorkbenchUpdateService } from './WorkbenchUpdateService'
 
@@ -41,9 +41,29 @@ export function deferWorkbenchStartupForWindowsUpdate(paths: readonly string[]):
   )
 }
 
+export function createWorkbenchCloudEndpointResolver(request: typeof fetch) {
+  const market = resolveVelarOSOfficialWebsiteMarket({
+    configuredMarket: process.env.VELAROS_MARKET,
+    locale: app.getLocale(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+  return new WorkbenchCloudEndpointResolver({
+    fetchImpl: request,
+    market,
+    embeddedBaseUrl: WorkbenchEmbeddedCloudBaseUrl,
+    overrideBaseUrl: process.env.VELAROS_CLOUD_URL,
+    manifestUrls: workbenchCloudRoutingManifestUrls(market),
+    routingPublicKeySpki: WorkbenchCloudRoutingPublicKeySpki,
+    minimumRevision: WorkbenchCloudRoutingMinimumRevision,
+    manifestStore: new WorkbenchCloudRoutingManifestFileStore(app.getPath('userData'), market),
+  })
+}
+
 export function installWorkbenchUpdateRuntime(
   dataRootDir: string,
-  request: typeof fetch
+  request: typeof fetch,
+  endpointResolver?: WorkbenchCloudEndpointResolver,
+  canUseCoreUpdate?: () => Promise<boolean>
 ): (execPath: string, paths: readonly string[]) => boolean {
   const preferences = Result.wrapSync(() => new WorkbenchUpdatePreferencesStore(dataRootDir))
   const removeHandlers = (): void => {
@@ -60,42 +80,41 @@ export function installWorkbenchUpdateRuntime(
     app.once('will-quit', removeHandlers)
     return () => false
   }
-  const market = resolveVelarOSOfficialWebsiteMarket({
-    configuredMarket: process.env.VELAROS_MARKET,
-    locale: app.getLocale(),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  })
-  const endpointResolver = new WorkbenchCloudEndpointResolver({
-    fetchImpl: request,
-    market,
-    embeddedBaseUrl: WorkbenchEmbeddedCloudBaseUrl,
-    overrideBaseUrl: process.env.VELAROS_CLOUD_URL,
-    manifestUrls: workbenchCloudRoutingManifestUrls(market),
-    routingPublicKeySpki: WorkbenchCloudRoutingPublicKeySpki,
-    minimumRevision: WorkbenchCloudRoutingMinimumRevision,
-    manifestStore: new WorkbenchCloudRoutingManifestFileStore(app.getPath('userData'), market),
-  })
   const windowsUpdater =
     process.platform === 'win32' && app.isPackaged
       ? new WindowsArchiveUpdater({
           ...windowsUpdateLocation(),
-          nodeExecutable: resolveWorkbenchNodeExecutable(),
+          maintenanceFile: join(process.resourcesPath, 'windows-maintenance.ps1'),
           workerFile: join(process.resourcesPath, 'windows-update.cjs'),
         })
       : null
   const service = new WorkbenchUpdateService(
-    new CloudWorkbenchReleaseSource(endpointResolver, request),
+    new CloudWorkbenchReleaseSource(
+      endpointResolver ?? createWorkbenchCloudEndpointResolver(request),
+      request
+    ),
     windowsUpdater ?? (async () => (await import('electron-updater')).default.autoUpdater),
     preferences.data,
     {
       currentVersion: app.getVersion(),
       isPackaged: app.isPackaged,
       isWifi: isUpdateWifi,
-      downloadCache: new WorkbenchUpdateDownloadCache(
+      canUseCoreUpdate,
+      onMacInstallReady:
+        process.platform === 'darwin' && app.isPackaged
+          ? (listener) => {
+              nativeUpdater.on('update-downloaded', listener)
+              return () => nativeUpdater.removeListener('update-downloaded', listener)
+            }
+          : undefined,
+      downloadCache: new UpdateDownloadCache(
         join(app.getPath('userData'), 'update-downloads'),
         app.isPackaged
           ? {
               version: app.getVersion(),
+              ...(process.platform === 'darwin'
+                ? { reusableApp: dirname(dirname(dirname(process.execPath))) }
+                : {}),
               pendingDirectory: join(getAppCacheDir(), 'velaros-workbench-updater', 'pending'),
             }
           : undefined
@@ -104,7 +123,7 @@ export function installWorkbenchUpdateRuntime(
   )
   const broadcast = (): void => {
     const state = service.getState()
-    for (const window of BrowserWindow.getAllWindows()) {
+    for (const window of workbenchWindows()) {
       if (!window.isDestroyed()) window.webContents.send(WorkbenchUpdateChannels.changed, state)
     }
   }

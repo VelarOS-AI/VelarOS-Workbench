@@ -8,15 +8,15 @@
  * - 读文本：文本似然门（NUL + 控制字节占比）、认编码与换行符（`TextCodec`）、maxChars 钳制截断。
  * - 读图片：PNG / SVG / WebP 白名单、格式头校验、读取体积上限和同句柄变更检测。
  *
- * Git 排除装饰沿用 Desktop 语义：每次目录读取批量调用一次 `git check-ignore`，
- * 已排除目录的子树继承弱化状态；非 Git 工程或 Git 不可用时安全退化为普通目录。
+ * Git 排除装饰：从被读取的目录批量调用一次 `git check-ignore`，沿用它所在仓库的规则。
+ * 非 Git 目录或 Git 不可用时安全退化为普通目录。
  * 符号链接总是列出来：目标在工程里的按目标算，在工程外或已不存在的只显示链接本身（不能展开，
  * 不跟进去）。经由工程里的目录链接展开时，子项路径挂在链接下面。
  * 错误一律抛 Error，由 IPC 装配层降为 `WorkbenchFsCallResult` 信封。
  */
 import type { Stats } from 'node:fs'
 import { open, opendir, readdir, realpath, stat } from 'node:fs/promises'
-import { relative, resolve, sep } from 'node:path'
+import { basename, dirname, relative, resolve, sep } from 'node:path'
 
 import { execa } from 'execa'
 
@@ -84,25 +84,20 @@ export class WorkbenchProjectFileSystem {
       }
     )
     const visibleDirents = dirents.filter((entry) =>
-      this.shouldIncludeEntry(entry.name, entry.isDirectory(), includeHidden)
+      this.shouldIncludeEntry(entry.name, includeHidden)
     )
     const limitedDirents = visibleDirents.slice(0, limit)
     // 条目路径按请求的路径拼：经由工程里的目录链接展开时，子项挂在链接下面（`linkdir/a.ts`），
     // 不换成链接指向的目录——否则同一个文件在树里出现两次、ID 撞车，链接下面也永远是空的。
     // 读目录、查 Git 排除仍按真实路径（Git 不认经过链接的路径）。
     const logicalDirectoryPath = resolve(projectRoot, requestedPath.trim() || '.')
-    const realDirectoryRelativePath = this.toProjectRelativePath(projectRoot, directoryPath)
     const entryRelativePaths = limitedDirents.map((entry) =>
       this.toProjectRelativePath(projectRoot, resolve(logicalDirectoryPath, entry.name))
     )
-    const realEntryRelativePaths = limitedDirents.map((entry) =>
-      this.toProjectRelativePath(projectRoot, resolve(directoryPath, entry.name))
+    const gitIgnoredNames = await this.getGitIgnoredNames(
+      directoryPath,
+      limitedDirents.map((entry) => entry.name)
     )
-    const gitIgnoredPaths = await this.getGitIgnoredPaths(projectRoot, [
-      ...(realDirectoryRelativePath === '.' ? [] : [realDirectoryRelativePath]),
-      ...realEntryRelativePaths,
-    ])
-    const isDirectoryGitIgnored = gitIgnoredPaths.has(realDirectoryRelativePath)
 
     const entries: WorkbenchDirectoryEntry[] = []
     for (const [index, dirent] of limitedDirents.entries()) {
@@ -133,7 +128,7 @@ export class WorkbenchProjectFileSystem {
         type: isDirectory ? 'directory' : 'file',
         size,
         modifiedAt,
-        gitIgnored: isDirectoryGitIgnored || gitIgnoredPaths.has(realEntryRelativePaths[index]!),
+        gitIgnored: gitIgnoredNames.has(dirent.name),
         hasChildren: isDirectory
           ? await this.hasVisibleChildren(entryAbsolutePath, includeHidden)
           : false,
@@ -165,9 +160,8 @@ export class WorkbenchProjectFileSystem {
       const filePath = await this.resolveInsideProject(projectRoot, request.path)
       const file = await readWorkbenchTextFile(filePath, this.clampReadMaxChars(request.maxChars))
       const relativePath = this.toProjectRelativePath(projectRoot, filePath)
-      const gitIgnored = (await this.getGitIgnoredPaths(projectRoot, [relativePath])).has(
-        relativePath
-      )
+      const name = basename(filePath)
+      const gitIgnored = (await this.getGitIgnoredNames(dirname(filePath), [name])).has(name)
 
       return {
         projectRoot,
@@ -240,9 +234,8 @@ export class WorkbenchProjectFileSystem {
       const imagePreview = createWorkbenchImagePreview(buffer, mediaType)
 
       const relativePath = this.toProjectRelativePath(projectRoot, filePath)
-      const gitIgnored = (await this.getGitIgnoredPaths(projectRoot, [relativePath])).has(
-        relativePath
-      )
+      const name = basename(filePath)
+      const gitIgnored = (await this.getGitIgnoredNames(dirname(filePath), [name])).has(name)
       return {
         projectRoot,
         path: relativePath,
@@ -326,12 +319,8 @@ export class WorkbenchProjectFileSystem {
     return relativePath.split(sep).join('/')
   }
 
-  private shouldIncludeEntry(name: string, isDirectory: boolean, includeHidden: boolean): boolean {
-    if (isDirectory && name === '.git') return false
-
-    if (!includeHidden && name.startsWith('.')) return false
-
-    return true
+  private shouldIncludeEntry(name: string, includeHidden: boolean): boolean {
+    return name !== '.git' && (includeHidden || !name.startsWith('.'))
   }
 
   private async hasVisibleChildren(path: string, includeHidden: boolean): Promise<boolean> {
@@ -340,7 +329,7 @@ export class WorkbenchProjectFileSystem {
 
     try {
       for await (const entry of directory) {
-        if (this.shouldIncludeEntry(entry.name, entry.isDirectory(), includeHidden)) return true
+        if (this.shouldIncludeEntry(entry.name, includeHidden)) return true
       }
     } catch {
       return false
@@ -348,16 +337,17 @@ export class WorkbenchProjectFileSystem {
     return false
   }
 
-  private async getGitIgnoredPaths(
-    projectRoot: string,
-    paths: readonly string[]
+  private async getGitIgnoredNames(
+    directory: string,
+    names: readonly string[]
   ): Promise<Set<string>> {
-    const normalizedPaths = paths.filter((path) => path && path !== '.')
-    if (normalizedPaths.length === 0) return new Set()
+    if (names.length === 0) return new Set()
 
     try {
-      const result = await execa('git', ['-C', projectRoot, 'check-ignore', '-z', '--stdin'], {
-        input: `${normalizedPaths.join('\0')}\0`,
+      // `./` 让以冒号开头的文件名按路径解析。
+      const result = await execa('git', ['check-ignore', '-z', '--stdin'], {
+        cwd: directory,
+        input: `./${names.join('\0./')}\0`,
         stderr: 'ignore',
         reject: false,
       })
@@ -366,7 +356,7 @@ export class WorkbenchProjectFileSystem {
         result.stdout
           .split('\0')
           .filter(Boolean)
-          .map((path) => path.split(sep).join('/'))
+          .map((path) => path.slice(2))
       )
     } catch {
       return new Set()

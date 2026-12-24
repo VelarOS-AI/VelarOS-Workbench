@@ -1,10 +1,11 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 
 import { isBoolean, isNumber, isString, isTrue, optionalWhen } from '@velaros-ai/velaros/core'
 import type { ModelRuntimeCompositionApi } from '@velaros-ai/velaros/model'
 
 import { isWorkbenchTextEncoding, isWorkbenchTextEol } from '@shared/workbenchTextFormat'
 
+import { workbenchWindows } from '../../workbenchWindows'
 import {
   isWorkspaceGitOperationAction,
   isWorkspaceGitOperationKind,
@@ -54,7 +55,7 @@ export function registerWorkbenchGitIpc(
     callWithEnvelope(() => {
       environmentReload ??= refreshEnvironment()
         .then(() => {
-          for (const window of BrowserWindow.getAllWindows()) {
+          for (const window of workbenchWindows()) {
             if (!window.isDestroyed())
               window.webContents.send(WorkbenchGitChannels.environmentReloaded)
           }
@@ -322,7 +323,6 @@ function parseCommitMessage(input: unknown): WorkbenchGitCommitMessageRequest {
   const instructions = record['instructions']
   const model = record['modelSelection']
   if (staged !== undefined && typeof staged !== 'boolean') return invalidRequest()
-  if (staged && scope.paths !== undefined) return invalidRequest()
   if (instructions !== undefined && typeof instructions !== 'string') return invalidRequest()
   if (
     model !== undefined &&

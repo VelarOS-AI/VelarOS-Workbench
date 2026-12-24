@@ -404,16 +404,23 @@ void describe('Workbench Git operation wiring', () => {
     const toolPanel = readSource('src/renderer/src/components/git/WorkbenchGitToolPanel.tsx')
     for (const source of [commitPanel, toolPanel]) {
       assert.match(source, /\{!!operation && \(\s*<WorkbenchGitOperationBanner/u)
-      assert.match(source, /const operation = summary\?\.operation \?\? null/u)
       assert.match(source, /onAction=\{\(action\) => void gitOperation\.run\(\{ action \}\)\}/u)
     }
+    assert.match(
+      commitPanel,
+      /const operation = operationRoot\?\.operation \?\? summary\?\.operation \?\? null/u
+    )
+    assert.match(toolPanel, /const operation = summary\?\.operation \?\? null/u)
     // 提交面板里，提示条在改动列表之前。
     assert.ok(
       commitPanel.indexOf('<WorkbenchGitOperationBanner') <
         commitPanel.indexOf('className={styles.commitListPane}')
     )
     // 变基停着时不在这里提交：按钮禁用，并写明原因。
-    assert.match(commitPanel, /const rebasing = operation\?\.kind === 'rebase'/u)
+    assert.match(
+      commitPanel,
+      /const rebasing = !committableItems\.length && operation\?\.kind === 'rebase'/u
+    )
     assert.match(commitPanel, /rebasing\s*\? 'workbench\.gitCommitBlockedByRebase'/u)
     // 工具窗里出了冲突要把提交面板打开。
     assert.match(

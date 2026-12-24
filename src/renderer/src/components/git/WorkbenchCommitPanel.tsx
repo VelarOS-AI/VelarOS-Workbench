@@ -26,12 +26,17 @@ import { workbenchHost } from '@renderer/host/WorkbenchHost'
 import {
   deriveCommitPanelGitPaths,
   deriveRollbackTargetItems,
+  getCommittableWorkbenchGitItems,
   getCommitPanelItemKey,
   isCommitPanelRollbackDeletion,
   resolveCommitPanelCommitMode,
   summarizeCommitPanelCommitAll,
 } from '@renderer/models/git/commitPanel.model'
-import { resolveWorkbenchGitSelectedRootPath } from '@renderer/models/git/workbenchGitRoots'
+import {
+  findWorkbenchGitRootForPath,
+  narrowWorkbenchGitSummary,
+  resolveWorkbenchGitSelectedRootPath,
+} from '@renderer/models/git/workbenchGitRoots'
 import {
   buildWorkbenchGitCommitDraft,
   getWorkbenchGitChangeDisplayPath,
@@ -98,6 +103,7 @@ export function WorkbenchCommitPanel({
     error,
     isGitMissing,
     selectedFilePath,
+    pushRootId,
     onRefresh,
   },
   activeDiffItem,
@@ -111,14 +117,21 @@ export function WorkbenchCommitPanel({
   const [commitMessage, setCommitMessage] = useState('')
   const [busyAction, setBusyAction] = useState<Nullable<'commit' | 'generate' | 'stash'>>(null)
   const [stashDialogOpen, setStashDialogOpen] = useState(false)
-  // 这个项目正在跑的远端操作（这里的推送，或顶栏发起的拉取、同步）：跑着的时候推送按钮换成取消。
-  const onlyRoot = summary?.roots?.length === 1 ? summary.roots[0] : undefined
+  const roots = summary?.roots ?? []
+  const onlyRoot = roots.length === 1 ? roots[0] : undefined
+  const pushRoot = roots.find((root) => root.id === pushRootId) ?? onlyRoot
   const repositoryPath = resolveWorkbenchGitSelectedRootPath(
     summary,
     onlyRoot?.id ?? null,
     workspaceRoot
   )
-  const remoteAction = useWorkbenchGitRemoteAction(repositoryPath)
+  const pushRootPath = resolveWorkbenchGitSelectedRootPath(
+    summary,
+    pushRoot?.id ?? null,
+    workspaceRoot
+  )
+  const pushStatus = pushRoot?.status ?? (roots.length <= 1 ? summary?.status : null)
+  const remoteAction = useWorkbenchGitRemoteAction(pushRootPath)
   /** 拉取、同步正在改工作区里的文件：等它跑完再提交。 */
   const pulling = remoteAction.running?.action === 'pull' || remoteAction.running?.action === 'sync'
   const [pendingFileAction, setPendingFileAction] = useState<Nullable<string>>(null)
@@ -137,23 +150,7 @@ export function WorkbenchCommitPanel({
 
   const status = summary?.status ?? null
   /** 分离的 HEAD：没有当前分支可推送，推送按钮禁用并写明原因。提交照常能做。 */
-  const detachedHead = status?.detachedHead ?? null
-  /** 进行到一半的合并、变基、拣选或撤销：列表上方的提示条给出继续、跳过、放弃。 */
-  const operation = summary?.operation ?? null
-  const gitOperation = useWorkbenchGitOperation({
-    workspaceRoot: repositoryPath,
-    summary,
-    hasUnsavedOpenTabs,
-    onRefresh,
-  })
-  /** 变基停在半路时提交会打乱它（主进程也会拒绝）：提交按钮禁用并写明原因，用提示条上的「继续」。 */
-  const rebasing = operation?.kind === 'rebase'
-  const commitMode = resolveCommitPanelCommitMode(changeItems)
-  const selectable = commitMode === 'selection'
-  /**
-   * 列表分组。“所有根”且项目下有多个仓库时先按根拆开（JetBrains 的变更列表就是这么排的），
-   * 每组标题带上根目录名；选定了某个根或只有一个根时就是原来的分组。
-   */
+  const detachedHead = pushStatus?.detachedHead ?? null
   /**
    * 列表分组：项目下有多个仓库时按仓库分节（一节一个仓库目录名），节内再分“已暂存 / 更改 /
    * 未跟踪 / 合并冲突”——和 JetBrains 的变更列表一样，先看到是哪个仓库的改动。
@@ -201,6 +198,36 @@ export function WorkbenchCommitPanel({
     () => changeItems.find((item) => getCommitPanelItemKey(item) === selectedChangeKey) ?? null,
     [changeItems, selectedChangeKey]
   )
+  const activePath = (activeDiffItem ?? clickedItem)?.path ?? selectedFilePath
+  const activeRoot = activePath ? findWorkbenchGitRootForPath(roots, activePath) : undefined
+  // 优先显示正在查看的仓库的操作，否则显示第一个停在半路的操作。
+  const operationRoot = activeRoot?.operation ? activeRoot : roots.find((root) => root.operation)
+  const operationSummary = narrowWorkbenchGitSummary(
+    summary,
+    operationRoot?.id ?? onlyRoot?.id ?? null
+  )
+  const operation = operationRoot?.operation ?? summary?.operation ?? null
+  const gitOperation = useWorkbenchGitOperation({
+    workspaceRoot: resolveWorkbenchGitSelectedRootPath(
+      summary,
+      operationRoot?.id ?? onlyRoot?.id ?? null,
+      workspaceRoot
+    ),
+    summary: operationSummary,
+    hasUnsavedOpenTabs,
+    onRefresh,
+  })
+  const busyScope =
+    gitOperation.pending || (!operationRoot && operation?.kind === 'rebase')
+      ? (operationRoot?.scope ?? onlyRoot?.scope ?? '')
+      : undefined
+  const committableItems = useMemo(
+    () => getCommittableWorkbenchGitItems(changeItems, roots, busyScope),
+    [busyScope, changeItems, roots]
+  )
+  const rebasing = !committableItems.length && operation?.kind === 'rebase'
+  const commitMode = resolveCommitPanelCommitMode(committableItems)
+  const selectable = commitMode === 'selection'
   const selectedItem =
     activeDiffItem ??
     clickedItem ??
@@ -210,6 +237,16 @@ export function WorkbenchCommitPanel({
   const selectedItems = useMemo(
     () => (selectable ? changeItems.filter((item) => selectedCommitPaths.has(item.path)) : []),
     [changeItems, selectable, selectedCommitPaths]
+  )
+  const hasBlockedSelection = selectedItems.some((item) => !committableItems.includes(item))
+  const commitItems = useMemo(
+    () =>
+      commitMode === 'staged'
+        ? committableItems.filter((item) => item.group === 'staged')
+        : selectedItems.length
+          ? selectedItems
+          : committableItems,
+    [commitMode, committableItems, selectedItems]
   )
   // 回滚只对用户明确选的文件：勾选的，或者点中的那一行；默认高亮的那一行不算。
   const rollbackTargets = useMemo(
@@ -222,18 +259,7 @@ export function WorkbenchCommitPanel({
     [activeDiffItem, changeItems, clickedItem, selectable, selectedCommitPaths]
   )
   // 输入框里的提交说明草稿，按这次会提交的文件拟：暂存区；或勾选的；一个都没勾时是全部。
-  const commitDraft = useMemo(
-    () =>
-      buildWorkbenchGitCommitDraft(
-        commitMode === 'staged'
-          ? stagedItems
-          : selectedItems.length > 0
-            ? selectedItems
-            : changeItems,
-        t
-      ),
-    [changeItems, commitMode, selectedItems, stagedItems, t]
-  )
+  const commitDraft = useMemo(() => buildWorkbenchGitCommitDraft(commitItems, t), [commitItems, t])
   // 贮藏对话框要知道有没有未跟踪的文件可带、不带它们还有没有别的可贮藏（按文件算，暂存了一部分的算一个）。
   const stashCounts = useMemo(() => {
     const untracked = changeItems.filter((item) => item.group === 'untracked').length
@@ -417,16 +443,16 @@ export function WorkbenchCommitPanel({
   }
 
   async function generateCommitMessage(): Promise<void> {
-    if (!summary?.repository || !changeItems.length || busyAction) return
+    if (!summary?.repository || !commitItems.length || hasBlockedSelection || busyAction) return
     // 暂存模式按暂存区里的文件生成；勾选模式按勾选的，一个都没勾时按全部。
-    const paths = deriveCommitPanelGitPaths(selectedItems)
+    const paths = deriveCommitPanelGitPaths(commitItems)
     try {
       setBusyAction('generate')
       const result = Result.unwrap(
         await workbenchHost.kernel.workspace.generateWorkspaceGitCommitMessage(
-          repositoryPath,
+          workspaceRoot,
           locale,
-          paths.length ? paths.map((path) => path.slice(onlyRoot?.scope.length ?? 0)) : undefined,
+          paths,
           { staged: commitMode === 'staged', chatModel }
         )
       )
@@ -454,10 +480,9 @@ export function WorkbenchCommitPanel({
    * 不默默全提交。
    */
   function commitChanges(): void {
-    if (!summary?.repository || !changeItems.length || busyAction || pulling) return
-    if (rebasing || gitOperation.pending) return
+    if (!summary?.repository || !commitItems.length || busyAction || pulling) return
     if (warnUnsavedOpenTabs()) return
-    if (conflictItems.length) {
+    if (hasBlockedSelection) {
       messageLatest.current.warning({
         title: tLatest.current('workbench.gitCommitConflictsTitle'),
         description: tLatest.current('workbench.gitCommitConflictsBlocked', {
@@ -471,7 +496,7 @@ export function WorkbenchCommitPanel({
       return
     }
     if (!selectedItems.length) {
-      setCommitAllRequest([...changeItems])
+      setCommitAllRequest([...commitItems])
       return
     }
     void submitCommit(selectedItems)
@@ -479,7 +504,13 @@ export function WorkbenchCommitPanel({
 
   /** `items` 为 null：提交暂存区。 */
   async function submitCommit(items: Nullable<WorkbenchGitChangeItem[]>): Promise<void> {
-    if ((items && !items.length) || busyAction) return
+    const targets = items ?? commitItems
+    if (!targets.length || busyAction || pulling || hasUnsavedOpenTabs) return
+    const allowedPaths = new Set(committableItems.map((item) => item.path))
+    if (targets.some((item) => !allowedPaths.has(item.path))) {
+      setCommitAllRequest(null)
+      return
+    }
     try {
       setCommitAllRequest(null)
       setBusyAction('commit')
@@ -491,9 +522,7 @@ export function WorkbenchCommitPanel({
         const committed: { sha: string; files: number }[] = []
         const failed: string[] = []
         for (const root of roots) {
-          const rootItems = (items ?? stagedItems).filter((item) =>
-            item.path.startsWith(root.scope)
-          )
+          const rootItems = targets.filter((item) => item.path.startsWith(root.scope))
           if (rootItems.length === 0) continue
           const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
           try {
@@ -583,38 +612,14 @@ export function WorkbenchCommitPanel({
   }
 
   async function pushChanges(): Promise<void> {
-    if (!summary?.repository || busyAction || remoteAction.running) return
+    const branch = pushStatus?.branch
+    if (!summary?.repository || !branch || busyAction || remoteAction.running) return
     if (warnUnsavedOpenTabs()) return
-    if (!(await confirm(tLatest.current('workbench.gitPushConfirm')))) return
+    const prompt = tLatest.current('workbench.gitPushBranchConfirm', { branch })
+    if (!(await confirm(pushRoot?.scope ? `${pushRoot.scope.slice(0, -1)}\n\n${prompt}` : prompt)))
+      return
     try {
-      // 停在“所有根”且并排多个仓库：每个根各推一次，失败逐个报回来。
-      const roots = summary?.roots ?? []
-      if (roots.length > 1) {
-        const failures: string[] = []
-        let pushed = 0
-        for (const root of roots) {
-          const rootPath = resolveWorkbenchGitSelectedRootPath(summary, root.id, workspaceRoot)
-          try {
-            await remoteAction.runAt(rootPath, 'upload', { privateKeyPath: gitSshKeyPath })
-            pushed += 1
-          } catch (rootError) {
-            failures.push(`${root.scope.replace(/\/$/u, '')}: ${AppError.getMessage(rootError)}`)
-          }
-        }
-        await onRefresh()
-        if (failures.length > 0)
-          reportWorkbenchGitRemoteActionFailure(new Error(failures.join('; ')), 'upload', {
-            messageLatest,
-            tLatest,
-          })
-        else if (pushed > 0)
-          reportWorkbenchGitRemoteActionSuccess(
-            { action: 'upload', branch: null },
-            { messageLatest, tLatest }
-          )
-        return
-      }
-      const result = await remoteAction.run('upload', { privateKeyPath: gitSshKeyPath })
+      const result = await remoteAction.run('upload', { branch, privateKeyPath: gitSshKeyPath })
       await onRefresh()
       reportWorkbenchGitRemoteActionSuccess(result.action, { messageLatest, tLatest })
     } catch (actionError) {
@@ -802,7 +807,10 @@ export function WorkbenchCommitPanel({
             {!!operation && (
               <WorkbenchGitOperationBanner
                 operation={operation}
-                conflictCount={conflictItems.length}
+                repositoryLabel={
+                  roots.length > 1 ? operationRoot?.scope.replace(/\/$/u, '') : undefined
+                }
+                conflictCount={operationRoot?.status.conflictedFiles ?? conflictItems.length}
                 pending={gitOperation.pending}
                 hasUnsavedOpenTabs={hasUnsavedOpenTabs}
                 onAction={(action) => void gitOperation.run({ action })}
@@ -985,7 +993,7 @@ export function WorkbenchCommitPanel({
               />
               {commitMode === 'staged' && (
                 <p className={styles.gitCommitHint}>
-                  {t('workbench.gitCommitStagedHint', { count: stagedItems.length })}
+                  {t('workbench.gitCommitStagedHint', { count: commitItems.length })}
                 </p>
               )}
               {hasUnsavedOpenTabs && (
@@ -993,7 +1001,7 @@ export function WorkbenchCommitPanel({
                   {t('workbench.gitUnsavedBlockedDescription')}
                 </p>
               )}
-              {!!conflictItems.length && (
+              {!!conflictItems.length && (!commitItems.length || hasBlockedSelection) && (
                 <p className={styles.gitCommitWarning}>
                   {t('workbench.gitCommitConflictsBlocked', { files: conflictNames })}
                 </p>
@@ -1002,7 +1010,7 @@ export function WorkbenchCommitPanel({
                 <div className={styles.commitFooterLeft}>
                   <CommitIconButton
                     label={t('workbench.gitGenerateCommitMessage')}
-                    disabled={!!busyAction || !changeItems.length}
+                    disabled={!!busyAction || !commitItems.length || hasBlockedSelection}
                     onClick={() => void generateCommitMessage()}
                   >
                     {busyAction === 'generate' ? (
@@ -1053,9 +1061,8 @@ export function WorkbenchCommitPanel({
                       !!busyAction ||
                       pulling ||
                       rebasing ||
-                      !!gitOperation.pending ||
-                      !changeItems.length ||
-                      !!conflictItems.length ||
+                      !commitItems.length ||
+                      hasBlockedSelection ||
                       hasUnsavedOpenTabs
                     }
                     onClick={commitChanges}
@@ -1081,7 +1088,7 @@ export function WorkbenchCommitPanel({
                           ? t('workbench.gitDetachedHeadReason', { sha: detachedHead.shortSha })
                           : t('workbench.gitUpload')
                       }
-                      disabled={!!busyAction || hasUnsavedOpenTabs || !!detachedHead}
+                      disabled={!!busyAction || hasUnsavedOpenTabs || !pushStatus?.branch}
                       onClick={() => void pushChanges()}
                     >
                       <ArrowUpRightIcon size={15} />

@@ -160,8 +160,12 @@ Velar compiler/editor joint-delivery contract.
 
 ## Packaging
 
-`bun run package:mac`, `bun run package:win`, and `bun run package:linux` create application
-artifacts under `artifacts/desktop/`. The main process loads `@velaros-ai/velaros` as
+`bun run package:split` builds the ADE Lite and Pro installers and a shared
+update package under `artifacts/desktop/`. Pro includes the official Python
+Feature archive. The build can read it from `VELAROS_FEATURE_ARCHIVES_DIR`
+when packaging offline. Release metadata keeps the complete update for older
+ADE clients. Clients with a prepared Feature data directory select the shared
+core. The main process loads `@velaros-ai/velaros` as
 native ESM from `node_modules` at runtime (the script worker entry and ScriptAct templates resolve by
 package path); `afterPack` checks that every static import of those packages resolves inside
 `app.asar`. Release staging verifies pinned dependency snapshots and registry packages before an official build. Signing and notarization credentials are supplied by the release

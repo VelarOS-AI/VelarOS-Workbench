@@ -3,12 +3,10 @@ import type {
   AppLocale,
   ChatGoalLifecycleAction,
   InteractionAnswer,
-  InteractionBlock,
   ReasoningLevel,
   StreamUsageTelemetryPayload,
   TeamExecutionPhase,
 } from '@velaros-ai/ui/conversation/contracts'
-import type { ActInvocationSummary } from '@velaros-ai/velaros/contracts'
 import type { ModelSelection } from '@velaros-ai/velaros/model'
 
 import type { WorkbenchFsCallResult } from './workbenchFs'
@@ -193,118 +191,28 @@ export interface WorkbenchConversationBackupRequest {
 // 运行中推给窗口的通知（按种类区分载荷，与 Desktop 同名同形）
 // ---------------------------------------------------------------------------------------------
 
-export const ConversationTextNotice = 'conversation-text'
-/** 一个模型回合的正文：preview 是到目前为止的整段预览，accepted 换成接纳的正文，rejected 撤回预览。 */
-export interface ConversationTextProjection {
-  /** `conversation:${runId}:${turnId}`；执行记录读不到之类的说明另有固定 id。 */
-  id: string
-  runId: string
-  turnId: string
-  phase: 'preview' | 'accepted' | 'rejected'
-  text: string
-}
-
-export const ConversationThinkingNotice = 'conversation-thinking'
-export const ConversationThinkingMaxChars = 200_000
-/** 一个模型回合的思考摘要：update 是到目前为止的整段，rejected 撤掉。 */
-export interface ConversationThinkingProjection {
-  /** `conversation:thinking:${runId}:${turnId}` */
-  id: string
-  runId: string
-  turnId: string
-  phase: 'update' | 'rejected'
-  text: string
-}
-
-export const ConversationScriptNotice = 'conversation-script'
-export type ConversationScriptKind = 'execute' | 'observe' | 'blobs'
-export type ConversationScriptStatus =
-  | 'writing'
-  | 'queued'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'cancelled'
-/** 一段脚本（模型写的 execute / observe 程序）；discarded 表示这一回合协议没通过，卡片撤下。 */
-export interface ConversationScriptProjection {
-  /** `conversation:script:${runId}:${turnId}:${index}`，追踪补上的是 `…:${executionId}` 或 `…:observe`。 */
-  id: string
-  kind: ConversationScriptKind
-  runId: string
-  turnId: string
-  status: ConversationScriptStatus | 'discarded'
-  startedAt?: number
-  source: string
-  sourceTruncated: boolean
-  blobName?: string
-  language?: 'node' | 'python' | 'shell'
-  processOutput?: string
-  processOutputTruncated?: boolean
-  repairNote?: string
-  /** 这次执行落定的能力调用，按发出顺序；观察卡是最近一次观察运行的调用。 */
-  calls: ActInvocationSummary[]
-  error: Nullable<string>
-  durationMs: Nullable<number>
-}
-export const ConversationScriptSourceMaxChars = 20_000
-/** 仅限制卡片预览，原始执行追踪保留全文；超出时截断展示，不能丢弃状态更新。 */
-export const ConversationScriptPreviewLimits = { inputChars: 2_000, outputChars: 6_000 } as const
-
-export const ConversationAgentNotice = 'conversation-agent'
-export type ConversationAgentStatus =
-  | 'running'
-  | 'awaiting_input'
-  | 'completed'
-  | 'failed'
-  | 'aborted'
-/** 一次子任务（`velaros:agents`）派发或续跑：挂在派发它的那张脚本卡后面。 */
-export interface ConversationAgentProjection {
-  /** `conversation:agent:${executionId}:${jobId}:${n}` */
-  id: string
-  /** 子 Agent 的稳定身份；多次派发/续跑各有独立 id。 */
-  agentId: string
-  model?: string
-  activity?: Array<
-    | { kind: 'conversation-script'; payload: ConversationScriptProjection; timestamp?: number }
-    | { kind: 'conversation-text'; payload: ConversationTextProjection; timestamp?: number }
-  >
-  /** 派发它的脚本卡；对不上卡时为 null。 */
-  anchorId: Nullable<string>
-  title?: string
-  task: string
-  profile: string
-  status: ConversationAgentStatus
-  answer: string
-  error: Nullable<string>
-  startedAt: number
-  updatedAt: number
-}
-export const ConversationAgentTextMaxChars = 8_000
-
-export const ConversationWidgetNotice = 'conversation-widget'
-/** 模型用 `velaros:widget` 画出来的小部件。 */
-export interface ConversationWidgetProjection {
-  id: string
-  runId: string
-  title: string
-  code: string
-  height: number
-}
-export const ConversationWidgetLimits = Object.freeze({
-  titleChars: 200,
-  codeChars: 120_000,
-  minHeight: 120,
-  maxHeight: 900,
-})
-
-export const ConversationInteractionNotice = 'conversation-interaction'
-/** 与用户的交互请求（提问、选项、表单、确认、危险命令确认）：运行消息里的一张交互卡。 */
-export type ConversationInteractionProjection = Omit<InteractionBlock, 'type'> & { runId: string }
-export const ConversationInteractionLimits = Object.freeze({
-  messageChars: 8_000,
-  answerChars: 8_000,
-})
-
+export {
+  ConversationAgentTextMaxChars,
+  ConversationInteractionLimits,
+  ConversationScriptPreviewLimits,
+  ConversationScriptSourceMaxChars,
+  ConversationThinkingMaxChars,
+  ConversationWidgetLimits,
+  ConversationScriptNotice,
+  type ConversationScriptProjection,
+  ConversationTextNotice,
+  type ConversationTextProjection,
+  ConversationThinkingNotice,
+  type ConversationThinkingProjection,
+  ConversationWidgetNotice,
+  type ConversationWidgetProjection,
+  ConversationCommandOutputNotice,
+  type ConversationCommandOutputProjection,
+  ConversationAgentNotice,
+  type ConversationAgentProjection,
+  ConversationInteractionNotice,
+  type ConversationInteractionProjection,
+} from '@velaros-ai/host-runtime/ConversationContracts'
 export const ConversationProjectActivityNotice = 'conversation-project-activity'
 export const ConversationCapabilityEnabledNotice = 'conversation-capability-enabled'
 export type WorkbenchConversationCapability = 'workbenchAgent'
@@ -340,14 +248,6 @@ export const ConversationToolCallLimits = Object.freeze({
   payloadChars: 20_000,
   progressChars: 4_000,
 })
-
-export const ConversationCommandOutputNotice = 'conversation-command-output'
-/** 脚本卡上在跑的命令的末尾输出；id 是脚本卡的 id，空串表示没有在跑的输出了。 */
-export interface ConversationCommandOutputProjection {
-  id: string
-  text: string
-}
-export const ConversationCommandOutputMaxChars = 2_000
 
 // ---------------------------------------------------------------------------------------------
 // 运行状态（界面状态行、运行标记与收尾据此变化）

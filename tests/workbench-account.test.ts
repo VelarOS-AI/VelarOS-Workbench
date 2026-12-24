@@ -272,6 +272,48 @@ void describe('Workbench shared VelarOS account', () => {
     }
   })
 
+  void test('keeps the transport address stable and resolves the signed origin again for chat', async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), 'workbench-chat-routing-'))
+    const store = new WorkbenchSharedAccountStore({ rootDir })
+    try {
+      await store.save(session('routing'))
+      const urls: string[] = []
+      let origin = 'https://embedded.example.com/api'
+      const service = new WorkbenchAccountService(
+        store,
+        async () => undefined,
+        {
+          currentBaseUrl: () => origin,
+          candidates: async () => {
+            origin = urls.length
+              ? 'https://second.example.com/api'
+              : 'https://first.example.com/api'
+            return [origin]
+          },
+        },
+        (async (input: string | URL | Request, init?: RequestInit) => {
+          urls.push(input instanceof Request ? input.url : input.toString())
+          assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer access-routing')
+          return Response.json(usageSnapshot([VelarDevAccess]))
+        }) as typeof fetch
+      )
+      const logical = service.getManagedModelBaseUrl('velar-dev')
+      await service.fetchManagedModel(
+        'velar-dev',
+        new Request(`${logical}/chat/completions?stream=1`, { method: 'POST' })
+      )
+      assert.deepEqual(urls, [
+        'https://first.example.com/api/v1/account/usage',
+        'https://second.example.com/api/v1/velar-dev/chat/completions?stream=1',
+      ])
+      assert.equal(service.getManagedModelBaseUrl('velar-dev'), logical)
+      await assert.rejects(service.fetchManagedModel('velar-dev', urls[1]!))
+      assert.equal(urls.length, 2)
+    } finally {
+      await rm(rootDir, { recursive: true, force: true })
+    }
+  })
+
   void test('does not dispatch managed chat after logout while its device identity is awaited', async () => {
     const rootDir = await mkdtemp(join(tmpdir(), 'workbench-managed-dispatch-owner-'))
     const deviceEntered = Promise.withResolvers<void>()

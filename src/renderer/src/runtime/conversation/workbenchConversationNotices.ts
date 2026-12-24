@@ -1,3 +1,11 @@
+import {
+  isConversationScriptProjection as isScriptProjection,
+  isConversationTextProjection as isTextProjection,
+  isConversationThinkingProjection as isThinkingProjection,
+  isConversationWidgetProjection as isWidgetProjection,
+  isConversationAgentProjection as isAgentProjection,
+  isConversationInteractionProjection as isInteractionProjection,
+} from '@velaros-ai/host-runtime/ConversationGuards'
 import type { ConversationWorkerThread } from '@velaros-ai/ui/conversation'
 import type {
   ChatMessage,
@@ -11,7 +19,6 @@ import type {
 } from '@velaros-ai/ui/conversation/contracts'
 import { isRunGuidanceMessage } from '@velaros-ai/ui/conversation/contracts'
 import {
-  isArray,
   isBoolean,
   isFiniteNumber,
   isPlainObject,
@@ -23,23 +30,17 @@ import {
 import {
   ConversationAgentNotice,
   type ConversationAgentProjection,
-  ConversationAgentTextMaxChars,
-  ConversationInteractionLimits,
   ConversationInteractionNotice,
   type ConversationInteractionProjection,
   ConversationScriptNotice,
-  ConversationScriptPreviewLimits,
   type ConversationScriptProjection,
-  ConversationScriptSourceMaxChars,
   ConversationTextNotice,
   type ConversationTextProjection,
-  ConversationThinkingMaxChars,
   ConversationThinkingNotice,
   type ConversationThinkingProjection,
   ConversationToolCallLimits,
   ConversationToolCallNotice,
   type ConversationToolCallProjection,
-  ConversationWidgetLimits,
   ConversationWidgetNotice,
   type ConversationWidgetProjection,
 } from '@shared/workbenchConversation'
@@ -75,26 +76,6 @@ export interface WorkbenchConversationRunScope {
 }
 
 type Block = ContentBlock
-
-const ScriptStatuses = [
-  'writing',
-  'queued',
-  'running',
-  'succeeded',
-  'failed',
-  'cancelled',
-  'discarded',
-]
-const ScriptKinds = ['execute', 'observe', 'blobs']
-const CallStatuses = ['pending', 'succeeded', 'failed', 'cancelled']
-const CallEffects = ['none', 'committed', 'partial', 'unknown']
-const AgentStatuses = ['running', 'awaiting_input', 'completed', 'failed', 'aborted']
-const InteractionKinds = ['choice', 'form', 'input', 'confirm', 'danger', 'login', 'capability']
-const InteractionStatuses = ['pending', 'answered', 'declined', 'expired']
-const InteractionFieldKinds = ['text', 'number', 'boolean', 'choice']
-/** 脚本卡上每次调用的参数与返回值最多这么长（与 Desktop 相同）。 */
-const CallInputMaxChars = ConversationScriptPreviewLimits.inputChars
-const CallOutputMaxChars = ConversationScriptPreviewLimits.outputChars
 
 /** 一次运行首条助手消息的稳定身份，后续分段沿用此前缀。 */
 export function conversationRunMessageId(runId: string): string {
@@ -198,9 +179,7 @@ function applyScript(
   payload: ConversationScriptProjection,
   scope: WorkbenchConversationRunScope
 ): WorkbenchConversationTranscript {
-  const processOutput = payload.processOutput?.slice(0, CallOutputMaxChars)
-  const processOutputTruncated =
-    !!payload.processOutputTruncated || (payload.processOutput?.length ?? 0) > CallOutputMaxChars
+  const { processOutput, processOutputTruncated = false } = payload
   if (payload.status === 'discarded')
     return updateRunMessage(
       transcript,
@@ -250,13 +229,13 @@ function applyScript(
         operation: call.operation,
         status: call.status,
         effect: call.effect,
-        input: call.input.slice(0, CallInputMaxChars),
-        output: call.output.slice(0, CallOutputMaxChars),
-        inputTruncated: call.inputTruncated || call.input.length > CallInputMaxChars,
-        outputTruncated: call.outputTruncated || call.output.length > CallOutputMaxChars,
+        input: call.input,
+        output: call.output,
+        inputTruncated: call.inputTruncated,
+        outputTruncated: call.outputTruncated,
       })),
     ],
-    durationMs: payload.durationMs ?? null,
+    durationMs: payload.durationMs,
   }
   if (payload.error) block.error = payload.error
   return updateRunMessage(
@@ -632,109 +611,6 @@ function replaceAt(blocks: Block[], index: number, block: Block): Block[] {
 // 通知是进程边界外来的数据：只收形状完整、正文有界的
 // ---------------------------------------------------------------------------------------------
 
-function isTextProjection(value: unknown): value is ConversationTextProjection {
-  return (
-    isPlainObject(value) &&
-    isString(value.id) &&
-    isString(value.runId) &&
-    isString(value.turnId) &&
-    (value.phase === 'preview' || value.phase === 'accepted' || value.phase === 'rejected') &&
-    isString(value.text)
-  )
-}
-
-function isThinkingProjection(value: unknown): value is ConversationThinkingProjection {
-  return (
-    isPlainObject(value) &&
-    isString(value.id) &&
-    isString(value.runId) &&
-    isString(value.turnId) &&
-    (value.phase === 'update' || value.phase === 'rejected') &&
-    isString(value.text) &&
-    value.text.length <= ConversationThinkingMaxChars
-  )
-}
-
-function isScriptProjection(value: unknown): value is ConversationScriptProjection {
-  if (
-    !isPlainObject(value) ||
-    !isString(value.id) ||
-    !value.id.startsWith('conversation:script:') ||
-    !ScriptKinds.includes(String(value.kind)) ||
-    !(
-      !isPresent(value.durationMs) ||
-      (isFiniteNumber(value.durationMs) && value.durationMs >= 0)
-    ) ||
-    !(value.startedAt === undefined || (isFiniteNumber(value.startedAt) && value.startedAt >= 0)) ||
-    !isString(value.runId) ||
-    !isString(value.turnId) ||
-    !ScriptStatuses.includes(String(value.status)) ||
-    !isString(value.source) ||
-    value.source.length > ConversationScriptSourceMaxChars ||
-    !isBoolean(value.sourceTruncated) ||
-    !(value.blobName === undefined || isString(value.blobName)) ||
-    !(
-      value.language === undefined ||
-      value.language === 'node' ||
-      value.language === 'python' ||
-      value.language === 'shell'
-    ) ||
-    !(value.processOutput === undefined || isString(value.processOutput)) ||
-    !(
-      value.repairNote === undefined ||
-      (isString(value.repairNote) && value.repairNote.length <= 160)
-    ) ||
-    !(value.processOutputTruncated === undefined || isBoolean(value.processOutputTruncated)) ||
-    !(value.error === null || isString(value.error)) ||
-    !isArray(value.calls)
-  )
-    return false
-  return value.calls.every(
-    (call) =>
-      isPlainObject(call) &&
-      isString(call.moduleId) &&
-      isString(call.operation) &&
-      CallStatuses.includes(String(call.status)) &&
-      CallEffects.includes(String(call.effect)) &&
-      isString(call.input) &&
-      isString(call.output) &&
-      isBoolean(call.inputTruncated) &&
-      isBoolean(call.outputTruncated)
-  )
-}
-
-function isAgentProjection(value: unknown): value is ConversationAgentProjection {
-  return (
-    isPlainObject(value) &&
-    isString(value.id) &&
-    value.id.startsWith('conversation:agent:') &&
-    (value.anchorId === null || isString(value.anchorId)) &&
-    (value.title === undefined ||
-      (isString(value.title) && value.title.length <= ConversationAgentTextMaxChars)) &&
-    isString(value.task) &&
-    value.task.length <= ConversationAgentTextMaxChars &&
-    isString(value.profile) &&
-    isString(value.agentId) &&
-    (value.model === undefined || isString(value.model)) &&
-    (value.activity === undefined ||
-      (isArray(value.activity) &&
-        value.activity.every(
-          (item) =>
-            isPlainObject(item) &&
-            (item.timestamp === undefined ||
-              (isFiniteNumber(item.timestamp) && item.timestamp >= 0)) &&
-            ((item.kind === 'conversation-script' && isScriptProjection(item.payload)) ||
-              (item.kind === 'conversation-text' && isTextProjection(item.payload)))
-        ))) &&
-    AgentStatuses.includes(String(value.status)) &&
-    isString(value.answer) &&
-    value.answer.length <= ConversationAgentTextMaxChars &&
-    (value.error === null || isString(value.error)) &&
-    isFiniteNumber(value.startedAt) &&
-    isFiniteNumber(value.updatedAt)
-  )
-}
-
 function isToolCallProjection(value: unknown): value is ConversationToolCallProjection {
   return (
     isPlainObject(value) &&
@@ -753,54 +629,5 @@ function isToolCallProjection(value: unknown): value is ConversationToolCallProj
       (isString(value.error) && value.error.length <= ConversationToolCallLimits.payloadChars)) &&
     isFiniteNumber(value.startedAt) &&
     (isUndefined(value.finishedAt) || isFiniteNumber(value.finishedAt))
-  )
-}
-
-function isWidgetProjection(value: unknown): value is ConversationWidgetProjection {
-  return (
-    isPlainObject(value) &&
-    isString(value.id) &&
-    isString(value.runId) &&
-    isString(value.title) &&
-    value.title.length <= ConversationWidgetLimits.titleChars &&
-    isString(value.code) &&
-    value.code.length <= ConversationWidgetLimits.codeChars &&
-    isFiniteNumber(value.height) &&
-    value.height >= ConversationWidgetLimits.minHeight &&
-    value.height <= ConversationWidgetLimits.maxHeight
-  )
-}
-
-function isInteractionProjection(value: unknown): value is ConversationInteractionProjection {
-  return (
-    isPlainObject(value) &&
-    isString(value.id) &&
-    isString(value.runId) &&
-    InteractionKinds.includes(String(value.kind)) &&
-    InteractionStatuses.includes(String(value.status)) &&
-    isString(value.message) &&
-    value.message.length <= ConversationInteractionLimits.messageChars &&
-    (isUndefined(value.options) || isInteractionOptions(value.options)) &&
-    (isUndefined(value.fields) ||
-      (isArray(value.fields) &&
-        value.fields.every(
-          (field) =>
-            isPlainObject(field) &&
-            isString(field.id) &&
-            isString(field.label) &&
-            InteractionFieldKinds.includes(String(field.kind)) &&
-            (isUndefined(field.options) || isInteractionOptions(field.options))
-        ))) &&
-    (isUndefined(value.operation) ||
-      (isPlainObject(value.operation) && isString(value.operation.label))) &&
-    (isUndefined(value.showDetails) || isBoolean(value.showDetails)) &&
-    (isUndefined(value.answer) || isPlainObject(value.answer))
-  )
-}
-
-function isInteractionOptions(value: unknown): boolean {
-  return (
-    isArray(value) &&
-    value.every((option) => isPlainObject(option) && isString(option.id) && isString(option.label))
   )
 }

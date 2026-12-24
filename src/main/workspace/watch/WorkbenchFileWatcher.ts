@@ -6,6 +6,7 @@ import { relative, resolve } from 'node:path'
 import { AppError } from '@velaros-ai/velaros/core/error'
 
 import { type SystemWorkspaceFilesChangedEvent } from '@shared/contracts/system'
+import { getWorkbenchGitMetadataScope } from '@shared/workbenchGitPath'
 
 import {
   type WorkbenchWatchStatus,
@@ -110,17 +111,11 @@ function normalizeRelativePath(rootPath: string, filename: string): Nullable<str
   if (!path) return null
 
   const segments = path.split('/').filter(Boolean)
-  const isGitState =
-    segments[0] === '.git' &&
-    (segments[1] === 'HEAD' ||
-      segments[1] === 'index' ||
-      segments[1] === 'packed-refs' ||
-      segments[1] === 'refs')
-  if (isGitState) return path
   // 编辑器保存时写在目标旁边、随即 rename 盖过去的临时文件：真正的改动是目标本身的事件。
   if (isWorkbenchSaveTemporaryName(segments.at(-1) ?? '')) return null
 
   for (const [index, segment] of segments.entries()) {
+    if (segment === '.git') return getWorkbenchGitMetadataScope(path) !== null ? path : null
     if (isInternalProjectDirectory(segment)) return null
     if (isGeneratedProjectDirectory(segment, index === 0))
       return segments.slice(0, index + 1).join('/')
@@ -376,7 +371,7 @@ export class WorkbenchFileWatcher implements WorkbenchRawPathSource {
         eventType === 'rename' &&
         path &&
         path === toRootRelativePath(rootPath, name) &&
-        !path.startsWith('.git/') &&
+        getWorkbenchGitMetadataScope(path) === null &&
         !path.split('/').some((segment, index) => isGeneratedProjectDirectory(segment, index === 0))
       ) {
         void stat(resolve(rootPath, path)).then(

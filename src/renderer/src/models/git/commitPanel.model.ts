@@ -1,3 +1,6 @@
+import type { WorkspaceGitRoot } from '@shared/contracts/workspaceGit'
+
+import { findWorkbenchGitRootForPath } from './workbenchGitRoots'
 import { getWorkbenchGitChangeDisplayPath, type WorkbenchGitChangeItem } from './workbenchGitModel'
 
 /**
@@ -44,6 +47,24 @@ export function resolveCommitPanelCommitMode(
   items: readonly WorkbenchGitChangeItem[]
 ): CommitPanelCommitMode {
   return items.some((item) => item.group === 'staged') ? 'staged' : 'selection'
+}
+
+/** 冲突、变基和正在执行的 Git 操作只阻止所属仓库的提交。 */
+export function getCommittableWorkbenchGitItems(
+  items: readonly WorkbenchGitChangeItem[],
+  roots: readonly WorkspaceGitRoot[],
+  busyScope?: string
+): WorkbenchGitChangeItem[] {
+  const blockedScopes = new Set(
+    roots.filter((root) => root.operation?.kind === 'rebase').map((root) => root.scope)
+  )
+  if (busyScope !== undefined) blockedScopes.add(busyScope)
+  const scopeFor = (item: WorkbenchGitChangeItem): string =>
+    findWorkbenchGitRootForPath(roots, item.path)?.scope ?? ''
+  for (const item of items) {
+    if (item.group === 'conflicted') blockedScopes.add(scopeFor(item))
+  }
+  return items.filter((item) => !blockedScopes.has(scopeFor(item)))
 }
 
 const CommitPanelGroupOrder: readonly CommitPanelGroupId[] = [

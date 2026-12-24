@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'bun:test'
 
 import type { WorkbenchReleaseArtifact } from '../src/main/updates/WorkbenchReleaseSource'
-import { WorkbenchUpdateDownloadCache } from '../src/main/updates/WorkbenchUpdateDownloadCache'
+import { UpdateDownloadCache } from '@velaros-ai/host-runtime/UpdateDownloadCache'
 
 const body = Buffer.alloc(128 * 1024, 42)
 const firstWriteBytes = 32 * 1024
@@ -64,7 +64,7 @@ for (const mode of ['pause', 'disconnect', 'ignore-range', 'bad-range', 'bad-has
     const url = `http://127.0.0.1:${address.port}/package`
     try {
       await assert.rejects(
-        new WorkbenchUpdateDownloadCache(directory).download(
+        new UpdateDownloadCache(directory).download(
           artifact,
           (init) => fetch(url, init),
           controller.signal,
@@ -78,7 +78,7 @@ for (const mode of ['pause', 'disconnect', 'ignore-range', 'bad-range', 'bad-has
       const prefix = await readFile(join(directory, partial))
       assert.ok(prefix.length > 0 && prefix.length <= firstWriteBytes)
       assert.deepEqual(prefix, body.subarray(0, prefix.length))
-      const restarted = new WorkbenchUpdateDownloadCache(directory)
+      const restarted = new UpdateDownloadCache(directory)
       const operation = restarted.download(
         artifact,
         (init) => fetch(url, init),
@@ -102,7 +102,7 @@ void test('installed version reclaims both package copies and preserves a pendin
   const root = await mkdtemp(join(tmpdir(), 'installed-update-'))
   const directory = join(root, 'downloads')
   const pendingDirectory = join(root, 'pending')
-  const download = (cache: WorkbenchUpdateDownloadCache) =>
+  const download = (cache: UpdateDownloadCache) =>
     cache.download(
       artifact,
       async () => new Response(body),
@@ -110,7 +110,7 @@ void test('installed version reclaims both package copies and preserves a pendin
       () => {}
     )
   const cacheFor = (version: string) =>
-    new WorkbenchUpdateDownloadCache(directory, { version, pendingDirectory })
+    new UpdateDownloadCache(directory, { version, pendingDirectory })
   try {
     await mkdir(pendingDirectory)
     const native = join(pendingDirectory, artifact.fileName)
@@ -129,7 +129,7 @@ void test('installed version reclaims both package copies and preserves a pendin
     assert.equal(await readFile(other, 'utf8'), 'next')
 
     // 升级自未写回执的版本；已验证目录仍能识别原来的缓存文件名。
-    await download(new WorkbenchUpdateDownloadCache(directory))
+    await download(new UpdateDownloadCache(directory))
     await writeFile(native, body)
     const installed = cacheFor(artifact.version)
     await installed.cleanInstalledArtifacts([{ ...artifact, version: '9.0.0' }])
