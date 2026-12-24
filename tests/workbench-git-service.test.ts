@@ -9,6 +9,7 @@ import { workbenchMainText } from '../src/main/i18n/workbenchMainMessages'
 import { WorkbenchGitService } from '../src/main/workspace/git/WorkbenchGitService'
 import { resolveWorkbenchGitSelectedRootPath } from '../src/renderer/src/models/git/workbenchGitRoots'
 import { parseWorkbenchGitCommitDiff } from '../src/renderer/src/models/git/changesPanel.model'
+import { parseWorkbenchGitFilePatches } from '../src/shared/workbenchGitPatch'
 
 import {
   commitAll,
@@ -504,12 +505,13 @@ void describe('Workbench Git service', () => {
         await git(directory, ['init', '-q', '-b', branch])
         await git(directory, ['config', 'user.name', 't'])
         await git(directory, ['config', 'user.email', 't@t'])
-        await writeFile(join(directory, 'a.txt'), 'a\n')
+        await writeFile(join(directory, 'a.txt'), `${name} base\n`)
         await commitAll(directory, 'base')
-        await writeFile(join(directory, 'a.txt'), 'a\nchanged\n')
+        await writeFile(join(directory, 'a.txt'), `${name} changed\n`)
       }
 
-      const summary = await createService().getSummary(container)
+      const service = createService()
+      const summary = await service.getSummary(container)
       assert.equal(summary.repository, true)
       assert.equal(summary.roots.length, 2)
 
@@ -537,6 +539,34 @@ void describe('Workbench Git service', () => {
       assert.deepEqual(summary.branches, [])
       assert.equal(summary.status?.branch, null)
       assert.equal(summary.lineStats.changedFiles, 2)
+
+      // 从总览打开同名文件时，各自读取所属仓库里的补丁与 HEAD。
+      const path = 'beta/a.txt'
+      const working = await service.getDiff(container, { side: 'unstaged', path })
+      assert.match(working.diff, /-beta base\n\+beta changed/u)
+      assert.equal((await service.getFileAtCommit(container, 'HEAD', path)).content, 'beta base\n')
+      const [hunk] = parseWorkbenchGitFilePatches(working.diff)[0]?.hunks ?? []
+      assert.ok(hunk)
+      const staged = await service.applyHunks(container, { action: 'stage', path, hunks: [hunk] })
+      assert.deepEqual(entryCodes(staged.summary), [' M alpha/a.txt', 'M  beta/a.txt'])
+      assert.match(
+        (await service.getDiff(container, { side: 'staged', path })).diff,
+        /-beta base\n\+beta changed/u
+      )
+
+      const betaPath = join(container, 'beta')
+      const image = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64'
+      )
+      await writeFile(join(betaPath, 'image.png'), image)
+      await git(betaPath, ['add', 'image.png'])
+      const preview = await service.getImage({
+        workspaceRoot: container,
+        path: 'beta/image.png',
+        source: 'index',
+      })
+      assert.deepEqual(Buffer.from(preview.data), image)
     })
   }, 30_000)
 

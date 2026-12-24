@@ -62,7 +62,8 @@ function deriveDebugTabTitle(url: string): string {
 }
 
 interface UseWorkbenchEditorNavigationStateOptions {
-  gitChangeItems: WorkbenchGitChangeItem[]
+  /** 所有仓库的改动。没有读到 Git 状态时，保留已打开的差异标签。 */
+  gitChangeItems: Nullable<readonly WorkbenchGitChangeItem[]>
   selectedFilePath: Nullable<string>
   /** 全局动作所在的编辑器组（0 左，1 右）：后退 / 前进记下它。 */
   focusedGroupIndex?: number
@@ -235,6 +236,7 @@ export function useWorkbenchEditorNavigationState({
   }
 
   useEffect(() => {
+    if (!gitChangeItems) return
     setGitDiff((current) => refreshWorkbenchGitDiffTabs(current, gitChangeItems))
   }, [gitChangeItems])
 

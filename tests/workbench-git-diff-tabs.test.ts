@@ -47,11 +47,11 @@ test('staged and unstaged changes keep separate tabs until one side is resolved'
   assert.equal(clean.activeId, reopened.tabs[1].id)
 })
 
-test('clicking files in the commit panel opens separate selectable diff tabs', async () => {
+test('diff tabs from different repositories stay selectable across Git refreshes', async () => {
   const bundle = await build({
     stdin: {
       contents: `
-        import { createElement } from 'react'
+        import { createElement, useState } from 'react'
         import { createRoot } from 'react-dom/client'
         import { EditorTabBar } from './src/renderer/src/components/editor/EditorTabBar'
         import { WorkbenchCommitPanel } from './src/renderer/src/components/git/WorkbenchCommitPanel'
@@ -61,17 +61,19 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
         import { WorkbenchLocalizationProvider } from './src/renderer/src/i18n/WorkbenchLocalizationProvider'
         import { buildWorkbenchGitChangeItems } from './src/renderer/src/models/git/workbenchGitModel'
 
-        const items = buildWorkbenchGitChangeItems(['src/first.ts', 'src/second.ts'].map(path => ({
+        const items = buildWorkbenchGitChangeItems(['alpha/src/first.ts', 'beta/src/second.ts'].map(path => ({
           path, indexStatus: ' ', workTreeStatus: 'M',
         })))
+        const roots = ['alpha', 'beta'].map(id => ({ id, scope: id + '/' }))
         const noop = () => {}
         const chatAdapter = { useProjectRuntime: () => ({}), SessionSurface: () => null }
         function App() {
+          const [snapshot, setSnapshot] = useState(items)
           const navigation = useWorkbenchEditorNavigationState({
-            gitChangeItems: items, selectedFilePath: null, onSelectFile: async () => null,
+            gitChangeItems: snapshot, selectedFilePath: null, onSelectFile: async () => null,
           })
           const git = {
-            workspaceRoot: '/project', summary: { repository: true, status: { branch: 'main' } },
+            workspaceRoot: '/project', summary: { repository: true, status: { branch: null }, roots },
             changeItems: items, hasUnsavedOpenTabs: false, isLoading: false, onRefresh: noop,
           }
           const auxiliaryTabItems = navigation.gitDiff.tabs.map(tab => ({
@@ -86,6 +88,9 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
               onOpenFile: noop, onOpenGitTool: noop,
             })),
             createElement('section', { 'aria-label': 'Editor' },
+              createElement('button', { onClick: () => setSnapshot(null) }, 'Git status unavailable'),
+              createElement('button', { onClick: () => setSnapshot(items.map(item => ({ ...item }))) }, 'Refresh Git status'),
+              createElement('span', null, snapshot ? 'Status available' : 'Status unavailable'),
               createElement(EditorTabBar, {
                 auxiliaryTabItems, openTabs: [], selectedFilePath: null, selectedFile: null,
                 gitDecorations: new Map(), dirtyTabCount: 0,
@@ -129,16 +134,22 @@ test('clicking files in the commit panel opens separate selectable diff tabs', a
 
     await clickFile('first.ts')
     await expect(first).toHaveAttribute('aria-selected', 'true')
-    await expect(editor.locator('output')).toHaveText('src/first.ts')
+    await expect(editor.locator('output')).toHaveText('alpha/src/first.ts')
     await clickFile('second.ts')
     await expect(tabs).toHaveCount(2)
     await expect(second).toHaveAttribute('aria-selected', 'true')
-    await expect(editor.locator('output')).toHaveText('src/second.ts')
+    await editor.getByRole('button', { name: 'Git status unavailable' }).click()
+    await expect(editor.getByText('Status unavailable', { exact: true })).toBeVisible()
+    await expect(second).toHaveAttribute('aria-selected', 'true')
+    await editor.getByRole('button', { name: 'Refresh Git status' }).click()
+    await expect(editor.getByText('Status available', { exact: true })).toBeVisible()
+    await expect(tabs).toHaveCount(2)
+    await expect(editor.locator('output')).toHaveText('beta/src/second.ts')
     await clickFile('first.ts')
     await expect(tabs).toHaveCount(2)
     await expect(first).toHaveAttribute('aria-selected', 'true')
     await second.click()
-    await expect(editor.locator('output')).toHaveText('src/second.ts')
+    await expect(editor.locator('output')).toHaveText('beta/src/second.ts')
     await second.locator('..').getByRole('button', { name: 'workbench.closeEditorTab' }).click()
     await expect(tabs).toHaveCount(1)
     await expect(first).toHaveAttribute('aria-selected', 'true')

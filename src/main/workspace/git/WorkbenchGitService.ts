@@ -1,6 +1,16 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+} from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
@@ -359,11 +369,13 @@ export class WorkbenchGitService {
     options: WorkspaceGitDiffOptions = {}
   ): Promise<SystemWorkspaceGitDiffResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
-    const paths = this.normalizePathspecs(rootPath, [options.originalPath, options.path])
+    const projectPaths = this.normalizePathspecs(rootPath, [options.originalPath, options.path])
+    const { repository, paths } = await this.resolveFileRepository(rootPath, projectPaths)
+    const gitRoot = repository.rootPath
     const renameDestination = paths.length === 2 ? paths[1] : undefined
     const output = options.commitSha
       ? (
-          await this.runGit(rootPath, [
+          await this.runGit(gitRoot, [
             'show',
             '--format=',
             '--patch',
@@ -377,15 +389,15 @@ export class WorkbenchGitService {
         ).stdout
       : options.stashSha
         ? await this.stashes.readDiff(
-            rootPath,
+            gitRoot,
             options.stashSha,
             paths.map((path) => this.toLiteralPathspec(path))
           )
         : options.side === 'unstaged' && renameDestination
-          ? await this.withWorkingRenameIndex(rootPath, [renameDestination], (env) =>
-              this.readWorkingDiff(rootPath, options.side, paths, env)
+          ? await this.withWorkingRenameIndex(gitRoot, [renameDestination], (env) =>
+              this.readWorkingDiff(gitRoot, options.side, paths, env)
             )
-          : await this.readWorkingDiff(rootPath, options.side, paths)
+          : await this.readWorkingDiff(gitRoot, options.side, paths)
     const maxChars = Math.min(Math.max(options.maxChars ?? DefaultDiffMaxChars, 500), MaxDiffChars)
     return {
       rootPath,
@@ -441,9 +453,12 @@ export class WorkbenchGitService {
   ): Promise<SystemWorkspaceGitFileAtCommitResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
     const revision = this.assertRevision(commitSha)
-    const relativePath = this.normalizePathspec(rootPath, path)
-    // `./`：路径相对项目根而不是仓库根（项目可能是仓库里的一个子目录）。
-    const blob = await this.showGitBlob(rootPath, `${revision}:./${relativePath}`)
+    const {
+      repository,
+      paths: [relativePath],
+    } = await this.resolveFileRepository(rootPath, [this.normalizePathspec(rootPath, path)])
+    // `./`：路径相对 Git 命令的运行目录（项目可能是仓库里的一个子目录）。
+    const blob = await this.showGitBlob(repository.rootPath, `${revision}:./${relativePath}`)
     // 按编辑器读盘的方式解码（认 GB18030 / UTF-16、去 BOM、换行统一为 LF）：拿它跟编辑器里的
     // 正文比时，编码与换行符的差别才不会被算成改动。
     return { rootPath, content: decodeWorkbenchTextContent(blob) }
@@ -455,11 +470,14 @@ export class WorkbenchGitService {
     source,
   }: WorkbenchGitImageRequest): Promise<WorkbenchImagePreview> {
     const rootPath = await this.resolveRoot(workspaceRoot)
-    const relativePath = this.normalizePathspec(rootPath, path)
+    const {
+      repository,
+      paths: [relativePath],
+    } = await this.resolveFileRepository(rootPath, [this.normalizePathspec(rootPath, path)])
     const mediaType = requireWorkbenchImageMediaType(relativePath)
     const revision = source === 'head' ? 'HEAD' : ''
     const buffer = await this.showGitBlob(
-      rootPath,
+      repository.rootPath,
       `${revision}:./${relativePath}`,
       WorkbenchImageReadMaxBytes
     )
@@ -828,8 +846,15 @@ export class WorkbenchGitService {
     options: WorkspaceGitHunkActionOptions
   ): Promise<SystemWorkspaceGitHunkActionResult> {
     const rootPath = await this.resolveRoot(workspaceRoot)
-    const repository = await this.openRepository(rootPath)
-    const path = this.normalizePathspec(rootPath, options.path)
+    const side = options.action === 'unstage' ? 'staged' : 'unstaged'
+    const projectPath = this.normalizePathspec(rootPath, options.path)
+    const projectPaths =
+      options.originalPath && side === 'staged'
+        ? this.normalizePathspecs(rootPath, [projectPath, options.originalPath])
+        : [projectPath]
+    const { repository, paths } = await this.resolveFileRepository(rootPath, projectPaths)
+    const [path] = paths
+    const gitRoot = repository.rootPath
     if (options.hunks.length === 0)
       throw new AppError('VALIDATION', workbenchMainText('git.noHunksGiven'))
     const entry = (await this.getStatus(repository)).entries.find(
@@ -840,15 +865,12 @@ export class WorkbenchGitService {
     if (isWorkspaceGitConflictEntry(entry))
       throw new AppError('VALIDATION', workbenchMainText('git.hunkConflict', { path }))
 
-    const side = options.action === 'unstage' ? 'staged' : 'unstaged'
     if (side === 'unstaged' && entry.workTreeStatus === 'R')
       throw new AppError('VALIDATION', workbenchMainText('git.hunkWholeFileOnly', { path }))
     const diff = await this.readWorkingDiff(
-      rootPath,
+      gitRoot,
       side,
-      side === 'staged'
-        ? this.normalizePathspecs(rootPath, [options.originalPath, options.path])
-        : [path]
+      side === 'staged' ? paths.toReversed() : [path]
     )
     const patches = parseWorkbenchGitFilePatches(diff)
     const [patch] = patches
@@ -869,7 +891,7 @@ export class WorkbenchGitService {
         : options.action === 'unstage'
           ? ['apply', '--cached', '--reverse', '--whitespace=nowarn', '-']
           : ['apply', '--reverse', '--whitespace=nowarn', '-']
-    const result = await this.runGit(rootPath, args, {
+    const result = await this.runGit(gitRoot, args, {
       allowFailure: true,
       input: buildWorkbenchGitHunkPatch(
         `${repository.prefix}${path}`,
@@ -2320,6 +2342,29 @@ export class WorkbenchGitService {
     if (!rootStat.isDirectory())
       throw new AppError('VALIDATION', workbenchMainText('git.rootMissing'))
     return rootPath
+  }
+
+  /** 容器项目的文件路径以子仓库目录开头。补丁与 blob 操作用仓库内的路径。 */
+  private async resolveFileRepository(
+    rootPath: string,
+    paths: string[]
+  ): Promise<{ repository: GitRepository; paths: string[] }> {
+    try {
+      return { repository: await this.openRepository(rootPath), paths }
+    } catch (error) {
+      const firstPath = paths[0] ?? ''
+      const separator = firstPath.indexOf('/')
+      if (!this.isNotRepositoryError(error) || separator === -1) throw error
+      const scope = firstPath.slice(0, separator + 1)
+      const directory = join(rootPath, scope.slice(0, -1))
+      if (!(await lstat(directory).catch(() => null))?.isDirectory()) throw error
+      if (!paths.every((path) => path.startsWith(scope) && path.length > scope.length))
+        throw new AppError('PERMISSION', workbenchMainText('git.pathOutsideProject'))
+      return {
+        repository: await this.openRepository(directory),
+        paths: paths.map((path) => path.slice(scope.length)),
+      }
+    }
   }
 
   /** 项目在仓库里的位置；不是 Git 仓库时抛「不是 Git 仓库」。 */

@@ -438,7 +438,7 @@ export function useStandaloneWorkbenchPageModel(project: WorkbenchProject) {
   ])
   const editorLayoutLatest = useLatest(workbench.editorLayout)
   const editorNavigation = useWorkbenchEditorNavigationState({
-    gitChangeItems: gitState.changeItems,
+    gitChangeItems: gitState.rawSummary ? gitState.allChangeItems : null,
     selectedFilePath: workbench.selectedFilePath,
     focusedGroupIndex: workbench.editorLayout.focusedGroup,
     resolveFileGroupIndex: (path, preferredGroupIndex) =>
