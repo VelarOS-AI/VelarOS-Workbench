@@ -5,7 +5,7 @@ import path from 'node:path'
 
 import { describe, test } from 'bun:test'
 
-import { discoverTestFiles, runWithConcurrency } from '../scripts/test/runIsolatedTests.mjs'
+import { discoverTestFiles, runWithConcurrency } from '@velaros-ai/engineering/tests'
 
 void describe('isolated test runner', () => {
   void test('discovers supported test files recursively in stable order', async () => {

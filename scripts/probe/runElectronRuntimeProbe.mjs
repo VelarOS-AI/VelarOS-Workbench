@@ -11,7 +11,7 @@ import {
   OwnedChildProcess,
   unclosedTerminationCommands,
   withinDeadline,
-} from '../processLifecycle.mjs'
+} from '@velaros-ai/engineering/processLifecycle'
 
 const require = createRequire(import.meta.url)
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')

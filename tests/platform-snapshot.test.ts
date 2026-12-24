@@ -381,7 +381,7 @@ test('release preflight rejects a linked Platform even when both packages have t
   }
 })
 
-for (const id of ['host-runtime', 'host-build'])
+for (const id of ['host-runtime', 'host-build', 'engineering'])
   test(id + ' pins its own release and rejects a base tag', async () => {
     const root = path.resolve(import.meta.dirname, '..')
     const snapshot = JSON.parse(

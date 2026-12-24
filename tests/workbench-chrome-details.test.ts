@@ -6,6 +6,7 @@ import path from 'node:path'
 import { describe, test } from 'bun:test'
 import type { BrowserWindow } from 'electron'
 
+import { observeWindowFullScreen } from '../src/renderer/src/hooks/useWorkbenchWindowFullScreen'
 import createConfig from '../electron.vite.config'
 import {
   installWorkbenchWindowState,
@@ -107,7 +108,6 @@ void describe('Workbench window and chat chrome details', () => {
     const main = readSource('src/main/index.ts')
     const ipc = readSource('src/main/projects/WorkbenchWindowStateIpc.ts')
     const preload = readSource('src/preload/index.ts')
-    const hook = readSource('src/renderer/src/hooks/useWorkbenchWindowFullScreen.ts')
     const presentation = readSource('src/renderer/src/app/StandaloneWorkbenchPagePresentation.tsx')
     const shellStyles = readSource('src/renderer/src/styles/01-shell.module.css')
 
@@ -121,11 +121,6 @@ void describe('Workbench window and chat chrome details', () => {
       /ipcMain\.handle\(WorkbenchWindowStateChannels\.getState[\s\S]*BrowserWindow\.fromWebContents\(event\.sender\)/u
     )
     assert.match(preload, /exposeInMainWorld\('velarosWorkbenchWindowState', windowStateBridge\)/u)
-    // 先订阅再补读；收到过推送后，晚回来的初始读取是旧值，不许盖掉推送。
-    assert.match(
-      hook,
-      /onChanged\([\s\S]*pushed = true[\s\S]*getState\(\)\.then\(\(state\) => \{\n\s*if \(!pushed\) apply\(state\)/u
-    )
     assert.match(presentation, /const windowFullScreen = useWorkbenchWindowFullScreen\(\)/u)
     assert.match(presentation, /data-mac-title-inset=\{macTitleInset && !windowFullScreen\}/u)
     assert.match(
@@ -141,6 +136,42 @@ void describe('Workbench window and chat chrome details', () => {
       /\[data-workbench-titlebar="workspace"\]\[data-mac-title-inset="true"\]\s+\.workspaceProjectToolbar\s*\{\s*padding-left: 76px;/u
     )
   })
+
+  for (const scenario of ['initial', 'pushed', 'unmounted'])
+    void test('window state delivery: ' + scenario, async () => {
+      const changes: boolean[] = []
+      let subscriber: ((state: { fullScreen: boolean }) => void) | undefined
+      let complete!: (state: { fullScreen: boolean }) => void
+      let unsubscribed = false
+      const stop = observeWindowFullScreen(
+        {
+          onChanged(listener) {
+            subscriber = listener
+            return () => {
+              unsubscribed = true
+            }
+          },
+          getState() {
+            assert.ok(subscriber)
+            return new Promise((resolve) => {
+              complete = resolve
+            })
+          },
+        },
+        (value) => changes.push(value)
+      )
+      if (scenario === 'pushed') subscriber!({ fullScreen: true })
+      if (scenario === 'unmounted') stop()
+      complete({ fullScreen: false })
+      await Promise.resolve()
+      if (scenario !== 'unmounted') stop()
+      subscriber!({ fullScreen: false })
+      assert.equal(unsubscribed, true)
+      assert.deepEqual(
+        changes,
+        scenario === 'initial' ? [false] : scenario === 'pushed' ? [true] : []
+      )
+    })
 
   void test('pushes full-screen changes to the window that changed, one window at a time', () => {
     const first = new FakeWorkbenchWindow()

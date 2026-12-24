@@ -949,4 +949,4 @@ ADE 通过 `@velaros-ai/host-runtime` 使用签名路由、设备身份、共享
 
 ADE 使用 `@velaros-ai/capabilities/project` 选择 TypeScript 配置、文件和依赖声明，编辑器保留未保存内容和语言服务池。命令台绑定工作区会话，执行前由 ADE 确认权限，执行和副作用登记由 `@velaros-ai/host-runtime/ConsoleModule` 处理。`ProjectChanges` 按项目相对路径归并提交记录并限制补丁体积。目标卡、实时脚本输出和终端配色来自 `@velaros-ai/ui`，产品提供动作、翻译和主题变量。每个渲染环境独立创建输出存储。
 
-归档依赖收集、Windows Node 启动器、更新验证和安装校验由独立开发依赖 `@velaros-ai/host-build` 提供。升级时在 Platform 运行 `bun scripts/release/sync-platform-consumer.mjs --consumer <产品根目录> --release-ref <版本>`，依次选用 `v1.0.18`、`host-runtime@1.2.0`、`host-build@1.1.0` 和 `ui@1.1.33`。在产品仓执行冻结安装与归档校验。
+归档依赖收集、Windows Node 启动器、更新验证和安装校验由独立开发依赖 `@velaros-ai/host-build` 提供。升级时在 Platform 运行 `bun scripts/release/sync-platform-consumer.mjs --consumer <产品根目录> --release-ref <版本>`，依次选用 `v1.0.18`、`host-runtime@1.2.0`、`host-build@1.2.0`、`engineering@1.1.0` 和 `ui@1.1.33`。在产品仓执行冻结安装与归档校验。

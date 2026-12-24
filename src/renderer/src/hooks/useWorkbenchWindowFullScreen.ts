@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import type { WorkbenchWindowState } from '@shared/workbenchWindowState'
+import type { WorkbenchWindowState, WorkbenchWindowStateBridge } from '@shared/workbenchWindowState'
 
 /**
  * 当前窗口是否处于系统全屏：投影 main 侧 BrowserWindow 的全屏状态，renderer 不自己猜。
@@ -11,24 +11,34 @@ import type { WorkbenchWindowState } from '@shared/workbenchWindowState'
 export function useWorkbenchWindowFullScreen(): boolean {
   const [fullScreen, setFullScreen] = useState(false)
 
-  useEffect(() => {
-    let active = true
-    let pushed = false
-    const apply = (state: WorkbenchWindowState): void => {
-      if (active) setFullScreen(state.fullScreen)
-    }
-    const unsubscribe = window.velarosWorkbenchWindowState.onChanged((state) => {
-      pushed = true
-      apply(state)
-    })
-    void window.velarosWorkbenchWindowState.getState().then((state) => {
-      if (!pushed) apply(state)
-    })
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [])
-
+  useEffect(() => observeWindowFullScreen(window.velarosWorkbenchWindowState, setFullScreen), [])
   return fullScreen
+}
+
+/** 推送会覆盖更早发出的读取请求，卸载后丢弃所有晚到的状态。 */
+export function observeWindowFullScreen(
+  bridge: Pick<WorkbenchWindowStateBridge, 'getState' | 'onChanged'>,
+  publish: (fullScreen: boolean) => void
+): () => void {
+  let active = true
+  let pushed = false
+  const apply = (state: WorkbenchWindowState): void => {
+    if (active) publish(state.fullScreen)
+  }
+  const unsubscribe = bridge.onChanged((state) => {
+    pushed = true
+    apply(state)
+  })
+  void bridge.getState().then(
+    (state) => {
+      if (!pushed) apply(state)
+    },
+    (error: unknown) => {
+      if (active && !pushed) console.warn('Unable to read initial window state', error)
+    }
+  )
+  return () => {
+    active = false
+    unsubscribe()
+  }
 }

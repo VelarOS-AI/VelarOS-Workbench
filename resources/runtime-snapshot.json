@@ -22,8 +22,14 @@
     "host-build": {
       "kind": "github-release",
       "repository": "VelarOS-AI/VelarOS-Platform",
-      "tag": "host-build@1.1.0",
-      "sourceCommit": "a015a0849018d52114d0f50514673c13beb8edc3"
+      "tag": "host-build@1.2.0",
+      "sourceCommit": "271fc819784d5d7d309c2d83af1edad51a08ed45"
+    },
+    "engineering": {
+      "kind": "github-release",
+      "repository": "VelarOS-AI/VelarOS-Platform",
+      "tag": "engineering@1.1.0",
+      "sourceCommit": "1157dd4ff83a3de1b1c62f4429e297b6b6908e8c"
     }
   },
   "packages": [
@@ -65,12 +71,21 @@
     },
     {
       "name": "@velaros-ai/host-build",
-      "version": "1.1.0",
-      "fileName": "velaros-ai-host-build-1.1.0.tgz",
-      "sizeBytes": 18589,
-      "sha256": "ae8d22f97a50aa248b2b3a3793f891c7802b5d7cb9bc4b085fdcb70a6d58f0a7",
-      "integrity": "sha512-01UtEuK/gZBQXkrh0cTBuLX5q7TjxB33ySTg1ak5/g+Rp6/9qW84Od6WOaXQIn1zg5lK72yUjZWzdkMT2pLi/A==",
+      "version": "1.2.0",
+      "fileName": "velaros-ai-host-build-1.2.0.tgz",
+      "sizeBytes": 18738,
+      "sha256": "4546790bbcd41bcebe26a4317644d923dd1bd69cdecf0c07856a9907268b81be",
+      "integrity": "sha512-PYG0yazTiGH/vKJTjX8yv/uuBSw2lKHKZPkmtyfPh1F/J7Ed7PFz6FHXLUR92HTAF0oNnBURDVNeSkjF1Or7zQ==",
       "source": "host-build"
+    },
+    {
+      "name": "@velaros-ai/engineering",
+      "version": "1.1.0",
+      "fileName": "velaros-ai-engineering-1.1.0.tgz",
+      "sizeBytes": 149083,
+      "sha256": "8c6e8f4d559417d4013d24ad69397d259f1c0c549d7f54542d5427b12e52a7bb",
+      "integrity": "sha512-SjpmfQOfcr641APl6AmNDSgl1cp1kmDO0hqn/PFSVML1SxDZZLNxrDICOF1MSkbZ9kJiCeoUzsbM5E4uUwutAg==",
+      "source": "engineering"
     }
   ]
 }

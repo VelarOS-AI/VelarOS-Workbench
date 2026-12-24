@@ -97,7 +97,7 @@ void test('runtime probe supervisor keeps unconfirmed resources after actual chi
       import { fork } from 'node:child_process'
       import { readFile } from 'node:fs/promises'
       import { superviseProbeChild } from ${JSON.stringify(pathToFileURL(resolve('scripts/probe/runElectronRuntimeProbe.mjs')).href)}
-      import { withinDeadline } from ${JSON.stringify(pathToFileURL(resolve('scripts/processLifecycle.mjs')).href)}
+      import { withinDeadline } from ${JSON.stringify(import.meta.resolve('@velaros-ai/engineering/processLifecycle'))}
       const temporaryRoot = ${JSON.stringify(temporaryRoot)}
       const deadlineAt = Date.now() + 4000
       const child = fork(${JSON.stringify(fixture)}, [], {

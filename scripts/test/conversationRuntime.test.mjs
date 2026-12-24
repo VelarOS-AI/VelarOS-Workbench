@@ -974,7 +974,17 @@ test('queries project diagnostics and imports code tools directly in a regular r
 test('access scope controls native writes outside the project', {
   timeout: 30_000,
 }, async (t) => {
-  let outside
+  // 项目模式允许写临时目录。即使仓库检出到系统临时目录，也要让探针目标位于可写根之外。
+  const writableTemp = await realpath(await mkdtemp(join(build, 'scope-temp-')))
+  for (const key of ['TMPDIR', 'TMP', 'TEMP']) {
+    const previous = process.env[key]
+    t.after(() => {
+      if (previous === undefined) delete process.env[key]
+      else process.env[key] = previous
+    })
+    process.env[key] = writableTemp
+  }
+  const outside = join(build, 'sandbox-outside.txt')
   const f = await fixture(t, async function* (frame, _signal, call) {
     if (call % 2 === 1)
       yield execute(
@@ -984,7 +994,6 @@ test('access scope controls native writes outside the project', {
     else yield done(frame, '已核验边界')
     yield { type: 'finish', reason: 'stop' }
   })
-  outside = join(bundleDirectory, 'sandbox-outside.txt')
   await f.runtime.submit(f.sink, f.request('写入边界', { accessScope: 'project' })).completed
   await assert.rejects(stat(outside), { code: 'ENOENT' })
   assert(

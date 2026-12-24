@@ -135,6 +135,8 @@ bun run dev
 Platform 与 UI 改动由对应 owner 构建为固定归档，ADE
 只消费公开入口，不引用兄弟仓源码或共享 node_modules。基础和扩展必须同版切换。
 
+`@velaros-ai/engineering` 提供 AST 进程边界、类型分区、测试调度、子进程清理和跨宿主合同。`arch-guard.config.mjs` 保留 Workbench 专属依赖策略。`bun run check:boundaries` 验证目录、依赖和源文件，`bun run test` 用真实适配器运行共享合同。
+
 开发验证按影响范围选择类型检查分区、Biome 检查和必要行为测试，复用已通过结果；完整 `bun run check` 留给需要全量检查的交付。
 `check:platform-packages` 核对快照、归档、直接依赖锁元组及单一包实例。正式依赖声明直接固定已验证归档，不写 overrides；
 overrides / resolutions 仅用于开发配置，正式产品清单与发布库归档均不能携带。基础与能力包由普通 Bun 解析共享同一正式基础实例。

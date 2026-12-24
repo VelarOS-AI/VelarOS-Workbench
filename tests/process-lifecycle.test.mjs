@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { test } from 'node:test'
 
-import { OwnedChildProcess } from '../scripts/processLifecycle.mjs'
+import { OwnedChildProcess } from '@velaros-ai/engineering/processLifecycle'
 
 function launch(source) {
   const child = spawn(process.execPath, ['-e', source], {

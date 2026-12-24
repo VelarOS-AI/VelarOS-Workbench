@@ -18,7 +18,7 @@
     "build": "electron-vite build && node scripts/checkBuildBudgets.mjs",
     "typecheck": "node scripts/typecheck/runTypecheckPartitions.mjs",
     "lint": "biome lint .",
-    "check:boundaries": "node scripts/checkProductBoundaries.mjs",
+    "check:boundaries": "node scripts/checkProductBoundaries.mjs && velaros-guard verify",
     "test": "node scripts/test/runIsolatedTests.mjs && node --test scripts/release/publishUpdateCatalog.test.mjs scripts/test/conversationRuntime.test.mjs",
     "test:velar:installed": "bun --conditions=source scripts/test/verifyInstalledVelarToolchain.ts",
     "probe:watch": "bun --conditions=source src/main/workspace/watch/watchProbe.ts",
@@ -140,7 +140,8 @@
     "@codemirror/lang-rust": "^6.0.2",
     "@codemirror/lang-sass": "^6.0.2",
     "@codemirror/lang-vue": "^0.1.3",
-    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.1.0/velaros-ai-host-build-1.1.0.tgz"
+    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.0/velaros-ai-host-build-1.2.0.tgz",
+    "@velaros-ai/engineering": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/engineering%401.1.0/velaros-ai-engineering-1.1.0.tgz"
   },
   "repository": {
     "type": "git",

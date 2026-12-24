@@ -6,7 +6,11 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/p
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const HostPackages = new Set(['@velaros-ai/host-runtime', '@velaros-ai/host-build'])
+const HostPackages = new Set([
+  '@velaros-ai/host-runtime',
+  '@velaros-ai/host-build',
+  '@velaros-ai/engineering',
+])
 const platformSnapshotDirectory = 'build/runtime-packages'
 const PlatformRepository = 'VelarOS-AI/VelarOS-Platform'
 const UiRepository = 'VelarOS-AI/VelarOS-UI'
@@ -107,7 +111,7 @@ async function readPlatformSnapshot(root) {
     )
       throw new Error(`Invalid dependency snapshot source: ${key}`)
     if (source.kind === 'github-release') {
-      if (!/^(?:v|host-(?:build|runtime)@)\d+\.\d+\.\d+$/u.test(source.tag ?? ''))
+      if (!/^(?:v|(?:host-(?:build|runtime)|engineering)@)\d+\.\d+\.\d+$/u.test(source.tag ?? ''))
         throw new Error(`Invalid GitHub release source: ${key}`)
     } else if (source.kind === 'frozen-local-candidate') {
       if (
@@ -150,7 +154,7 @@ async function readPlatformSnapshot(root) {
           source.tag !== entry.name.slice('@velaros-ai/'.length) + '@' + entry.version ||
           entry.fileName !==
             'velaros-ai-' + entry.name.slice('@velaros-ai/'.length) + '-' + entry.version + '.tgz'
-        : /^host-(?:build|runtime)@/u.test(source.tag ?? '')) ||
+        : /^(?:host-(?:build|runtime)|engineering)@/u.test(source.tag ?? '')) ||
       (entry.name === '@velaros-ai/ui' && source.tag !== `v${entry.version}`)
     )
       throw new Error(`Invalid dependency snapshot source: ${entry.name}`)

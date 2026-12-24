@@ -66,7 +66,8 @@
         "@types/react-dom": "^19.0.0",
         "@types/semver": "7.8.0",
         "@typescript/native": "npm:typescript@7.0.2",
-        "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.1.0/velaros-ai-host-build-1.1.0.tgz",
+        "@velaros-ai/engineering": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/engineering%401.1.0/velaros-ai-engineering-1.1.0.tgz",
+        "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.0/velaros-ai-host-build-1.2.0.tgz",
         "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.2.0/velaros-ai-host-runtime-1.2.0.tgz",
         "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.33/velaros-ai-ui-1.1.33.tgz",
         "@vitejs/plugin-react": "^4.3.0",
@@ -881,7 +882,9 @@
 
     "@velaros-ai/capabilities": ["@velaros-ai/capabilities@https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.18/velaros-ai-capabilities-1.0.18.tgz", { "dependencies": { "@codemirror/lang-python": "6.2.1", "@napi-rs/canvas": "1.0.8", "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.18/velaros-ai-velaros-1.0.18.tgz", "@xmldom/xmldom": "0.8.15", "diff": "8.0.4", "docx": "9.7.1", "exceljs": "4.4.0", "execa": "9.6.1", "gifenc": "1.0.3", "jszip": "3.10.2", "mammoth": "1.12.0", "parse5": "7.3.0", "pdf-lib": "1.17.1", "pdfjs-dist": "6.2.108", "semver": "7.8.6", "typescript": "5.9.3", "yaml": "2.9.1", "zod": "4.6.6" }, "peerDependencies": { "@types/react": "^19.0.0", "electron": ">=41.0.0", "react": "^19.0.0" }, "optionalPeers": ["@types/react", "electron", "react"] }, "sha512-CHadU8gB49JtZ9KC0yJ/UoUvpDLL1k+Ixsac6uxAy2Ai9sbAu1QWLiYMoPFIo9xPgQ8yDPGVOkWMBgilKRy3BQ=="],
 
-    "@velaros-ai/host-build": ["@velaros-ai/host-build@https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.1.0/velaros-ai-host-build-1.1.0.tgz", { "dependencies": { "typescript": "5.9.3" } }, "sha512-01UtEuK/gZBQXkrh0cTBuLX5q7TjxB33ySTg1ak5/g+Rp6/9qW84Od6WOaXQIn1zg5lK72yUjZWzdkMT2pLi/A=="],
+    "@velaros-ai/engineering": ["@velaros-ai/engineering@https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/engineering%401.1.0/velaros-ai-engineering-1.1.0.tgz", { "dependencies": { "picomatch": "4.0.7", "typescript": "5.9.3" }, "bin": { "velaros-guard": "bin/arch-guard.mjs" } }, "sha512-SjpmfQOfcr641APl6AmNDSgl1cp1kmDO0hqn/PFSVML1SxDZZLNxrDICOF1MSkbZ9kJiCeoUzsbM5E4uUwutAg=="],
+
+    "@velaros-ai/host-build": ["@velaros-ai/host-build@https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.0/velaros-ai-host-build-1.2.0.tgz", { "dependencies": { "typescript": "5.9.3" } }, "sha512-PYG0yazTiGH/vKJTjX8yv/uuBSw2lKHKZPkmtyfPh1F/J7Ed7PFz6FHXLUR92HTAF0oNnBURDVNeSkjF1Or7zQ=="],
 
     "@velaros-ai/host-runtime": ["@velaros-ai/host-runtime@https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.2.0/velaros-ai-host-runtime-1.2.0.tgz", { "dependencies": { "diff": "8.0.4", "extract-zip": "2.0.1", "semver": "7.7.4", "tar": "7.5.22", "yauzl": "3.4.0", "zod": "4.4.3" }, "peerDependencies": { "@velaros-ai/velaros": ">=1.0.16 <2", "electron-updater": "^6.8.9" }, "optionalPeers": ["@velaros-ai/velaros"] }, "sha512-HofdAIvoEW0U+hydmWLJTcr4hUPT/mKVnzMwXuTjFSqNi+iuCXLhJ0Ed8nJ5lTug2h7Y6N7dZfCy0vi+SqRUdw=="],
 
@@ -2037,7 +2040,7 @@
 
     "picocolors": ["picocolors@1.1.1", "", {}, "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA=="],
 
-    "picomatch": ["picomatch@4.0.5", "", {}, "sha512-RvwwcruNjI1ncT5xRakeyS9Lf8lcItv34KD+aif+VH9kduAyfYBipGh12274xtenIPZ119/R9BdTBa8gAwSh0A=="],
+    "picomatch": ["picomatch@4.0.7", "", {}, "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA=="],
 
     "pkce-challenge": ["pkce-challenge@5.0.1", "", {}, "sha512-wQ0b/W4Fr01qtpHlqSqspcj3EhBvimsdh0KlHhH8HRZnMsEa0ea2fTULOXOS9ccQr3om+GcGRk4e+isrZWV8qQ=="],
 
@@ -3133,8 +3136,6 @@
 
     "tiny-async-pool/semver": ["semver@5.7.2", "", { "bin": { "semver": "bin/semver" } }, "sha512-cBznnQ9KjJqU67B52RMC65CMarK2600WFnbkcaiwWq3xy/5haFJlshgnpjovMVJ+Hff49d8GEn0b87C5pDQ10g=="],
 
-    "tinyglobby/picomatch": ["picomatch@4.0.7", "", {}, "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA=="],
-
     "type-is/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
     "typescript-auto-import-cache/semver": ["semver@7.8.5", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA=="],
@@ -3142,6 +3143,8 @@
     "unzipper/fs-extra": ["fs-extra@11.3.1", "", { "dependencies": { "graceful-fs": "^4.2.0", "jsonfile": "^6.0.1", "universalify": "^2.0.0" } }, "sha512-eXvGGwZ5CL17ZSwHWd3bbgk7UUpF6IFHtP57NYYakPvHOs8GDgDe5KJI36jIJzDkJ6eJjuzRA8eBQb6SkKue0g=="],
 
     "vite/esbuild": ["esbuild@0.28.1", "", { "optionalDependencies": { "@esbuild/aix-ppc64": "0.28.1", "@esbuild/android-arm": "0.28.1", "@esbuild/android-arm64": "0.28.1", "@esbuild/android-x64": "0.28.1", "@esbuild/darwin-arm64": "0.28.1", "@esbuild/darwin-x64": "0.28.1", "@esbuild/freebsd-arm64": "0.28.1", "@esbuild/freebsd-x64": "0.28.1", "@esbuild/linux-arm": "0.28.1", "@esbuild/linux-arm64": "0.28.1", "@esbuild/linux-ia32": "0.28.1", "@esbuild/linux-loong64": "0.28.1", "@esbuild/linux-mips64el": "0.28.1", "@esbuild/linux-ppc64": "0.28.1", "@esbuild/linux-riscv64": "0.28.1", "@esbuild/linux-s390x": "0.28.1", "@esbuild/linux-x64": "0.28.1", "@esbuild/netbsd-arm64": "0.28.1", "@esbuild/netbsd-x64": "0.28.1", "@esbuild/openbsd-arm64": "0.28.1", "@esbuild/openbsd-x64": "0.28.1", "@esbuild/openharmony-arm64": "0.28.1", "@esbuild/sunos-x64": "0.28.1", "@esbuild/win32-arm64": "0.28.1", "@esbuild/win32-ia32": "0.28.1", "@esbuild/win32-x64": "0.28.1" }, "bin": { "esbuild": "bin/esbuild" } }, "sha512-HrJrvZv5ayxBzPfwphOoNzkzOIIlifzk0KJrGK2c8R4+LKpMtpYLQeUdjnwjWv/LZlkH2laZk+4w78pi99D4Vw=="],
+
+    "vite/picomatch": ["picomatch@4.0.5", "", {}, "sha512-RvwwcruNjI1ncT5xRakeyS9Lf8lcItv34KD+aif+VH9kduAyfYBipGh12274xtenIPZ119/R9BdTBa8gAwSh0A=="],
 
     "volar-service-typescript/semver": ["semver@7.8.5", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA=="],
 
