@@ -242,15 +242,19 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         root,
         task: options.environmentTask,
         canAnswer: options.canAnswer,
-        context: async (signal) => ({
-          recent: await options.recentTasks?.(),
-          skills: [...(await discoverWorkbenchProjectSkills(root, signal)).values()].map(
-            ({ feature }) => ({
+        context: async (signal) => {
+          const [recent, skills] = await Promise.all([
+            options.recentTasks?.(),
+            discoverWorkbenchProjectSkills(root, signal),
+          ])
+          return {
+            recent,
+            skills: [...skills.values()].map(({ feature }) => ({
               id: feature.id,
               description: feature.name + ' ' + feature.description,
-            })
-          ),
-        }),
+            })),
+          }
+        },
         language: options.environmentLocale === 'zh-CN' ? 'zh' : 'en',
         model: options.assistantModel,
         signal: options.signal,

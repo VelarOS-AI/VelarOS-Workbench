@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { createModelPool, type ModelPoolApi } from '@velaros-ai/velaros'
 
 import { AppError } from '@velaros-ai/velaros/core/error'
 import type { AgentModelResolverApi, ModelDriver } from '@velaros-ai/velaros/model'
@@ -8,7 +7,7 @@ import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import type { WorkbenchConversationSendRequest } from '../../shared/workbenchConversation'
 
 import { ConversationContextCapacity } from '@velaros-ai/host-runtime/ConversationContextCapacity'
-import { ConversationModelDriver } from '@velaros-ai/host-runtime/ConversationModelDriver'
+import { ConversationModelPool } from '@velaros-ai/host-runtime/ConversationModelDriver'
 import type { ConversationRunConfiguration } from './WorkbenchConversationTypes'
 
 const CapacityCacheEntries = 128
@@ -23,15 +22,13 @@ export function createWorkbenchConversationConfiguration(
   request: WorkbenchConversationSendRequest,
   signal: AbortSignal
 ) => Promise<ConversationRunConfiguration> {
-  const pools = new Map<string, ModelPoolApi>()
+  const pool = new ConversationModelPool()
   const capacities = new Map<string, ConversationContextCapacity>()
   return async (request, signal) => {
     signal.throwIfAborted()
     const modelSelection = request.model
     if (!modelSelection || request.engine)
       throw new AppError('VALIDATION', workbenchMainText('conversation.invalidRequest'))
-    const { createAiSdkModelDriver } = await import('@velaros-ai/velaros/model')
-    signal.throwIfAborted()
     const resolve = async (
       model: string,
       reasoningLevel: WorkbenchConversationSendRequest['reasoningLevel'],
@@ -81,36 +78,8 @@ export function createWorkbenchConversationConfiguration(
     capacities.delete(key)
     capacities.set(key, capacity)
     if (capacities.size > CapacityCacheEntries) capacities.delete(capacities.keys().next().value!)
-    const bind = (
-      resolved: typeof main,
-      capacity: ConversationContextCapacity,
-      mode: 'work' | 'maintenance'
-    ) => {
-      const driver = createAiSdkModelDriver({
-        id: resolved.model.startsWith(`${resolved.providerId}/`)
-          ? resolved.model
-          : `${resolved.providerId}/${resolved.model}`,
-        model: resolved.provider(resolved.model, {
-          ...resolved.modelRequestOptions,
-          runtimeContext: {
-            ...resolved.modelRequestOptions?.runtimeContext,
-            sessionId: request.sessionId,
-          },
-        }),
-        limits: {
-          contextTokens: capacity.contextTokens,
-          outputTokens: capacity.outputTokens,
-          inputTokens: capacity.inputTokens,
-        },
-      })
-      const pool =
-        pools.get(resolved.providerId) ??
-        createModelPool({ capacity: resolved.providerId === 'velar-dev' ? 2 : 4 })
-      pools.set(resolved.providerId, pool)
-      return pool.bind(new ConversationModelDriver(driver, capacity, mode))
-    }
     return {
-      model: bind(main, capacity, 'work'),
+      model: pool.bind(main, request.sessionId, capacity, 'work'),
       provider: main.providerId,
       imageInput: main.supportedInputModalities.includes('image'),
       routeKey: createHash('sha256')
@@ -119,13 +88,14 @@ export function createWorkbenchConversationConfiguration(
       assistantModel:
         assistantModel === false
           ? false
-          : async (backgroundSignal): Promise<ModelDriver> => {
+          : async (backgroundSignal, purpose): Promise<ModelDriver> => {
               backgroundSignal.throwIfAborted()
               const target = override ? await resolve(override, 'low', backgroundSignal) : main
-              return bind(
+              return pool.bind(
                 target,
+                request.sessionId,
                 new ConversationContextCapacity(target.contextWindow),
-                'maintenance'
+                purpose ?? 'auxiliary'
               )
             },
     }

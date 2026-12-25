@@ -1,5 +1,5 @@
 import type { ConversationActivity } from '@velaros-ai/host-runtime/ConversationContracts'
-import type { TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
+import type { AuxiliaryModel, TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
 import type { ActRunEvent, AgentJob } from '@velaros-ai/velaros/agent'
 import type { SessionBriefRunApi } from '@velaros-ai/velaros'
 import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
@@ -61,7 +61,7 @@ export interface ConversationProjectRule {
 export interface ConversationRunConfiguration {
   model: ConversationModel
   routeKey?: string
-  assistantModel?: false | ((signal: AbortSignal) => Promise<ConversationModel>)
+  assistantModel?: false | AuxiliaryModel
   provider: string
   /** 模型收图片输入；目录里查不到的模型按收图算。 */
   imageInput: boolean
@@ -115,7 +115,7 @@ export interface ConversationWorkspaceOptions {
   sessions?: SessionsSpacePort
   model: ConversationModel
   routeKey?: string
-  assistantModel?: false | ((signal: AbortSignal) => Promise<ConversationModel>)
+  assistantModel?: false | AuxiliaryModel
   confirmationMode: WorkbenchPermissionConfirmationMode
   signal: AbortSignal
 }

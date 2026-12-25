@@ -76,6 +76,7 @@ void test('configuration reuses learned limits only for the same session and mod
 
 void test('history jobs follow the current model and resolve only the selected provider override', async () => {
   const resolved: string[] = []
+  const purposes: (string | undefined)[] = []
   const configure = createWorkbenchConversationConfiguration({
     resolve: async (selection) => {
       resolved.push(selection.provider + '/' + selection.model)
@@ -86,11 +87,14 @@ void test('history jobs follow the current model and resolve only the selected p
         providerModel: selection.model,
         contextWindow: 128000,
         supportedInputModalities: ['text'],
-        provider: () => ({
-          provider: 'fixture',
-          modelId: selection.model,
-          specificationVersion: 'v3',
-        }),
+        provider: (_model, options) => {
+          purposes.push(options?.purpose)
+          return {
+            provider: 'fixture',
+            modelId: selection.model,
+            specificationVersion: 'v3',
+          }
+        },
       } as Resolved
     },
   })
@@ -99,6 +103,8 @@ void test('history jobs follow the current model and resolve only the selected p
   assert(followed.assistantModel)
   const history = await followed.assistantModel(signal)
   const memory = await followed.assistantModel(signal)
+  await followed.assistantModel(signal, 'decision')
+  assert.deepEqual(purposes, [undefined, 'auxiliary', 'auxiliary', 'decision'])
   assert.equal(history.id, followed.model.id)
   assert(history.limits instanceof ConversationContextCapacity)
   history.limits.reject(
