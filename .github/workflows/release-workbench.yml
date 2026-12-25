@@ -367,7 +367,7 @@ jobs:
       - name: Restore the versioned Python Feature archive
         if: steps.reuse.outputs.available != 'true'
         env:
-          FEATURE_RELEASE_TAG: features-desktop-v0.3.49
+          FEATURE_RELEASE_TAG: features-desktop-v0.3.49-native
           FEATURE_RELEASE_REPO: VelarOS-AI/VelarOS-Releases
           GH_TOKEN: ${{ github.token }}
         run: |
