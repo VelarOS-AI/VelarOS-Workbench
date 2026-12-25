@@ -4,7 +4,7 @@ VelarOS ADE bundles editor syntax independently of optional local compiler toolc
 
 ADE and Desktop share the Platform execution environment. Both ADE editions
 reuse local commands first. For tasks such as repository search and CSV
-aggregation, the agent can request ripgrep or Python through `velaros:environment`.
+aggregation, the auxiliary model selects tools such as ripgrep or Python before the main task. It can answer simple questions directly, ask for clarification or delegate with selected recent summaries and skills. Missing commands trigger a reassessment without replaying the failed operation.
 The auxiliary model selects an installation plan subject to host approval.
 Settings → AI → Execution environment controls automatic preparation.
 Project Run, Test, Debug, and language services still use the configured
@@ -251,3 +251,5 @@ language extension contract exactly like any other Vel project.
   is linked into another product in-process.
 - Missing or invalid servers fail with an actionable language-service error;
   syntax color remains available while semantic features recover.
+
+After successful multi-step work, the auxiliary model can propose a reusable project skill under `skills/`. Standard access previews it for approval. Full access saves automatically. Skill capture and automatic environment setup can each be disabled.

@@ -190,6 +190,7 @@ export function registerWorkbenchConversationIpc(
           return {
             sink: {
               ...prepared.sink,
+              assistantAuthorized: authorized,
               projectMemory: {
                 authorized,
                 stage: (job: () => void) => {

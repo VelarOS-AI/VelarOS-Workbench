@@ -1330,6 +1330,9 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsCodexClearKey: 'Clear key',
     settingsCodexSaveService: 'Save and use',
     environmentTitle: 'Execution environment',
+    captureSkill: 'Capture project skills',
+    captureSkillHint:
+      'Review reusable steps proposed after completed tasks. Full access saves them automatically.',
     environmentAuto: 'Prepare tools automatically',
     environmentReady: 'Ready',
     environmentDemand: 'On demand',

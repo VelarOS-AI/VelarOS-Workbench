@@ -32,12 +32,14 @@ export function WorkbenchExecutionEnvironmentSettings(): ReactElement {
     }
   }, [bridge])
 
-  async function update(): Promise<void> {
+  async function update(capture = false): Promise<void> {
     if (!state || busy) return
     setBusy(true)
     setFailed(false)
     try {
-      const result = await bridge.updateExecutionEnvironment(!state.enabled)
+      const result = await bridge.updateExecutionEnvironment(
+        capture ? (state.skillCapture ? 'capture-off' : 'capture-on') : !state.enabled
+      )
       if (result.ok) setState(result.value)
       else setFailed(true)
     } catch {
@@ -58,6 +60,14 @@ export function WorkbenchExecutionEnvironmentSettings(): ReactElement {
           disabled={!state || busy}
           checked={!!state?.enabled}
           onCheckedChange={() => void update()}
+        />
+      </SettingRow>
+      <SettingRow title={t('workbench.captureSkill')} description={t('workbench.captureSkillHint')}>
+        <Switch
+          aria-label={t('workbench.captureSkill')}
+          disabled={!state || busy}
+          checked={!!state?.skillCapture}
+          onCheckedChange={() => void update(true)}
         />
       </SettingRow>
       {state?.tools.map(({ tool, available }) => (

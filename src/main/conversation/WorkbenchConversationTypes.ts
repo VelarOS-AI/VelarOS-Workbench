@@ -1,4 +1,4 @@
-import type { EnvironmentEvent } from '@velaros-ai/host-runtime/EnvironmentManager'
+import type { TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
 import type { ActRunEvent, AgentJob } from '@velaros-ai/velaros/agent'
 import type { SessionBriefRunApi } from '@velaros-ai/velaros'
 import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
@@ -69,9 +69,12 @@ export interface ConversationRunConfiguration {
 /** 执行会话的模型、权限与取消边界。 */
 export interface ConversationWorkspaceOptions {
   environmentTask?: string
+  canAnswer?: boolean
+  recentTasks?: () => Promise<readonly string[]>
   environmentLocale?: string
+  assistantAuthorized?: () => boolean
   enableEnvironment?: () => boolean
-  onEnvironment?: (event: EnvironmentEvent) => void
+  onEnvironment?: (event: TaskObservation) => void
   /** 宿主注册到会话工作区 ./scripts 的脚本；绑定项目时按 preload 进入上下文。 */
   readonly scripts?: readonly WorkspaceScript[]
   resizeImage?: ImageSpacePort['resizeImage']

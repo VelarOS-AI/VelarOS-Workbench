@@ -1,4 +1,7 @@
-import type { EnvironmentEvent } from '@velaros-ai/host-runtime/EnvironmentManager'
+import { captureSkill, recordSkillActions } from '@velaros-ai/host-runtime/SkillCapture'
+import { discoverWorkbenchProjectSkills } from './WorkbenchProjectSkills'
+import { randomUUID } from 'node:crypto'
+import type { TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
@@ -24,7 +27,7 @@ import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
 import type { InteractionAnswer } from '@velaros-ai/ui/conversation/contracts'
 import type { GoalControl, GoalState, TaskPlan } from '@velaros-ai/velaros/contracts'
-import { isNotUndefined, Log, toNullable } from '@velaros-ai/velaros/core'
+import { isNotUndefined, Log, toNullable, waitWithSignal } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import type { MemoryScopeApi } from '@velaros-ai/velaros/memory'
 import type { ActPresentation } from '@velaros-ai/velaros/renderer'
@@ -81,6 +84,7 @@ const log = Log.tag('WorkbenchConversationRuntime')
 
 /** 一轮运行的展示流：通知（脚本卡、正文、交互卡……）与运行状态逐条推给发起它的窗口。 */
 export interface WorkbenchConversationSink {
+  assistantAuthorized?: () => boolean
   /** 仅主窗口的正式提交可在持久化成功后发布记忆作业。 */
   projectMemory?: { authorized(): boolean; stage(job: () => void): void }
   notice(kind: string, payload: unknown): void
@@ -106,8 +110,9 @@ interface WorkbenchConversationRuntimeOptions {
   scripts?: ConversationWorkspaceOptions['scripts']
   sessions?(request: WorkbenchConversationSendRequest): SessionsSpacePort | undefined
   nodeExecutable?: string
+  enableSkillCapture?: () => boolean
   enableEnvironment?: () => boolean
-  onEnvironment?: (event: EnvironmentEvent) => void
+  onEnvironment?: (event: TaskObservation) => void
   resolvePython?: () => Promise<PythonInstallation | undefined>
   nodePackagesDirectory?: string
   /** 应用共用的本机 shell 宿主：每轮借用，会话删除时停掉它的后台任务。 */
@@ -213,6 +218,14 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   private readonly lifecycle = new ConversationLifecycle<ActiveConversationRun>()
   private readonly agentEditUndos = new Map<string, AgentEditUndoNotice[]>()
   private readonly settledListeners = new Set<(ref: WorkbenchConversationRef) => void>()
+  private readonly skillActions = new WeakMap<
+    ActiveConversationRun,
+    Map<string, { operation: string; status: string }>
+  >()
+  private readonly confirmations = new Map<
+    string,
+    { id: string; resolve: (answer: InteractionAnswer) => void }
+  >()
   private readonly outcomeListeners = new Set<(outcome: WorkbenchConversationRunOutcome) => void>()
   private closing?: Promise<void>
 
@@ -377,6 +390,14 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     requestId: string,
     answer: InteractionAnswer
   ): Promise<void> {
+    const key = runKey(ref)
+    const pending = this.confirmations.get(key)
+    if (pending?.id === requestId) {
+      this.confirmations.delete(key)
+      this.interactionBoard(ref)?.answer(requestId, answer)
+      pending.resolve(answer)
+      return
+    }
     const session = this.requireSession(ref)
     const request = (await session.inspect()).pending.find((item) => item.id === requestId)
     if (!request) throw new AppError('VALIDATION', workbenchMainText('conversation.requestExpired'))
@@ -701,9 +722,20 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           searchApi: this.options.searchApi,
           fetchSearchApi: this.options.fetchSearchApi,
         },
-        environmentTask: input.text,
+        environmentTask: !input.origin && !resumeEventId ? input.text : undefined,
+        canAnswer:
+          !input.images?.length &&
+          !input.files?.length &&
+          !request.executionModes?.length &&
+          !request.workbenchAgent,
+        recentTasks: async () =>
+          (await this.taskHistory.recent(dataDir))
+            .filter((row) => !row.stale)
+            .slice(0, 3)
+            .map((row) => row.summary),
         environmentLocale: request.locale,
         enableEnvironment: this.options.enableEnvironment,
+        assistantAuthorized: sink.assistantAuthorized,
         onEnvironment: this.options.onEnvironment,
         instructions: [
           buildHostInstructions({
@@ -761,6 +793,14 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           log.warn('历史项目提交读取失败', { error })
         }
       }
+      const allowCapture = () =>
+        !this.closing &&
+        !signal.aborted &&
+        !input.origin &&
+        !resumeEventId &&
+        (sink.assistantAuthorized?.() ?? true) &&
+        (this.options.enableSkillCapture?.() ?? true)
+      if (assistantModel && allowCapture()) this.skillActions.set(run, new Map())
       const session = run.handle.session
       // 运行期间定时重读：执行中的当前回合（父脚本等子任务时也看得到子任务在跑），以及还有子任务在跑的回合
       traces.start()
@@ -800,7 +840,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             language: request.locale === 'zh-CN' ? 'zh' : 'en',
             model: assistantModel,
             suggestions: assistantModel !== false,
-            authorized: () => !this.closing && !this.lifecycle.deleting(runKey(request)),
+            authorized: () =>
+              (sink.assistantAuthorized?.() ?? true) &&
+              !this.closing &&
+              !this.lifecycle.deleting(runKey(request)),
           })
           if (checkpoint) run.brief.checkpoint(checkpoint)
           signal.throwIfAborted()
@@ -848,6 +891,51 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           'VALIDATION',
           reason ?? workbenchMainText('conversation.inputNotAccepted')
         )
+      }
+      const runId = traces.lastTurn && turns.get(traces.lastTurn)
+      const actions = this.skillActions.get(run)
+      if (
+        runId &&
+        actions &&
+        assistantModel &&
+        submittedRef &&
+        !pause &&
+        !additionalInput &&
+        run.presentation?.status === 'completed' &&
+        allowCapture()
+      ) {
+        await captureSkill({
+          root: request.projectRoot,
+          signal,
+          allowed: allowCapture,
+          model: assistantModel,
+          language: request.locale === 'zh-CN' ? 'zh' : 'en',
+          existing: async (signal) =>
+            [...(await discoverWorkbenchProjectSkills(request.projectRoot, signal)).values()].map(
+              (s) => s.feature.name
+            ),
+          result: run.presentation.messages.map((m) => m.text).join('\n'),
+          actions: [...actions.values()],
+          record: this.options.onEnvironment,
+          approve: async (message) => {
+            if (request.permissionMode === 'never-ask') return true
+            const key = runKey(request),
+              id = randomUUID()
+            const confirmation = { id, kind: 'confirmation' as const, runId, message }
+            const pending = Promise.withResolvers<InteractionAnswer>()
+            this.confirmations.set(key, { id, resolve: pending.resolve })
+            try {
+              interactions.open(runId, confirmation)
+              sink.state(awaitingState(runId, confirmation))
+              const answer = await waitWithSignal(pending.promise, signal)
+              return answer.approved === true && !answer.declined
+            } finally {
+              this.confirmations.delete(key)
+              if (!signal.aborted)
+                sink.state({ kind: 'phase', teamPhase: 'executing', interactionResolved: true })
+            }
+          },
+        })
       }
       if (
         !signal.aborted &&
@@ -1031,6 +1119,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     try {
       const trace = await session.trace(turnId)
       run.brief?.trace(trace)
+      const actions = this.skillActions.get(run)
+      if (actions && trace.sessionId === session.id) recordSkillActions(actions, trace)
       if (final && trace.gaps?.length)
         text.settle({
           id: `conversation:trace-gaps:${turnId}`,

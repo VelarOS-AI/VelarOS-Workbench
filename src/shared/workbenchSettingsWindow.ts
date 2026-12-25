@@ -36,6 +36,7 @@ export type WorkbenchWebSearchUpdate =
 
 export interface WorkbenchExecutionEnvironmentState {
   enabled: boolean
+  skillCapture: boolean
   tools: readonly { tool: string; available: boolean }[]
 }
 
@@ -70,7 +71,7 @@ export interface WorkbenchSettingsWindowBridge {
   onCodexFeatureChanged: (listener: () => void) => () => void
   getExecutionEnvironment: () => Promise<WorkbenchFsCallResult<WorkbenchExecutionEnvironmentState>>
   updateExecutionEnvironment: (
-    action: boolean
+    action: boolean | 'capture-on' | 'capture-off'
   ) => Promise<WorkbenchFsCallResult<WorkbenchExecutionEnvironmentState>>
   open: (target?: WorkbenchSettingsTarget) => Promise<void>
   ready: () => Promise<void>

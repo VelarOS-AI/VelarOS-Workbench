@@ -1,7 +1,5 @@
-import {
-  EnvironmentManager,
-  environmentInstructions,
-} from '@velaros-ai/host-runtime/EnvironmentManager'
+import { TaskScheduler } from '@velaros-ai/host-runtime/TaskScheduler'
+import { discoverWorkbenchProjectSkills } from './WorkbenchProjectSkills'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,7 +8,6 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   conversationExecution,
   type PythonInstallation,
-  PythonPackages,
 } from '@velaros-ai/host-runtime/ConversationExecution'
 import { LoginConfirmation } from '@velaros-ai/host-runtime/ConversationInteractions'
 import {
@@ -213,7 +210,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         binding,
       })
       const shell = this.shells.host(root, sandbox ? 'workspace-write' : 'danger-full-access')
-      const { node, available } = conversationExecution(
+      const { node: baseNode } = conversationExecution(
         {
           cwd: root,
           directory: resolve(options.dataDir, 'node'),
@@ -241,6 +238,41 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         { signal: options.signal, current: () => installation }
       )
+      const scheduler = new TaskScheduler({
+        root,
+        task: options.environmentTask,
+        canAnswer: options.canAnswer,
+        context: async (signal) => ({
+          recent: await options.recentTasks?.(),
+          skills: [...(await discoverWorkbenchProjectSkills(root, signal)).values()].map(
+            ({ feature }) => ({
+              id: feature.id,
+              description: feature.name + ' ' + feature.description,
+            })
+          ),
+        }),
+        language: options.environmentLocale === 'zh-CN' ? 'zh' : 'en',
+        model: options.assistantModel,
+        signal: options.signal,
+        enabled: options.assistantAuthorized,
+        allowed: () => options.enableEnvironment?.() ?? false,
+        approve: async (message, signal) => (await decide(message, signal)).approved,
+        record: options.onEnvironment,
+        run: sandbox
+          ? undefined
+          : async (command, signal) => {
+              const result = await shell.runCommand(command, { waitForClose: true }, false, signal)
+              if (result.success) await shell.refreshShellEnvironment()
+              return result.success
+            },
+      })
+      const instructions = [
+        options.instructions,
+        'Use preparedTools in the task environment for their intended purpose. Use the absolute paths via node:child_process. Do not install tools yourself.',
+      ]
+        .filter(Boolean)
+        .join('\n')
+      const node = scheduler.bind(baseNode)
       const crossProjectApprovals = new Map<string, Promise<ApprovalDecision>>()
       const authorizeCrossProject = async (target: string, signal: AbortSignal): Promise<void> => {
         signal.throwIfAborted()
@@ -316,22 +348,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           }
         ),
       ]
-      const environment = new EnvironmentManager({
-        language: options.environmentLocale === 'zh-CN' ? 'zh' : 'en',
-        model: options.assistantModel,
-        signal: options.signal,
-        allowed: () => options.enableEnvironment?.() ?? false,
-        approve: async (message, signal) => (await decide(message, signal)).approved,
-        record: options.onEnvironment,
-        run: sandbox
-          ? undefined
-          : async (command, signal) => {
-              const result = await shell.runCommand(command, { waitForClose: true }, false, signal)
-              if (result.success) await shell.refreshShellEnvironment()
-              return result.success
-            },
-      })
-      modules.push(environment.module(options.sessionId))
+
       const { memory, web, browser, sessions } = options
       const callWorkbench: WorkbenchAgentPort['call'] | undefined = options.workbenchAgent
         ? async (method, input, signal, authorize, scope) => {
@@ -467,18 +484,12 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         workflow: (selection) => workbenchProjectWorkflow(selection, sandbox),
         resources: [project.resource],
         node,
-        instructions: [options.instructions, environmentInstructions(options.environmentTask ?? '')]
-          .filter(Boolean)
-          .join('\n'),
+        instructions,
         environment: () => {
           const environment: Record<string, string> = {
             ...options.environment?.(),
+            ...scheduler.environment(),
             ...browser?.environment(),
-            ...(available()
-              ? {
-                  pythonPackages: PythonPackages,
-                }
-              : {}),
             cwd: root,
             projects: JSON.stringify([root]),
             workspace: `project; ${sandbox ? 'workspace-write sandbox' : 'full local access'}`,
@@ -486,7 +497,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           }
           return environment
         },
-        model: options.model,
+        model: scheduler.driver(options.model),
         // 上下文维护与模型驱动用同一输入预算；恢复时驱动上限仍会进一步约束请求。
         context: {
           imageOverview,
@@ -516,12 +527,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           profiles: {
             worker: {
               description: `在当前项目内完成子任务；继承主任务的模型连接与推理设置。`,
-              instructions: [
-                options.instructions,
-                environmentInstructions(options.environmentTask ?? ''),
-              ]
-                .filter(Boolean)
-                .join('\n'),
+              instructions,
               model: options.model,
               node: true,
               modules: modules
@@ -556,6 +562,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         },
         onMetric: (metric) => windows.record(metric),
       })
+      runtime.registerWorkflow('task', scheduler.workflow)
       if (callWorkbench)
         runtime.registerWorkflow('workbench.editor', ({ language }) => [
           {

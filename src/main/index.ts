@@ -562,6 +562,7 @@ if (dataRootDir)
       ),
       resolvePython: executionEnvironment.selection,
       enableEnvironment: executionEnvironment.enabled,
+      enableSkillCapture: executionEnvironment.skillCapture,
       onEnvironment: (event) => productAnalytics?.recordEnvironment(event),
       nodePackagesDirectory,
       shells: shellHosts,
@@ -800,6 +801,8 @@ if (dataRootDir)
       (event, action: unknown) =>
         callWithEnvelope(async () => {
           assertSettingsSender(event)
+          if (action === 'capture-on' || action === 'capture-off')
+            return executionEnvironment.updateSkillCapture(action === 'capture-on')
           if (typeof action !== 'boolean')
             throw new AppError('VALIDATION', 'Expected an environment preference')
           return executionEnvironment.update(action)

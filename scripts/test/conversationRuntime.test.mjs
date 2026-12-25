@@ -140,6 +140,9 @@ async function fixture(t, generate, options = {}) {
     scripts: options.scripts,
     shells,
     dataDir: join(directory, 'state'),
+    enableEnvironment: options.enableEnvironment,
+    enableSkillCapture: options.enableSkillCapture,
+    onEnvironment: options.onEnvironment,
     configure: async () => ({
       model: modelFrom(frames, generate),
       assistantModel: options.assistantModel,
@@ -2055,11 +2058,15 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   const payload = f.request('检查订单')
   await f.runtime.submit(f.sink, payload).completed
   const suggestions = await f.runtime.nextSuggestions(payload, payload.inputId, 'zh')
-  assert.equal(requests.length, 1)
-  assert.match(requests[0].compiledPrompt, /succeeded/u)
+  assert.equal(requests.length, 2)
+  assert(requests[0].materials.some((m) => m.origin === 'task-decision'))
+  assert.match(requests[1].compiledPrompt, /succeeded/u)
   assert.equal(suggestions[0]?.prompt, '复测变更')
   assert.equal((await f.runtime.taskBrief(payload)).summary, '检查已运行')
   assert.deepEqual(await f.runtime.nextSuggestions(payload, payload.inputId, 'en'), [])
+  await f.runtime.submit(f.sink, f.request('继续复测')).completed
+  const decision = requests[2].materials.find((m) => m.origin === 'task-decision')
+  assert.deepEqual(JSON.parse(decision.text).recent, ['检查已运行'])
 })
 
 test('project rules in Workbench use the assistant only for workspace decisions', async (t) => {
@@ -2106,26 +2113,132 @@ test('project rules in Workbench use the assistant only for workspace decisions'
   assert.equal(f.frames.filter((f) => f.background === 'memory').length, 1)
 })
 
-test('ADE uses the shared environment operation with auxiliary setup disabled', async (t) => {
-  const f = await fixture(
-    t,
-    async function* (frame, signal, call) {
-      if (call === 1)
-        yield execute(
-          frame,
-          `import {prepare} from 'velaros:environment'
-    const {status}=await prepare({tool:'velaros-test-missing',reason:'Verify environment'})
-    console.log('environment-status-'+status)`
-        )
-      else yield done(frame)
-      yield { type: 'finish', reason: 'stop' }
-    },
-    { assistantModel: false }
-  )
-  const run = f.runtime.submit(f.sink, f.request('查找项目中的标识'))
-  await run.accepted
-  await run.completed
-  assert.match(JSON.stringify(f.events), /environment-status-unavailable/)
-  assert.match(f.frames[0].instructions, /prepare 获取 rg/)
-  assert.doesNotMatch(JSON.stringify(f.frames[0]), /rgPath|@vscode\/ripgrep/)
-})
+for (const direct of [true, false])
+  test('task scheduler routes ADE ' + direct, async (t) => {
+    let decisions = 0
+    const f = await fixture(
+      t,
+      async function* (input) {
+        yield done(input, 'main result')
+        yield { type: 'finish', reason: 'stop' }
+      },
+      {
+        assistantModel: direct
+          ? async () =>
+              modelFrom([], async function* (input) {
+                const decision = input.materials.some((item) => item.origin === 'task-decision')
+                if (decision) decisions++
+                yield {
+                  type: 'text',
+                  text: decision ? '{"action":"answer","content":"aux result"}' : '{}',
+                }
+                yield { type: 'finish', reason: 'stop' }
+              })
+          : false,
+      }
+    )
+    const run = f.runtime.submit(f.sink, f.request('你好'))
+    await run.accepted
+    await run.completed
+    assert.equal(decisions, Number(direct))
+    assert.equal(f.frames.length, Number(!direct))
+    assert.match(JSON.stringify(f.events), direct ? /aux result/ : /main result/)
+  })
+
+for (const mode of ['approve', 'deny', 'never-ask', 'off'])
+  test('ADE task skill approval ' + mode, { timeout: 15000 }, async (t) => {
+    const metrics = []
+    let reviews = 0
+    const f = await fixture(
+      t,
+      async function* (frame, _, call) {
+        yield call < 3
+          ? execute(frame, 'console.log("private-result")')
+          : done(frame, 'Verified the project release.')
+        yield { type: 'finish', reason: 'stop' }
+      },
+      {
+        enableSkillCapture: () => mode !== 'off',
+        onEnvironment: (e) => metrics.push(e),
+        assistantModel: async () =>
+          modelFrom([], async function* (input) {
+            const capture = input.materials.some((item) => item.origin === 'skill-capture')
+            if (capture) {
+              reviews++
+              assert(!JSON.stringify(input).includes('private-result'))
+            }
+            yield {
+              type: 'text',
+              text: JSON.stringify(
+                capture
+                  ? {
+                      save: true,
+                      slug: 'check-release',
+                      name: 'Release checks',
+                      description: 'Verify release packaging',
+                      reason: 'Reusable steps',
+                      steps: ['Build the package', 'Check the version'],
+                      verify: 'Check the hashes',
+                    }
+                  : { action: 'delegate' }
+              ),
+            }
+            yield { type: 'finish', reason: 'stop' }
+          }),
+      }
+    )
+    const req = f.request('Verify release', {
+      permissionMode: mode === 'never-ask' ? mode : 'standard-open',
+    })
+    const run = f.runtime.submit(f.sink, req)
+    await run.accepted
+    if (mode === 'approve' || mode === 'deny') {
+      const card = await pendingConfirmation(f)
+      assert.match(card.message, /Release checks/)
+      await f.runtime.answer(req, card.id, { approved: mode === 'approve' })
+    }
+    await run.completed
+    assert.equal(reviews, Number(mode !== 'off'))
+    const path = join(f.workspace, 'skills', 'check-release', 'SKILL.md')
+    const saved = mode === 'approve' || mode === 'never-ask'
+    if (saved) assert.match(await readFile(path, 'utf8'), /Check the hashes/)
+    else await assert.rejects(readFile(path), { code: 'ENOENT' })
+    assert.equal(
+      metrics.some((e) => e.counter === 'task.captureSaved'),
+      saved
+    )
+    assert(!JSON.stringify(metrics).includes('private-result'))
+  })
+
+for (const revoked of [true, false])
+  test('ADE schedules before main and respects revocation ' + revoked, async (t) => {
+    const sequence = []
+    let enabled = true
+    const f = await fixture(
+      t,
+      async function* (frame) {
+        sequence.push('main')
+        assert.equal(JSON.stringify(frame).includes('Use the selected executables'), !revoked)
+        yield done(frame)
+        yield { type: 'finish', reason: 'stop' }
+      },
+      {
+        enableEnvironment: () => true,
+        assistantModel: async () =>
+          modelFrom([], async function* (input) {
+            if (input.materials.some((x) => x.origin === 'task-decision')) {
+              sequence.push('assistant')
+              enabled = !revoked
+            }
+            yield { type: 'text', text: '{"action":"delegate","tools":["node"]}' }
+            yield { type: 'finish', reason: 'stop' }
+          }),
+      }
+    )
+    const run = f.runtime.submit(
+      { ...f.sink, assistantAuthorized: () => enabled },
+      f.request('完成检查')
+    )
+    await run.completed
+    assert.deepEqual(sequence, ['assistant', 'main'])
+  })

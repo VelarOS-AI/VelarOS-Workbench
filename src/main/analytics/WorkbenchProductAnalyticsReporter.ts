@@ -1,3 +1,8 @@
+import type {
+  TaskObservation,
+  TaskMetric,
+  TaskMeasurement,
+} from '@velaros-ai/host-runtime/TaskScheduler'
 import type { EnvironmentEvent } from '@velaros-ai/host-runtime/EnvironmentManager'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -16,6 +21,7 @@ interface InstallationRecord {
 }
 
 type CounterName =
+  | `task.${TaskMetric}`
   | `environment.${EnvironmentEvent['tool']}.${EnvironmentEvent['status']}`
   | `environment.stage.${EnvironmentEvent['stage']}`
   | 'runs.started'
@@ -60,7 +66,10 @@ interface WorkbenchMetrics {
   models: Map<string, WorkbenchModelMetrics>
   workspaces: Map<string, WorkbenchWorkspaceMetrics>
   counters: Map<CounterName, number>
-  environment: { count: number; total: number; maximum: number }
+  environment: Map<
+    TaskMeasurement | 'environment.ms',
+    { count: number; total: number; maximum: number }
+  >
   runDurationCount: number
   runDurationTotal: number
   runDurationMaximum: number
@@ -236,15 +245,21 @@ export class WorkbenchProductAnalyticsReporter {
     }
   }
 
-  public recordEnvironment(event: EnvironmentEvent) {
+  public recordEnvironment(event: TaskObservation) {
     if (!this.#enabled) return
-    this.#bumpCounter(`environment.${event.tool}.${event.status}`)
-    if (event.status === 'failed' || event.status === 'unavailable')
-      this.#bumpCounter(`environment.stage.${event.stage}`)
-    const measure = this.#metrics.environment
+    if ('counter' in event) return this.#bumpCounter(event.counter)
+    const name = 'measure' in event ? event.measure : 'environment.ms'
+    const value = 'measure' in event ? event.value : event.durationMs
+    if ('tool' in event) {
+      this.#bumpCounter(`environment.${event.tool}.${event.status}`)
+      if (event.status === 'failed' || event.status === 'unavailable')
+        this.#bumpCounter(`environment.stage.${event.stage}`)
+    }
+    const measure = this.#metrics.environment.get(name) ?? { count: 0, total: 0, maximum: 0 }
     measure.count++
-    measure.total += event.durationMs
-    measure.maximum = Math.max(measure.maximum, event.durationMs)
+    measure.total += value
+    measure.maximum = Math.max(measure.maximum, value)
+    this.#metrics.environment.set(name, measure)
   }
 
   public recordAgentEvent(event: unknown, projectRoot: string | null): void {
@@ -434,9 +449,9 @@ export class WorkbenchProductAnalyticsReporter {
       peakContextWindowPercent: metrics.peakContextWindowPercent,
       workspaces,
       models: [...metrics.models.values()].filter((model) => model.calls > 0).slice(0, 32),
-      counters: [...metrics.counters].slice(0, 32).map(([name, count]) => ({ name, count })),
+      counters: [...metrics.counters].map(([name, count]) => ({ name, count })),
       measurements: [
-        ...(metrics.environment.count ? [{ name: 'environment.ms', ...metrics.environment }] : []),
+        ...[...metrics.environment].map(([name, v]) => ({ name, ...v })),
         ...(metrics.runDurationCount > 0
           ? [
               {
@@ -494,7 +509,7 @@ function emptyMetrics(): WorkbenchMetrics {
     models: new Map(),
     workspaces: new Map(),
     counters: new Map(),
-    environment: { count: 0, total: 0, maximum: 0 },
+    environment: new Map(),
     runDurationCount: 0,
     runDurationTotal: 0,
     runDurationMaximum: 0,

@@ -1269,6 +1269,9 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsCodexClearKey: '清除密钥',
     settingsCodexSaveService: '保存并使用',
     environmentTitle: '执行环境',
+    captureSkill: '沉淀项目技能',
+    captureSkillHint:
+      '辅助模型在工作完成后建议保存可复用的步骤。保存前可预览并确认，完全访问模式自动处理。',
     environmentAuto: '自动准备执行环境',
     environmentReady: '已就绪',
     environmentDemand: '按需准备',

@@ -8,6 +8,10 @@ test('execution environment is opt-out, persistent and exposes no paths', async 
   try {
     const settings = await openWorkbenchEnvironment(root)
     expect(settings.enabled()).toBe(true)
+    expect(settings.skillCapture()).toBe(true)
+    await settings.updateSkillCapture(false)
+    expect((await openWorkbenchEnvironment(root)).skillCapture()).toBe(false)
+    expect(settings.enabled()).toBe(true)
     const state = await settings.update(false)
     expect(state.tools.map((item) => item.tool)).toContain('rg')
     expect(state.tools.map((item) => item.tool)).toContain('python3')
