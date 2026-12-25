@@ -79,7 +79,7 @@ export interface WorkbenchEngineCommand {
   env: NodeJS.ProcessEnv
 }
 
-/** 常见的命令行安装目录：登录 shell 没放进 PATH 时补在最后（Claude Code、Codex 的安装脚本默认装到 ~/.local/bin）。 */
+/** 常见的命令行安装目录：登录 shell 没放进 PATH 时补在最后（Codex 的安装脚本默认装到 ~/.local/bin）。 */
 function commonExecutableDirectories(): string[] {
   const directories = [join(homedir(), '.local', 'bin')]
   if (process.platform === 'darwin') directories.push('/opt/homebrew/bin', '/usr/local/bin')
@@ -150,7 +150,7 @@ export function spawnEngineProcess(
   const spec = engineCommandSpec(command, args)
   const child = spawn(spec.file, spec.args, {
     cwd,
-    env: engineEnvironment(command.env),
+    env: command.env,
     detached: new CommandHelper().shouldDetachForegroundProcess(),
     windowsVerbatimArguments: spec.windowsVerbatimArguments,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -188,16 +188,6 @@ export function engineFailure(
   }
 }
 
-/** 引擎起它自己的子进程时不该看到的宿主标记：从另一个 Claude Code 会话里打开 Workbench 时，命令行会以为自己被嵌套。 */
-const NestedSessionVariables = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT']
-
-/** 起引擎用的环境：去掉嵌套会话标记。 */
-export function engineEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const next = { ...env }
-  for (const name of NestedSessionVariables) delete next[name]
-  return next
-}
-
 /** 跑一条一次性的引擎子命令（查登录之类），读完输出为止；超时或取消就停下。 */
 export function runEngineCommand(
   command: WorkbenchEngineCommand,
@@ -211,7 +201,7 @@ export function runEngineCommand(
       spec.args,
       {
         cwd: options.cwd,
-        env: engineEnvironment(command.env),
+        env: command.env,
         timeout: options.timeoutMs,
         signal: options.signal,
         maxBuffer: 1_024 * 1_024,

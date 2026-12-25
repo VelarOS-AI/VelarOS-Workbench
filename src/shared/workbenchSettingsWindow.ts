@@ -13,6 +13,9 @@ export const WorkbenchSettingsWindowChannels = {
   exitProject: 'workbench-app:settings-window:exit-project',
   getWebSearch: 'workbench-app:settings-window:get-web-search',
   updateWebSearch: 'workbench-app:settings-window:update-web-search',
+  getCodexFeature: 'workbench-app:settings-window:get-codex-feature',
+  updateCodexFeature: 'workbench-app:settings-window:update-codex-feature',
+  codexFeatureChanged: 'workbench-app:settings-window:codex-feature-changed',
   getPythonFeature: 'workbench-app:settings-window:get-python-feature',
   updatePythonFeature: 'workbench-app:settings-window:update-python-feature',
 } as const
@@ -35,7 +38,35 @@ export interface WorkbenchPythonFeatureState {
   version: string | null
 }
 
+export const WorkbenchCodexCustomProvider = 'velaros-ade-responses'
+
+export interface WorkbenchCodexFeatureState {
+  version: string | null
+  active: boolean
+  provider: string | null
+  supported: boolean
+  custom: { baseURL: string; model: string; hasApiKey: boolean } | null
+}
+
+export interface WorkbenchCodexService {
+  id: string
+  name: string
+}
+
+export type WorkbenchCodexFeatureAction =
+  | { action: 'install' | 'remove' }
+  | { action: 'activate'; active: boolean }
+  | { action: 'select-provider'; provider: string | null }
+  | { action: 'save-service'; baseURL: string; model: string; apiKey?: string }
+
 export interface WorkbenchSettingsWindowBridge {
+  getCodexFeature: () => Promise<
+    WorkbenchFsCallResult<WorkbenchCodexFeatureState & { services: WorkbenchCodexService[] }>
+  >
+  updateCodexFeature: (
+    action: WorkbenchCodexFeatureAction
+  ) => Promise<WorkbenchFsCallResult<WorkbenchCodexFeatureState>>
+  onCodexFeatureChanged: (listener: () => void) => () => void
   getPythonFeature: () => Promise<WorkbenchFsCallResult<WorkbenchPythonFeatureState>>
   updatePythonFeature: (
     action: 'install' | 'remove'

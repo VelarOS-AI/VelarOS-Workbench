@@ -12,6 +12,7 @@ import {
   spawnEngineProcess,
   terminateEngineProcess,
   waitForEngineProcessClose,
+  withTimeout,
   type WorkbenchEngineCommand,
 } from './WorkbenchEngineProcess'
 
@@ -102,24 +103,33 @@ export class CodexAppServerClient {
   /** 先交出真实进程 owner，握手等待期间也能关闭。 */
   public static start(
     command: WorkbenchEngineCommand,
-    handlers: CodexAppServerHandlers
+    handlers: CodexAppServerHandlers,
+    overrides: readonly string[] = []
   ): CodexAppServerClient {
     return new CodexAppServerClient(
-      spawnEngineProcess(command, ['app-server'], homedir()),
+      spawnEngineProcess(
+        command,
+        ['app-server', ...overrides.flatMap((override) => ['-c', override])],
+        homedir()
+      ),
       handlers
     )
   }
 
-  public async initialize(clientVersion: string): Promise<void> {
+  public async initialize(clientVersion: string, timeoutMs: number): Promise<void> {
     try {
-      await this.request('initialize', {
-        clientInfo: {
-          name: 'velaros-workbench',
-          title: 'VelarOS ADE',
-          version: clientVersion,
-        },
-        capabilities: { experimentalApi: true, requestAttestation: false },
-      })
+      await withTimeout(
+        this.request('initialize', {
+          clientInfo: {
+            name: 'velaros-workbench',
+            title: 'VelarOS ADE',
+            version: clientVersion,
+          },
+          capabilities: { experimentalApi: true, requestAttestation: false },
+        }),
+        timeoutMs,
+        workbenchMainText('engines.codexNoResponse')
+      )
       this.notify('initialized')
     } catch (error) {
       try {
@@ -177,8 +187,7 @@ export class CodexAppServerClient {
       const pending = this.pending.get(id)
       if (!pending) return
       this.pending.delete(id)
-      if (message.error !== undefined)
-        pending.reject(new AppError('PROTOCOL', rpcErrorMessage(message.error)))
+      if (message.error !== undefined) pending.reject(new CodexRpcError(message.error))
       else pending.resolve(message.result)
       return
     }
@@ -208,7 +217,13 @@ function isRpcId(value: unknown): value is CodexRpcId {
   return isNumber(value) || isString(value)
 }
 
-function rpcErrorMessage(error: unknown): string {
-  if (isPlainObject(error) && isNonBlankString(error.message)) return error.message
-  return isString(error) ? error : workbenchMainText('engines.codexRequestRejected')
+export class CodexRpcError extends AppError {
+  public readonly rpcCode?: number
+
+  public constructor(value: unknown) {
+    const error = isPlainObject(value) ? value : {}
+    const message = [error.message, value].find(isNonBlankString)
+    super('PROTOCOL', message ?? workbenchMainText('engines.codexRequestRejected'))
+    this.rpcCode = isNumber(error.code) ? error.code : undefined
+  }
 }

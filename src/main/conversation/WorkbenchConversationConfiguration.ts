@@ -4,6 +4,7 @@ import { createModelPool, type ModelPoolApi } from '@velaros-ai/velaros'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import type { AgentModelResolverApi, ModelDriver } from '@velaros-ai/velaros/model'
 
+import { workbenchMainText } from '../i18n/workbenchMainMessages'
 import type { WorkbenchConversationSendRequest } from '../../shared/workbenchConversation'
 
 import { ConversationContextCapacity } from '@velaros-ai/host-runtime/ConversationContextCapacity'
@@ -26,6 +27,9 @@ export function createWorkbenchConversationConfiguration(
   const capacities = new Map<string, ConversationContextCapacity>()
   return async (request, signal) => {
     signal.throwIfAborted()
+    const modelSelection = request.model
+    if (!modelSelection || request.engine)
+      throw new AppError('VALIDATION', workbenchMainText('conversation.invalidRequest'))
     const { createAiSdkModelDriver } = await import('@velaros-ai/velaros/model')
     signal.throwIfAborted()
     const resolve = async (
@@ -33,7 +37,7 @@ export function createWorkbenchConversationConfiguration(
       reasoningLevel: WorkbenchConversationSendRequest['reasoningLevel'],
       current: AbortSignal
     ) => {
-      const selection = { ...request.model, model, reasoningLevel }
+      const selection = { ...modelSelection, model, reasoningLevel }
       const resolved = await resolver.resolve(
         selection,
         {
@@ -54,16 +58,16 @@ export function createWorkbenchConversationConfiguration(
       if (resolved.mediaGenerator) throw new AppError('VALIDATION', '会话需要文本模型')
       return resolved
     }
-    const main = await resolve(request.model.model, request.reasoningLevel, signal)
+    const main = await resolve(modelSelection.model, request.reasoningLevel, signal)
     const assistantModel = request.assistantModel
     const override =
-      assistantModel && assistantModel !== request.model.model ? assistantModel : undefined
+      assistantModel && assistantModel !== modelSelection.model ? assistantModel : undefined
     // 只有工作请求跨提交复用容量，跟随同一模型的维护请求也要另建驱动。
     const key = createHash('sha256')
       .update(
         JSON.stringify([
           request.sessionId,
-          request.model,
+          modelSelection,
           request.reasoningLevel,
           main.providerId,
           main.model,

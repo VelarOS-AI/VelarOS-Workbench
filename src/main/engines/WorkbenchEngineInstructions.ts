@@ -3,8 +3,8 @@ import type { AppLocale } from '@velaros-ai/ui/conversation/contracts'
 import type { WorkbenchExecutionMode } from '../../shared/workbenchConversation'
 
 /**
- * 交给外部引擎的宿主说明（Claude Code 追加在它自己的系统提示后面，Codex 作开发者说明）：只说它跑在哪、
- * 这一轮开了哪些模式。引擎自己的工具、规则文件（CLAUDE.md、AGENTS.md）与记忆都由它自己管。
+ * 交给 Codex 的开发者说明：只说它跑在哪、
+ * 这一轮开了哪些模式。引擎自己的工具、规则文件（AGENTS.md）与记忆都由它自己管。
  */
 export function engineInstructions(
   executionModes: readonly WorkbenchExecutionMode[],

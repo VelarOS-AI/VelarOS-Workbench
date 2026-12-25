@@ -3,6 +3,7 @@ import { isNonBlankString, isPlainObject, isString } from '@velaros-ai/velaros/c
 import { AppError } from '@velaros-ai/velaros/core/error'
 
 import {
+  WorkbenchConversationContextUsage,
   ConversationInteractionLimits,
   ConversationInteractionNotice,
   type ConversationInteractionProjection,
@@ -110,6 +111,26 @@ export class EngineRunSurface {
     this.retries += 1
     this.currentPhase = undefined
     this.sink.state({ kind: 'reconnecting', attempt: this.retries, message })
+  }
+
+  public contextUsage(model: string, inputTokens: number, contextWindow: number): void {
+    if (inputTokens < 0 || contextWindow <= 0) return
+    const usage: WorkbenchConversationContextUsage = {
+      kind: 'context-usage-estimate',
+      turn: 1,
+      model,
+      estimatedTokens: inputTokens,
+      contextWindow,
+      usableContextWindow: contextWindow,
+      reservedOutputTokens: 0,
+      percent: Math.min(100, (inputTokens / contextWindow) * 100),
+      timestamp: Date.now(),
+    }
+    this.sink.state(usage)
+  }
+
+  public contextCompacted(): void {
+    this.sink.state({ kind: 'context-compacted', timestamp: Date.now() })
   }
 
   // -------------------------------------------------------------------------------------------
@@ -231,11 +252,6 @@ export class EngineRunSurface {
     if (result !== undefined) next.result = result
     if (outcome.error) next.error = clipText(outcome.error, ConversationToolCallLimits.payloadChars)
     this.publishTool(id, next)
-  }
-
-  /** 这次调用还在跑。 */
-  public isToolRunning(id: string): boolean {
-    return !!this.tools.get(id)?.isRunning
   }
 
   private flushProgress(): void {

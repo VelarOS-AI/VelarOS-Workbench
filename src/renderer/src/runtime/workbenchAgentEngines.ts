@@ -5,6 +5,7 @@ import { isNonBlankString, isPlainObject, Log } from '@velaros-ai/velaros/core'
 import {
   type WorkbenchAgentEngineId,
   WorkbenchAgentEngineIds,
+  WorkbenchRetiredEngineId,
   type WorkbenchAgentEngineStatus,
   type WorkbenchConversationEngineSelection,
 } from '@shared/workbenchConversation'
@@ -15,7 +16,6 @@ const log = Log.tag('workbench-agent-engines')
 const StatusRefreshMs = 60_000
 
 const EngineLabels: Readonly<Record<WorkbenchAgentEngineId, string>> = {
-  'claude-code': 'Claude Code',
   codex: 'Codex',
 }
 
@@ -32,11 +32,19 @@ export function isWorkbenchAgentEngineId(value: unknown): value is WorkbenchAgen
   return WorkbenchAgentEngineIds.includes(value as WorkbenchAgentEngineId)
 }
 
-/** 会话记着的引擎选择；形状不对的当作 VelarOS 自己的 Agent。 */
+export type WorkbenchStoredEngineSelection =
+  | WorkbenchConversationEngineSelection
+  | { id: typeof WorkbenchRetiredEngineId; model?: string }
+
+/** 保留旧会话的引擎身份供只读历史使用。 */
 export function readWorkbenchEngineSelection(
   value: unknown
-): Nullable<WorkbenchConversationEngineSelection> {
-  if (!isPlainObject(value) || !isWorkbenchAgentEngineId(value.id)) return null
+): Nullable<WorkbenchStoredEngineSelection> {
+  if (
+    !isPlainObject(value) ||
+    (!isWorkbenchAgentEngineId(value.id) && value.id !== WorkbenchRetiredEngineId)
+  )
+    return null
   return isNonBlankString(value.model) ? { id: value.id, model: value.model } : { id: value.id }
 }
 
@@ -45,7 +53,11 @@ export function resolveWorkbenchEngineModel(
   selection: WorkbenchConversationEngineSelection,
   status: WorkbenchAgentEngineStatus | undefined
 ): string | undefined {
-  if (selection.model) return selection.model
+  if (
+    selection.model &&
+    (!status?.available || status.models.some((model) => model.value === selection.model))
+  )
+    return selection.model
   return (status?.models.find((model) => model.isDefault) ?? status?.models[0])?.value
 }
 
@@ -85,7 +97,15 @@ export function useWorkbenchAgentEngines(): readonly WorkbenchAgentEngineStatus[
   useEffect(() => {
     refreshWhenStale()
     window.addEventListener('focus', refreshWhenStale)
-    return () => window.removeEventListener('focus', refreshWhenStale)
+    const off = window.velarosWorkbenchSettingsWindow?.onCodexFeatureChanged(() => {
+      const pending = loading
+      if (pending) void pending.then(() => refreshWorkbenchAgentEngines(true))
+      else void refreshWorkbenchAgentEngines(true)
+    })
+    return () => {
+      off?.()
+      window.removeEventListener('focus', refreshWhenStale)
+    }
   }, [])
   return useSyncExternalStore(
     subscribe,

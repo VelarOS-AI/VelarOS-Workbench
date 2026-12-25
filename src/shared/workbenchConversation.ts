@@ -64,12 +64,13 @@ export type WorkbenchWebSearchEngine = 'google' | 'bing'
 export const WorkbenchWebSearchEngines: readonly WorkbenchWebSearchEngine[] = ['google', 'bing']
 
 /**
- * 外部 Agent 引擎：本机装好的 Claude Code 与 Codex 命令行。会话交给它们时，模型、登录、工具与上下文都是
+ * 外部 Agent 引擎：Codex CLI。会话交给它们时，模型、登录、工具与上下文都是
  * 引擎自己的；Workbench 只把输入交过去，把它的回答、工具调用和请求确认画进对话。
  */
-export type WorkbenchAgentEngineId = 'claude-code' | 'codex'
+export type WorkbenchAgentEngineId = 'codex'
+export const WorkbenchRetiredEngineId = 'claude-code'
 
-export const WorkbenchAgentEngineIds: readonly WorkbenchAgentEngineId[] = ['claude-code', 'codex']
+export const WorkbenchAgentEngineIds: readonly WorkbenchAgentEngineId[] = ['codex']
 
 /** 这一轮交给哪个外部引擎、用它的哪个模型；不给模型就用引擎自己的默认。 */
 export interface WorkbenchConversationEngineSelection {
@@ -104,7 +105,7 @@ export interface WorkbenchAgentEngineStatusRequest {
   refresh?: boolean
 }
 
-export interface WorkbenchConversationSendRequest {
+interface WorkbenchConversationSendInput {
   sessionId: string
   projectRoot: string
   /** 这条用户消息在界面上的 id：引导被读走时按它回执（`input-applied`）。 */
@@ -112,7 +113,6 @@ export interface WorkbenchConversationSendRequest {
   text: string
   images?: WorkbenchConversationImage[]
   locale: AppLocale
-  model: WorkbenchConversationModelSelection
   /** 当前供应商的整理模型，缺省跟随本轮实际选择。 */
   assistantModel?: string | false
   automaticMemory?: boolean
@@ -126,9 +126,13 @@ export interface WorkbenchConversationSendRequest {
   /** 长期记忆（设置里的总开关）：关着时这一轮不接记忆，已存的留在盘上。 */
   memory: boolean
   webSearchEngine: WorkbenchWebSearchEngine
-  /** 这个会话交给外部引擎执行；不给就是 VelarOS 自己的 Agent（上面的模型、记忆、搜索引擎只对它有效）。 */
-  engine?: WorkbenchConversationEngineSelection
 }
+
+export type WorkbenchConversationSendRequest = WorkbenchConversationSendInput &
+  (
+    | { engine?: undefined; model: WorkbenchConversationModelSelection }
+    | { engine: WorkbenchConversationEngineSelection; model?: WorkbenchConversationModelSelection }
+  )
 
 /** 会话按 (项目根, 会话) 认：窗口只能动自己打开的项目里的会话。 */
 /** 仅从当前项目最后一轮简报读取，不接收会话正文。 */
@@ -223,7 +227,7 @@ export interface ConversationProjectActivityProjection {
 
 export const ConversationToolCallNotice = 'conversation-tool-call'
 /**
- * 外部引擎的一次工具调用（Claude Code、Codex 自己的读写文件、跑命令、搜索……）：运行消息里的一张工具卡。
+ * 外部引擎的一次工具调用（Codex 自己的读写文件、跑命令、搜索……）：运行消息里的一张工具卡。
  * 工具名用界面认得的那套（`project:run`、`project:edit`……），标题写这一次做什么；同一次调用的开始、
  * 进度与结果按 id 原位替换。
  */
@@ -357,7 +361,7 @@ export interface WorkbenchConversationBridge {
   backupHistory(
     request: WorkbenchConversationBackupRequest
   ): Promise<WorkbenchFsCallResult<{ path: string }>>
-  /** 外部引擎（Claude Code、Codex）在本机的情况；探一次要起一回命令行，结果在主进程里缓存。 */
+  /** Codex CLI在本机的情况；探一次要起一回命令行，结果在主进程里缓存。 */
   engines(
     request: WorkbenchAgentEngineStatusRequest
   ): Promise<WorkbenchFsCallResult<WorkbenchAgentEngineStatus[]>>

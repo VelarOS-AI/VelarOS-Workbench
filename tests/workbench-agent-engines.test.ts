@@ -13,7 +13,6 @@ import type {
   WorkbenchConversationSink,
 } from '../src/main/conversation/WorkbenchConversationRuntime'
 import { WorkbenchSessionPeers } from '../src/main/conversation/WorkbenchSessionPeers'
-import { ClaudeCodeEngine } from '../src/main/engines/ClaudeCodeEngine'
 import { CodexEngine } from '../src/main/engines/CodexEngine'
 import { WorkbenchEngineConversationRuntime } from '../src/main/engines/WorkbenchEngineConversationRuntime'
 import {
@@ -28,7 +27,6 @@ import { CommandHelper } from '../src/main/workspace/CommandHelper'
 import {
   ConversationInteractionNotice,
   type ConversationInteractionProjection,
-  ConversationProjectActivityNotice,
   ConversationTextNotice,
   type ConversationTextProjection,
   ConversationThinkingNotice,
@@ -38,105 +36,6 @@ import {
   type WorkbenchConversationState,
   type WorkbenchPermissionConfirmationMode,
 } from '../src/shared/workbenchConversation'
-
-/**
- * 假的 Claude Code 命令行：按 stream-json 协议握手、逐字吐正文、起一次 Bash 工具并经控制通道问权限。
- * 输入里带 danger 时命令换成 `git reset --hard`，带 ask 时先问一道 AskUserQuestion，带 slow 时等打断。
- */
-const FakeClaude = String.raw`#!/usr/bin/env node
-const fs = require('fs')
-const readline = require('readline')
-const args = process.argv.slice(2)
-fs.appendFileSync(process.env.FAKE_ENGINE_LOG, JSON.stringify({ claude: args }) + '\n')
-fs.appendFileSync(process.env.FAKE_ENGINE_LOG, JSON.stringify({ claudeProcess: process.pid }) + '\n')
-if (args[0] === 'auth') {
-  process.stdout.write(JSON.stringify({ loggedIn: process.env.FAKE_CLAUDE_LOGGED_IN !== '0' }))
-  process.exit(0)
-}
-const resume = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null
-if (resume === 'gone') {
-  process.stderr.write('No conversation found with session ID: gone\n')
-  process.exit(1)
-}
-const sessionId = resume || 'session-1'
-const out = (message) => process.stdout.write(JSON.stringify(message) + '\n')
-const waiting = new Map()
-let interrupted = null
-const rl = readline.createInterface({ input: process.stdin })
-rl.on('line', (line) => {
-  const message = JSON.parse(line)
-  if (message.type === 'control_request' && message.request.subtype === 'initialize') {
-    fs.appendFileSync(process.env.FAKE_ENGINE_LOG, JSON.stringify({ initialize: message.request }) + '\n')
-    if (process.env.FAKE_CLAUDE_HOLD_INITIALIZE) return
-    out({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: {
-      account: { tokenSource: 'claude.ai', apiProvider: 'firstParty' },
-      models: [
-        { value: 'default', resolvedModel: 'claude-opus', displayName: 'Default (recommended)', description: 'Use the default model', supportsEffort: true },
-        { value: 'opus', resolvedModel: 'claude-opus', displayName: 'Opus', supportsEffort: true },
-        { value: 'haiku', resolvedModel: 'claude-haiku', displayName: 'Haiku' },
-      ],
-    } } })
-    return
-  }
-  if (message.type === 'control_request' && message.request.subtype === 'interrupt') {
-    out({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: {} } })
-    if (interrupted) interrupted()
-    return
-  }
-  if (message.type === 'control_response') {
-    const resolve = waiting.get(message.response.request_id)
-    if (resolve) resolve(message.response.response)
-    return
-  }
-  if (message.type === 'user') void turn(message.message.content.map((block) => block.text || '').join(' '))
-})
-rl.on('close', () => process.exit(0))
-function ask(requestId, request) {
-  return new Promise((resolve) => {
-    waiting.set(requestId, resolve)
-    out({ type: 'control_request', request_id: requestId, request })
-  })
-}
-function streamText(id, text) {
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id } } })
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
-  const half = Math.ceil(text.length / 2)
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: text.slice(0, half) } } })
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: text.slice(half) } } })
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_stop', index: 0 } })
-  out({ type: 'assistant', parent_tool_use_id: null, message: { id, model: 'claude-opus', content: [{ type: 'text', text }] } })
-}
-async function turn(text) {
-  out({ type: 'system', subtype: 'init', session_id: sessionId })
-  if (text.includes('slow')) {
-    streamText('msg-slow', 'Working on it')
-    await new Promise((resolve) => { interrupted = resolve })
-    out({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: sessionId })
-    return
-  }
-  if (text.includes('ask')) {
-    const input = { questions: [{ question: 'Which colour?', header: 'Colour', multiSelect: false, options: [{ label: 'Red' }, { label: 'Blue', description: 'calm' }] }] }
-    const reply = await ask('ask-1', { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input, tool_use_id: 'toolu_ask' })
-    fs.appendFileSync(process.env.FAKE_ENGINE_LOG, JSON.stringify({ askReply: reply }) + '\n')
-  }
-  streamText('msg-1', 'Hello from Claude')
-  const command = text.includes('danger') ? 'git reset --hard' : 'echo hi'
-  const input = { command, description: 'Say hi' }
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: 'msg-2' } } })
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: {} } } })
-  const json = JSON.stringify(input)
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: json.slice(0, 10) } } })
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: json.slice(10) } } })
-  out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_stop', index: 0 } })
-  out({ type: 'assistant', parent_tool_use_id: null, message: { id: 'msg-2', model: 'claude-opus', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input }] } })
-  const permission = await ask('perm-1', { subtype: 'can_use_tool', tool_name: 'Bash', input, tool_use_id: 'toolu_1' })
-  fs.appendFileSync(process.env.FAKE_ENGINE_LOG, JSON.stringify({ permission }) + '\n')
-  const allowed = permission.behavior === 'allow'
-  out({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: allowed ? 'hi' : permission.message, is_error: !allowed }] } })
-  streamText('msg-3', 'Done.')
-  out({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: sessionId })
-}
-`
 
 /** 假的 Codex app-server：JSON-RPC 握手、开 thread、跑一个回合（命令审批、改文件、计划、正文）。 */
 const FakeCodex = String.raw`#!/usr/bin/env node
@@ -188,6 +87,7 @@ rl.on('line', (line) => {
       ? { id: message.id, error: { code: -32000, message: 'Initialize rejected' } }
       : { id: message.id, result: { userAgent: 'fake-codex' } }))
     case 'account/read': return out({ id: message.id, result: { account: { type: 'chatgpt', email: null, planType: 'pro' }, requiresOpenaiAuth: true } })
+    case 'config/read': return out({ id: message.id, result: { config: { model_providers: { gateway: { name: 'Gateway' } } } } })
     case 'model/list': return out({ id: message.id, result: { data: [
       { id: 'gpt-x', model: 'gpt-x', displayName: 'GPT X', description: 'fast', isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }] },
     ], nextCursor: null } })
@@ -227,6 +127,8 @@ async function turn(params, turnId) {
   turns.set(threadId, turnId)
   out({ method: 'turn/started', params: { threadId, turn: { id: turnId } } })
   if (params.input.some((item) => item.type === 'text' && item.text.includes('slow'))) return
+  out({ method: 'thread/tokenUsage/updated', params: { threadId, turnId, tokenUsage: { last: { inputTokens: 25 }, modelContextWindow: 100 } } })
+  out({ method: 'item/completed', params: { threadId, turnId, item: { id: 'compact', type: 'contextCompaction' } } })
   out({ method: 'item/reasoning/summaryTextDelta', params: { threadId, turnId, itemId: 'r1', delta: 'Thinking it over', summaryIndex: 0 } })
   out({ method: 'turn/plan/updated', params: { threadId, turnId, explanation: null, plan: [{ step: 'Run tests', status: 'inProgress' }] } })
   const command = { type: 'commandExecution', id: 'cmd-1', command: 'npm test', cwd, status: 'inProgress' }
@@ -268,20 +170,14 @@ beforeEach(async () => {
   await Promise.all([
     writeFile(join(root, 'log.jsonl'), ''),
     (async () => {
-      const { mkdir } = await import('node:fs/promises')
       await mkdir(bin, { recursive: true })
       await mkdir(project, { recursive: true })
-      for (const [name, source] of [
-        ['claude', FakeClaude],
-        ['codex', FakeCodex],
-      ]) {
-        if (process.platform === 'win32') {
-          await writeFile(join(bin, `${name}.cjs`), source)
-          await writeFile(join(bin, `${name}.cmd`), `@echo off\r\nnode "%~dp0${name}.cjs" %*\r\n`)
-        } else {
-          await writeFile(join(bin, name), source)
-          await chmod(join(bin, name), 0o755)
-        }
+      if (process.platform === 'win32') {
+        await writeFile(join(bin, 'codex.cjs'), FakeCodex)
+        await writeFile(join(bin, 'codex.cmd'), '@echo off\r\nnode "%~dp0codex.cjs" %*\r\n')
+      } else {
+        await writeFile(join(bin, 'codex'), FakeCodex)
+        await chmod(join(bin, 'codex'), 0o755)
       }
     })(),
   ])
@@ -303,7 +199,7 @@ beforeEach(async () => {
     edited,
     env,
     runtime: new WorkbenchEngineConversationRuntime({
-      engines: [new ClaudeCodeEngine(environment), new CodexEngine(environment, '0.0.0-test')],
+      engines: [new CodexEngine(environment, '0.0.0-test')],
       sessions,
       activity: () => ({
         beginCommand: () => {
@@ -356,7 +252,6 @@ function ref(): { projectRoot: string; sessionId: string } {
 }
 
 function request(
-  engine: 'claude-code' | 'codex',
   text: string,
   permissionMode: WorkbenchPermissionConfirmationMode,
   model?: string
@@ -372,7 +267,7 @@ function request(
     permissionMode,
     memory: false,
     webSearchEngine: 'google',
-    engine: { id: engine, model },
+    engine: { id: 'codex', model },
   }
 }
 
@@ -406,181 +301,12 @@ async function waitForEngineLog(
   assert.fail('The engine fixture did not reach its controlled wait')
 }
 
-describe('Claude Code engine', () => {
-  test('streams the answer, draws the tool call and asks before running a command', async () => {
-    const recorded = record((card) => {
-      assert.equal(card.kind, 'confirm')
-      assert.match(card.message, /^运行命令：echo hi/u)
-      return { approved: true }
-    })
-    await run(recorded, request('claude-code', 'say hi', 'ask-every-time', 'opus'))
-
-    const texts = [...latest<ConversationTextProjection>(recorded, ConversationTextNotice).values()]
-    assert.deepEqual(
-      texts.map((text) => [text.phase, text.text]),
-      [
-        ['accepted', 'Hello from Claude'],
-        ['accepted', 'Done.'],
-      ]
-    )
-    const [tool] = latest<ConversationToolCallProjection>(
-      recorded,
-      ConversationToolCallNotice
-    ).values()
-    assert.ok(tool)
-    assert.equal(tool.toolName, 'project:run')
-    assert.equal(tool.title, 'Say hi')
-    assert.deepEqual(tool.args, { command: 'echo hi', description: 'Say hi' })
-    assert.equal(tool.isRunning, false)
-    assert.equal(tool.result, 'hi')
-    const [card] = latest<ConversationInteractionProjection>(
-      recorded,
-      ConversationInteractionNotice
-    ).values()
-    assert.equal(card?.status, 'answered')
-    assert.ok(recorded.states.some((state) => state.kind === 'awaiting-confirmation'))
-    assert.deepEqual(recorded.states.at(-1), { kind: 'done' })
-    // 跑命令的那段时间算 Agent 动手，结束时界面收到项目动静
-    assert.deepEqual(rig.activity, ['begin', 'end'])
-    assert.ok(recorded.notices.some((notice) => notice.kind === ConversationProjectActivityNotice))
-
-    const log = await readLog()
-    const args = log.find(
-      (entry) => Array.isArray(entry.claude) && (entry.claude as string[]).includes('-p')
-    )?.claude as string[]
-    assert.ok(args.includes('--model') && args[args.indexOf('--model') + 1] === 'opus')
-    assert.equal(args[args.indexOf('--permission-mode') + 1], 'default')
-    const initialization = log.find((entry) => entry.initialize)?.initialize as {
-      appendSystemPrompt?: string
-    }
-    assert.ok(initialization.appendSystemPrompt?.includes('\n'))
-    assert.equal(args.includes('--append-system-prompt'), false)
-    // 没探过模型目录时不知道它能不能调思考力度：不传
-    assert.equal(args.includes('--effort'), false)
-    assert.deepEqual(log.find((entry) => entry.permission)?.permission, {
-      behavior: 'allow',
-      updatedInput: { command: 'echo hi', description: 'Say hi' },
-      toolUseID: 'toolu_1',
-    })
-    assert.equal(await rig.sessions.get('claude-code', ref()), 'session-1')
-  })
-
-  test('the next turn resumes the same Claude session', async () => {
-    await run(record(), request('claude-code', 'first', 'never-ask'))
-    await run(record(), request('claude-code', 'second', 'never-ask'))
-    const runs = (await readLog())
-      .map((entry) => entry.claude as string[] | undefined)
-      .filter((args): args is string[] => !!args?.includes('-p'))
-    assert.equal(runs.length, 2)
-    assert.equal(runs[0]!.includes('--resume'), false)
-    assert.equal(runs[1]![runs[1]!.indexOf('--resume') + 1], 'session-1')
-  })
-
-  test('standard mode lets ordinary commands run and asks before dangerous ones', async () => {
-    const plain = record(() => assert.fail('standard mode should not ask for echo hi'))
-    await run(plain, request('claude-code', 'say hi', 'standard-open'))
-    assert.equal(latest(plain, ConversationInteractionNotice).size, 0)
-
-    const dangerous = record((card) => {
-      assert.equal(card.kind, 'danger')
-      assert.match(card.message, /^运行危险命令：git reset --hard/u)
-      assert.equal(card.operation?.label, 'git reset --hard')
-      return { declined: true, reason: 'keep my changes' }
-    })
-    await run(dangerous, request('claude-code', 'danger', 'standard-open'))
-    const [tool] = latest<ConversationToolCallProjection>(
-      dangerous,
-      ConversationToolCallNotice
-    ).values()
-    assert.equal(tool?.error, 'keep my changes')
-    assert.deepEqual(dangerous.states.at(-1), { kind: 'done' })
-  })
-
-  test('AskUserQuestion becomes a choice card and the answer goes back by question text', async () => {
-    const recorded = record((card) =>
-      card.kind === 'choice' ? { choices: [card.options![1]!.id] } : { approved: true }
-    )
-    await run(recorded, request('claude-code', 'ask me', 'never-ask'))
-    const cards = [
-      ...latest<ConversationInteractionProjection>(
-        recorded,
-        ConversationInteractionNotice
-      ).values(),
-    ]
-    assert.equal(cards.length, 1)
-    assert.equal(cards[0]!.message, 'Colour\nWhich colour?')
-    assert.deepEqual(
-      cards[0]!.options?.map((option) => option.label),
-      ['Red', 'Blue']
-    )
-    const reply = (await readLog()).find((entry) => entry.askReply)?.askReply as Record<
-      string,
-      unknown
-    >
-    assert.equal(reply.behavior, 'allow')
-    assert.deepEqual((reply.updatedInput as Record<string, unknown>).answers, {
-      'Which colour?': 'Blue',
-    })
-  })
-
-  test('stopping interrupts the turn and ends it as stopped', async () => {
-    const recorded = record()
-    const { accepted, completed } = rig.runtime.submit(
-      recorded.sink,
-      request('claude-code', 'slow', 'never-ask')
-    )
-    await accepted
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (recorded.notices.some((notice) => notice.kind === ConversationTextNotice)) break
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-    assert.deepEqual(await rig.runtime.cancel(ref()), { aborted: true })
-    await completed
-    assert.deepEqual(recorded.states.at(-1), { kind: 'aborted', message: '运行已停止。' })
-    // 停下时逐字到了一半的正文照样留下
-    const texts = [...latest<ConversationTextProjection>(recorded, ConversationTextNotice).values()]
-    assert.equal(texts.at(-1)?.phase, 'accepted')
-  })
-
-  test('a session Claude no longer knows starts over instead of failing', async () => {
-    await rig.sessions.set('claude-code', ref(), 'gone')
-    const recorded = record()
-    await run(recorded, request('claude-code', 'hello', 'never-ask'))
-    assert.deepEqual(recorded.states.at(-1), { kind: 'done' })
-    assert.equal(await rig.sessions.get('claude-code', ref()), 'session-1')
-  })
-
-  test('status merges model aliases and reports a missing login', async () => {
-    const [claude] = await rig.runtime.status(true)
-    assert.equal(claude?.available, true)
-    assert.deepEqual(
-      claude?.models.map((model) => [model.value, model.label, model.isDefault ?? false]),
-      [
-        ['opus', 'Opus', true],
-        ['haiku', 'Haiku', false],
-      ]
-    )
-    // 探过目录之后知道 opus 能调思考力度
-    await run(record(), request('claude-code', 'hello', 'never-ask', 'opus'))
-    const args = (await readLog())
-      .map((entry) => entry.claude as string[] | undefined)
-      .filter((entry): entry is string[] => !!entry?.includes('-p') && entry.includes('--model'))
-      .at(-1)!
-    assert.equal(args[args.indexOf('--effort') + 1], 'xhigh')
-
-    rig.env.FAKE_CLAUDE_LOGGED_IN = '0'
-    const [signedOut] = await rig.runtime.status(true)
-    assert.equal(signedOut?.available, false)
-    assert.match(signedOut?.reason ?? '', /还没有登录/u)
-  })
-})
-
 describe('Codex engine', () => {
   test('cancelling preparation drains its reply without starting a turn', async () => {
     const release = join(rig.root, 'release-preparation')
     rig.env.FAKE_CODEX_HOLD_METHOD = 'thread/start'
     rig.env.FAKE_CODEX_RELEASE_FILE = release
-    const submitted = rig.runtime.submit(record().sink, request('codex', 'hello', 'never-ask'))
+    const submitted = rig.runtime.submit(record().sink, request('hello', 'never-ask'))
     await waitForEngineLog((entry) => entry.codexHeld === 'thread/start')
     let cancelled = false
     const cancellation = rig.runtime.cancel(ref()).then((result) => {
@@ -604,19 +330,19 @@ describe('Codex engine', () => {
     rig.env.FAKE_CODEX_HOLD_METHOD = 'turn/start'
     rig.env.FAKE_CODEX_RELEASE_FILE = release
     const first = record()
-    const submitted = rig.runtime.submit(first.sink, request('codex', 'slow held', 'never-ask'))
+    const submitted = rig.runtime.submit(first.sink, request('slow held', 'never-ask'))
     await waitForEngineLog((entry) => entry.codexHeld === 'turn/start')
     const deletion = rig.runtime.deleteSession(ref())
     const other = { ...ref(), sessionId: 'chat-2' }
     const second = record()
     const otherRun = rig.runtime.submit(second.sink, {
-      ...request('codex', 'slow other', 'never-ask'),
+      ...request('slow other', 'never-ask'),
       ...other,
     })
     await otherRun.accepted
     await assert.rejects(deletion, { code: 'TIMEOUT' })
     assert.equal(await rig.sessions.get('codex', ref()), 'thread-1')
-    assert.throws(() => rig.runtime.submit(record().sink, request('codex', 'again', 'never-ask')))
+    assert.throws(() => rig.runtime.submit(record().sink, request('again', 'never-ask')))
     assert.equal(
       first.states.some((state) => state.kind === 'aborted'),
       false
@@ -639,16 +365,49 @@ describe('Codex engine', () => {
     await otherRun.completed
   }, 20_000)
 
+  test('a service change starts a new process while the old turn can still be stopped', async () => {
+    let provider: string | null = null
+    const engine = new CodexEngine(
+      { getEnvironment: async () => ({ ...process.env, ...rig.env }) },
+      '0.0.0-test',
+      { selection: async () => ({ provider }) }
+    )
+    const runtime = new WorkbenchEngineConversationRuntime({
+      engines: [engine],
+      sessions: rig.sessions,
+    })
+    try {
+      const previous = runtime.submit(record().sink, request('slow first service', 'never-ask'))
+      await previous.accepted
+      provider = 'gateway'
+      engine.configurationChanged()
+      const current = runtime.submit(record().sink, {
+        ...request('new service', 'never-ask'),
+        sessionId: 'chat-2',
+      })
+      await current.accepted
+      await current.completed
+      assert.deepEqual(await runtime.cancel(ref()), { aborted: true })
+      await previous.completed
+      const log = await readLog()
+      assert.equal(log.filter((entry) => entry.codexProcess !== undefined).length, 2)
+      const latestThread = log.filter((entry) => entry.codex === 'thread/start').at(-1)
+      assert.equal((latestThread?.params as Record<string, unknown>)?.modelProvider, 'gateway')
+    } finally {
+      await runtime.close()
+    }
+  })
+
   test('a known turn completes before its delayed start acknowledgement', async () => {
     const release = join(rig.root, 'release-acknowledgement')
     rig.env.FAKE_CODEX_HOLD_METHOD = 'turn/start'
     rig.env.FAKE_CODEX_RELEASE_FILE = release
     rig.env.FAKE_CODEX_EVENTS_BEFORE_REPLY = '1'
-    const submitted = rig.runtime.submit(record().sink, request('codex', 'hello', 'never-ask'))
+    const submitted = rig.runtime.submit(record().sink, request('hello', 'never-ask'))
     await submitted.accepted
     await submitted.completed
     await writeFile(release, 'release')
-    await run(record(), request('codex', 'next turn', 'never-ask'))
+    await run(record(), request('next turn', 'never-ask'))
   })
 
   test('global close joins engine processes that are still initializing', async () => {
@@ -674,7 +433,7 @@ describe('Codex engine', () => {
       ],
       sessions: rig.sessions,
     })
-    const preparing = beforeSpawn.submit(record().sink, request('codex', 'hello', 'never-ask'))
+    const preparing = beforeSpawn.submit(record().sink, request('hello', 'never-ask'))
     await entered
     const beforeSpawnClose = beforeSpawn.close()
     releaseEnvironment({ ...process.env, ...rig.env })
@@ -686,33 +445,25 @@ describe('Codex engine', () => {
       false
     )
 
-    for (const id of ['codex', 'claude-code'] as const) {
-      rig.env.FAKE_CODEX_HOLD_METHOD = 'initialize'
-      rig.env.FAKE_CODEX_RELEASE_FILE = join(rig.root, 'never-release-initialize')
-      rig.env.FAKE_CLAUDE_HOLD_INITIALIZE = '1'
-      const environment = { getEnvironment: async () => ({ ...process.env, ...rig.env }) }
-      const runtime = new WorkbenchEngineConversationRuntime({
-        engines: [
-          id === 'codex'
-            ? new CodexEngine(environment, '0.0.0-test')
-            : new ClaudeCodeEngine(environment),
-        ],
-        sessions: rig.sessions,
-      })
-      const submitted = runtime.submit(record().sink, request(id, 'hello', 'never-ask'))
-      await waitForEngineLog((entry) =>
-        id === 'codex' ? entry.codexHeld === 'initialize' : entry.initialize !== undefined
-      )
-      const closing = runtime.close()
-      assert.equal(runtime.close(), closing)
-      await closing
-      await assert.rejects(submitted.accepted, /运行已停止/u)
-      await assert.rejects(submitted.completed, /运行已停止/u)
-      const key = id === 'codex' ? 'codexProcess' : 'claudeProcess'
-      const pid = (await readLog()).findLast((entry) => typeof entry[key] === 'number')?.[key]
-      assert.ok(typeof pid === 'number')
-      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
-    }
+    rig.env.FAKE_CODEX_HOLD_METHOD = 'initialize'
+    rig.env.FAKE_CODEX_RELEASE_FILE = join(rig.root, 'never-release-initialize')
+    const codexEnvironment = { getEnvironment: async () => ({ ...process.env, ...rig.env }) }
+    const runtime = new WorkbenchEngineConversationRuntime({
+      engines: [new CodexEngine(codexEnvironment, '0.0.0-test')],
+      sessions: rig.sessions,
+    })
+    const submitted = runtime.submit(record().sink, request('hello', 'never-ask'))
+    await waitForEngineLog((entry) => entry.codexHeld === 'initialize')
+    const closing = runtime.close()
+    assert.equal(runtime.close(), closing)
+    await closing
+    await assert.rejects(submitted.accepted, /运行已停止/u)
+    await assert.rejects(submitted.completed, /运行已停止/u)
+    const pid = (await readLog()).findLast(
+      (entry) => typeof entry.codexProcess === 'number'
+    )?.codexProcess
+    assert.ok(typeof pid === 'number')
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
   })
 
   test('a failed global close preserves the pending run until its actual completion', async () => {
@@ -720,9 +471,9 @@ describe('Codex engine', () => {
     const stopped = new Promise<void>((resolve) => {
       finish = resolve
     })
-    let finishOtherClose!: () => void
-    const otherClose = new Promise<void>((resolve) => {
-      finishOtherClose = resolve
+    let finishClose!: () => void
+    const processClose = new Promise<void>((resolve) => {
+      finishClose = resolve
     })
     const runtime = new WorkbenchEngineConversationRuntime({
       sessions: rig.sessions,
@@ -737,23 +488,14 @@ describe('Codex engine', () => {
             return { status: 'aborted' }
           },
           close: async () => {
+            await processClose
             throw new Error('Process close failed')
-          },
-        },
-        {
-          id: 'claude-code',
-          label: 'other controlled engine',
-          status: async () => ({ id: 'claude-code', available: true, models: [] }),
-          run: async () => ({ status: 'completed' }),
-          close: async () => {
-            await otherClose
-            throw new Error('Other close failed')
           },
         },
       ],
     })
     const recorded = record()
-    const submitted = runtime.submit(recorded.sink, request('codex', 'hello', 'never-ask'))
+    const submitted = runtime.submit(recorded.sink, request('hello', 'never-ask'))
     await submitted.accepted
     let closeFinished = false
     const closing = runtime.close()
@@ -762,8 +504,8 @@ describe('Codex engine', () => {
     })
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(closeFinished, false)
-    finishOtherClose()
-    await assert.rejects(closing, /Process close failed[\s\S]*Other close failed/u)
+    finishClose()
+    await assert.rejects(closing, /Process close failed/u)
     assert.equal(
       recorded.states.some((state) => state.kind === 'aborted'),
       false
@@ -786,7 +528,7 @@ describe('Codex engine', () => {
     rig.env.FAKE_CODEX_RELEASE_FILE = release
     rig.env.FAKE_CODEX_INITIALIZE_ERROR = '1'
     const recorded = record()
-    const submitted = rig.runtime.submit(recorded.sink, request('codex', 'hello', 'never-ask'))
+    const submitted = rig.runtime.submit(recorded.sink, request('hello', 'never-ask'))
     await waitForEngineLog((entry) => entry.codexHeld === 'initialize')
     const cancellation = rig.runtime.cancel(ref())
     await writeFile(release, 'release')
@@ -824,7 +566,7 @@ describe('Codex engine', () => {
       ],
     })
     const recorded = record()
-    const submitted = runtime.submit(recorded.sink, request('codex', 'hello', 'never-ask'))
+    const submitted = runtime.submit(recorded.sink, request('hello', 'never-ask'))
     await submitted.accepted
     const deletion = runtime.deleteSession(ref())
     finish()
@@ -873,7 +615,7 @@ describe('Codex engine', () => {
     rig.env.FAKE_CODEX_GOAL_ERROR = '1'
     const recorded = record()
     const submitted = rig.runtime.submit(recorded.sink, {
-      ...request('codex', 'finish the task', 'never-ask'),
+      ...request('finish the task', 'never-ask'),
       executionModes: ['goal'],
     })
     await assert.rejects(submitted.accepted, /Goal storage unavailable/u)
@@ -887,7 +629,7 @@ describe('Codex engine', () => {
 
   test('runs a turn: plan, command, file change and the answer', async () => {
     const recorded = record(() => assert.fail('standard mode should not ask for npm test'))
-    await run(recorded, request('codex', 'fix it', 'standard-open', 'gpt-x'))
+    await run(recorded, request('fix it', 'standard-open', 'gpt-x'))
 
     const texts = [...latest<ConversationTextProjection>(recorded, ConversationTextNotice).values()]
     assert.deepEqual(
@@ -920,6 +662,16 @@ describe('Codex engine', () => {
     assert.equal(turn.approvalPolicy, 'on-request')
     assert.equal((turn.sandboxPolicy as Record<string, unknown>).type, 'workspaceWrite')
     assert.equal(turn.model, 'gpt-x')
+    assert.ok(
+      recorded.states.some(
+        (state) => state.kind === 'context-usage-estimate' && state.percent === 25
+      )
+    )
+    assert.ok(recorded.states.some((state) => state.kind === 'context-compacted'))
+    assert.equal(
+      log.some((entry) => entry.codex === 'thread/goal/clear'),
+      false
+    )
     assert.equal(await rig.sessions.get('codex', ref()), 'thread-1')
   })
 
@@ -928,7 +680,7 @@ describe('Codex engine', () => {
       assert.match(card.message, /^运行命令：npm test/u)
       return { declined: true }
     })
-    await run(recorded, request('codex', 'fix it', 'ask-every-time'))
+    await run(recorded, request('fix it', 'ask-every-time'))
     assert.deepEqual((await readLog()).find((entry) => entry.approval)?.approval, {
       decision: 'decline',
     })
@@ -944,19 +696,19 @@ describe('Codex engine', () => {
   })
 
   test('status lists models; the reasoning level is clamped to what the model supports', async () => {
-    const [, codex] = await rig.runtime.status(true)
+    const [codex] = await rig.runtime.status(true)
     assert.equal(codex?.available, true)
     assert.deepEqual(codex?.models, [
       { value: 'gpt-x', label: 'GPT X', description: 'fast', isDefault: true },
     ])
-    await run(record(), request('codex', 'hello', 'never-ask', 'gpt-x'))
+    await run(record(), request('hello', 'never-ask', 'gpt-x'))
     const turn = (await readLog()).filter((entry) => entry.codex === 'turn/start').at(-1)
       ?.params as Record<string, unknown>
     assert.equal(turn.effort, 'high')
     assert.equal(turn.approvalPolicy, 'never')
     assert.deepEqual(turn.sandboxPolicy, { type: 'dangerFullAccess' })
     // 下一轮接着同一条 thread
-    await run(record(), request('codex', 'again', 'never-ask', 'gpt-x'))
+    await run(record(), request('again', 'never-ask', 'gpt-x'))
     const log = await readLog()
     assert.equal(log.filter((entry) => entry.codex === 'thread/start').length, 1)
     const resume = log.find((entry) => entry.codex === 'thread/resume')?.params as Record<
@@ -997,38 +749,41 @@ describe('engine session ownership', () => {
       ],
     })
     const recorded = record()
-    const submitted = runtime.submit(recorded.sink, request('codex', 'hello', 'never-ask'))
+    const submitted = runtime.submit(recorded.sink, request('hello', 'never-ask'))
     await assert.rejects(submitted.accepted, /未确认接纳/u)
     await assert.rejects(submitted.completed, /未确认接纳/u)
     assert.equal(recorded.states.at(-1)?.kind, 'error')
     await runtime.close()
   })
 
-  test('deleting a chat removes both engine mappings from disk and keeps other chats', async () => {
+  test('new Codex identities preserve older Claude Code mappings until their chat is deleted', async () => {
     const other = { ...ref(), sessionId: 'chat-2' }
-    await rig.sessions.set('claude-code', ref(), 'claude-1')
+    const dir = join(rig.root, 'agent-engines')
+    const file = join(dir, 'sessions.json')
+    await mkdir(dir)
+    await writeFile(
+      file,
+      JSON.stringify({
+        sessions: [{ engine: 'claude-code', ...ref(), nativeId: 'claude-1', updatedAt: 1 }],
+      })
+    )
     await rig.sessions.set('codex', ref(), 'codex-1')
     await rig.sessions.set('codex', other, 'codex-2')
+    assert.match(await readFile(file, 'utf8'), /claude-1/u)
 
     await rig.runtime.deleteSession(ref())
 
     const reopened = new WorkbenchEngineSessionStore(rig.root)
-    assert.equal(await reopened.get('claude-code', ref()), null)
+    assert.doesNotMatch(await readFile(file, 'utf8'), /claude-1/u)
     assert.equal(await reopened.get('codex', ref()), null)
     assert.equal(await reopened.get('codex', other), 'codex-2')
   })
 
-  for (const engine of ['claude-code', 'codex'] as const) {
-    test(`${engine} persists its identity before the completed receipt`, async () => {
-      await run(record(), request(engine, 'hello', 'never-ask'))
-
-      const reopened = new WorkbenchEngineSessionStore(rig.root)
-      assert.equal(
-        await reopened.get(engine, ref()),
-        engine === 'claude-code' ? 'session-1' : 'thread-1'
-      )
-    })
-  }
+  test('Codex persists its identity before the completed receipt', async () => {
+    await run(record(), request('hello', 'never-ask'))
+    const reopened = new WorkbenchEngineSessionStore(rig.root)
+    assert.equal(await reopened.get('codex', ref()), 'thread-1')
+  })
 })
 
 test('an already cancelled engine wait rejects even when its work has completed', async () => {
@@ -1115,7 +870,7 @@ describe('conversation dispatcher', () => {
       },
     })
     const answer = peers
-      .forSession({ ...request('codex', 'hi', 'never-ask'), ...source })
+      .forSession({ ...request('hi', 'never-ask'), ...source })
       .ask({ to: target.sessionId, task: 'hi' }, new AbortController().signal)
     void answer.catch(() => undefined)
     await preparing.promise
@@ -1136,9 +891,7 @@ describe('conversation dispatcher', () => {
     void cancellation.then(() => {
       cancelled = true
     })
-    assert.throws(() =>
-      dispatcher.submit(sink, { ...request('codex', 'hi', 'never-ask'), ...target })
-    )
+    assert.throws(() => dispatcher.submit(sink, { ...request('hi', 'never-ask'), ...target }))
     releasePreparation.release()
     await finishing.promise
     assert.equal(deleted, false)
@@ -1160,7 +913,7 @@ describe('conversation dispatcher', () => {
     const next = dispatcher.submit(
       sink,
       {
-        ...request('codex', 'new input', 'never-ask'),
+        ...request('new input', 'never-ask'),
         ...target,
         engine: undefined,
       },
@@ -1235,7 +988,7 @@ describe('conversation dispatcher', () => {
     await assert.rejects(dispatcher.deleteSession({ ...target, sessionId: 'new-chat' }))
     assert.throws(() =>
       dispatcher.submit(record().sink, {
-        ...request('codex', 'hi', 'never-ask'),
+        ...request('hi', 'never-ask'),
         ...target,
       })
     )
@@ -1299,11 +1052,11 @@ describe('conversation dispatcher', () => {
     const target = { projectRoot: '/work/app', sessionId: 'chat-1' }
 
     await dispatcher.submit(sink, {
-      ...request('claude-code', 'hi', 'never-ask'),
+      ...request('hi', 'never-ask'),
       ...target,
     }).completed
     await dispatcher.submit(sink, {
-      ...request('codex', 'hi', 'never-ask'),
+      ...request('hi', 'never-ask'),
       ...target,
       engine: undefined,
     }).completed

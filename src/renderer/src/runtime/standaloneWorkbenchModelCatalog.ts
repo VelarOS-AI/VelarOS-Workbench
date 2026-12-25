@@ -33,7 +33,7 @@ const MetaModelHint = /(?:\/auto$|\/free$|^auto$)/iu
 const WorkbenchProviderLabels: Readonly<Partial<Record<ChatProviderId, string>>> = {
   velaros: getWorkbenchManagedModelProviderLabel('velaros'),
   'velar-dev': getWorkbenchManagedModelProviderLabel('velar-dev'),
-  'openai-responses': 'Codex CLI',
+  'openai-responses': 'OpenAI Responses',
   'anthropic-messages': 'Anthropic Messages',
 }
 

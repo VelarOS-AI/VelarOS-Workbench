@@ -118,6 +118,7 @@ import {
   WorkbenchSettingsPill,
 } from './WorkbenchSettingsParts'
 import { WorkbenchSettingsUpdateAction } from './WorkbenchSettingsUpdateAction'
+import { WorkbenchCodexFeatureSettings } from './WorkbenchCodexFeatureSettings'
 import { WorkbenchPythonFeatureSettings } from './WorkbenchPythonFeatureSettings'
 import { WorkbenchWebSearchSettings } from './WorkbenchWebSearchSettings'
 
@@ -1569,7 +1570,19 @@ export function WorkbenchSettingsDialog({
           title={t('workbench.settingsFeatures')}
           description={t('workbench.settingsFeaturesDescription')}
         >
+          <WorkbenchCodexFeatureSettings />
           <WorkbenchPythonFeatureSettings />
+          <SettingRow
+            title={t('workbench.settingsADEControlFeature')}
+            description={t('workbench.settingsADEControlFeatureDescription')}
+          >
+            <div className={styles.workbenchSettingsPluginActions}>
+              <WorkbenchSettingsPill>{t('workbench.settingsFeatureBuiltIn')}</WorkbenchSettingsPill>
+              <Button size="sm" variant="outline" onClick={() => navigateToSection('ide-control')}>
+                {t('workbench.settingsIdeControl')}
+              </Button>
+            </div>
+          </SettingRow>
         </SettingsSubsection>
         <SettingsDisclosure
           title={t('workbench.settingsPermissions')}

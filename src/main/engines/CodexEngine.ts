@@ -16,9 +16,18 @@ import type {
   WorkbenchConversationImage,
   WorkbenchPermissionConfirmationMode,
 } from '../../shared/workbenchConversation'
+import {
+  WorkbenchCodexCustomProvider,
+  type WorkbenchCodexService,
+} from '../../shared/workbenchSettingsWindow'
 import { workbenchMainText } from '../i18n/workbenchMainMessages'
 
-import { CodexAppServerClient, type CodexServerRequest } from './CodexAppServerClient'
+import {
+  CodexAppServerClient,
+  CodexRpcError,
+  type CodexServerRequest,
+} from './CodexAppServerClient'
+import type { WorkbenchCodexSelection } from './WorkbenchCodexFeature'
 import { engineInstructions } from './WorkbenchEngineInstructions'
 import {
   displayPath,
@@ -32,6 +41,7 @@ import {
   resolveEngineCommand,
   withTimeout,
   type WorkbenchEngineEnvironmentSource,
+  type WorkbenchEngineCommand,
 } from './WorkbenchEngineProcess'
 import type { EngineRunSurface } from './WorkbenchEngineRunSurface'
 import type {
@@ -62,10 +72,17 @@ interface CodexActiveRun {
   settled: boolean
   /** 最近一次不再重试的错误；回合以失败收尾时用它说明原因。 */
   lastError?: string
+  model?: string
   settle(outcome: { status: 'completed' | 'aborted' } | { error: unknown }): void
 }
 
 interface CodexConnection {
+  readonly efforts: Map<string, readonly string[]>
+  readonly runs: Map<string, CodexActiveRun>
+  readonly requests: Map<string, AbortController>
+  provider?: string
+  version?: string
+  customModel?: string
   readonly ready: Promise<CodexAppServerClient>
   client?: CodexAppServerClient
   closing?: Promise<void>
@@ -82,17 +99,16 @@ export class CodexEngine implements WorkbenchAgentEngine {
   public readonly label = 'Codex'
   private connection?: CodexConnection
   private closing?: Promise<void>
+  private readonly connections = new Set<CodexConnection>()
   private readonly owners = new Set<CodexActiveRun>()
-  private readonly runs = new Map<string, CodexActiveRun>()
-  /** 最近一次探到的各模型支持的思考力度。 */
-  private readonly efforts = new Map<string, readonly string[]>()
-  /** 在等宿主回答的请求：Codex 自己了结（serverRequest/resolved）时撤下卡片。 */
-  private readonly requests = new Map<string, AbortController>()
   private idleTimer?: ReturnType<typeof setTimeout>
 
   public constructor(
     private readonly environment: WorkbenchEngineEnvironmentSource,
-    private readonly clientVersion: string
+    private readonly clientVersion: string,
+    private readonly feature?: {
+      selection(): Promise<WorkbenchCodexSelection>
+    }
   ) {}
 
   public async status(signal?: AbortSignal): Promise<WorkbenchAgentEngineStatus> {
@@ -103,8 +119,12 @@ export class CodexEngine implements WorkbenchAgentEngine {
         workbenchMainText('engines.codexNoResponse'),
         signal
       )
+      const connection = [...this.connections].find((entry) => entry.client === client)!
       const [account, models] = await withTimeout(
-        Promise.all([client.request('account/read', {}), this.listModels(client)]),
+        Promise.all([
+          client.request('account/read', { refreshToken: false }),
+          this.listModels(client, connection),
+        ]),
         StatusTimeoutMs,
         workbenchMainText('engines.codexNoResponse'),
         signal
@@ -129,12 +149,47 @@ export class CodexEngine implements WorkbenchAgentEngine {
           reason: workbenchMainText('engines.codexNoModels'),
           models,
         }
-      return { id: this.id, available: true, models }
+      return { id: this.id, available: true, version: connection.version, models }
     } catch (error) {
       return engineFailure(this.id, error)
     } finally {
       this.scheduleIdleClose()
     }
+  }
+
+  public async services(): Promise<WorkbenchCodexService[]> {
+    const services = new Map<string, string>([['openai', 'OpenAI']])
+    try {
+      const config = await withTimeout(
+        this.connect(null).then((client) => this.readConfig(client)),
+        StatusTimeoutMs,
+        workbenchMainText('engines.codexNoResponse')
+      )
+      if (isNonBlankString(config.model_provider))
+        services.set(
+          config.model_provider,
+          services.get(config.model_provider) ?? config.model_provider
+        )
+      if (isPlainObject(config.model_providers)) {
+        for (const [id, provider] of Object.entries(config.model_providers)) {
+          if (isPlainObject(provider) && isNonBlankString(provider.name))
+            services.set(id, provider.name)
+        }
+      }
+    } catch (error) {
+      log.debug('Could not list Codex services', { error: AppError.getMessage(error) })
+    } finally {
+      this.scheduleIdleClose()
+    }
+    return [...services].map(([id, name]) => ({ id, name }))
+  }
+
+  /** New runs use the new Feature selection; an existing turn owns its original process. */
+  public configurationChanged(): void {
+    const previous = this.connection
+    this.connection = undefined
+    this.scheduleIdleClose()
+    this.closeRetired(previous)
   }
 
   public async run(input: WorkbenchEngineRunInput): Promise<WorkbenchEngineRunResult> {
@@ -158,7 +213,8 @@ export class CodexEngine implements WorkbenchAgentEngine {
       settle: (result) => {
         if (run.settled) return
         run.settled = true
-        if (run.threadId && this.runs.get(run.threadId) === run) this.runs.delete(run.threadId)
+        if (run.threadId && run.connection?.runs.get(run.threadId) === run)
+          run.connection.runs.delete(run.threadId)
         this.owners.delete(run)
         if ('error' in result) rejectOutcome(result.error)
         else resolveOutcome(result)
@@ -175,47 +231,63 @@ export class CodexEngine implements WorkbenchAgentEngine {
         workbenchMainText('engines.codexNoResponse'),
         signal
       )
+      const connection = run.connection!
       const permissions = codexPermissions(input.permissionMode, ref.projectRoot)
+      const selectedModel = connection.customModel ?? input.model
       const settings = {
         cwd: ref.projectRoot,
         approvalPolicy: permissions.approvalPolicy,
         approvalsReviewer: 'user',
         sandbox: permissions.sandbox,
         developerInstructions: engineInstructions(input.executionModes, input.locale),
-        model: input.model,
+        model: selectedModel,
+        modelProvider: connection.provider,
       }
-      let threadId: Nullable<string> = null
+      let thread: ReturnType<typeof readThread> = null
       if (input.resume) {
         try {
-          threadId = readThreadId(
+          thread = readThread(
             await this.prepare(run, () =>
-              client.request('thread/resume', { threadId: input.resume, ...settings })
+              client.request('thread/resume', {
+                threadId: input.resume,
+                excludeTurns: true,
+                ...settings,
+              })
             )
           )
         } catch (error) {
           signal.throwIfAborted()
-          if (AppError.from(error).code !== 'PROTOCOL') throw error
-          log.info('Codex 接不上上一轮的 thread，另开一条', { error: AppError.getMessage(error) })
+          // Configuration or permission errors must not discard the saved thread.
+          if (
+            !(error instanceof CodexRpcError) ||
+            error.rpcCode !== -32600 ||
+            !/no rollout found|thread not found|no such thread/iu.test(error.message)
+          )
+            throw error
+          log.info('Codex thread no longer exists', { threadId: input.resume })
         }
-        if (!threadId) await this.prepare(run, () => input.sessionLost())
+        if (!thread) await this.prepare(run, () => input.sessionLost())
       }
-      threadId ??= readThreadId(
+      const resumed = thread !== null
+      thread ??= readThread(
         await this.prepare(run, () =>
           client.request('thread/start', { ...settings, ephemeral: false })
         )
       )
-      if (!threadId) throw new AppError('PROTOCOL', workbenchMainText('engines.codexNoThread'))
-      if (this.runs.has(threadId))
+      if (!thread) throw new AppError('PROTOCOL', workbenchMainText('engines.codexNoThread'))
+      const threadId = thread.id
+      if (connection.runs.has(threadId))
         throw new AppError('VALIDATION', workbenchMainText('engines.conversationBusy'))
-      const activeThreadId = threadId
-      run.threadId = activeThreadId
-      this.runs.set(activeThreadId, run)
-      await this.prepare(run, () => input.sessionStarted(activeThreadId))
-      await this.prepare(run, () => this.applyGoal(client, activeThreadId, input))
+      run.threadId = threadId
+      run.model = selectedModel ?? thread.model
+      connection.runs.set(threadId, run)
+      await this.prepare(run, () => input.sessionStarted(threadId))
+      if (input.executionModes.includes('goal') || resumed)
+        await this.prepare(run, () => this.applyGoal(client, threadId, input))
       signal.throwIfAborted()
       const effort = codexEffort(
         input.reasoningLevel,
-        input.model ? this.efforts.get(input.model) : undefined
+        run.model ? connection.efforts.get(run.model) : undefined
       )
       if (run.settled) return await outcome
       run.preparing.clear()
@@ -226,7 +298,7 @@ export class CodexEngine implements WorkbenchAgentEngine {
         cwd: ref.projectRoot,
         approvalPolicy: permissions.approvalPolicy,
         sandboxPolicy: permissions.sandboxPolicy,
-        model: input.model,
+        model: selectedModel,
         effort,
       })
       // 回执仍归这个 owner；真实 started/completed 不必等 turn/start 的响应。
@@ -285,6 +357,7 @@ export class CodexEngine implements WorkbenchAgentEngine {
       return await outcome
     } finally {
       signal.removeEventListener('abort', stop)
+      this.closeRetired(run.connection)
       this.scheduleIdleClose()
     }
   }
@@ -292,10 +365,17 @@ export class CodexEngine implements WorkbenchAgentEngine {
   public close(): Promise<void> {
     clearTimeout(this.idleTimer)
     this.idleTimer = undefined
-    this.closing ??= this.closeConnection(
-      this.connection,
-      new AppError('CANCELLED', workbenchMainText('engines.cancelled'))
-    )
+    const reason = new AppError('CANCELLED', workbenchMainText('engines.cancelled'))
+    this.closing ??= Promise.allSettled(
+      [...this.connections].map((connection) => this.closeConnection(connection, reason))
+    ).then((results) => {
+      const failures = results.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason] : []
+      )
+      if (failures.length === 1) throw failures[0]
+      if (failures.length)
+        throw new AggregateError(failures, workbenchMainText('engines.codexClosed'))
+    })
     return this.closing
   }
 
@@ -315,58 +395,112 @@ export class CodexEngine implements WorkbenchAgentEngine {
       return this.connection.ready
     }
     const connection: CodexConnection = {
+      efforts: new Map(),
+      runs: new Map(),
+      requests: new Map(),
       ready: Promise.resolve().then(async () => {
-        const command = await resolveEngineCommand(this.environment, 'codex', this.label)
-        if (this.connection !== connection || this.closing)
+        const selection = await this.feature?.selection()
+        connection.provider = selection?.provider ?? undefined
+        connection.version = selection?.version
+        connection.customModel = selection?.custom?.model
+        const command: WorkbenchEngineCommand = selection?.executable
+          ? {
+              executable: selection.executable,
+              env: await this.environment.getEnvironment().catch((error: unknown) => {
+                log.debug('Could not resolve Codex shell environment', {
+                  error: AppError.getMessage(error),
+                })
+                return { ...process.env }
+              }),
+            }
+          : await resolveEngineCommand(this.environment, 'codex', this.label)
+        if (connection.stopReason || this.closing)
           throw (
             connection.stopReason ??
             new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
           )
-        const client = CodexAppServerClient.start(command, {
-          notification: (method, params) => {
-            if (this.connection === connection) this.notification(method, params)
-          },
-          request: (request) => {
-            if (this.connection !== connection)
-              return Promise.reject(
-                new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
-              )
-            return this.request(request)
-          },
-          closed: (error) => {
-            if (this.connection === connection) this.connection = undefined
-            for (const run of this.owners) {
-              if (run.connection !== connection || !run.turnRequested) continue
-              void (async () => {
-                let failure: unknown = connection.client?.failure ?? error
-                if (connection.closing) {
-                  try {
-                    await connection.closing
-                  } catch (closeError) {
-                    failure = closeError
+        const overrides = connection.provider
+          ? [`model_provider=${tomlString(connection.provider)}`]
+          : []
+        if (selection?.custom) {
+          const { baseURL, model, apiKey } = selection.custom
+          const prefix = `model_providers.${WorkbenchCodexCustomProvider}`
+          overrides.push(
+            `model=${tomlString(model)}`,
+            `${prefix}.name="ADE Responses"`,
+            `${prefix}.base_url=${tomlString(baseURL)}`,
+            `${prefix}.wire_api="responses"`,
+            `${prefix}.requires_openai_auth=false`
+          )
+          if (apiKey) {
+            const key = 'VELAROS_CODEX_SERVICE_API_KEY'
+            command.env = { ...command.env, [key]: apiKey }
+            overrides.push(`${prefix}.env_key="${key}"`, `shell_environment_policy.set.${key}=""`)
+          }
+        }
+        const client = CodexAppServerClient.start(
+          command,
+          {
+            notification: (method, params) => {
+              this.notification(connection, method, params)
+            },
+            request: (request) => this.request(connection, request),
+            closed: (error) => {
+              this.connections.delete(connection)
+              if (this.connection === connection) this.connection = undefined
+              for (const run of connection.runs.values()) {
+                if (!run.turnRequested) continue
+                void (async () => {
+                  let failure: unknown = connection.client?.failure ?? error
+                  if (connection.closing) {
+                    try {
+                      await connection.closing
+                    } catch (closeError) {
+                      failure = closeError
+                    }
                   }
-                }
-                if (run.input.signal.aborted && failure === connection.stopReason)
-                  run.settle({ status: 'aborted' })
-                else run.settle({ error: failure })
-              })()
-            }
+                  if (run.input.signal.aborted && failure === connection.stopReason)
+                    run.settle({ status: 'aborted' })
+                  else run.settle({ error: failure })
+                })()
+              }
+            },
           },
-        })
+          overrides
+        )
         connection.client = client
-        await client.initialize(this.clientVersion)
+        await client.initialize(this.clientVersion, StatusTimeoutMs)
         return client
       }),
     }
     this.connection = connection
+    this.connections.add(connection)
     if (run) {
       run.connection = connection
       run.preparing.add(connection.ready)
     }
     void connection.ready.catch(() => {
-      if (this.connection === connection && !connection.client) this.connection = undefined
+      if (!connection.client) {
+        this.connections.delete(connection)
+        if (this.connection === connection) this.connection = undefined
+      }
     })
     return connection.ready
+  }
+
+  private closeRetired(connection: CodexConnection | undefined): void {
+    if (
+      !connection ||
+      this.connection === connection ||
+      [...this.owners].some((run) => run.connection === connection)
+    )
+      return
+    void this.closeConnection(
+      connection,
+      new AppError('CLOSED', workbenchMainText('engines.codexClosed'))
+    ).catch((error: unknown) =>
+      log.warn('Could not close retired Codex process', { error: AppError.getMessage(error) })
+    )
   }
 
   private closeConnection(
@@ -443,12 +577,45 @@ export class CodexEngine implements WorkbenchAgentEngine {
     this.idleTimer.unref()
   }
 
-  private async listModels(client: CodexAppServerClient): Promise<WorkbenchAgentEngineModel[]> {
-    const response = await client.request('model/list', { includeHidden: false })
-    const entries =
-      isPlainObject(response) && isArray(response.data) ? response.data.filter(isPlainObject) : []
-    this.efforts.clear()
-    return entries.flatMap((entry) => {
+  private async readConfig(client: CodexAppServerClient): Promise<Record<string, unknown>> {
+    const response = await client.request('config/read', {
+      includeLayers: false,
+      excludeOrigins: true,
+    })
+    return isPlainObject(response) && isPlainObject(response.config) ? response.config : {}
+  }
+
+  private async listModels(
+    client: CodexAppServerClient,
+    connection: CodexConnection
+  ): Promise<WorkbenchAgentEngineModel[]> {
+    if (connection.customModel)
+      return [{ value: connection.customModel, label: connection.customModel, isDefault: true }]
+    const config = await this.readConfig(client).catch((error: unknown) => {
+      if (error instanceof CodexRpcError && error.rpcCode === -32601)
+        return {} as Record<string, unknown>
+      throw error
+    })
+    const configuredModel = isNonBlankString(config.model) ? config.model : undefined
+    const entries: Record<string, unknown>[] = []
+    const seen = new Set<string>()
+    let cursor: string | undefined
+    do {
+      const response = await client.request('model/list', {
+        includeHidden: false,
+        modelProvider: connection.provider,
+        cursor,
+      })
+      if (!isPlainObject(response) || !isArray(response.data)) break
+      entries.push(...response.data.filter(isPlainObject))
+      cursor =
+        isNonBlankString(response.nextCursor) && !seen.has(response.nextCursor)
+          ? response.nextCursor
+          : undefined
+      if (cursor) seen.add(cursor)
+    } while (cursor && seen.size < 20)
+    connection.efforts.clear()
+    const models = entries.flatMap((entry) => {
       const value = [entry.model, entry.id].find(isNonBlankString)
       if (!value) return []
       const efforts = isArray(entry.supportedReasoningEfforts)
@@ -458,16 +625,28 @@ export class CodexEngine implements WorkbenchAgentEngine {
               : []
           )
         : []
-      this.efforts.set(value, efforts)
+      if (connection.efforts.has(value)) return []
+      connection.efforts.set(value, efforts)
       return [
         {
           value,
           label: isNonBlankString(entry.displayName) ? entry.displayName : value,
           description: optionalWhen(isNonBlankString, entry.description),
-          isDefault: optionalWhen(entry.isDefault === true, true),
+          isDefault: optionalWhen(
+            configuredModel ? value === configuredModel : entry.isDefault === true,
+            true
+          ),
         },
       ]
     })
+    if (configuredModel && !connection.efforts.has(configuredModel))
+      models.unshift({
+        value: configuredModel,
+        label: configuredModel,
+        description: undefined,
+        isDefault: true,
+      })
+    return models
   }
 
   /** 目标模式交给 Codex 自己的目标；没开时清掉上一轮留下的。 */
@@ -481,21 +660,32 @@ export class CodexEngine implements WorkbenchAgentEngine {
         threadId,
         objective: input.text,
         status: 'active',
+        origin: 'user',
       })
-    else await client.request('thread/goal/clear', { threadId })
+    else {
+      try {
+        await client.request('thread/goal/clear', { threadId, origin: 'user' })
+      } catch (error) {
+        if (!(error instanceof CodexRpcError) || error.rpcCode !== -32601) throw error
+      }
+    }
   }
 
-  private notification(method: string, params: Record<string, unknown>): void {
+  private notification(
+    connection: CodexConnection,
+    method: string,
+    params: Record<string, unknown>
+  ): void {
     const threadId = isString(params.threadId) ? params.threadId : undefined
+    const run = threadId ? connection.runs.get(threadId) : undefined
+    if (!run || !run.turnRequested) return
     if (method === 'serverRequest/resolved') {
       const key = `${String(threadId)}\0${String(params.requestId)}`
-      this.requests
+      connection.requests
         .get(key)
         ?.abort(new AppError('CANCELLED', workbenchMainText('engines.codexRequestWithdrawn')))
       return
     }
-    const run = threadId ? this.runs.get(threadId) : undefined
-    if (!run) return
     if (isString(params.turnId) && run.turnId && params.turnId !== run.turnId) return
     switch (method) {
       case 'turn/started':
@@ -504,8 +694,9 @@ export class CodexEngine implements WorkbenchAgentEngine {
         return
       case 'turn/completed': {
         const turn = isPlainObject(params.turn) ? params.turn : {}
-        if (!run.turnId || turn.id !== run.turnId) return
-        if (turn.status === 'failed') {
+        if (!isNonBlankString(turn.id) || (run.turnId && turn.id !== run.turnId)) return
+        this.started(run, turn.id)
+        if (turn.status !== 'completed' && turn.status !== 'interrupted') {
           const error =
             isPlainObject(turn.error) && isNonBlankString(turn.error.message)
               ? turn.error.message
@@ -517,6 +708,17 @@ export class CodexEngine implements WorkbenchAgentEngine {
             ),
           })
         } else run.settle({ status: turn.status === 'interrupted' ? 'aborted' : 'completed' })
+        return
+      }
+      case 'thread/tokenUsage/updated': {
+        const usage = isPlainObject(params.tokenUsage) ? params.tokenUsage : {}
+        const last = isPlainObject(usage.last) ? usage.last : {}
+        if (
+          run.model &&
+          isFiniteNumber(last.inputTokens) &&
+          isFiniteNumber(usage.modelContextWindow)
+        )
+          run.input.surface.contextUsage(run.model, last.inputTokens, usage.modelContextWindow)
         return
       }
       case 'error': {
@@ -535,10 +737,13 @@ export class CodexEngine implements WorkbenchAgentEngine {
   }
 
   /** app-server 问宿主的请求：审批按 Workbench 的权限档，提问变成提问卡，其余一律拒绝。 */
-  private async request(request: CodexServerRequest): Promise<unknown> {
+  private async request(
+    connection: CodexConnection,
+    request: CodexServerRequest
+  ): Promise<unknown> {
     const { params } = request
     const threadId = isString(params.threadId) ? params.threadId : undefined
-    const run = threadId ? this.runs.get(threadId) : undefined
+    const run = threadId ? connection.runs.get(threadId) : undefined
     const refuse = (): unknown => {
       if (request.method === 'item/tool/requestUserInput') return { answers: {} }
       if (request.method === 'item/permissions/requestApproval')
@@ -547,7 +752,11 @@ export class CodexEngine implements WorkbenchAgentEngine {
         return { action: 'cancel', content: null, _meta: null }
       return { decision: 'decline' }
     }
-    if (!run || (isString(params.turnId) && run.turnId && params.turnId !== run.turnId)) {
+    if (
+      !run ||
+      !run.turnRequested ||
+      (isString(params.turnId) && run.turnId && params.turnId !== run.turnId)
+    ) {
       if (isApproval(request.method) || request.method === 'item/tool/requestUserInput')
         return refuse()
       throw new AppError(
@@ -557,7 +766,7 @@ export class CodexEngine implements WorkbenchAgentEngine {
     }
     const key = `${threadId}\0${String(request.id)}`
     const controller = new AbortController()
-    this.requests.set(key, controller)
+    connection.requests.set(key, controller)
     const signal = AbortSignal.any([controller.signal, run.input.signal])
     try {
       switch (request.method) {
@@ -598,7 +807,7 @@ export class CodexEngine implements WorkbenchAgentEngine {
       if (signal.aborted) return refuse()
       throw error
     } finally {
-      if (this.requests.get(key) === controller) this.requests.delete(key)
+      if (connection.requests.get(key) === controller) connection.requests.delete(key)
     }
   }
 
@@ -656,7 +865,14 @@ class CodexTranslator {
           this.surface.appendThinking(itemId, '\n\n')
         return
       case 'item/commandExecution/outputDelta':
+      case 'item/fileChange/outputDelta':
         if (isString(params.delta)) this.surface.toolProgress(itemId, params.delta)
+        return
+      case 'item/fileChange/patchUpdated':
+        if (itemId) this.started({ type: 'fileChange', id: itemId, changes: params.changes })
+        return
+      case 'item/plan/delta':
+        if (itemId && isString(params.delta)) this.surface.appendText(itemId, params.delta)
         return
       case 'item/started':
         if (isPlainObject(params.item)) this.started(params.item)
@@ -686,19 +902,28 @@ class CodexTranslator {
         break
       case 'fileChange': {
         const changes = isArray(item.changes) ? item.changes.filter(isPlainObject) : []
-        const paths = changes.flatMap((change) => [
-          ...(isNonBlankString(change.path) ? [change.path] : []),
-          ...(isPlainObject(change.kind) && isNonBlankString(change.kind.move_path)
-            ? [change.kind.move_path]
-            : []),
-        ])
+        const paths = fileChangePaths(changes)
         this.fileChanges.set(id, paths)
         this.surface.startTool({
           id,
           toolName: 'project:edit',
           title:
             `${zh ? '编辑' : 'Edit'} ${oneLine(paths.map((path) => displayPath(this.projectRoot, path)).join(zh ? '、' : ', '), TitleChars)}`.trim(),
-          args: { changes },
+          args: {
+            changes: changes.map((change) => ({
+              ...change,
+              path: isString(change.path)
+                ? displayPath(this.projectRoot, change.path)
+                : change.path,
+              kind:
+                isPlainObject(change.kind) && isString(change.kind.move_path)
+                  ? {
+                      ...change.kind,
+                      move_path: displayPath(this.projectRoot, change.kind.move_path),
+                    }
+                  : change.kind,
+            })),
+          },
         })
         this.surface.beginProjectActivity(id)
         break
@@ -757,7 +982,11 @@ class CodexTranslator {
     const zh = this.locale !== 'en-US'
     switch (item.type) {
       case 'agentMessage':
+      case 'plan':
         this.surface.finishText(id, isString(item.text) ? item.text : undefined)
+        return
+      case 'contextCompaction':
+        this.surface.contextCompacted()
         return
       case 'commandExecution': {
         const exitCode = isFiniteNumber(item.exitCode) ? item.exitCode : null
@@ -781,7 +1010,11 @@ class CodexTranslator {
         return
       }
       case 'fileChange': {
-        const paths = this.fileChanges.get(id) ?? []
+        const paths = isArray(item.changes)
+          ? fileChangePaths(item.changes)
+          : (this.fileChanges.get(id) ?? [])
+        if (isArray(item.changes) && item.changes.length) this.started(item)
+        this.fileChanges.delete(id)
         const ok = item.status === 'completed'
         this.surface.finishTool(
           id,
@@ -855,6 +1088,22 @@ class CodexTranslator {
   }
 }
 
+function tomlString(value: string): string {
+  // JSON's basic string escapes are also valid TOML escapes for these values.
+  return JSON.stringify(value)
+}
+
+function fileChangePaths(changes: unknown[]): string[] {
+  return changes
+    .filter(isPlainObject)
+    .flatMap((change) => [
+      ...(isNonBlankString(change.path) ? [change.path] : []),
+      ...(isPlainObject(change.kind) && isNonBlankString(change.kind.move_path)
+        ? [change.kind.move_path]
+        : []),
+    ])
+}
+
 function codexPermissions(
   mode: WorkbenchPermissionConfirmationMode,
   projectRoot: string
@@ -907,10 +1156,10 @@ function userInput(text: string, images: readonly WorkbenchConversationImage[]):
   ]
 }
 
-function readThreadId(value: unknown): Nullable<string> {
-  return isPlainObject(value) && isPlainObject(value.thread) && isNonBlankString(value.thread.id)
-    ? value.thread.id
-    : null
+function readThread(value: unknown): { id: string; model?: string } | null {
+  if (!isPlainObject(value) || !isPlainObject(value.thread) || !isNonBlankString(value.thread.id))
+    return null
+  return { id: value.thread.id, model: optionalWhen(isNonBlankString, value.model) }
 }
 
 function isApproval(method: string): boolean {

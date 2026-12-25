@@ -209,7 +209,7 @@ export class WorkbenchSessionPeers {
       if (!this.members(from).some((member) => member.sessionId === task.sessionId))
         throw new AppError('NOT_FOUND', '目标会话已关闭。')
       const configuration = this.requests.get(id) ?? this.requests.get(key(from))
-      if (!configuration) throw new AppError('UNAVAILABLE', '会话执行配置暂不可用。')
+      if (!configuration?.model) throw new AppError('UNAVAILABLE', '会话执行配置暂不可用。')
       try {
         const submission = this.options.runtime.submit(
           (preparationSignal) => this.options.prepare(task, preparationSignal),
@@ -217,6 +217,7 @@ export class WorkbenchSessionPeers {
             ...configuration,
             ...task,
             text: task.text,
+            model: configuration.model,
             engine: undefined,
             images: undefined,
             executionModes: [],

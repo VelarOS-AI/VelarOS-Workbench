@@ -91,20 +91,13 @@ Windows 正式版在安装目录的 `data/` 保存 Workbench 数据，聊天和�
   `workbench-app:session-peers:*` 承接目录与任务交接回执；`workbench-app:agent-processes:*` 承接进程查看、输入和停止。
 - **会话控制台**：聊天顶栏打开按项目窗口归属的原生子窗，列表选择进程，右侧显示输出并提供输入、打断和停止操作。
   React 状态与 IPC 留在主 renderer，子窗通过 portal 展示并同步主题；再次点击入口聚焦已有窗口，切换会话或关闭所属窗口时释放子窗。
-- **外部引擎**（`src/main/engines/`）：会话可以交给本机装好的 Claude Code 或 Codex 命令行。请求带 `engine`
-  时 `WorkbenchConversationDispatcher` 交给 `WorkbenchEngineConversationRuntime`，其余走 Platform；运行中的
-  回答、停止跟着正在跑的那一边，删会话、停项目、关闭两边都做。不打包任何 SDK：Claude Code 直接起用户的
-  `claude`，走 stream-json（与 Agent SDK 同一套：`-p --input-format/--output-format stream-json
-  --permission-prompt-tool stdio`），一轮一个进程，下一轮 `--resume`；工具权限一律 `--permission-mode default`
-  经控制通道问 Workbench，按设置的权限档答（`WorkbenchEnginePermissions`：标准只问危险命令与项目外写入，危险
-  判定与 Platform 会话同一个 `analyzeWorkbenchCommandExecution`）；`AskUserQuestion`、计划审批画成提问卡。
-  Codex 常驻一个 `codex app-server`（JSON-RPC，所有会话共用，每个会话一条 thread，闲置 5 分钟停下），沙箱限在
-  项目里：标准 `on-request`、每次都问 `untrusted`、从不询问全权限；审批请求按同一套权限档答，
-  `request_user_input` 画成提问卡。引擎的正文、思考、工具调用经 `EngineRunSurface` 变成与 Platform 运行同一套
-  通知，工具调用是新通知 `conversation-tool-call`（renderer 画成 `tool-call` 块，工具名用界面认得的
-  `project:run` / `project:edit` …，计划更新成计划卡）；写文件和命令结束后刷新 Git 与编辑器。Workbench
-  会话 → 引擎会话的对照在应用数据根的 `agent-engines/sessions.json`，接不上时另开一段。引擎在本机的情况（装没装、
-  登没登录、模型目录）经 `engines` 通道探，主进程缓存一分钟；登录与模型都归引擎自己。
+- **Codex CLI**（`src/main/engines/`）：应用可以下载和激活官方版本，也可从登录 shell 的 PATH 找到本机已有的 CLI。
+  请求带 `engine: { id: 'codex' }` 时，`WorkbenchConversationDispatcher` 交给 `WorkbenchEngineConversationRuntime`，
+  其余走 Platform。运行中的回答与停止由当前执行后端处理。
+  `codex app-server` 以 stdio JSON-RPC 连接，闲置 5 分钟关闭。Codex 会话在应用数据根的
+  `agent-engines/sessions.json` 保存 thread ID。服务和安装版本变化后，新回合使用新进程，已有回合在原进程完成。
+  `EngineRunSurface` 将正文、思考、工具与审批投影到同一聊天事件流，Codex 工具卡由 `codex-ui-kit` 渲染。
+  旧 Claude Code 会话保留原有引擎身份，以只读方式从 ADE Agent 的会话列表打开。
 
 renderer 侧 `standaloneWorkbenchChatAdapter.tsx` 把主进程推来的通知（正文、思考、脚本卡、工具卡、子任务、小部件、
 交互卡、命令输出、改项目）归并进消息（`workbenchConversationNotices.ts`，一次运行的块都在 `conversation:run:<runId>`

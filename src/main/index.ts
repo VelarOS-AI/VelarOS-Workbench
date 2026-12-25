@@ -72,8 +72,11 @@ import { registerWorkbenchSessionPeersIpc } from './conversation/WorkbenchSessio
 import { WorkbenchShellHostRegistry } from './conversation/WorkbenchShellHostRegistry'
 import { loadWorkbenchShellTerminal } from './conversation/WorkbenchShellTerminal'
 import { WorkbenchWebSearchPages } from './conversation/WorkbenchWebSearchPages'
-import { ClaudeCodeEngine } from './engines/ClaudeCodeEngine'
 import { CodexEngine } from './engines/CodexEngine'
+import {
+  WorkbenchCodexFeature,
+  readWorkbenchCodexFeatureAction,
+} from './engines/WorkbenchCodexFeature'
 import { WorkbenchEngineConversationRuntime } from './engines/WorkbenchEngineConversationRuntime'
 import { WorkbenchEngineSessionStore } from './engines/WorkbenchEngineSessionStore'
 import { setWorkbenchSystemLanguageSource } from './i18n/workbenchMainLocale'
@@ -585,12 +588,10 @@ if (dataRootDir)
       fetchSearchApi: fetchThroughWorkbenchSystemProxy,
       browser: browserService,
     })
-    // 外部引擎（本机装好的 Claude Code 与 Codex 命令行）：会话选了它们时由它们执行。
+    const codexFeature = new WorkbenchCodexFeature(dataRootDir, fetchThroughWorkbenchSystemProxy)
+    const codexEngine = new CodexEngine(shellEnvironment, app.getVersion(), codexFeature)
     const engineConversationRuntime = new WorkbenchEngineConversationRuntime({
-      engines: [
-        new ClaudeCodeEngine(shellEnvironment),
-        new CodexEngine(shellEnvironment, app.getVersion()),
-      ],
+      engines: [codexEngine],
       sessions: new WorkbenchEngineSessionStore(dataRootDir),
       projectFilesEdited: (ref, paths) => syncAgentEdits(ref.projectRoot, paths),
     })
@@ -768,9 +769,30 @@ if (dataRootDir)
     )
     const assertSettingsSender = (event: IpcMainInvokeEvent): void => {
       if (event.senderFrame !== event.sender.mainFrame)
-        throw new AppError('PERMISSION', 'Web search settings require the main settings frame.')
+        throw new AppError('PERMISSION', 'Settings require the main settings frame.')
       settingsWindows.assertSettingsWindow(event.sender)
     }
+    ipcMain.handle(WorkbenchSettingsWindowChannels.getCodexFeature, (event) =>
+      callWithEnvelope(async () => {
+        assertSettingsSender(event)
+        const state = await codexFeature.state()
+        return { ...state, services: await codexEngine.services() }
+      })
+    )
+    ipcMain.handle(WorkbenchSettingsWindowChannels.updateCodexFeature, (event, value: unknown) =>
+      callWithEnvelope(async () => {
+        assertSettingsSender(event)
+        const action = readWorkbenchCodexFeatureAction(value)
+        const state = await codexFeature.update(action)
+        codexEngine.configurationChanged()
+        engineConversationRuntime.invalidateStatus('codex')
+        for (const window of workbenchWindows()) {
+          if (!window.webContents.isDestroyed())
+            window.webContents.send(WorkbenchSettingsWindowChannels.codexFeatureChanged)
+        }
+        return state
+      })
+    )
     ipcMain.handle(WorkbenchSettingsWindowChannels.getPythonFeature, (event) =>
       callWithEnvelope(async () => {
         assertSettingsSender(event)

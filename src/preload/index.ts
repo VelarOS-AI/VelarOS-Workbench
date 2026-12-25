@@ -374,6 +374,11 @@ const settingsWindowBridge: WorkbenchSettingsWindowBridge = {
   close: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.close),
   exitProject: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.exitProject),
   getWebSearch: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.getWebSearch),
+  getCodexFeature: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.getCodexFeature),
+  updateCodexFeature: (action) =>
+    ipcRenderer.invoke(WorkbenchSettingsWindowChannels.updateCodexFeature, action),
+  onCodexFeatureChanged: (listener) =>
+    subscribe(WorkbenchSettingsWindowChannels.codexFeatureChanged, listener),
   getPythonFeature: () => ipcRenderer.invoke(WorkbenchSettingsWindowChannels.getPythonFeature),
   updatePythonFeature: (action) =>
     ipcRenderer.invoke(WorkbenchSettingsWindowChannels.updatePythonFeature, action),

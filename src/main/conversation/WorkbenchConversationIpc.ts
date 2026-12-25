@@ -23,6 +23,7 @@ import {
   type WorkbenchConversationGuidanceRequest,
   type WorkbenchConversationImage,
   type WorkbenchConversationInputRequest,
+  type WorkbenchConversationModelSelection,
   type WorkbenchConversationSendRequest,
   type WorkbenchConversationSessionRequest,
   type WorkbenchConversationStreamEvent,
@@ -488,7 +489,7 @@ function parseSessionRequest(raw: unknown): WorkbenchConversationSessionRequest 
 function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
   const session = parseSessionRequest(raw)
   const input = raw as Record<string, unknown>
-  const model = input.model
+  const engine = input.engine === undefined ? undefined : parseEngine(input.engine)
   if (
     !isString(input.inputId) ||
     !isString(input.text) ||
@@ -504,34 +505,23 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     !input.executionModes.every(
       (mode) => isString(mode) && ExecutionModes.has(mode as WorkbenchExecutionMode)
     ) ||
-    !isPlainObject(model) ||
-    !isNonBlankString(model.provider) ||
-    !isNonBlankString(model.model) ||
     (input.automaticMemory !== undefined && typeof input.automaticMemory !== 'boolean') ||
     (input.assistantModel !== undefined &&
       input.assistantModel !== false &&
       !isNonBlankString(input.assistantModel)) ||
-    !isString(model.apiKey) ||
-    !isString(model.baseURL) ||
     typeof input.memory !== 'boolean' ||
     !WorkbenchWebSearchEngines.includes(
       input.webSearchEngine as WorkbenchConversationSendRequest['webSearchEngine']
     )
   )
     return invalid()
-  const request: WorkbenchConversationSendRequest = {
+  const request: Omit<WorkbenchConversationSendRequest, 'engine' | 'model'> = {
     ...session,
     inputId: input.inputId,
     text: input.text,
     locale: input.locale as WorkbenchConversationSendRequest['locale'],
     assistantModel: input.assistantModel === false ? false : input.assistantModel?.trim(),
     automaticMemory: input.automaticMemory !== false,
-    model: {
-      provider: model.provider as WorkbenchConversationSendRequest['model']['provider'],
-      model: model.model,
-      apiKey: model.apiKey,
-      baseURL: model.baseURL,
-    },
     reasoningLevel: input.reasoningLevel as WorkbenchConversationSendRequest['reasoningLevel'],
     executionModes: [...new Set(input.executionModes as WorkbenchExecutionMode[])],
     workbenchAgent: input.workbenchAgent === true,
@@ -544,8 +534,25 @@ function parseSendRequest(raw: unknown): WorkbenchConversationSendRequest {
     request.accessScope = input.accessScope
   }
   if (input.images !== undefined) request.images = parseImages(input.images)
-  if (input.engine !== undefined) request.engine = parseEngine(input.engine)
-  return request
+  if (engine) return { ...request, engine }
+  const model = input.model
+  if (
+    !isPlainObject(model) ||
+    !isNonBlankString(model.provider) ||
+    !isNonBlankString(model.model) ||
+    !isString(model.apiKey) ||
+    !isString(model.baseURL)
+  )
+    return invalid()
+  return {
+    ...request,
+    model: {
+      provider: model.provider as WorkbenchConversationModelSelection['provider'],
+      model: model.model,
+      apiKey: model.apiKey,
+      baseURL: model.baseURL,
+    },
+  }
 }
 
 function parseEngine(raw: unknown): WorkbenchConversationEngineSelection {

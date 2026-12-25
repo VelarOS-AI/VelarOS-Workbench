@@ -1304,8 +1304,31 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsAppliedInstantly: 'Changes apply instantly.',
     settingsEditorMore: 'More editor preferences',
     settingsPermissionsSummary: 'Approvals and sandbox',
+    chatCodexCopyCommand: 'Copy command',
+    chatCodexCommandOutput: 'Command output',
+    chatCodexCopyOutput: 'Copy output',
     settingsFeatures: 'Features',
-    settingsFeaturesDescription: 'Install capabilities for ADE conversations',
+    settingsFeaturesDescription:
+      'Manage built-in and downloadable capabilities for ADE conversations',
+    settingsADEControlFeature: 'ADE Debugging and Control',
+    settingsADEControlFeatureDescription:
+      'Operate the editor, panels, and debugger from built-in Agent conversations.',
+    settingsFeatureBuiltIn: 'Built in',
+    settingsCodexInstalledVersion: 'Installed {version}',
+    settingsCodexUnsupported: 'A Codex CLI package is unavailable for this platform.',
+    settingsCodexUpdate: 'Check and update',
+    settingsCodexInstalling: 'Downloading and verifying…',
+    settingsCodexActivate: 'Use downloaded CLI',
+    settingsCodexService: 'Codex model service',
+    settingsCodexServiceDescription:
+      'Select a service from your Codex configuration or add a Responses-compatible service.',
+    settingsCodexFollowConfig: 'Follow Codex configuration',
+    settingsCodexCustomService: 'Custom Responses service',
+    settingsCodexURL: 'API base URL',
+    settingsCodexModelID: 'Model ID',
+    settingsCodexAPIKey: 'API key',
+    settingsCodexClearKey: 'Clear key',
+    settingsCodexSaveService: 'Save and use',
     settingsPythonFeatureDescription: 'Run local Python in ADE conversations.',
     settingsPythonFeatureInstall: 'Install',
     settingsPythonFeatureRemove: 'Remove',
@@ -1531,7 +1554,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsPermissionsDescription:
       'Choose where the agent can operate and when it asks for approval.',
     settingsPermissionConfirmationModeDescription:
-      'Velar Agent runs Node programs directly by default. Ask every time confirms each program and project write. Auto-approve approves routine operation requests. Claude Code and Codex use this setting through their own approval protocols.',
+      'Velar Agent runs Node programs directly by default. Ask every time confirms each program and project write. Auto-approve approves routine operation requests. Codex uses this setting through its approval protocol.',
     settingsPermissionHardGateHint:
       'When the agent asks you something on an interaction card, such as choosing between options, it always waits for your answer, in every mode.',
     settingsAiChangesAutoOpen: 'Open AI changes after each run',

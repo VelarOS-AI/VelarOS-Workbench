@@ -281,6 +281,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       )
       const features = createWorkbenchFeatureModule({
         root,
+        controlSessionId: options.workbenchAgent ? options.sessionId : undefined,
         node,
         confirm,
         library: () => {

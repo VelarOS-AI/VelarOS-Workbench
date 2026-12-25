@@ -60,7 +60,7 @@ import {
   ConversationCapabilityEnabledNotice,
   ConversationCommandOutputNotice,
   ConversationProjectActivityNotice,
-  type WorkbenchConversationEngineSelection,
+  WorkbenchRetiredEngineId,
   type WorkbenchConversationEventEnvelope,
   type WorkbenchConversationImage,
   type WorkbenchConversationState,
@@ -195,6 +195,7 @@ import { createStandaloneSystemNotice } from './standaloneWorkbenchSystemNotice'
 import {
   readWorkbenchEngineSelection,
   resolveWorkbenchEngineModel,
+  type WorkbenchStoredEngineSelection,
   useWorkbenchAgentEngines,
   workbenchAgentEngineLabel,
 } from './workbenchAgentEngines'
@@ -234,10 +235,10 @@ interface StandaloneChatState extends StandaloneConversationRuntime {
   /** 每轮收尾时记在这一轮最后一条助手消息上的运行标记（已处理折叠、耗时、中止/失败角标）。 */
   readonly messageRunMarkers: readonly StandaloneRunMarker[]
   /**
-   * 这个会话交给哪个外部引擎（Claude Code、Codex）执行；null 是 VelarOS 自己的 Agent。会话发出第一条消息后
+   * 这个会话交给哪个外部引擎执行；null 是 VelarOS 自己的 Agent。会话发出第一条消息后
    * 就定下来，引擎的上下文在引擎那边，换执行体要新开会话。
    */
-  readonly engine: Nullable<WorkbenchConversationEngineSelection>
+  readonly engine: Nullable<WorkbenchStoredEngineSelection>
   readonly modelSelection?: { provider: string; model: string }
   readonly reasoningLevel?: ReasoningLevel
   readonly revision: number
@@ -1065,7 +1066,7 @@ function toSnapshot(state: StandaloneChatState, folderId: string): WorkbenchChat
     id: state.sessionId,
     folderId,
     kind: 'chat',
-    engine: state.engine,
+    engine: state.engine?.id === WorkbenchRetiredEngineId ? null : state.engine,
     rootPath: state.projectRoot,
     space: 'project',
     workspaceVersion: state.revision,
@@ -1159,16 +1160,17 @@ function buildStandaloneProjectRuntime(
         const key = stateKey(normalizedRoot)
         const active = getState(normalizedRoot)
         const inactive = inactiveStates.get(key) ?? []
+        const engine = active.engine?.id === WorkbenchRetiredEngineId ? null : active.engine
         const unstarted = inactive.find(
           (candidate) =>
             !candidate.damage &&
-            candidate.engine?.id === active.engine?.id &&
+            candidate.engine?.id === engine?.id &&
             candidate.messages.length === 0 &&
             !isActiveChatRun(candidate.status)
         )
         const { provider, model } = getStandaloneWorkbenchModelConfig()
         const configuration = {
-          engine: active.engine,
+          engine,
           modelSelection:
             active.modelSelection &&
             workbenchProviderProtocol(active.modelSelection.provider) ===
@@ -1188,7 +1190,9 @@ function buildStandaloneProjectRuntime(
               : draft
           )
         inactiveStates.set(key, [
-          active.damage ? active : { ...active, ...configuration },
+          active.damage || active.engine?.id === WorkbenchRetiredEngineId
+            ? active
+            : { ...active, ...configuration },
           ...inactive.filter((candidate) => candidate !== unstarted),
         ])
         states.set(key, next)
@@ -1205,13 +1209,14 @@ function buildStandaloneProjectRuntime(
         if (!target || isActiveChatRun(target.status)) return
         if (!target.damage) releaseRemovedSession(target)
         if (target.sessionId === active.sessionId) {
+          const engine = active.engine?.id === WorkbenchRetiredEngineId ? null : active.engine
           const replacement = inactive.find(
-            (candidate) => !candidate.damage && candidate.engine?.id === active.engine?.id
+            (candidate) => !candidate.damage && candidate.engine?.id === engine?.id
           )
           const remaining = inactive.filter((candidate) => candidate !== replacement)
           const next = replacement ?? {
             ...createState(normalizedRoot, false),
-            engine: active.engine,
+            engine,
           }
           states.set(key, next)
           inactiveStates.set(key, remaining)
@@ -1285,14 +1290,15 @@ function WritableChatSessionSurface({
   )
   // 交给外部引擎的会话：模型、登录与上下文都是引擎自己的，这一侧只管它选了哪个引擎、哪个模型。
   const engines = useWorkbenchAgentEngines()
-  const engine = chat.engine
+  const engine = chat.engine?.id === WorkbenchRetiredEngineId ? null : chat.engine
+  const isRetired = chat.engine?.id === WorkbenchRetiredEngineId
   const providerCatalog = useWorkbenchProviderModelCatalog(
     modelConfig,
     selectedManagedProvider,
-    !engine,
+    !chat.engine,
     managedModelState
   )
-  const siblingCatalogs = useWorkbenchSiblingCatalogs(modelConfig, !engine)
+  const siblingCatalogs = useWorkbenchSiblingCatalogs(modelConfig, !chat.engine)
   const engineStatus = engine ? engines.find((status) => status.id === engine.id) : undefined
   const engineLabel = engine ? workbenchAgentEngineLabel(engine.id) : null
   const {
@@ -1790,7 +1796,7 @@ function WritableChatSessionSurface({
       await conversationRecovery.ensureProject(projectRoot)
       conversationRecovery.assertSubmission(submission)
       const currentSession = readSession(projectRoot, chat.sessionId)
-      if (!currentSession) return false
+      if (!currentSession || currentSession.engine?.id === WorkbenchRetiredEngineId) return false
       const currentRun = findActiveRun(projectRoot, chat.sessionId)
       const systemNotice = options?.systemNotice
       // 宿主续跑只接在一轮正常完成之后：运行中进来的话会被当成引导注入，冒充用户发言。
@@ -2019,9 +2025,6 @@ function WritableChatSessionSurface({
               ? false
               : modelConfig.assistantModel.trim() || undefined,
           automaticMemory: modelConfig.automaticMemory,
-          model: engine
-            ? { provider: modelConfig.provider, model: modelConfig.model, apiKey: '', baseURL: '' }
-            : workbenchModelSelection(modelConfig, modelConfig.model),
           reasoningLevel: context.reasoningLevel,
           executionModes,
           workbenchAgent: !engine && !systemNotice && context.workbenchAgent === true,
@@ -2029,9 +2032,14 @@ function WritableChatSessionSurface({
           accessScope: runPreferences.accessScope,
           memory: runPreferences.memoryEnabled,
           webSearchEngine: runPreferences.webSearchEngine,
-          engine: engine
-            ? { id: engine.id, model: resolveWorkbenchEngineModel(engine, engineStatus) }
-            : undefined,
+          ...(engine
+            ? {
+                engine: {
+                  id: engine.id,
+                  model: engine.model && resolveWorkbenchEngineModel(engine, engineStatus),
+                },
+              }
+            : { model: workbenchModelSelection(modelConfig, modelConfig.model) }),
         })
         .catch((error: unknown) => ({
           ok: false as const,
@@ -2529,7 +2537,7 @@ function WritableChatSessionSurface({
       slots: {
         contextUsageIndicator: (
           <>
-            {!engine && <WorkbenchContextUsageIndicator usage={chat.contextUsage} />}
+            <WorkbenchContextUsageIndicator usage={chat.contextUsage} />
             <WorkbenchUsageSummary
               entries={chat.usageTelemetry}
               startedAt={chat.lastRunStartedAt}
@@ -2614,11 +2622,13 @@ function WritableChatSessionSurface({
               conversation={conversation}
               conversationRefreshKey={conversationRefreshKey}
               composer={
-                <ChatSurfaceComposer
-                  key={`${projectRoot}\0${chat.sessionId}`}
-                  control={composerControl}
-                  variant="side"
-                />
+                isRetired ? null : (
+                  <ChatSurfaceComposer
+                    key={`${projectRoot}\0${chat.sessionId}`}
+                    control={composerControl}
+                    variant="side"
+                  />
+                )
               }
               followLocked={followLocked}
               scrollRef={scrollRef}
@@ -2673,7 +2683,9 @@ function WritableChatSessionSurface({
               onOpenFileChange={onOpenFileChange}
               onReviewFileChanges={onReviewFileChanges}
               // 目标卡的「继续」在空闲时另起一轮（运行中则经动作端口投引导）。
-              onContinueGoal={(guidance) => submit(guidance, [], { goalMode: true })}
+              onContinueGoal={
+                isRetired ? undefined : (guidance) => submit(guidance, [], { goalMode: true })
+              }
               onFollowLockedChange={setFollowLocked}
             />
           </WorkbenchWorkerThreadScopeContext.Provider>

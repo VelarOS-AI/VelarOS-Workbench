@@ -1,0 +1,16 @@
+.toolCard {
+  min-width: 0;
+  --codex-ui-font-sans: inherit;
+  --codex-ui-background-surface: var(--workbench-surface);
+  --codex-ui-background-surface-under: var(--workbench-surface-muted);
+  --codex-ui-background-elevated-primary-opaque: var(--workbench-surface);
+  --codex-ui-text-foreground: var(--foreground);
+  --codex-ui-text-secondary: var(--muted-foreground);
+  --codex-ui-text-tertiary: var(--muted-foreground);
+  --codex-ui-border: var(--border);
+}
+
+.fileChanges {
+  display: grid;
+  gap: 6px;
+}

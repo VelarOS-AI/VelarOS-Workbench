@@ -103,9 +103,40 @@ async function withFeatureSource<T>(
   }
 }
 
+const ADEControlFeature: FeatureSummary = {
+  schemaVersion: 1,
+  id: 'builtin:ade-control',
+  name: 'ADE Debugging and Control',
+  description: 'Operate the ADE editor, panels, and debug sessions in the current project.',
+  defaultLocale: 'en-US',
+  translations: {
+    'zh-CN': {
+      name: 'ADE 调试与控制',
+      description: '操作当前项目的编辑器、面板和调试会话。',
+    },
+  },
+  version: '1.0.0',
+  source: 'native',
+  prompt: '',
+  diagnostics: [],
+  toolDependencies: [],
+  generation: null,
+  installed: true,
+  builtin: true,
+  grants: [],
+}
+
+const ADEControlInstructions = [
+  'Use the velaros:workbench module to operate ADE in the current project.',
+  'Call discover to inspect available actions and their arguments. Use invoke for one action and run for related actions.',
+  'For debugging, inspect debug.status first. Use debug.start, debug.control, debug.variables, debug.evaluate, or debug.stop as appropriate.',
+  'If ADE requests approval or pauses, wait for the user to respond in chat.',
+].join('\n')
+
 /** 主任务和每个协作者各持有一份按需加载环境。 */
 export function createWorkbenchFeatureModule(options: {
   readonly root: string
+  readonly controlSessionId?: string
   readonly node: RuntimeNodeOptions
   readonly library: () => Promise<SkillRegistryApi>
   readonly confirm: (message: string, signal: AbortSignal) => Promise<void>
@@ -171,6 +202,7 @@ export function createWorkbenchFeatureModule(options: {
         const skills = sessions.get(call.invocation.sessionId)
         if (!skills) throw new AppError('UNAVAILABLE', 'Feature 会话尚未装配')
         const library = await options.library()
+        const controlAvailable = call.invocation.sessionId === options.controlSessionId
         return {
           abortSignal: call.signal,
           recordEffect: call.recordEffect,
@@ -178,12 +210,22 @@ export function createWorkbenchFeatureModule(options: {
             options.confirm(`Feature ${operation}\n${JSON.stringify(input)}`, signal),
           features: {
             list: async () => [
+              ...(controlAvailable ? [ADEControlFeature] : []),
               ...(await library.list()).map(installedFeature),
               ...[...(await projectSkillsForRun(call.signal)).values()].map(
                 ({ feature }) => feature
               ),
             ],
             discover: async (signal) => [
+              ...(controlAvailable
+                ? [
+                    {
+                      id: ADEControlFeature.id,
+                      summary: `${ADEControlFeature.name} ${ADEControlFeature.description} ADE 调试与控制`,
+                      scope: 'global' as const,
+                    },
+                  ]
+                : []),
               ...[...(await projectSkillsForRun(signal)).values()].map(({ feature }) => ({
                 id: feature.id,
                 summary: `${feature.name} ${feature.description}`,
@@ -196,6 +238,16 @@ export function createWorkbenchFeatureModule(options: {
               })),
             ],
             load: async ({ id }, signal) => {
+              if (id === ADEControlFeature.id) {
+                signal.throwIfAborted()
+                if (!controlAvailable)
+                  throw new AppError('NOT_FOUND', 'ADE control is unavailable in this session.')
+                return {
+                  feature: ADEControlFeature,
+                  directory: options.root,
+                  instructions: ADEControlInstructions,
+                }
+              }
               if (id.startsWith('project-skill:')) {
                 const skill = (await projectSkillsForRun(signal)).get(id)
                 if (!skill) throw new AppError('NOT_FOUND', '此项目没有这个技能。')
@@ -226,6 +278,8 @@ export function createWorkbenchFeatureModule(options: {
               ),
             remove: async ({ id }, signal) => {
               signal.throwIfAborted()
+              if (id === ADEControlFeature.id)
+                throw new AppError('VALIDATION', 'ADE Debugging and Control is a built-in Feature.')
               await library.remove(id)
             },
           },

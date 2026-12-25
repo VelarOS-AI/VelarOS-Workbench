@@ -7,16 +7,19 @@ import { AppError } from '@velaros-ai/velaros/core/error'
 import {
   type WorkbenchAgentEngineId,
   WorkbenchAgentEngineIds,
+  WorkbenchRetiredEngineId,
 } from '../../shared/workbenchConversation'
 import type { WorkbenchConversationRef } from '../conversation/WorkbenchConversationRuntime'
 
 const log = Log.tag('WorkbenchEngineSessionStore')
 
+type StoredEngineId = WorkbenchAgentEngineId | typeof WorkbenchRetiredEngineId
+
 interface StoredEngineSession {
-  engine: WorkbenchAgentEngineId
+  engine: StoredEngineId
   projectRoot: string
   sessionId: string
-  /** 引擎自己的会话身份：Claude Code 的 session id、Codex 的 thread id。 */
+  /** 引擎自己的会话身份。 */
   nativeId: string
   updatedAt: number
 }
@@ -25,7 +28,7 @@ interface StoredEngineSession {
 const MaxStoredSessions = 2_000
 
 /**
- * Workbench 会话 → 引擎会话的对照（Claude Code 的 session id、Codex 的 thread id）：下一轮接着同一段引擎
+ * Workbench 会话 → 引擎会话的对照：下一轮接着同一段引擎
  * 上下文，重启 Workbench 也接得上。上下文本身在引擎自己的目录里，这里只记身份。
  */
 export class WorkbenchEngineSessionStore {
@@ -66,7 +69,10 @@ export class WorkbenchEngineSessionStore {
   /** 忘掉这个会话在各个引擎里的身份（会话删了，或引擎那边的会话已经接不上了）。 */
   public delete(ref: WorkbenchConversationRef, engine?: WorkbenchAgentEngineId): Promise<void> {
     return this.update((sessions) => {
-      const keys = (engine ? [engine] : WorkbenchAgentEngineIds).map((id) => sessionKey(id, ref))
+      const ids: readonly StoredEngineId[] = engine
+        ? [engine]
+        : [...WorkbenchAgentEngineIds, WorkbenchRetiredEngineId]
+      const keys = ids.map((id) => sessionKey(id, ref))
       const removed = keys.map((key) => sessions.delete(key))
       return removed.includes(true)
     })
@@ -117,14 +123,15 @@ export class WorkbenchEngineSessionStore {
   }
 }
 
-function sessionKey(engine: WorkbenchAgentEngineId, ref: WorkbenchConversationRef): string {
+function sessionKey(engine: StoredEngineId, ref: WorkbenchConversationRef): string {
   return `${engine}\0${resolve(ref.projectRoot)}\0${ref.sessionId}`
 }
 
 function isStoredEngineSession(value: unknown): value is StoredEngineSession {
   return (
     isPlainObject(value) &&
-    WorkbenchAgentEngineIds.includes(value.engine as WorkbenchAgentEngineId) &&
+    (value.engine === WorkbenchRetiredEngineId ||
+      WorkbenchAgentEngineIds.includes(value.engine as WorkbenchAgentEngineId)) &&
     isNonBlankString(value.projectRoot) &&
     isNonBlankString(value.sessionId) &&
     isNonBlankString(value.nativeId) &&

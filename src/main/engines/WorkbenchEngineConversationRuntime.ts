@@ -44,7 +44,7 @@ export interface WorkbenchEngineConversationRuntimeOptions {
 }
 
 /**
- * 交给外部引擎（Claude Code、Codex）的会话：一轮一次引擎运行，展示经 {@link EngineRunSurface} 变成与 Platform
+ * 交给Codex CLI 的会话：一轮一次引擎运行，展示经 {@link EngineRunSurface} 变成与 Platform
  * 运行同一套通知与状态。引擎自己持有上下文，这里只记下 Workbench 会话对应的引擎会话，下一轮接着它。
  */
 export class WorkbenchEngineConversationRuntime {
@@ -169,6 +169,10 @@ export class WorkbenchEngineConversationRuntime {
   }
 
   /** 各引擎在本机的情况；探一次要起一回命令行，结果缓存一分钟，refresh 时重探。 */
+  public invalidateStatus(engine: WorkbenchAgentEngineId): void {
+    this.statuses.delete(engine)
+  }
+
   public async status(refresh = false): Promise<WorkbenchAgentEngineStatus[]> {
     const now = Date.now()
     return Promise.all(
