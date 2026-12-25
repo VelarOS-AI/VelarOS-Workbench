@@ -16,7 +16,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { javascriptLanguage } from '@codemirror/lang-javascript'
-import { highlightingFor, syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, highlightingFor } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { type Highlighter, highlightTree } from '@lezer/highlight'
 import { describe, test } from 'bun:test'
@@ -85,6 +85,12 @@ import {
   registerWorkbenchLanguageService,
   resolveBuiltinWorkbenchLanguageService,
 } from '../src/shared/workbenchLanguageServices'
+
+function completeSyntaxTree(state: EditorState) {
+  const tree = ensureSyntaxTree(state, state.doc.length, 1_000)
+  assert.ok(tree, 'Expected the editor to parse the entire fixture')
+  return tree
+}
 
 function installVelarWorkbenchContribution(): () => void {
   const removeEditor = registerWorkbenchEditorLanguage(VelarWorkbenchEditorLanguage)
@@ -332,7 +338,7 @@ void describe('focused Workbench language surface', () => {
       )
 
     const fallbackTree = (doc: string): string =>
-      syntaxTree(
+      completeSyntaxTree(
         EditorState.create({
           doc,
           extensions: [velarScript()],
@@ -341,7 +347,7 @@ void describe('focused Workbench language surface', () => {
     const fallbackTokens = (doc: string): Array<{ name: string; text: string }> => {
       const state = EditorState.create({ doc, extensions: [velarScript()] })
       const tokens: Array<{ name: string; text: string }> = []
-      syntaxTree(state).iterate({
+      completeSyntaxTree(state).iterate({
         enter(node) {
           if (node.name !== 'Document')
             tokens.push({ name: node.name, text: state.sliceDoc(node.from, node.to) })
@@ -597,7 +603,7 @@ void describe('focused Workbench language surface', () => {
       assert.equal(embeddedClasses.get(token), expectedClasses.get(token), token)
 
     const typeScriptLanguage = resolveWorkbenchCodeMirrorLanguage('src/main.ts', '')
-    const typeScriptTemplateTree = syntaxTree(
+    const typeScriptTemplateTree = completeSyntaxTree(
       EditorState.create({
         doc: 'const label = `hello ${user.name}`',
         extensions: [typeScriptLanguage.extension],
@@ -753,7 +759,7 @@ void describe('focused Workbench language surface', () => {
       assert.equal(language.languageId, languageId, path)
       assert.equal(fileLanguage(path), label, path)
       assert.notEqual(
-        syntaxTree(
+        completeSyntaxTree(
           EditorState.create({ doc: content, extensions: [language.extension] })
         ).toString(),
         'Document',
