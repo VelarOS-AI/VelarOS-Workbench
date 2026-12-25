@@ -16,7 +16,7 @@ export const WorkbenchUpdateChannels = {
   changed: 'workbench-app:update:changed',
 } as const
 
-export const WorkbenchUpdateChannelValues = ['stable', 'beta', 'canary'] as const
+export const WorkbenchUpdateChannelValues = ['stable', 'canary'] as const
 export type WorkbenchUpdateChannel = (typeof WorkbenchUpdateChannelValues)[number]
 
 export function isWorkbenchUpdateChannel(value: unknown): value is WorkbenchUpdateChannel {

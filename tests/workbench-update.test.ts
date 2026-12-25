@@ -232,6 +232,20 @@ describe('WorkbenchUpdateService', () => {
     await service.dispose()
   })
 
+  test('loads legacy test-channel preferences as the release channel', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'workbench-legacy-preview-'))
+    temporaryRoots.push(root)
+    const preferences = new WorkbenchUpdatePreferencesStore(root)
+    preferences.setAutomaticDownloads(false)
+    await writeFile(
+      join(root, 'storage', 'update-preferences.json'),
+      JSON.stringify({ version: 2, automaticDownloads: false, channel: 'beta' })
+    )
+    const reopened = new WorkbenchUpdatePreferencesStore(root)
+    expect(reopened.channel).toBe('stable')
+    expect(reopened.automaticDownloads).toBe(false)
+  })
+
   test('persists a selected channel and checks that catalog immediately', async () => {
     const dataRoot = await mkdtemp(join(tmpdir(), 'workbench-update-channel-test-'))
     temporaryRoots.push(dataRoot)
@@ -250,9 +264,9 @@ describe('WorkbenchUpdateService', () => {
       }
     )
 
-    const state = await service.setChannel('beta')
-    expect(state).toMatchObject({ phase: 'available', channel: 'beta' })
-    expect(new WorkbenchUpdatePreferencesStore(dataRoot).channel).toBe('beta')
+    const state = await service.setChannel('canary')
+    expect(state).toMatchObject({ phase: 'available', channel: 'canary' })
+    expect(new WorkbenchUpdatePreferencesStore(dataRoot).channel).toBe('canary')
     expect(updater.allowPrerelease).toBe(true)
     await service.dispose()
   })
@@ -292,21 +306,21 @@ describe('Workbench update channel ownership', () => {
       }
       return emptyRelease(channel)
     })
-    const beta = service.setChannel('beta')
-    const canary = service.setChannel('canary')
-    const settled = Promise.allSettled([beta, canary])
+    const preview = service.setChannel('canary')
+    const release = service.setChannel('stable')
+    const settled = Promise.allSettled([preview, release])
     try {
       await entered.promise
-      expect(channels).toEqual(['beta'])
-      expect(preferences.channel).toBe('beta')
-      firstCatalog.resolve(emptyRelease('beta'))
-      expect(await beta).toMatchObject({ phase: 'idle', channel: 'beta' })
-      expect(await canary).toMatchObject({ phase: 'idle', channel: 'canary' })
-      expect(channels).toEqual(['beta', 'canary'])
-      expect(service.getState()).toMatchObject({ phase: 'idle', channel: 'canary' })
+      expect(channels).toEqual(['canary'])
       expect(preferences.channel).toBe('canary')
+      firstCatalog.resolve(emptyRelease('canary'))
+      expect(await preview).toMatchObject({ phase: 'idle', channel: 'canary' })
+      expect(await release).toMatchObject({ phase: 'idle', channel: 'stable' })
+      expect(channels).toEqual(['canary', 'stable'])
+      expect(service.getState()).toMatchObject({ phase: 'idle', channel: 'stable' })
+      expect(preferences.channel).toBe('stable')
     } finally {
-      firstCatalog.resolve(emptyRelease('beta'))
+      firstCatalog.resolve(emptyRelease('canary'))
       await settled
       await service.dispose()
     }
@@ -315,7 +329,7 @@ describe('Workbench update channel ownership', () => {
   test('a failed channel choice preserves its error and does not skip a queued return to stable', async () => {
     const firstCatalog = Promise.withResolvers<ResolvedWorkbenchReleaseCatalog>()
     const entered = Promise.withResolvers<void>()
-    const failure = new Error('controlled beta catalog failure')
+    const failure = new Error('controlled preview catalog failure')
     const channels: string[] = []
     const { service, preferences } = await channelService(async ({ channel }) => {
       channels.push(channel)
@@ -325,7 +339,7 @@ describe('Workbench update channel ownership', () => {
       }
       return emptyRelease(channel)
     })
-    const beta = service.setChannel('beta')
+    const beta = service.setChannel('canary')
     // stable is still the current preference at admission; it must be checked
     // again at the queue head after beta has persisted its own selection.
     const stable = service.setChannel('stable')
@@ -335,10 +349,10 @@ describe('Workbench update channel ownership', () => {
       firstCatalog.reject(failure)
       expect(await beta.catch((error: unknown) => error)).toBe(failure)
       expect(await stable).toMatchObject({ phase: 'idle', channel: 'stable' })
-      expect(channels).toEqual(['beta', 'stable'])
+      expect(channels).toEqual(['canary', 'stable'])
       expect(preferences.channel).toBe('stable')
     } finally {
-      firstCatalog.resolve(emptyRelease('beta'))
+      firstCatalog.resolve(emptyRelease('canary'))
       await settled
       await service.dispose()
     }
@@ -354,15 +368,15 @@ describe('Workbench update channel ownership', () => {
     const path = join(root, 'storage', 'update-preferences.json')
     const previousBytes = await readFile(path)
     const checking = service.checkForUpdates()
-    const beta = service.setChannel('beta')
-    const canary = service.setChannel('canary')
-    const settled = Promise.allSettled([checking, beta, canary])
+    const preview = service.setChannel('canary')
+    const release = service.setChannel('stable')
+    const settled = Promise.allSettled([checking, preview, release])
     try {
       // Let the first queued choice reach the existing check's real await.
       await Promise.resolve()
       const finished = mock(() => undefined)
       const closing = service.dispose().then(finished)
-      await expect(service.setChannel('beta')).rejects.toThrow('disposed')
+      await expect(service.setChannel('canary')).rejects.toThrow('disposed')
       // Drain current microtasks while the catalog itself remains gated.
       await new Promise<void>((accept) => setImmediate(accept))
       expect(finished).not.toHaveBeenCalled()
@@ -370,8 +384,8 @@ describe('Workbench update channel ownership', () => {
 
       catalog.resolve(emptyRelease('stable'))
       await checking
-      await expect(beta).rejects.toThrow('disposed')
-      await expect(canary).rejects.toThrow('disposed')
+      await expect(preview).rejects.toThrow('disposed')
+      await expect(release).rejects.toThrow('disposed')
       await closing
       expect(finished).toHaveBeenCalledTimes(1)
       expect(channels).toEqual(['stable'])
@@ -447,7 +461,7 @@ describe('Workbench lazy update installer', () => {
     expect(loads).toBe(1)
     expect(updater.listenerCount('update-available')).toBe(1)
     expect(updater.autoDownload).toBe(false)
-    await service.setChannel('beta')
+    await service.setChannel('canary')
     expect(updater.allowPrerelease).toBe(true)
     expect(loads).toBe(1)
     updater.emit('update-downloaded', { version: '1.1.0' })

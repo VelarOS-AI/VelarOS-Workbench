@@ -73,8 +73,11 @@ function readPreferences(filePath: string): {
     isPlainObject(parsed) &&
     parsed.version === 2 &&
     typeof parsed.automaticDownloads === 'boolean' &&
-    isWorkbenchUpdateChannel(parsed.channel)
+    (isWorkbenchUpdateChannel(parsed.channel) || parsed.channel === 'beta')
   )
-    return { automaticDownloads: parsed.automaticDownloads, channel: parsed.channel }
+    return {
+      automaticDownloads: parsed.automaticDownloads,
+      channel: parsed.channel === 'beta' ? 'stable' : parsed.channel,
+    }
   throw new Error('Update preferences have an invalid or unsupported format.')
 }

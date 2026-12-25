@@ -1342,7 +1342,6 @@ export function WorkbenchSettingsDialog({
             value={updateState.channel}
             options={[
               { value: 'stable', label: t('workbench.settingsUpdateChannelStable') },
-              { value: 'beta', label: t('workbench.settingsUpdateChannelBeta') },
               { value: 'canary', label: t('workbench.settingsUpdateChannelPreview') },
             ]}
             onChange={(channel) => {

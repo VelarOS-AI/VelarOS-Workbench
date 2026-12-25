@@ -11,7 +11,7 @@ on:
       channel:
         description: Release channel
         type: choice
-        options: [stable, beta, canary]
+        options: [stable, canary]
         default: stable
       dry_run:
         description: Check, build and notarize without publishing
@@ -198,9 +198,16 @@ jobs:
             if (!response.ok) throw new Error(`Release API failed: HTTP ${response.status}`);
             return response.json();
           }
-          const release = await request(`releases/tags/${tag}`);
+          let release = await request(`releases/tags/${tag}`);
+          if (!release && channel === 'canary') {
+            for (let page = 1; ; page++) {
+              const releases = await request(`releases?per_page=100&page=${page}`);
+              release = releases.find((entry) => entry.tag_name === tag);
+              if (release || releases.length < 100) break;
+            }
+          }
           if (release) {
-            assert.equal(release.draft, false); assert.equal(release.prerelease, true);
+            assert.equal(release.draft, channel === "canary"); assert.equal(release.prerelease, true);
             const assets = [];
             for (let page = 1; ; page++) { const batch = await request(`releases/${release.id}/assets?per_page=100&page=${page}`); assets.push(...batch); if (batch.length < 100) break; }
             const catalogAsset = assets.find(asset => asset.name === `catalog-${tag}-${channel}.json`);
@@ -357,6 +364,26 @@ jobs:
           SH
           chmod +x "$directory/xcrun"
           echo "$directory" >> "$GITHUB_PATH"
+      - name: Restore the versioned Python Feature archive
+        if: steps.reuse.outputs.available != 'true'
+        env:
+          FEATURE_RELEASE_TAG: features-desktop-v0.3.49
+          FEATURE_RELEASE_REPO: VelarOS-AI/VelarOS-Releases
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          path="$RUNNER_TEMP/workbench-feature-archives"
+          mkdir -p "$path"
+          endpoint="repos/$FEATURE_RELEASE_REPO/releases"
+          manifest="manifest-$RELEASE_PLATFORM_KEY.json"
+          release=$(gh api "$endpoint/tags/$FEATURE_RELEASE_TAG")
+          asset_id() {
+            jq -er --arg name "$1" '.assets[] | select(.name == $name) | .id' <<< "$release"
+          }
+          gh api -H 'Accept: application/octet-stream' "$endpoint/assets/$(asset_id "$manifest")" > "$path/$manifest"
+          file=$(jq -er --arg platform "$RELEASE_PLATFORM_KEY" '.plugins.python.platforms[$platform].file' "$path/$manifest")
+          [[ "$file" =~ ^python-[a-z0-9-]+-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$ ]]
+          gh api -H 'Accept: application/octet-stream' "$endpoint/assets/$(asset_id "$file")" > "$path/$file"
+          printf 'VELAROS_FEATURE_ARCHIVES_DIR=%s\n' "$path" >> "$GITHUB_ENV"
       - name: Build native package
         if: steps.reuse.outputs.available != 'true'
         run: |
@@ -607,8 +634,11 @@ jobs:
           assert.ok(token, 'VELAROS_RELEASE_REPO_TOKEN is required');
           const ghOptions = { encoding: 'utf8', env: { ...process.env, GH_TOKEN: token } };
           const api = route => JSON.parse(execFileSync('gh', ['api', route], ghOptions));
-          const release = api(`repos/${repository}/releases/tags/${tag}`);
-          assert.equal(release.draft, false); assert.equal(release.prerelease, true);
+          const release = channel === 'canary'
+            ? JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repository}/releases?per_page=100`], { encoding: 'utf8' }))
+                .flat().find((entry) => entry.tag_name === tag)
+            : api(`repos/${repository}/releases/tags/${tag}`);
+          assert.equal(release.draft, channel === "canary"); assert.equal(release.prerelease, true);
           const assets = [];
           for (let page = 1; ; page++) { const batch = api(`repos/${repository}/releases/${release.id}/assets?per_page=100&page=${page}`); assets.push(...batch); if (batch.length < 100) break; }
           const read = name => {

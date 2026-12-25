@@ -1568,8 +1568,7 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsUpdateChannel: 'Update channel',
     settingsUpdateChannelDescription:
       'Switching channels checks that channel immediately. Automatic downloads follow this choice.',
-    settingsUpdateChannelStable: 'Stable',
-    settingsUpdateChannelBeta: 'Beta',
+    settingsUpdateChannelStable: 'Release',
     settingsUpdateChannelPreview: 'Preview',
     settingsAutomaticUpdates: 'Automatically download updates',
     settingsAutomaticUpdatesDescription:

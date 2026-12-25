@@ -394,7 +394,22 @@ export class WorkbenchAccountService {
     return response.json()
   }
 
-  async #authorizedFetch(path: string, init: RequestInit): Promise<Response> {
+  public async fetchRelease(baseUrl: string, path: string, init: RequestInit): Promise<Response> {
+    if (!/^\/v1\/releases\/(?:current\?|events\?|download\/[A-Za-z0-9._~%-]+$)/u.test(path))
+      throw new Error(workbenchMainText('account.invalidCloudPath'))
+    const resolveBaseUrl = async (): Promise<string> => {
+      const trusted = this.#endpoints ? await this.#endpoints.candidates() : [this.#baseUrl]
+      if (!trusted.includes(baseUrl)) throw new Error('Update endpoint is not trusted.')
+      return baseUrl
+    }
+    return this.#authorizedFetch(path, { ...init, redirect: 'manual' }, resolveBaseUrl)
+  }
+
+  async #authorizedFetch(
+    path: string,
+    init: RequestInit,
+    resolveBaseUrl = () => this.#requestBaseUrl()
+  ): Promise<Response> {
     if (!path.startsWith('/v1/')) throw new Error(workbenchMainText('account.invalidCloudPath'))
     const revision = this.#sessionRevision
     const session = await this.#requireActiveSession()
@@ -403,7 +418,7 @@ export class WorkbenchAccountService {
     headers.set('Authorization', `Bearer ${session.accessToken}`)
     headers.set(DeviceIdHeader, await this.store.getDeviceId())
     this.#assertSessionRevision(revision)
-    const responseBaseUrl = await this.#requestBaseUrl()
+    const responseBaseUrl = await resolveBaseUrl()
     this.#assertSessionRevision(revision)
     const response = await this.fetchImpl(`${responseBaseUrl}${path}`, { ...init, headers })
     if (response.status !== 401) return response
@@ -420,7 +435,7 @@ export class WorkbenchAccountService {
     if (!sameSessionFamily(refreshed, session))
       throw new Error(workbenchMainText('account.signInRequired'))
     headers.set('Authorization', `Bearer ${refreshed.accessToken}`)
-    const retryBaseUrl = await this.#requestBaseUrl()
+    const retryBaseUrl = await resolveBaseUrl()
     this.#assertSessionRevision(revision)
     const retry = await this.fetchImpl(`${retryBaseUrl}${path}`, { ...init, headers })
     if (retry.status === 401) {

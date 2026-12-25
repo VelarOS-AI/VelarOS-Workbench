@@ -977,7 +977,8 @@ if (dataRootDir)
       dataRootDir,
       fetchThroughWorkbenchSystemProxy,
       cloudEndpoints,
-      () => pythonFeature.hasPreparedData()
+      () => pythonFeature.hasPreparedData(),
+      accountService.fetchRelease.bind(accountService)
     )
     setWorkbenchSystemLanguageSource(() => app.getPreferredSystemLanguages()[0] ?? app.getLocale())
     installProjectHubMenu(windowManager)

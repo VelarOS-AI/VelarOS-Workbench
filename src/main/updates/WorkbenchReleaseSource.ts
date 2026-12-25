@@ -174,8 +174,42 @@ export class CloudWorkbenchReleaseSource implements WorkbenchReleaseSource {
     private readonly endpoints: WorkbenchCloudEndpointProvider = new StaticWorkbenchCloudEndpointProvider(
       VelarOSCloudBaseUrl
     ),
-    private readonly request: typeof fetch = fetch
+    private readonly request: typeof fetch = fetch,
+    private readonly fetchAuthenticated?: (
+      baseUrl: string,
+      path: string,
+      init: RequestInit
+    ) => Promise<Response>
   ) {}
+
+  private async requestRelease(
+    baseUrl: string,
+    path: string,
+    init: RequestInit = {}
+  ): Promise<Response> {
+    const response = await this.request(`${baseUrl}${path}`, init)
+    if (response.status !== 401 || !this.fetchAuthenticated) return response
+    await response.body?.cancel()
+    const authorized = await this.fetchAuthenticated(baseUrl, path, init)
+    if (authorized.status !== 302 || !path.startsWith('/v1/releases/download/')) return authorized
+    const location = authorized.headers.get('location')
+    await authorized.body?.cancel()
+    const destination = location ? new URL(location) : null
+    if (
+      destination?.protocol !== 'https:' ||
+      destination.username ||
+      destination.password ||
+      ![
+        'github.com',
+        'release-assets.githubusercontent.com',
+        'objects.githubusercontent.com',
+      ].includes(destination.hostname)
+    )
+      throw new Error('Update artifact redirect is not trusted.')
+    const headers = new Headers(init.headers)
+    headers.delete('authorization')
+    return this.request(destination, { ...init, headers, redirect: 'follow' })
+  }
 
   public async openReleaseEvents(
     channel: WorkbenchUpdateChannel,
@@ -187,7 +221,7 @@ export class CloudWorkbenchReleaseSource implements WorkbenchReleaseSource {
       signal.throwIfAborted()
       try {
         const response = await requestReleaseEvents(
-          this.request,
+          (_input, init) => this.requestRelease(baseUrl, `/v1/releases/events?${search}`, init),
           `${baseUrl}/v1/releases/events?${search}`,
           signal
         )
@@ -220,7 +254,7 @@ export class CloudWorkbenchReleaseSource implements WorkbenchReleaseSource {
     let lastError: unknown
     for (const baseUrl of await this.endpoints.candidates()) {
       try {
-        const response = await this.request(`${baseUrl}/v1/releases/current?${search}`, {
+        const response = await this.requestRelease(baseUrl, `/v1/releases/current?${search}`, {
           headers: { Accept: 'application/json' },
           signal: AbortSignal.timeout(20_000),
         })
@@ -247,7 +281,7 @@ export class CloudWorkbenchReleaseSource implements WorkbenchReleaseSource {
     if (!/^\/v1\/releases\/download\/[A-Za-z0-9._~%-]+$/u.test(input.downloadPath)) {
       throw new Error('Update artifact path is not trusted.')
     }
-    const response = await this.request(`${input.baseUrl}${input.downloadPath}`, {
+    const response = await this.requestRelease(input.baseUrl, input.downloadPath, {
       ...init,
       method: 'GET',
       redirect: 'follow',

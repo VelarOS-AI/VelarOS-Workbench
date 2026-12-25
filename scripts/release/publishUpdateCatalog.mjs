@@ -88,12 +88,13 @@ function artifactDescriptor(record) {
 }
 
 class ReleaseClient {
-  constructor(repository, token) {
+  constructor(repository, token, channel) {
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)) {
       throw new Error('VELAROS_RELEASE_REPOSITORY must be owner/repository')
     }
     this.repository = repository
     this.token = token
+    this.draft = channel === 'canary'
   }
 
   async request(url, options = {}) {
@@ -114,25 +115,32 @@ class ReleaseClient {
     return contentType.includes('json') ? response.json() : response.arrayBuffer()
   }
 
-  async getPublicRelease(tag) {
+  async getCandidateRelease(tag) {
     const repository = await this.request(`https://api.github.com/repos/${this.repository}`)
     if (repository.private !== false || repository.visibility !== 'public') {
       throw new Error(`${this.repository} must remain public`)
     }
-    const existing = await this.request(
+    let existing = await this.request(
       `https://api.github.com/repos/${this.repository}/releases/tags/${encodeURIComponent(tag)}`,
       { allowNotFound: true }
     )
-    if (existing) {
-      if (existing.draft || !existing.prerelease) {
-        throw new Error(`${tag} must remain a published prerelease candidate`)
+    if (!existing && this.draft) {
+      for (let page = 1; ; page += 1) {
+        const releases = await this.request(
+          `https://api.github.com/repos/${this.repository}/releases?per_page=100&page=${page}`
+        )
+        existing = releases.find((release) => release.tag_name === tag)
+        if (existing || releases.length < 100) break
       }
+    }
+    if (existing && (existing.draft !== this.draft || !existing.prerelease)) {
+      throw new Error(`${tag} visibility does not match its update channel`)
     }
     return existing
   }
 
-  async ensurePublicRelease(tag, version, sourceCommit, existing) {
-    existing ??= await this.getPublicRelease(tag)
+  async ensureCandidateRelease(tag, version, sourceCommit, existing) {
+    existing ??= await this.getCandidateRelease(tag)
     if (existing) return existing
     return this.request(`https://api.github.com/repos/${this.repository}/releases`, {
       method: 'POST',
@@ -140,8 +148,8 @@ class ReleaseClient {
       body: JSON.stringify({
         tag_name: tag,
         name: `VelarOS ADE v${version} candidate`,
-        body: `Public Workbench update candidate from ${sourceCommit}.`,
-        draft: false,
+        body: `Workbench update candidate from ${sourceCommit}.`,
+        draft: this.draft,
         prerelease: true,
         make_latest: 'false',
       }),
@@ -605,19 +613,20 @@ async function run() {
     process.env.RELEASE_SOURCE_SHA ? 'RELEASE_SOURCE_SHA' : 'GITHUB_SHA'
   )
   const channel = process.env.VELAROS_UPDATE_CHANNEL?.trim() || 'stable'
-  if (!['stable', 'beta', 'canary'].includes(channel)) {
+  if (!['stable', 'canary'].includes(channel)) {
     throw new Error(`Unsupported Workbench update channel: ${channel}`)
   }
   const releaseDirectory = path.resolve(repoRoot, requestedReleaseDirectory)
   const client = new ReleaseClient(
     requireEnvironment('VELAROS_RELEASE_REPOSITORY'),
-    requireEnvironment('VELAROS_RELEASE_REPO_TOKEN')
+    requireEnvironment('VELAROS_RELEASE_REPO_TOKEN'),
+    channel
   )
   const tag = `workbench-v${version}`
   const releaseNote = await loadWorkbenchReleaseNote(version)
   const identity = { version, channel, tag, sourceCommit, releaseNote }
   const signing = releaseSigningConfig()
-  const existing = await client.getPublicRelease(tag)
+  const existing = await client.getCandidateRelease(tag)
   // The stage receipts and every referenced byte must be valid before creating or mutating a release.
   const staged = await readVerifiedStagedArtifacts({
     releaseDirectory,
@@ -625,7 +634,7 @@ async function run() {
     sourceCommit,
   })
   assertSingleLocalPlatform(staged.platforms, releasePlatform)
-  const release = await client.ensurePublicRelease(tag, version, sourceCommit, existing)
+  const release = await client.ensureCandidateRelease(tag, version, sourceCommit, existing)
   const completed = existing
     ? await readCompletedRelease({ client, release, identity, signing })
     : null

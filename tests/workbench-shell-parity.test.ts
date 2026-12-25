@@ -446,7 +446,7 @@ void describe('pre-split Workbench shell parity', () => {
     assert.match(updatesSection, /settingsAutomaticUpdates/)
     assert.doesNotMatch(updatesSection, /<SettingsDisclosure\b/)
     assert.match(updatesSection, /value: 'stable'/)
-    assert.match(updatesSection, /value: 'beta'/)
+    assert.doesNotMatch(updatesSection, /value: 'beta'/)
     assert.match(updatesSection, /value: 'canary'/)
   })
 

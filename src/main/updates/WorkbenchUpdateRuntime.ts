@@ -1,3 +1,4 @@
+import type { WorkbenchAccountService } from '../account/WorkbenchAccountService'
 import { UpdateDownloadCache } from '@velaros-ai/host-runtime/UpdateDownloadCache'
 import { isUpdateWifi } from '@velaros-ai/host-runtime/UpdateNetwork'
 import { workbenchWindows } from '../workbenchWindows'
@@ -63,7 +64,8 @@ export function installWorkbenchUpdateRuntime(
   dataRootDir: string,
   request: typeof fetch,
   endpointResolver?: WorkbenchCloudEndpointResolver,
-  canUseCoreUpdate?: () => Promise<boolean>
+  canUseCoreUpdate?: () => Promise<boolean>,
+  fetchAuthenticated?: WorkbenchAccountService['fetchRelease']
 ): (execPath: string, paths: readonly string[]) => boolean {
   const preferences = Result.wrapSync(() => new WorkbenchUpdatePreferencesStore(dataRootDir))
   const removeHandlers = (): void => {
@@ -91,7 +93,8 @@ export function installWorkbenchUpdateRuntime(
   const service = new WorkbenchUpdateService(
     new CloudWorkbenchReleaseSource(
       endpointResolver ?? createWorkbenchCloudEndpointResolver(request),
-      request
+      request,
+      fetchAuthenticated
     ),
     windowsUpdater ?? (async () => (await import('electron-updater')).default.autoUpdater),
     preferences.data,
