@@ -3,6 +3,32 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.97",
+      "releasedAt": "2026-12-25",
+      "title": {
+        "zh": "编辑器、会话与 Lite 安装介质",
+        "en": "Editor, conversations, and Lite installers"
+      },
+      "added": {
+        "zh": [
+          "新增 ADE Lite 安装介质。",
+          "可通过 Feature 安装 Codex CLI。"
+        ],
+        "en": [
+          "Added ADE Lite installation media.",
+          "Codex CLI is available through Features."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进会话取消、编辑器工作区切换和 Git 历史查询。"
+        ],
+        "en": [
+          "Improved conversation cancellation, editor workspace changes, and Git history."
+        ]
+      }
+    },
+    {
       "version": "0.4.96",
       "releasedAt": "2026-12-23",
       "title": {
