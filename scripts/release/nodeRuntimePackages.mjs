@@ -14,15 +14,14 @@ import {
   prepareNodeRuntimePackages as prepare,
   assertNodeRuntimePackageFiles as verify,
 } from '@velaros-ai/host-build/nodeRuntime'
-const defaults = NodeDefaultPackages.filter((name) => name !== '@vscode/ripgrep')
 export function prepareNodeRuntimePackages(repository, destination) {
   return prepare(repository, destination, {
-    defaults,
+    defaults: NodeDefaultPackages,
     extra: WorkbenchNodePackages,
   })
 }
 export function assertNodeRuntimePackageFiles(directory) {
-  return verify(directory, [...defaults, ...WorkbenchNodePackages])
+  return verify(directory, [...NodeDefaultPackages, ...WorkbenchNodePackages])
 }
 /** 由发行 Node 执行基础工具、重构、格式化、结构搜索与网页测试的原包 API。 */
 export async function assertNodeRuntimePackages(directory, executable) {

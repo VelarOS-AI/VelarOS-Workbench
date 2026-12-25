@@ -15,6 +15,7 @@ import WorkbenchNodePackages from '../src/main/conversation/workbenchNodePackage
 
 test('Workbench owns its code libraries and verifies every declared resource without weakening integrity checks', async () => {
   assert.equal(NodeDefaultPackages.includes('prettier'), false)
+  assert.equal(NodeDefaultPackages.includes('@vscode/ripgrep'), false)
   assert(WorkbenchNodePackages.includes('prettier'))
   assert(WorkbenchNodePackages.includes('typescript'))
   const parent = tmpdir()

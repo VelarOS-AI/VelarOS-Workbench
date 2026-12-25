@@ -2126,4 +2126,6 @@ test('ADE uses the shared environment operation with auxiliary setup disabled', 
   await run.accepted
   await run.completed
   assert.match(JSON.stringify(f.events), /environment-status-unavailable/)
+  assert.match(f.frames[0].instructions, /prepare 获取 rg/)
+  assert.doesNotMatch(JSON.stringify(f.frames[0]), /rgPath|@vscode\/ripgrep/)
 })
