@@ -1,6 +1,6 @@
 import type {
   TaskObservation,
-  TaskMetric,
+  TaskCounter,
   TaskMeasurement,
 } from '@velaros-ai/host-runtime/TaskScheduler'
 import type { EnvironmentEvent } from '@velaros-ai/host-runtime/EnvironmentManager'
@@ -21,7 +21,7 @@ interface InstallationRecord {
 }
 
 type CounterName =
-  | `task.${TaskMetric}`
+  | TaskCounter
   | `environment.${EnvironmentEvent['tool']}.${EnvironmentEvent['status']}`
   | `environment.stage.${EnvironmentEvent['stage']}`
   | 'runs.started'

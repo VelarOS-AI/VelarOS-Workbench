@@ -734,11 +734,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           !input.files?.length &&
           !request.executionModes?.length &&
           !request.workbenchAgent,
-        recentTasks: async () =>
-          (await this.taskHistory.recent(dataDir))
-            .filter((row) => !row.stale)
-            .slice(0, 3)
-            .map((row) => row.summary),
+        routingBrief: () => run.brief,
         environmentLocale: request.locale,
         enableEnvironment: this.options.enableEnvironment,
         assistantAuthorized: sink.assistantAuthorized,
@@ -839,6 +835,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           run.brief = this.taskHistory.begin({
             directory: dataDir,
             ledgerDirectory: dataDir,
+            routingScope: !input.origin && !resumeEventId ? request.sessionId : undefined,
             sessionId: request.sessionId,
             taskId: checkpoint?.taskId ?? event.ref.id,
             inputId: request.inputId,

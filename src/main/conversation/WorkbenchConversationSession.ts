@@ -242,13 +242,10 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         root,
         task: options.environmentTask,
         canAnswer: options.canAnswer,
+        brief: options.routingBrief,
         context: async (signal) => {
-          const [recent, skills] = await Promise.all([
-            options.recentTasks?.(),
-            discoverWorkbenchProjectSkills(root, signal),
-          ])
+          const skills = await discoverWorkbenchProjectSkills(root, signal)
           return {
-            recent,
             skills: [...skills.values()].map(({ feature }) => ({
               id: feature.id,
               description: feature.name + ' ' + feature.description,

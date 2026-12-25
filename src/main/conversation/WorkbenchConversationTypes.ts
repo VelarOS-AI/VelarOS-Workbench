@@ -72,7 +72,7 @@ export interface ConversationWorkspaceOptions {
   onActivity?: (activity: ConversationActivity) => void
   environmentTask?: string
   canAnswer?: boolean
-  recentTasks?: () => Promise<readonly string[]>
+  routingBrief?: () => SessionBriefRunApi | undefined
   environmentLocale?: string
   assistantAuthorized?: () => boolean
   enableEnvironment?: () => boolean

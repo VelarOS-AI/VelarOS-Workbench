@@ -339,6 +339,9 @@ describe('WorkbenchProductAnalyticsReporter', () => {
       reporter!.recordAgentEvent({ type: 'tool-start', toolName: 'script' }, null)
       reporter!.recordEnvironment({ counter: 'task.delegate' })
       reporter!.recordEnvironment({ measure: 'task.auxTokens', value: 628 })
+      reporter!.recordEnvironment({ counter: 'cache.hits' })
+      reporter!.recordEnvironment({ measure: 'cache.inputTokens', value: 600 })
+      reporter!.recordEnvironment({ measure: 'cache.readTokens', value: 280 })
       reporter!.recordEnvironment({
         tool: 'rg',
         status: 'available',
@@ -354,6 +357,16 @@ describe('WorkbenchProductAnalyticsReporter', () => {
       expect(JSON.parse(String(requests[1]?.body)).counters).toContainEqual({
         name: 'task.delegate',
         count: 1,
+      })
+      expect(JSON.parse(String(requests[1]?.body)).counters).toContainEqual({
+        name: 'cache.hits',
+        count: 1,
+      })
+      expect(JSON.parse(String(requests[1]?.body)).measurements).toContainEqual({
+        name: 'cache.readTokens',
+        count: 1,
+        total: 280,
+        maximum: 280,
       })
       expect(JSON.parse(String(requests[1]?.body)).measurements).toContainEqual({
         name: 'task.auxTokens',

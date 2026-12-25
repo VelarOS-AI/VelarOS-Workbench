@@ -2034,7 +2034,18 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
       assistantModel: async () =>
         modelFrom(
           requests,
-          async function* () {
+          async function* (input) {
+            if (input.materials.some((item) => item.origin === 'task-decision')) {
+              yield {
+                type: 'text',
+                text:
+                  requests.length === 1
+                    ? '{"action":"delegate","relation":"new"}'
+                    : '{"action":"delegate","relation":"continue","turn":0}',
+              }
+              yield { type: 'finish', reason: 'stop' }
+              return
+            }
             yield {
               type: 'text',
               text: JSON.stringify({
@@ -2066,7 +2077,24 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   assert.deepEqual(await f.runtime.nextSuggestions(payload, payload.inputId, 'en'), [])
   await f.runtime.submit(f.sink, f.request('继续复测')).completed
   const decision = requests[2].materials.find((m) => m.origin === 'task-decision')
-  assert.deepEqual(JSON.parse(decision.text).recent, ['检查已运行'])
+  const snapshot = JSON.parse(decision.text)
+  assert.deepEqual(snapshot.turns, [{ turn: 0, user: '检查订单', assistant: '已核查' }])
+  assert.equal(snapshot.topics[0].goal, '检查订单')
+  assert.equal(snapshot.topics[0].pending, '复测')
+  assert.doesNotMatch(decision.text, /checked-orders|复测变更/)
+  assert.deepEqual(snapshot.recent, ['检查已运行'])
+  const firstWork = f.frames[0],
+    followup = f.frames.at(-1)
+  assert.ok(firstWork.cacheKey)
+  assert.ok(requests[0].cacheKey)
+  assert.equal(requests[0].cacheKey, requests[2].cacheKey)
+  assert.notEqual(requests[0].cacheKey, requests[1].cacheKey)
+  assert.notEqual(firstWork.cacheKey, requests[0].cacheKey)
+  assert.equal(followup.cacheKey, firstWork.cacheKey)
+  assert.equal(followup.instructions, firstWork.instructions)
+  assert.deepEqual(followup.response.tools, firstWork.response.tools)
+  assert.doesNotMatch(JSON.stringify(followup.history), /Referenced exchange/)
+  assert.match(followup.dynamic.text, /Referenced exchange/)
 })
 
 test('project rules in Workbench use the assistant only for workspace decisions', async (t) => {
@@ -2113,8 +2141,10 @@ test('project rules in Workbench use the assistant only for workspace decisions'
   assert.equal(f.frames.filter((f) => f.background === 'memory').length, 1)
 })
 
-for (const direct of [true, false])
-  test('task scheduler routes ADE ' + direct, async (t) => {
+for (const route of ['answer', 'disabled', 'dependent'])
+  test('task scheduler routes ADE ' + route, async (t) => {
+    const direct = route === 'answer'
+    const enabled = route !== 'disabled'
     let decisions = 0
     const f = await fixture(
       t,
@@ -2123,28 +2153,36 @@ for (const direct of [true, false])
         yield { type: 'finish', reason: 'stop' }
       },
       {
-        assistantModel: direct
+        assistantModel: enabled
           ? async () =>
               modelFrom([], async function* (input) {
                 const decision = input.materials.some((item) => item.origin === 'task-decision')
                 if (decision) decisions++
                 yield {
                   type: 'text',
-                  text: decision ? '{"action":"answer","content":"aux result"}' : '{}',
+                  text: decision
+                    ? direct
+                      ? '{"action":"answer","relation":"independent","content":"aux result"}'
+                      : '{"action":"answer","relation":"followup","content":"bad shortcut"}'
+                    : '{}',
                 }
                 yield { type: 'finish', reason: 'stop' }
               })
           : false,
       }
     )
-    const run = f.runtime.submit(f.sink, f.request('你好'))
+    const run = f.runtime.submit(
+      f.sink,
+      f.request(route === 'dependent' ? '之前定的方案呢？' : '你好')
+    )
     await run.accepted
     await run.completed
     assert.deepEqual(
       f.events.filter((e) => e.kind === 'conversation-activity').map((e) => e.payload.activity),
-      direct ? ['orient', null] : []
+      enabled ? ['orient', null] : []
     )
-    assert.equal(decisions, Number(direct))
+    assert.equal(decisions, Number(enabled))
+    assert.doesNotMatch(JSON.stringify(f.events), /bad shortcut/)
     assert.equal(f.frames.length, Number(!direct))
     assert.match(JSON.stringify(f.events), direct ? /aux result/ : /main result/)
   })
