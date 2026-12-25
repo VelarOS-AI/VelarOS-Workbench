@@ -978,8 +978,10 @@ test('queries project diagnostics and imports code tools directly in a regular r
 test('access scope controls native writes outside the project', {
   timeout: 30_000,
 }, async (t) => {
-  // 项目模式允许写临时目录。即使仓库检出到系统临时目录，也要让探针目标位于可写根之外。
-  const writableTemp = await realpath(await mkdtemp(join(build, 'scope-temp-')))
+  // 让探针目标位于可写根之外，并为 macOS 的 Unix 套接字留出足够路径长度。
+  const tempRoot = process.platform === 'darwin' ? '/tmp' : tmpdir()
+  const writableTemp = await realpath(await mkdtemp(join(tempRoot, 'wb-scope-')))
+  t.after(() => rm(writableTemp, { recursive: true, force: true }))
   for (const key of ['TMPDIR', 'TMP', 'TEMP']) {
     const previous = process.env[key]
     t.after(() => {
@@ -1000,21 +1002,28 @@ test('access scope controls native writes outside the project', {
   })
   await f.runtime.submit(f.sink, f.request('写入边界', { accessScope: 'project' })).completed
   await assert.rejects(stat(outside), { code: 'ENOENT' })
-  assert(
-    f.events.some(
-      (event) => event.kind === 'conversation-script' && event.payload.status === 'failed'
-    )
+  const deniedScript = f.events.find(
+    ({ kind, payload }) => kind === 'conversation-script' && payload.status === 'failed'
   )
+  assert.match(deniedScript?.payload.error ?? '', /EACCES|EPERM/u)
   assert.match(JSON.stringify(f.frames[0]), /workspace-write sandbox/u)
   const changedScope = f.runtime.submit(f.sink, f.request('尝试切换范围', { accessScope: 'local' }))
   await assert.rejects(changedScope.accepted, /请新建会话/u)
   await assert.rejects(changedScope.completed, /请新建会话/u)
   assert.equal(f.frames.length, 2)
 
+  const localEventStart = f.events.length
   await f.runtime.submit(
     f.sink,
     f.request('本机写入', { sessionId: 'session-local', accessScope: 'local' })
   ).completed
+  const localScripts = f.events
+    .slice(localEventStart)
+    .filter(({ kind }) => kind === 'conversation-script')
+  assert.ok(
+    localScripts.some(({ payload }) => payload.status === 'succeeded'),
+    JSON.stringify(localScripts)
+  )
   assert.equal(await readFile(outside, 'utf8'), 'outside')
   assert.match(JSON.stringify(f.frames[2]), /full local access/u)
 })
