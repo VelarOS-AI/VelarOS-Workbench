@@ -337,12 +337,28 @@ describe('WorkbenchProductAnalyticsReporter', () => {
         modelSelection: null,
       })
       reporter!.recordAgentEvent({ type: 'tool-start', toolName: 'script' }, null)
+      reporter!.recordEnvironment({
+        tool: 'rg',
+        status: 'available',
+        stage: 'disabled',
+        durationMs: 13,
+      })
       firstUpload.resolve(new Response(null, { status: 202 }))
       await uploading
       now += 60_000
       await reporter!.flush(true)
 
       expect(requests).toHaveLength(2)
+      expect(JSON.parse(String(requests[1]?.body)).counters).toContainEqual({
+        name: 'environment.rg.available',
+        count: 1,
+      })
+      expect(JSON.parse(String(requests[1]?.body)).measurements).toContainEqual({
+        name: 'environment.ms',
+        count: 1,
+        total: 13,
+        maximum: 13,
+      })
       expect(JSON.parse(String(requests[1]?.body))).toMatchObject({
         activeSeconds: 60,
         conversationCount: 1,

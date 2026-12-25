@@ -15,8 +15,6 @@ import {
   windowsNodeLauncherPath,
 } from './windowsElectronNodeLauncher.mjs'
 
-import { assertPackagedPythonFeature } from './preparePythonFeature.mjs'
-
 const MacAppBundle = 'VelarOS ADE.app'
 const WindowsExecutable = 'VelarOS Workbench.exe'
 const packagedPlatforms = new Set(['darwin', 'win32', 'linux'])
@@ -322,7 +320,6 @@ async function verifyPackagedWorkbench({
   if (platformName === process.platform && targetArchitecture === process.arch)
     await assertNodeRuntimePackages(nodeResources, nodeBinary)
   else await assertNodeRuntimePackageFiles(nodeResources)
-  await assertPackagedPythonFeature(paths.resourcesRoot, platformName, targetArchitecture)
   await verifyPackagedTerminalBackend(paths.resourcesRoot, platformName)
 
   for (const standardLibraryFile of [

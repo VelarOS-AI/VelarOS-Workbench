@@ -14,14 +14,15 @@ import {
   prepareNodeRuntimePackages as prepare,
   assertNodeRuntimePackageFiles as verify,
 } from '@velaros-ai/host-build/nodeRuntime'
+const defaults = NodeDefaultPackages.filter((name) => name !== '@vscode/ripgrep')
 export function prepareNodeRuntimePackages(repository, destination) {
   return prepare(repository, destination, {
-    defaults: NodeDefaultPackages,
+    defaults,
     extra: WorkbenchNodePackages,
   })
 }
 export function assertNodeRuntimePackageFiles(directory) {
-  return verify(directory, [...NodeDefaultPackages, ...WorkbenchNodePackages])
+  return verify(directory, [...defaults, ...WorkbenchNodePackages])
 }
 /** 由发行 Node 执行基础工具、重构、格式化、结构搜索与网页测试的原包 API。 */
 export async function assertNodeRuntimePackages(directory, executable) {
@@ -33,12 +34,10 @@ export async function assertNodeRuntimePackages(directory, executable) {
       '-e',
       `
     import assert from 'node:assert/strict';
-    import {execa} from 'execa';import {rgPath} from '@vscode/ripgrep';
     import {globby} from 'globby';import {diffLines} from 'diff';
     assert((await globby('package.json')).includes('package.json'));
     await assert.rejects(globby('{'.repeat(4000)+'a,b'+'}'.repeat(4000)),/maximum depth/);
     assert(diffLines('a','b').some(part=>part.added));
-    assert.match((await execa(rgPath,['--version'])).stdout,/ripgrep/);
     console.log('NODE_DEFAULT_PACKAGES_VERIFIED');
   `,
     ],

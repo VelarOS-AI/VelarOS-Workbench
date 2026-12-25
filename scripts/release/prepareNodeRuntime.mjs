@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { prepareNodeRuntimePackages } from './nodeRuntimePackages.mjs'
-import { preparePythonFeature } from './preparePythonFeature.mjs'
 
 const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const cache = join(repository, 'build', 'cache')
@@ -14,7 +13,6 @@ try {
   const prepared = join(temporary, 'prepared')
   await mkdir(prepared)
   await prepareNodeRuntimePackages(repository, join(prepared, 'node-runtime'))
-  await preparePythonFeature(prepared)
   const destination = join(cache, 'agent-packaging')
   await rm(destination, { recursive: true, force: true })
   await rename(prepared, destination)

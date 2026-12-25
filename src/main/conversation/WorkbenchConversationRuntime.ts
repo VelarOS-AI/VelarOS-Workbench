@@ -1,3 +1,4 @@
+import type { EnvironmentEvent } from '@velaros-ai/host-runtime/EnvironmentManager'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
@@ -105,6 +106,8 @@ interface WorkbenchConversationRuntimeOptions {
   scripts?: ConversationWorkspaceOptions['scripts']
   sessions?(request: WorkbenchConversationSendRequest): SessionsSpacePort | undefined
   nodeExecutable?: string
+  enableEnvironment?: () => boolean
+  onEnvironment?: (event: EnvironmentEvent) => void
   resolvePython?: () => Promise<PythonInstallation | undefined>
   nodePackagesDirectory?: string
   /** 应用共用的本机 shell 宿主：每轮借用，会话删除时停掉它的后台任务。 */
@@ -698,6 +701,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           searchApi: this.options.searchApi,
           fetchSearchApi: this.options.fetchSearchApi,
         },
+        environmentTask: input.text,
+        environmentLocale: request.locale,
+        enableEnvironment: this.options.enableEnvironment,
+        onEnvironment: this.options.onEnvironment,
         instructions: [
           buildHostInstructions({
             locale: request.locale,

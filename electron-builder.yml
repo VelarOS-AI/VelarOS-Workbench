@@ -43,7 +43,6 @@ extraResources:
     to: .
     filter:
       - node-runtime/**/*
-      - features/plugin-archives/**/*
   - from: node_modules/typescript
     to: typescript
     filter:

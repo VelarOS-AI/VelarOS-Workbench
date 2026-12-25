@@ -16,8 +16,8 @@ export const WorkbenchSettingsWindowChannels = {
   getCodexFeature: 'workbench-app:settings-window:get-codex-feature',
   updateCodexFeature: 'workbench-app:settings-window:update-codex-feature',
   codexFeatureChanged: 'workbench-app:settings-window:codex-feature-changed',
-  getPythonFeature: 'workbench-app:settings-window:get-python-feature',
-  updatePythonFeature: 'workbench-app:settings-window:update-python-feature',
+  getExecutionEnvironment: 'workbench-app:settings-window:get-execution-environment',
+  updateExecutionEnvironment: 'workbench-app:settings-window:update-execution-environment',
 } as const
 
 export type WorkbenchWebSearchProvider = 'browser' | 'tavily' | 'custom'
@@ -34,8 +34,9 @@ export type WorkbenchWebSearchUpdate =
   | { action: 'save'; provider: 'tavily'; apiKey: string }
   | { action: 'save'; provider: 'custom'; endpoint: string; apiKey: string }
 
-export interface WorkbenchPythonFeatureState {
-  version: string | null
+export interface WorkbenchExecutionEnvironmentState {
+  enabled: boolean
+  tools: readonly { tool: string; available: boolean }[]
 }
 
 export const WorkbenchCodexCustomProvider = 'velaros-ade-responses'
@@ -67,10 +68,10 @@ export interface WorkbenchSettingsWindowBridge {
     action: WorkbenchCodexFeatureAction
   ) => Promise<WorkbenchFsCallResult<WorkbenchCodexFeatureState>>
   onCodexFeatureChanged: (listener: () => void) => () => void
-  getPythonFeature: () => Promise<WorkbenchFsCallResult<WorkbenchPythonFeatureState>>
-  updatePythonFeature: (
-    action: 'install' | 'remove'
-  ) => Promise<WorkbenchFsCallResult<WorkbenchPythonFeatureState>>
+  getExecutionEnvironment: () => Promise<WorkbenchFsCallResult<WorkbenchExecutionEnvironmentState>>
+  updateExecutionEnvironment: (
+    action: boolean
+  ) => Promise<WorkbenchFsCallResult<WorkbenchExecutionEnvironmentState>>
   open: (target?: WorkbenchSettingsTarget) => Promise<void>
   ready: () => Promise<void>
   onNavigate: (listener: (target: WorkbenchSettingsTarget) => void) => () => void

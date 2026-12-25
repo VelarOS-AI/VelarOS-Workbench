@@ -1,3 +1,4 @@
+import type { EnvironmentEvent } from '@velaros-ai/host-runtime/EnvironmentManager'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -15,6 +16,8 @@ interface InstallationRecord {
 }
 
 type CounterName =
+  | `environment.${EnvironmentEvent['tool']}.${EnvironmentEvent['status']}`
+  | `environment.stage.${EnvironmentEvent['stage']}`
   | 'runs.started'
   | 'runs.completed'
   | 'runs.failed'
@@ -57,6 +60,7 @@ interface WorkbenchMetrics {
   models: Map<string, WorkbenchModelMetrics>
   workspaces: Map<string, WorkbenchWorkspaceMetrics>
   counters: Map<CounterName, number>
+  environment: { count: number; total: number; maximum: number }
   runDurationCount: number
   runDurationTotal: number
   runDurationMaximum: number
@@ -230,6 +234,17 @@ export class WorkbenchProductAnalyticsReporter {
         outputTokens: 0,
       })
     }
+  }
+
+  public recordEnvironment(event: EnvironmentEvent) {
+    if (!this.#enabled) return
+    this.#bumpCounter(`environment.${event.tool}.${event.status}`)
+    if (event.status === 'failed' || event.status === 'unavailable')
+      this.#bumpCounter(`environment.stage.${event.stage}`)
+    const measure = this.#metrics.environment
+    measure.count++
+    measure.total += event.durationMs
+    measure.maximum = Math.max(measure.maximum, event.durationMs)
   }
 
   public recordAgentEvent(event: unknown, projectRoot: string | null): void {
@@ -420,8 +435,9 @@ export class WorkbenchProductAnalyticsReporter {
       workspaces,
       models: [...metrics.models.values()].filter((model) => model.calls > 0).slice(0, 32),
       counters: [...metrics.counters].slice(0, 32).map(([name, count]) => ({ name, count })),
-      measurements:
-        metrics.runDurationCount > 0
+      measurements: [
+        ...(metrics.environment.count ? [{ name: 'environment.ms', ...metrics.environment }] : []),
+        ...(metrics.runDurationCount > 0
           ? [
               {
                 name: 'run.ms',
@@ -430,7 +446,8 @@ export class WorkbenchProductAnalyticsReporter {
                 maximum: metrics.runDurationMaximum,
               },
             ]
-          : [],
+          : []),
+      ],
     })
   }
 
@@ -477,6 +494,7 @@ function emptyMetrics(): WorkbenchMetrics {
     models: new Map(),
     workspaces: new Map(),
     counters: new Map(),
+    environment: { count: 0, total: 0, maximum: 0 },
     runDurationCount: 0,
     runDurationTotal: 0,
     runDurationMaximum: 0,

@@ -1,3 +1,7 @@
+import {
+  EnvironmentManager,
+  environmentInstructions,
+} from '@velaros-ai/host-runtime/EnvironmentManager'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -312,6 +316,22 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           }
         ),
       ]
+      const environment = new EnvironmentManager({
+        language: options.environmentLocale === 'zh-CN' ? 'zh' : 'en',
+        model: options.assistantModel,
+        signal: options.signal,
+        allowed: () => options.enableEnvironment?.() ?? false,
+        approve: async (message, signal) => (await decide(message, signal)).approved,
+        record: options.onEnvironment,
+        run: sandbox
+          ? undefined
+          : async (command, signal) => {
+              const result = await shell.runCommand(command, { waitForClose: true }, false, signal)
+              if (result.success) await shell.refreshShellEnvironment()
+              return result.success
+            },
+      })
+      modules.push(environment.module(options.sessionId))
       const { memory, web, browser, sessions } = options
       const callWorkbench: WorkbenchAgentPort['call'] | undefined = options.workbenchAgent
         ? async (method, input, signal, authorize, scope) => {
@@ -447,7 +467,9 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         workflow: (selection) => workbenchProjectWorkflow(selection, sandbox),
         resources: [project.resource],
         node,
-        instructions: options.instructions,
+        instructions: [options.instructions, environmentInstructions(options.environmentTask ?? '')]
+          .filter(Boolean)
+          .join('\n'),
         environment: () => {
           const environment: Record<string, string> = {
             ...options.environment?.(),
@@ -494,7 +516,12 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
           profiles: {
             worker: {
               description: `在当前项目内完成子任务；继承主任务的模型连接与推理设置。`,
-              instructions: options.instructions,
+              instructions: [
+                options.instructions,
+                environmentInstructions(options.environmentTask ?? ''),
+              ]
+                .filter(Boolean)
+                .join('\n'),
               model: options.model,
               node: true,
               modules: modules

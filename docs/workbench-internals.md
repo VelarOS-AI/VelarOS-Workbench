@@ -68,7 +68,7 @@ Windows 正式版在安装目录的 `data/` 保存 Workbench 数据，聊天和�
 - **按需代码能力**：项目编辑、语言服务、图片与浏览器模块通过 Platform 的能力目录发现，模型按需读取合同并调用。
   `resolveWorkbenchNodeEnvironment` 固定基础 npm 工具与 `workbenchNodePackages.json` 登记的代码工具目录，
   使用 `NodeRuntimeEnvironment` 注入执行器。发现阶段只读取包清单，实际实现由 Node 在 import 时加载，项目依赖优先。
-  基础工具仅包含 execa、ripgrep、globby 与 diff；TypeScript、ts-morph、Prettier、jsonc-parser、ast-grep 与 Playwright 由 Workbench 的 IDE 代码模块自行提供，运行装配和发行资源共用同一份包名表。
+  基础工具包含 execa、globby 与 diff。rg 和 Python 复用本机命令，缺失时通过 Platform 执行环境按需准备。TypeScript、ts-morph、Prettier、jsonc-parser、ast-grep 与 Playwright 由 Workbench 的 IDE 代码模块自行提供，运行装配和发行资源共用同一份包名表。
 - **记忆与笔记**：长期记忆按 `project:<真实项目根>` 分作用域，模型按需召回；设置页能关、能看、能删。
   工作笔记由 Platform 会话存储持有，聊天顶部笔记入口按 key / revision 分页读原文，运行推进时刷新，关闭入口时取消旧读取。
 - **浏览器**：网页搜索使用 `WorkbenchWebSearchPages` 的隐蔽窗口与独立分区，搜索引擎跟设置走。

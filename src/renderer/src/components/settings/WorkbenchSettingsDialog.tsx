@@ -119,7 +119,7 @@ import {
 } from './WorkbenchSettingsParts'
 import { WorkbenchSettingsUpdateAction } from './WorkbenchSettingsUpdateAction'
 import { WorkbenchCodexFeatureSettings } from './WorkbenchCodexFeatureSettings'
-import { WorkbenchPythonFeatureSettings } from './WorkbenchPythonFeatureSettings'
+import { WorkbenchExecutionEnvironmentSettings } from './WorkbenchExecutionEnvironmentSettings'
 import { WorkbenchWebSearchSettings } from './WorkbenchWebSearchSettings'
 
 type WorkbenchSettingsSectionId =
@@ -1566,11 +1566,16 @@ export function WorkbenchSettingsDialog({
           {renderModelSection()}
         </SettingsSubsection>
         <SettingsSubsection
+          title={t('workbench.environmentTitle')}
+          description={t('workbench.environmentHint')}
+        >
+          <WorkbenchExecutionEnvironmentSettings />
+        </SettingsSubsection>
+        <SettingsSubsection
           title={t('workbench.settingsFeatures')}
           description={t('workbench.settingsFeaturesDescription')}
         >
           <WorkbenchCodexFeatureSettings />
-          <WorkbenchPythonFeatureSettings />
           <SettingRow
             title={t('workbench.settingsADEControlFeature')}
             description={t('workbench.settingsADEControlFeatureDescription')}

@@ -2,10 +2,12 @@
 
 VelarOS ADE bundles editor syntax independently of optional local compiler toolchains.
 
-Agent Python scripts use the official Python Feature shared with Desktop. ADE
-Pro includes its archive for offline installation. ADE Lite can install it
-from Settings → AI → Features. Core updates reuse the copy stored in ADE's
-user data. Project Run, Test, Debug, and language services use the configured
+ADE and Desktop share the Platform execution environment. Both ADE editions
+reuse local commands first. For tasks such as repository search and CSV
+aggregation, the agent can request ripgrep or Python through `velaros:environment`.
+The auxiliary model selects an installation plan subject to host approval.
+Settings → AI → Execution environment controls automatic preparation.
+Project Run, Test, Debug, and language services still use the configured
 project interpreter or environment.
 
 ## First-class languages

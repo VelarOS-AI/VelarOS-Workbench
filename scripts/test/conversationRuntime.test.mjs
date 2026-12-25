@@ -2105,3 +2105,25 @@ test('project rules in Workbench use the assistant only for workspace decisions'
   )
   assert.equal(f.frames.filter((f) => f.background === 'memory').length, 1)
 })
+
+test('ADE uses the shared environment operation with auxiliary setup disabled', async (t) => {
+  const f = await fixture(
+    t,
+    async function* (frame, signal, call) {
+      if (call === 1)
+        yield execute(
+          frame,
+          `import {prepare} from 'velaros:environment'
+    const {status}=await prepare({tool:'velaros-test-missing',reason:'Verify environment'})
+    console.log('environment-status-'+status)`
+        )
+      else yield done(frame)
+      yield { type: 'finish', reason: 'stop' }
+    },
+    { assistantModel: false }
+  )
+  const run = f.runtime.submit(f.sink, f.request('查找项目中的标识'))
+  await run.accepted
+  await run.completed
+  assert.match(JSON.stringify(f.events), /environment-status-unavailable/)
+})
