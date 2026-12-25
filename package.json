@@ -59,8 +59,8 @@
     "vscode-languageserver-textdocument": "^1.0.12",
     "vscode-markdown-languageservice": "^0.5.0",
     "vscode-uri": "^3.1.0",
-    "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.18/velaros-ai-velaros-1.0.18.tgz",
-    "@velaros-ai/capabilities": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.18/velaros-ai-capabilities-1.0.18.tgz",
+    "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.20/velaros-ai-velaros-1.0.20.tgz",
+    "@velaros-ai/capabilities": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.20/velaros-ai-capabilities-1.0.20.tgz",
     "@vue/language-server": "2.2.12"
   },
   "devDependencies": {
@@ -131,8 +131,8 @@
     "vite": "^7.3.2",
     "zod": "^4.3.6",
     "npm": "12.2.0",
-    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.2.0/velaros-ai-host-runtime-1.2.0.tgz",
-    "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.33/velaros-ai-ui-1.1.33.tgz",
+    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.3.0/velaros-ai-host-runtime-1.3.0.tgz",
+    "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.34/velaros-ai-ui-1.1.34.tgz",
     "@typescript/native": "npm:typescript@7.0.2",
     "react-dom": "^19.2.5",
     "@codemirror/lang-go": "^6.0.1",
