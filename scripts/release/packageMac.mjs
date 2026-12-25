@@ -8,7 +8,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { ensureTerminalBackends } from './ensureTerminalBackends.mjs'
-import { attachMacCoreUpdateReuse } from './attachMacCoreUpdateReuse.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const requireFromScript = createRequire(import.meta.url)
@@ -466,8 +465,7 @@ async function runMacPackage({
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   try {
-    const { outputDirectory } = await runMacPackage()
-    await attachMacCoreUpdateReuse(path.join(outputDirectory, 'latest-mac.yml'))
+    await runMacPackage()
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1

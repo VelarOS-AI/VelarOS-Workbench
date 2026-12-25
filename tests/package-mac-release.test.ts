@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { describe, test } from 'bun:test'
+import JSZip from 'jszip'
+import { stageWorkbenchMedia } from '../scripts/release/packageSplitWorkbench.mjs'
 
 import {
   buildElectronBuilderArgs,
@@ -23,6 +25,66 @@ import {
 
 const requireFromTest = createRequire(import.meta.url)
 const { JSON_SCHEMA, load: parseYaml } = requireFromTest('js-yaml')
+
+void test('ADE records blocks from the staged signed core ZIP', {
+  skip: process.platform !== 'darwin',
+}, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ade-core-stage-'))
+  try {
+    const pro = path.join(root, 'pro')
+    const lite = path.join(root, 'lite')
+    const stage = path.join(root, 'stage')
+    const name = 'VelarOS-Workbench-1.2.3-mac-arm64'
+    const member = 'Contents/Frameworks/Electron Framework'
+    const blockSize = 64 * 1024
+    const archives = new Map<string, { bytes: Buffer; archive: Buffer }>()
+    for (const [directory, value] of [
+      [pro, 1],
+      [lite, 2],
+    ] as const) {
+      await mkdir(directory)
+      const bytes = Buffer.alloc(blockSize + 19, value)
+      const zip = new JSZip()
+      zip.file(`VelarOS ADE.app/${member}`, bytes, { unixPermissions: '100644' })
+      const archive = await zip.generateAsync({ type: 'nodebuffer', platform: 'UNIX' })
+      const record = {
+        url: name + '.zip',
+        size: archive.length,
+        sha512: createHash('sha512').update(archive).digest('base64'),
+      }
+      await writeFile(path.join(directory, record.url), archive)
+      await writeFile(path.join(directory, name + '.dmg'), '')
+      await writeFile(
+        path.join(directory, 'latest-mac.yml'),
+        JSON.stringify({
+          version: '1.2.3',
+          path: record.url,
+          files: [record],
+        })
+      )
+      archives.set(directory, { bytes, archive })
+    }
+    await mkdir(stage)
+    await stageWorkbenchMedia(pro, lite, stage)
+    const metadata = parseYaml(await readFile(path.join(stage, 'latest-mac.yml'), 'utf8'))
+    const core = await readFile(path.join(stage, name + '-core.zip'))
+    const expected = archives.get(lite)
+    assert.ok(expected)
+    assert.deepEqual(core, expected.archive)
+    assert.equal(metadata.velarosCore.sha512, createHash('sha512').update(core).digest('base64'))
+    assert.equal(metadata.velarosCoreReuse.version, 2)
+    const [entry] = metadata.velarosCoreReuse.entries
+    assert.equal(entry.path, member)
+    assert.deepEqual(core.subarray(entry.start, entry.start + entry.size), expected.bytes)
+    const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+    assert.deepEqual(entry.blocks, [
+      digest(expected.bytes.subarray(0, blockSize)),
+      digest(expected.bytes.subarray(blockSize)),
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 void describe('Workbench macOS release packaging', () => {
   void test('uses the saved local notarization profile without reading Keychain contents', () => {

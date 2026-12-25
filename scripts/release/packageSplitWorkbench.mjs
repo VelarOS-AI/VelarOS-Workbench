@@ -13,6 +13,7 @@ import {
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { readMacCoreUpdateReuse } from '@velaros-ai/host-runtime/macCoreUpdateReuse.mjs'
 import { dump, JSON_SCHEMA, load } from 'js-yaml'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -91,16 +92,23 @@ export async function stageWorkbenchMedia(pro, lite, stage) {
   const liteInstallers = mapLiteMetadata(liteData, liteNames).files.filter(({ url }) =>
     url.endsWith('-lite.dmg')
   )
-  const { velarosCoreReuse: _fullReuse, ...native } = proData
+  const coreName = liteNames.get(core.url)
+  const coreReuse =
+    process.platform === 'darwin'
+      ? await readMacCoreUpdateReuse(join(stage, coreName), 'VelarOS ADE.app')
+      : undefined
+  if (process.platform === 'darwin' && coreReuse?.version !== 2) {
+    throw new Error('The notarized ADE core ZIP must provide block-level reuse metadata.')
+  }
   const metadata = {
-    ...native,
-    files: [...native.files, ...liteInstallers],
+    ...proData,
+    files: [...proData.files, ...liteInstallers],
     velarosCore: {
-      url: liteNames.get(core.url),
+      url: coreName,
       sha512: core.sha512,
       size: core.size,
     },
-    ...(liteData.velarosCoreReuse ? { velarosCoreReuse: liteData.velarosCoreReuse } : {}),
+    ...(coreReuse ? { velarosCoreReuse: coreReuse } : {}),
   }
   await writeFile(join(stage, nativeMetadata), dump(metadata, { lineWidth: -1, noRefs: true }))
 }

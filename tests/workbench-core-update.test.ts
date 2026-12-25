@@ -23,7 +23,7 @@ const entry = {
   size: local.length,
   sourceSize: local.length,
   method: 0,
-  sha256: hash(local),
+  blocks: [hash(local)],
 }
 const version = '1.2.3'
 const sha512 = createHash('sha512').update(archive).digest('base64')
@@ -58,7 +58,7 @@ const metadata = {
   sha512,
   files: [{ url: full.fileName, sha512, size: 100 }],
   velarosCore: { url: core.fileName, sha512, size: archive.length },
-  velarosCoreReuse: { version: 1, entries: [entry] },
+  velarosCoreReuse: { version: 2, entries: [entry] },
 }
 
 test('only pair an admitted ADE core with its matching complete release', () => {
@@ -80,7 +80,7 @@ test('only pair an admitted ADE core with its matching complete release', () => 
   assert.equal(result.path, core.fileName)
   assert.equal(result.velarosCoreReuse, undefined)
   assert.deepEqual(selected.entries, [entry])
-  const invalid = { ...metadata, velarosCoreReuse: { version: 1, entries: [entry, entry] } }
+  const invalid = { ...metadata, velarosCoreReuse: { version: 2, entries: [entry, entry] } }
   assert.deepEqual(selectWorkbenchCoreUpdate(invalid, [full, core])?.entries, [])
 })
 
