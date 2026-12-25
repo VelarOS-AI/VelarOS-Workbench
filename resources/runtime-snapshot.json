@@ -16,8 +16,8 @@
     "host-runtime": {
       "kind": "github-release",
       "repository": "VelarOS-AI/VelarOS-Platform",
-      "tag": "host-runtime@1.7.1",
-      "sourceCommit": "2b93108f5a9290eec48348301b1cdefd59a1db67"
+      "tag": "host-runtime@1.7.2",
+      "sourceCommit": "90c69db745b76aa9506ba405bd33156993786e39"
     },
     "host-build": {
       "kind": "github-release",
@@ -62,11 +62,11 @@
     },
     {
       "name": "@velaros-ai/host-runtime",
-      "version": "1.7.1",
-      "fileName": "velaros-ai-host-runtime-1.7.1.tgz",
-      "sizeBytes": 104538,
-      "sha256": "5c5d4b8eadb10374c6c3ce19b4824a7d9af220f1c99811be3b6292d3071d0583",
-      "integrity": "sha512-DnWwAsyMWq1eTsCkCSVtYITA4nRu8fNnB5ovPEuLzDqlGXzUWilEfDLs5Fy+rmH8hv8Y5LazLAQyRrTkyjexxQ==",
+      "version": "1.7.2",
+      "fileName": "velaros-ai-host-runtime-1.7.2.tgz",
+      "sizeBytes": 105660,
+      "sha256": "a0bbeac0ae6261619d06df501d62a83d6f0a70bb2c411739d226b61d450e37d2",
+      "integrity": "sha512-Ch7YNmPhmOo6YqryoNwWC02IV5QVk8v7wY17MvFKM0ZcBAQdF4YpM3KwaGNsmnasyRLtAVxE5Dp5jPlqSa41CA==",
       "source": "host-runtime"
     },
     {

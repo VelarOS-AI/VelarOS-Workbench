@@ -1,5 +1,9 @@
 import type { ConversationActivity } from '@velaros-ai/host-runtime/ConversationContracts'
-import type { AuxiliaryModel, TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
+import type {
+  AuxiliaryModel,
+  TaskEntry,
+  TaskObservation,
+} from '@velaros-ai/host-runtime/TaskScheduler'
 import type { ActRunEvent, AgentJob } from '@velaros-ai/velaros/agent'
 import type { SessionBriefRunApi } from '@velaros-ai/velaros'
 import type { ImageSpacePort } from '@velaros-ai/capabilities/images'
@@ -71,6 +75,7 @@ export interface ConversationRunConfiguration {
 export interface ConversationWorkspaceOptions {
   onActivity?: (activity: ConversationActivity) => void
   environmentTask?: string
+  taskEntry?: TaskEntry
   canAnswer?: boolean
   routingBrief?: () => SessionBriefRunApi | undefined
   environmentLocale?: string

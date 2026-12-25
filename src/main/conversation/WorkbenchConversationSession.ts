@@ -596,6 +596,11 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         options.signal
       )
       session = await runtime.openSession(options.sessionId)
+      await scheduler.attachSession(storage, options.sessionId, {
+        ...options.taskEntry,
+        getGoal: () => session!.getGoal(),
+      })
+      options.signal.throwIfAborted()
       const owner = runtime
       return {
         session,

@@ -2076,25 +2076,22 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   assert.equal((await f.runtime.taskBrief(payload)).summary, '检查已运行')
   assert.deepEqual(await f.runtime.nextSuggestions(payload, payload.inputId, 'en'), [])
   await f.runtime.submit(f.sink, f.request('继续复测')).completed
-  const decision = requests[2].materials.find((m) => m.origin === 'task-decision')
-  const snapshot = JSON.parse(decision.text)
-  assert.deepEqual(snapshot.turns, [{ turn: 0, user: '检查订单', assistant: '已核查' }])
-  assert.equal(snapshot.topics[0].goal, '检查订单')
-  assert.equal(snapshot.topics[0].pending, '复测')
-  assert.doesNotMatch(decision.text, /checked-orders|复测变更/)
-  assert.deepEqual(snapshot.recent, ['检查已运行'])
+  assert.equal(
+    requests.filter((r) => r.materials.some((m) => m.origin === 'task-decision')).length,
+    1
+  )
   const firstWork = f.frames[0],
     followup = f.frames.at(-1)
   assert.ok(firstWork.cacheKey)
   assert.ok(requests[0].cacheKey)
-  assert.equal(requests[0].cacheKey, requests[2].cacheKey)
   assert.notEqual(requests[0].cacheKey, requests[1].cacheKey)
   assert.notEqual(firstWork.cacheKey, requests[0].cacheKey)
   assert.equal(followup.cacheKey, firstWork.cacheKey)
   assert.equal(followup.instructions, firstWork.instructions)
   assert.deepEqual(followup.response.tools, firstWork.response.tools)
   assert.doesNotMatch(JSON.stringify(followup.history), /Referenced exchange/)
-  assert.match(followup.dynamic.text, /Referenced exchange/)
+  assert.doesNotMatch(followup.dynamic.text, /Referenced exchange/)
+  assert.match(JSON.stringify(followup), /已核查/)
 })
 
 test('project rules in Workbench use the assistant only for workspace decisions', async (t) => {

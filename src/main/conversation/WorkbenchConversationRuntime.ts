@@ -729,6 +729,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           fetchSearchApi: this.options.fetchSearchApi,
         },
         environmentTask: !input.origin && !resumeEventId ? input.text : undefined,
+        taskEntry: { goal: request.executionModes?.includes('goal'), files: !!input.files?.length },
         canAnswer:
           !input.images?.length &&
           !input.files?.length &&
