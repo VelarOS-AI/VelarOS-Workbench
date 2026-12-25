@@ -129,7 +129,11 @@ class ReleaseClient {
         const releases = await this.request(
           `https://api.github.com/repos/${this.repository}/releases?per_page=100&page=${page}`
         )
-        existing = releases.find((release) => release.tag_name === tag)
+        existing = releases.find(
+          (release) =>
+            release.tag_name === tag ||
+            (release.draft && release.body?.split('\n').includes(`VelarOS-Preview-Tag: ${tag}`))
+        )
         if (existing || releases.length < 100) break
       }
     }
@@ -148,7 +152,12 @@ class ReleaseClient {
       body: JSON.stringify({
         tag_name: tag,
         name: `VelarOS ADE v${version} candidate`,
-        body: `Workbench update candidate from ${sourceCommit}.`,
+        body: [
+          this.draft ? `VelarOS-Preview-Tag: ${tag}` : '',
+          `Workbench update candidate from ${sourceCommit}.`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
         draft: this.draft,
         prerelease: true,
         make_latest: 'false',

@@ -202,7 +202,7 @@ jobs:
           if (!release && channel === 'canary') {
             for (let page = 1; ; page++) {
               const releases = await request(`releases?per_page=100&page=${page}`);
-              release = releases.find((entry) => entry.tag_name === tag);
+              release = releases.find((entry) => entry.tag_name === tag || (entry.draft && entry.body?.split('\n').includes(`VelarOS-Preview-Tag: ${tag}`)));
               if (release || releases.length < 100) break;
             }
           }
@@ -636,7 +636,7 @@ jobs:
           const api = route => JSON.parse(execFileSync('gh', ['api', route], ghOptions));
           const release = channel === 'canary'
             ? JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repository}/releases?per_page=100`], { encoding: 'utf8' }))
-                .flat().find((entry) => entry.tag_name === tag)
+                .flat().find((entry) => entry.tag_name === tag || (entry.draft && entry.body?.split('\n').includes(`VelarOS-Preview-Tag: ${tag}`)))
             : api(`repos/${repository}/releases/tags/${tag}`);
           assert.equal(release.draft, channel === "canary"); assert.equal(release.prerelease, true);
           const assets = [];
