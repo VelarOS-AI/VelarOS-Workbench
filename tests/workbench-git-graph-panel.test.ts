@@ -109,7 +109,7 @@ void describe('Workbench Git commit graph: the tool window', () => {
     const list = readSource('src/renderer/src/components/git/WorkbenchGitLogList.tsx')
     const refsPane = readSource('src/renderer/src/components/git/WorkbenchGitRefsPane.tsx')
     const hook = readSource('src/renderer/src/hooks/useWorkbenchGitLog.ts')
-    const service = readSource('src/main/workspace/git/WorkbenchGitService.ts')
+    const service = readSource('src/main/workspace/git/WorkbenchGitHistory.ts')
 
     // 默认跟随当前分支；显式选中的分支或全部分支覆盖默认值。
     assert.match(

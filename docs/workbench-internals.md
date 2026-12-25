@@ -3,6 +3,13 @@
 Workbench 是单体仓库：根 `package.json` 是唯一清单，全部产品源码直接归属
 根 `src/`，由同一个版本与发布流程交付。
 
+## 适配边界
+
+- `bun run check:fast` 在本地检查产品边界与类型。发布前由 Platform 的 `release:accept` 对两个已提交的产品版本执行隔离安装、类型检查和真实适配器验收。
+- 主进程的 `ConversationLifecycle` 管理活动运行、交互卡、串行控制和删除。渲染端的 `StandaloneConversationRuns` 只持有可跨热更新恢复的显示轮次和终态。
+- `WorkbenchGitHistory` 消费 Git 服务提供的读取端口，集中处理历史、文件版本、图片和逐行归属。变更操作仍由 Git 服务和已有操作模块管理。
+- `ExternalLanguageResults` 核对本地文件 URI 和项目边界，转换语言服务返回的坐标。`editorLanguageSupport` 负责 CodeMirror 补全、诊断和标识符操作，`useEditorFileOwner` 使文件切换前的异步请求失效。
+
 ## 目录职责
 
 - `src/main`：Electron 主进程、会话运行时宿主（Platform ScriptAct）、文件/Git/终端/语言服务宿主。

@@ -1,3 +1,10 @@
+import {
+  ExternalLanguageResults,
+  plainTextFromLspContent,
+  mapExternalDocumentSymbolKind,
+  textFromLspContent,
+  isPlainTextLspContent,
+} from './ExternalLanguageResults'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -84,18 +91,9 @@ import { readWorkbenchTextFile } from '../TextFile'
 import { shouldSkipProjectDirectory } from '../WorkbenchSkippedDirectories'
 import { findCSharpSourceDefinition } from './CSharpSourceDefinition'
 import {
-  type ExternalLspCodeAction,
-  type ExternalLspDiagnostic,
-  type ExternalLspDocumentHighlight,
   type ExternalLspDocumentSymbol,
   type ExternalLspFileOperation,
-  type ExternalLspInlayHint,
-  type ExternalLspLocation,
   ExternalLspManager,
-  type ExternalLspSemanticTokens,
-  type ExternalLspSignatureHelp,
-  type ExternalLspSymbolInformation,
-  type ExternalLspWorkspaceEdit,
 } from './ExternalLspClient'
 import type { ExternalLspLauncherGroup } from './ExternalLspTransport'
 import {
@@ -187,33 +185,6 @@ const nativeFormatters: Partial<Record<string, WorkbenchNativeFormatter>> = {
 // external-language boundary bounded without dropping valid contextual
 // completions before CodeMirror can filter and rank them.
 const MaximumExternalLspCompletionItems = 512
-
-function textFromLspContent(value: unknown): string {
-  if (typeof value === 'string') return value
-  if (Array.isArray(value)) return value.map(textFromLspContent).filter(Boolean).join('\n\n')
-  if (typeof value !== 'object' || value === null) return ''
-  const content = value as Record<string, unknown>
-  if (typeof content['language'] === 'string' && typeof content['value'] === 'string')
-    return `\`\`\`${content['language']}\n${content['value']}\n\`\`\``
-  if (typeof content['value'] === 'string') return content['value']
-  return ''
-}
-
-/** `{ kind: 'plaintext' }` 的内容按原文显示，不当 Markdown 解析。 */
-function isPlainTextLspContent(value: unknown): value is { value: string } {
-  const content =
-    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
-  return content?.['kind'] === 'plaintext' && typeof content['value'] === 'string'
-}
-
-/** 补全、签名说明只能显示一段文字：Markdown 标记去掉，代码块与段落之间空一行。 */
-function plainTextFromLspContent(value: unknown): string | undefined {
-  if (isPlainTextLspContent(value)) return value.value.trim() || undefined
-  const text = parseLanguageServiceHoverMarkdown(textFromLspContent(value))
-    .map(hoverBlockPlainText)
-    .join('\n\n')
-  return text || undefined
-}
 
 function sourceIndentWidth(line: string): number {
   return line.match(/^[ \t]*/u)?.[0].replace(/\t/gu, '    ').length ?? 0
@@ -328,43 +299,6 @@ export function buildExternalHoverResult(
     ...(first.kind === 'code' && first.language ? { displayLanguage: first.language } : {}),
     documentation: optionalWhen(!!displayText && !!documentation, documentation),
     documentationBlocks: optionalWhen(!!displayText && rest.length > 0, rest),
-  }
-}
-
-function mapExternalDocumentSymbolKind(
-  kind: number
-): WorkbenchLanguageServiceDocumentSymbol['kind'] {
-  switch (kind) {
-    case 2:
-    case 3:
-    case 4:
-      return 'module'
-    case 5:
-    case 23:
-      return 'class'
-    case 6:
-      return 'method'
-    case 7:
-    case 8:
-      return 'property'
-    case 9:
-      return 'constructor'
-    case 10:
-      return 'enum'
-    case 11:
-      return 'interface'
-    case 12:
-      return 'function'
-    case 13:
-      return 'variable'
-    case 14:
-      return 'constant'
-    case 22:
-      return 'enum-member'
-    case 26:
-      return 'type'
-    default:
-      return 'symbol'
   }
 }
 
@@ -501,6 +435,7 @@ interface TypeScriptProjectSnapshot {
 }
 
 class WorkbenchLanguageServices {
+  private readonly results: ExternalLanguageResults
   private readonly externalLsp: ExternalLspManager
 
   constructor(
@@ -509,6 +444,7 @@ class WorkbenchLanguageServices {
     private readonly projectTools: ProjectToolRunner,
     onExternalResponse?: (phase?: 'startup') => void
   ) {
+    this.results = new ExternalLanguageResults(pathResolver)
     this.externalLsp = new ExternalLspManager(launcher, onExternalResponse)
   }
 
@@ -633,7 +569,7 @@ class WorkbenchLanguageServices {
             querySignal
           )
           return definitions
-            .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
+            .map((location) => this.results.mapExternalLocation(resolved.projectRoot, location))
             .filter(
               (location): location is WorkbenchLanguageServiceLocation =>
                 isPresent(location) &&
@@ -900,7 +836,7 @@ class WorkbenchLanguageServices {
           !/[\\/]node_modules[\\/]/u.test(sourceFile.fileName)
       )
       .flatMap((sourceFile) => {
-        const path = this.relativePathFor(projectRoot, sourceFile.fileName)
+        const path = this.results.relativePathFor(projectRoot, sourceFile.fileName)
         return path ? [{ fileName: sourceFile.fileName, path }] : []
       })
       .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
@@ -948,7 +884,9 @@ class WorkbenchLanguageServices {
         projectRoot: resolved.projectRoot,
         path: request.path,
         diagnostics: [
-          ...diagnostics.map((diagnostic) => this.mapExternalDiagnostic(request.path, diagnostic)),
+          ...diagnostics.map((diagnostic) =>
+            this.results.mapExternalDiagnostic(request.path, diagnostic)
+          ),
           ...lint,
         ],
       }
@@ -985,7 +923,7 @@ class WorkbenchLanguageServices {
               typeof diagnostic.code === 'string' || typeof diagnostic.code === 'number'
                 ? diagnostic.code
                 : undefined,
-            range: this.rangeFromLanguageServiceRange(diagnostic.range),
+            range: this.results.rangeFromLanguageServiceRange(diagnostic.range),
           })),
         }
       })
@@ -1041,7 +979,7 @@ class WorkbenchLanguageServices {
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        changes: this.mapExternalWorkspaceEdit(resolved.projectRoot, edit),
+        changes: this.results.mapExternalWorkspaceEdit(resolved.projectRoot, edit),
       }
     }
     if (resolved.service?.runtime === 'markdown-language-service')
@@ -1056,7 +994,7 @@ class WorkbenchLanguageServices {
           projectRoot: resolved.projectRoot,
           path: request.path,
           changes: edit
-            ? this.mapExternalWorkspaceEdit(resolved.projectRoot, {
+            ? this.results.mapExternalWorkspaceEdit(resolved.projectRoot, {
                 changes: edit.changes,
                 documentChanges: edit.documentChanges?.flatMap((change) =>
                   'textDocument' in change
@@ -1094,7 +1032,7 @@ class WorkbenchLanguageServices {
 
     for (const location of renameLocations) {
       const range = this.rangeFromTextSpan(snapshot, location.fileName, location.textSpan)
-      const relativePath = this.relativePathFor(snapshot.projectRoot, location.fileName)
+      const relativePath = this.results.relativePathFor(snapshot.projectRoot, location.fileName)
       if (!range || !relativePath) {
         continue
       }
@@ -1200,7 +1138,7 @@ class WorkbenchLanguageServices {
         locations: this.withLocationPreviews(
           resolved.projectRoot,
           references
-            .map((location) => this.mapExternalLocation(resolved.projectRoot, location))
+            .map((location) => this.results.mapExternalLocation(resolved.projectRoot, location))
             .filter((location): location is WorkbenchLanguageServiceLocation =>
               isPresent(location)
             ),
@@ -1243,7 +1181,8 @@ class WorkbenchLanguageServices {
       content,
       position: request.position,
       readFile,
-      toRelativePath: (absolutePath) => this.relativePathFor(snapshot.projectRoot, absolutePath),
+      toRelativePath: (absolutePath) =>
+        this.results.relativePathFor(snapshot.projectRoot, absolutePath),
     })
 
     return {
@@ -1313,7 +1252,7 @@ class WorkbenchLanguageServices {
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        signatureHelp: signatureHelp ? this.mapExternalSignatureHelp(signatureHelp) : null,
+        signatureHelp: signatureHelp ? this.results.mapExternalSignatureHelp(signatureHelp) : null,
       }
     }
     if (resolved.service?.runtime !== 'typescript-language-service')
@@ -1388,7 +1327,7 @@ class WorkbenchLanguageServices {
               {
                 path: request.path,
                 edits: edits.map((edit) => ({
-                  range: this.rangeFromLanguageServiceRange(edit.range),
+                  range: this.results.rangeFromLanguageServiceRange(edit.range),
                   newText: edit.newText,
                 })),
               },
@@ -1444,7 +1383,7 @@ class WorkbenchLanguageServices {
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        symbols: this.mapExternalDocumentSymbols(
+        symbols: this.results.mapExternalDocumentSymbols(
           resolved.projectRoot,
           external.absolutePath,
           symbols
@@ -1460,8 +1399,8 @@ class WorkbenchLanguageServices {
         )
         const output: WorkbenchLanguageServiceDocumentSymbol[] = []
         const append = (symbol: (typeof symbols)[number], depth: number): void => {
-          const range = this.rangeFromLanguageServiceRange(symbol.range)
-          const selection = this.rangeFromLanguageServiceRange(symbol.selectionRange)
+          const range = this.results.rangeFromLanguageServiceRange(symbol.range)
+          const selection = this.results.rangeFromLanguageServiceRange(symbol.selectionRange)
           output.push({
             name: symbol.name.replace(/^#{1,6}\s+/u, ''),
             kind: 'symbol',
@@ -1562,7 +1501,7 @@ class WorkbenchLanguageServices {
           )
           const locations = symbols.flatMap((symbol) => {
             if (!symbol.location.uri.startsWith('file:')) return []
-            const location = this.mapExternalLocation(projectRoot, symbol.location)
+            const location = this.results.mapExternalLocation(projectRoot, symbol.location)
             if (!location?.range) return []
             return [{ symbol, location }]
           })
@@ -1595,7 +1534,9 @@ class WorkbenchLanguageServices {
                   )
                 : []
             const selection = matching.length === 1 ? matching[0]?.selectionRange : undefined
-            const range = selection ? this.rangeFromLanguageServiceRange(selection) : location.range
+            const range = selection
+              ? this.results.rangeFromLanguageServiceRange(selection)
+              : location.range
             if (!range) return []
             return [
               {
@@ -1641,7 +1582,7 @@ class WorkbenchLanguageServices {
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        highlights: this.mapExternalDocumentHighlights(highlights),
+        highlights: this.results.mapExternalDocumentHighlights(highlights),
       }
     }
     if (resolved.service?.runtime === 'markdown-language-service')
@@ -1658,7 +1599,7 @@ class WorkbenchLanguageServices {
             projectRoot: resolved.projectRoot,
             path: request.path,
             highlights: highlights.map((highlight) => ({
-              range: this.rangeFromLanguageServiceRange(highlight.range),
+              range: this.results.rangeFromLanguageServiceRange(highlight.range),
               kind: highlight.kind === 3 ? ('write' as const) : ('read' as const),
             })),
           }
@@ -1716,7 +1657,7 @@ class WorkbenchLanguageServices {
       return {
         projectRoot: resolved.projectRoot,
         path: request.path,
-        hints: this.mapExternalInlayHints(external.content, hints),
+        hints: this.results.mapExternalInlayHints(external.content, hints),
       }
     }
     if (resolved.service?.runtime !== 'typescript-language-service')
@@ -1765,7 +1706,7 @@ class WorkbenchLanguageServices {
     return {
       projectRoot: resolved.projectRoot,
       path: request.path,
-      tokens: this.mapExternalSemanticTokens(external.content, tokens),
+      tokens: this.results.mapExternalSemanticTokens(external.content, tokens),
     }
   }
 
@@ -1808,7 +1749,7 @@ class WorkbenchLanguageServices {
     return {
       projectRoot: resolved.projectRoot,
       path: request.path,
-      actions: this.mapExternalCodeActions(resolved.projectRoot, actions),
+      actions: this.results.mapExternalCodeActions(resolved.projectRoot, actions),
     }
   }
 
@@ -1911,7 +1852,7 @@ class WorkbenchLanguageServices {
               content: files.get(requestFileName) ?? safeReadFile(requestFileName) ?? '',
               readFile: (fileName) =>
                 files.get(normalizeTypeScriptFileName(fileName)) ?? safeReadFile(fileName),
-              toRelativePath: (fileName) => this.relativePathFor(projectRoot, fileName),
+              toRelativePath: (fileName) => this.results.relativePathFor(projectRoot, fileName),
             },
             renames
           )
@@ -1995,7 +1936,7 @@ class WorkbenchLanguageServices {
               content: files.get(anchor) ?? '',
               readFile: (path) =>
                 files.get(normalizeTypeScriptFileName(path)) ?? safeReadFile(path),
-              toRelativePath: (path) => this.relativePathFor(projectRoot, path),
+              toRelativePath: (path) => this.results.relativePathFor(projectRoot, path),
             },
             deletedPaths
           )
@@ -2070,7 +2011,7 @@ class WorkbenchLanguageServices {
           [...openFiles].filter(([path]) => client.accepts(path) && isPathInside(root, path))
         )
         const edits = await client.willChangeFiles(matching, documents, signal)
-        return edits.flatMap((edit) => this.mapExternalWorkspaceEdit(projectRoot, edit))
+        return edits.flatMap((edit) => this.results.mapExternalWorkspaceEdit(projectRoot, edit))
       })
     )
     const changes = new Map<string, WorkbenchLanguageServiceFileEdit>()
@@ -2119,7 +2060,8 @@ class WorkbenchLanguageServices {
           offset: this.offsetFromPosition(content, request.position),
           readFile: (fileName) =>
             snapshot.files.get(normalizeTypeScriptFileName(fileName)) ?? safeReadFile(fileName),
-          toRelativePath: (fileName) => this.relativePathFor(snapshot.projectRoot, fileName),
+          toRelativePath: (fileName) =>
+            this.results.relativePathFor(snapshot.projectRoot, fileName),
         },
         request.direction
       ),
@@ -2136,7 +2078,7 @@ class WorkbenchLanguageServices {
       content: snapshot.files.get(snapshot.requestAbsolutePath) ?? '',
       readFile: (fileName) =>
         snapshot.files.get(normalizeTypeScriptFileName(fileName)) ?? safeReadFile(fileName),
-      toRelativePath: (fileName) => this.relativePathFor(snapshot.projectRoot, fileName),
+      toRelativePath: (fileName) => this.results.relativePathFor(snapshot.projectRoot, fileName),
       format: request.format,
     }
   }
@@ -2296,7 +2238,7 @@ class WorkbenchLanguageServices {
     }
     const path = markdown.toProjectRelativePath(resource)
     if (!path) return null
-    const range = this.rangeFromLanguageServiceRange(location.range)
+    const range = this.results.rangeFromLanguageServiceRange(location.range)
     return { path, line: range.startLine, column: range.startColumn, range }
   }
 
@@ -2395,7 +2337,7 @@ class WorkbenchLanguageServices {
     if (!result) return null
 
     const definition = definitions
-      .map((location) => this.mapExternalLocation(projectRoot, location))
+      .map((location) => this.results.mapExternalLocation(projectRoot, location))
       .find(
         (location): location is WorkbenchLanguageServiceLocation =>
           isPresent(location) && isWorkbenchCodeDefinitionDestination(request.path, location.path)
@@ -2467,260 +2409,6 @@ class WorkbenchLanguageServices {
     }
   }
 
-  private mapExternalDiagnostic(
-    path: string,
-    diagnostic: ExternalLspDiagnostic
-  ): WorkbenchLanguageServiceDiagnostic {
-    return {
-      path,
-      severity:
-        diagnostic.severity === 1 ? 'error' : diagnostic.severity === 2 ? 'warning' : 'info',
-      message: diagnostic.message,
-      source: diagnostic.source,
-      code: diagnostic.code,
-      range: this.rangeFromLanguageServiceRange(diagnostic.range),
-    }
-  }
-
-  private mapExternalLocation(
-    projectRoot: string,
-    location: ExternalLspLocation
-  ): Nullable<WorkbenchLanguageServiceLocation> {
-    let absolutePath: string
-    try {
-      absolutePath = URI.parse(location.uri).fsPath
-    } catch {
-      return null
-    }
-    const path = this.relativePathFor(projectRoot, absolutePath)
-    if (!path) return null
-    const range = this.rangeFromLanguageServiceRange(location.range)
-    return { path, line: range.startLine, column: range.startColumn, range }
-  }
-
-  private mapExternalWorkspaceEdit(
-    projectRoot: string,
-    workspaceEdit: ExternalLspWorkspaceEdit
-  ): WorkbenchLanguageServiceFileEdit[] {
-    const editsByPath = new Map<string, WorkbenchLanguageServiceFileEdit>()
-    const append = (
-      uri: string,
-      edits: ReadonlyArray<{
-        range: {
-          start: { line: number; character: number }
-          end: { line: number; character: number }
-        }
-        newText: string
-      }>
-    ): void => {
-      let absolutePath: string
-      try {
-        absolutePath = URI.parse(uri).fsPath
-      } catch {
-        return
-      }
-      const path = this.relativePathFor(projectRoot, absolutePath)
-      if (!path) return
-      const file = editsByPath.get(path) ?? { path, edits: [] }
-      file.edits.push(
-        ...edits.map((edit) => ({
-          range: this.rangeFromLanguageServiceRange(edit.range),
-          newText: edit.newText,
-        }))
-      )
-      editsByPath.set(path, file)
-    }
-    for (const [uri, edits] of Object.entries(workspaceEdit.changes ?? {})) append(uri, edits)
-    for (const change of workspaceEdit.documentChanges ?? []) {
-      const uri = change.textDocument?.uri
-      if (uri && change.edits) append(uri, change.edits)
-    }
-    return [...editsByPath.values()]
-  }
-
-  private mapExternalSignatureHelp(
-    value: ExternalLspSignatureHelp
-  ): WorkbenchLanguageServiceSignatureHelpResult {
-    return {
-      activeSignature: value.activeSignature ?? 0,
-      activeParameter: value.activeParameter ?? 0,
-      signatures: value.signatures.map((signature) => ({
-        label: signature.label,
-        documentation: plainTextFromLspContent(signature.documentation),
-        parameters: (signature.parameters ?? []).map((parameter) => ({
-          label: Array.isArray(parameter.label)
-            ? signature.label.slice(parameter.label[0], parameter.label[1])
-            : parameter.label,
-          documentation: plainTextFromLspContent(parameter.documentation),
-        })),
-      })),
-    }
-  }
-
-  private mapExternalDocumentSymbols(
-    projectRoot: string,
-    requestAbsolutePath: string,
-    values: ReadonlyArray<ExternalLspDocumentSymbol | ExternalLspSymbolInformation>
-  ): WorkbenchLanguageServiceDocumentSymbol[] {
-    const output: WorkbenchLanguageServiceDocumentSymbol[] = []
-    const append = (
-      value: ExternalLspDocumentSymbol | ExternalLspSymbolInformation,
-      depth: number
-    ): void => {
-      const hierarchical = 'range' in value
-      const location: ExternalLspLocation = hierarchical
-        ? {
-            uri: URI.file(requestAbsolutePath).toString(),
-            range: value.selectionRange ?? value.range,
-          }
-        : value.location
-      const mapped = this.mapExternalLocation(projectRoot, location)
-      const range = hierarchical ? this.rangeFromLanguageServiceRange(value.range) : mapped?.range
-      if (mapped && range) {
-        output.push({
-          name: value.name,
-          kind: mapExternalDocumentSymbolKind(value.kind),
-          depth,
-          line: mapped.line,
-          column: mapped.column,
-          range,
-        })
-      }
-      if (hierarchical) for (const child of value.children ?? []) append(child, depth + 1)
-    }
-    for (const value of values) append(value, 0)
-    return output
-  }
-
-  private mapExternalInlayHints(
-    content: string,
-    values: readonly ExternalLspInlayHint[]
-  ): WorkbenchLanguageServiceInlayHintsResult['hints'] {
-    // 编辑器按文档偏移放提示；只给行列的提示会被整个丢掉（此前外部语言服务器的提示一个都显示不出来）。
-    const lineStarts = [0]
-    for (let index = content.indexOf('\n'); index !== -1; index = content.indexOf('\n', index + 1))
-      lineStarts.push(index + 1)
-    return values.slice(0, 10_000).flatMap((value) => {
-      if (value.kind !== undefined && value.kind !== 1) return []
-      const text =
-        typeof value.label === 'string'
-          ? value.label
-          : Array.isArray(value.label)
-            ? value.label.map((part) => part?.value ?? '').join('')
-            : ''
-      if (
-        !text ||
-        text.length > 1024 ||
-        !Number.isSafeInteger(value.position?.line) ||
-        !Number.isSafeInteger(value.position?.character) ||
-        value.position.line < 0 ||
-        value.position.character < 0 ||
-        value.position.line >= lineStarts.length
-      )
-        return []
-      const lineStart = lineStarts[value.position.line]!
-      const lineEnd = (lineStarts[value.position.line + 1] ?? content.length + 1) - 1
-      return [
-        {
-          position: {
-            line: value.position.line + 1,
-            column: value.position.character + 1,
-            offset: Math.min(lineStart + value.position.character, lineEnd),
-          },
-          text,
-          kind: 'type' as const,
-          whitespaceBefore: value.paddingLeft,
-          whitespaceAfter: value.paddingRight,
-        },
-      ]
-    })
-  }
-
-  private mapExternalDocumentHighlights(
-    values: readonly ExternalLspDocumentHighlight[]
-  ): WorkbenchLanguageServiceDocumentHighlightsResult['highlights'] {
-    return values.slice(0, 10_000).flatMap((value) => {
-      const range = value?.range
-      if (
-        !range ||
-        !Number.isSafeInteger(range.start?.line) ||
-        !Number.isSafeInteger(range.start?.character) ||
-        !Number.isSafeInteger(range.end?.line) ||
-        !Number.isSafeInteger(range.end?.character) ||
-        range.start.line < 0 ||
-        range.start.character < 0 ||
-        range.end.line < 0 ||
-        range.end.character < 0
-      )
-        return []
-      return [
-        {
-          range: this.rangeFromLanguageServiceRange(range),
-          kind: value.kind === 3 ? ('write' as const) : ('read' as const),
-        },
-      ]
-    })
-  }
-
-  private mapExternalSemanticTokens(
-    content: string,
-    value: ExternalLspSemanticTokens
-  ): WorkbenchLanguageServiceSemanticTokensResult['tokens'] {
-    if (value.data.length % 5 !== 0) return []
-    const lines = content.split('\n')
-    const output: WorkbenchLanguageServiceSemanticTokensResult['tokens'] = []
-    let line = 0
-    let character = 0
-    for (let index = 0; index < value.data.length && output.length < 10_000; index += 5) {
-      const deltaLine = value.data[index]!
-      const deltaCharacter = value.data[index + 1]!
-      const length = value.data[index + 2]!
-      const typeIndex = value.data[index + 3]!
-      const modifierBits = value.data[index + 4]!
-      line += deltaLine
-      character = deltaLine === 0 ? character + deltaCharacter : deltaCharacter
-      const type = value.tokenTypes[typeIndex]
-      const text = lines[line]
-      if (!type || !text || length <= 0 || character < 0 || character + length > text.length)
-        continue
-      const tokenText = text.slice(character, character + length)
-      const afterToken = text.slice(character + length)
-      const correctedType =
-        type === 'variable' && /^\s*\(/u.test(afterToken)
-          ? 'function'
-          : type === 'property' && /^\s*\(/u.test(afterToken)
-            ? 'method'
-            : type === 'variable' && /^[A-Z]/u.test(tokenText)
-              ? 'type'
-              : type
-      output.push({
-        range: {
-          startLine: line + 1,
-          startColumn: character + 1,
-          endLine: line + 1,
-          endColumn: character + length + 1,
-        },
-        type: correctedType,
-        modifiers: value.tokenModifiers.filter(
-          (_modifier, modifierIndex) => (modifierBits & (1 << modifierIndex)) !== 0
-        ),
-      })
-    }
-    return output
-  }
-
-  private mapExternalCodeActions(
-    projectRoot: string,
-    values: readonly ExternalLspCodeAction[]
-  ): WorkbenchLanguageServiceCodeActionsResult['actions'] {
-    return values.slice(0, 1_000).flatMap((value) => {
-      if (!value || typeof value.title !== 'string' || !value.title || !value.edit) return []
-      const changes = this.mapExternalWorkspaceEdit(projectRoot, value.edit)
-      if (changes.length === 0) return []
-      return [{ title: value.title, kind: value.kind, preferred: value.isPreferred, changes }]
-    })
-  }
-
   private getBuiltinLanguageServiceCompletions(
     request: WorkbenchLanguageServicePositionRequest,
     projectRoot: string,
@@ -2774,7 +2462,7 @@ class WorkbenchLanguageServices {
           severity: diagnostic.severity === 1 ? 'error' : 'warning',
           message: diagnostic.message,
           source: languageId,
-          range: this.rangeFromLanguageServiceRange(diagnostic.range),
+          range: this.results.rangeFromLanguageServiceRange(diagnostic.range),
         }))
     }
 
@@ -2817,18 +2505,6 @@ class WorkbenchLanguageServices {
     const line = before.split('\n').length - 1
     const newline = before.lastIndexOf('\n')
     return { line, character: newline === -1 ? offset : offset - newline - 1 }
-  }
-
-  private rangeFromLanguageServiceRange(range: {
-    start: { line: number; character: number }
-    end: { line: number; character: number }
-  }): WorkbenchLanguageServiceRange {
-    return {
-      startLine: range.start.line + 1,
-      startColumn: range.start.character + 1,
-      endLine: range.end.line + 1,
-      endColumn: range.end.character + 1,
-    }
   }
 
   private rangeToLanguageServiceRange(range: WorkbenchLanguageServiceRange): {
@@ -2956,7 +2632,7 @@ class WorkbenchLanguageServices {
     fileName: string,
     textSpan: ts.TextSpan
   ): Nullable<WorkbenchLanguageServiceLocation> {
-    const relativePath = this.relativePathFor(snapshot.projectRoot, fileName)
+    const relativePath = this.results.relativePathFor(snapshot.projectRoot, fileName)
     const range = this.rangeFromTextSpan(snapshot, fileName, textSpan)
     if (!relativePath || !range) return null
 
@@ -2987,7 +2663,10 @@ class WorkbenchLanguageServices {
       endLine: end.line + 1,
       endColumn: end.character + 1,
     }
-    const relativePath = this.relativePathFor(snapshot.projectRoot, diagnostic.file.fileName)
+    const relativePath = this.results.relativePathFor(
+      snapshot.projectRoot,
+      diagnostic.file.fileName
+    )
     if (!range || !relativePath) return null
 
     const severity =
@@ -3006,12 +2685,6 @@ class WorkbenchLanguageServices {
       deprecated: isTypeScriptDeprecatedDiagnostic(diagnostic),
       range,
     }
-  }
-
-  private relativePathFor(projectRoot: string, absolutePath: string): Nullable<string> {
-    if (!this.pathResolver.isAllowedProjectPath(projectRoot, absolutePath)) return null
-
-    return this.pathResolver.toProjectRelativePath(projectRoot, absolutePath)
   }
 }
 

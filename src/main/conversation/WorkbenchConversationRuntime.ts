@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
 
+import { ConversationLifecycle } from '@velaros-ai/host-runtime/ConversationLifecycle'
 import { ConversationCommandOutputBoard } from '@velaros-ai/host-runtime/ConversationCommandOutput'
 import type { PythonInstallation } from '@velaros-ai/host-runtime/ConversationExecution'
 import {
@@ -206,12 +207,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   private readonly consolidation = createMemoryConsolidation()
   private session?: Promise<WorkbenchConversationSession>
   private readonly storage: WorkbenchConversationStore
-  private readonly active = new Map<string, ActiveConversationRun>()
-  /** 每次运行的交互卡账；回答从 IPC 进来时按会话找到当前运行的这一本。 */
-  private readonly interactions = new WeakMap<ActiveConversationRun, ConversationInteractionBoard>()
-  private readonly controlOperations = new Map<string, Promise<unknown>>()
+  private readonly lifecycle = new ConversationLifecycle<ActiveConversationRun>()
   private readonly agentEditUndos = new Map<string, AgentEditUndoNotice[]>()
-  private readonly deleting = new Set<string>()
   private readonly settledListeners = new Set<(ref: WorkbenchConversationRef) => void>()
   private readonly outcomeListeners = new Set<(outcome: WorkbenchConversationRunOutcome) => void>()
   private closing?: Promise<void>
@@ -236,7 +233,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public recordAgentEditUndo(notice: AgentEditUndoNotice): void {
     const key = runKey(notice)
-    if (this.closing || this.deleting.has(key)) return
+    if (this.closing || this.lifecycle.deleting(key)) return
     this.agentEditUndos.set(key, [...(this.agentEditUndos.get(key) ?? []).slice(-15), notice])
   }
 
@@ -245,9 +242,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     request: WorkbenchConversationSendRequest
   ): { accepted: Promise<void>; completed: Promise<void> } {
     const key = runKey(request)
-    if (this.closing || this.deleting.has(key))
+    if (this.closing || this.lifecycle.deleting(key))
       throw new AppError('VALIDATION', workbenchMainText('conversation.closing'))
-    if (this.active.has(key))
+    if (this.lifecycle.running(key))
       throw new AppError('VALIDATION', workbenchMainText('conversation.busy'))
     const input = toConversationInput(request)
     let accept!: () => void
@@ -260,7 +257,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       controller: new AbortController(),
       completed: Promise.resolve(),
     }
-    this.active.set(key, run)
+    this.lifecycle.begin(key, run)
     run.completed = Promise.resolve()
       .then(() => this.consume(sink, request, input, run, accept))
       .catch((error) => {
@@ -272,7 +269,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           run.outcome?.status ?? (run.controller.signal.aborted ? 'cancelled' : 'failed'),
           run.outcome?.answer ?? ''
         )
-        this.active.delete(key)
+        this.lifecycle.finish(key, run)
         if (run.outcome)
           for (const listener of this.outcomeListeners) {
             try {
@@ -322,7 +319,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   }
 
   public isRunning(ref: WorkbenchConversationRef): boolean {
-    return this.active.has(runKey(ref))
+    return this.lifecycle.running(runKey(ref))
   }
 
   public subscribeRunSettled(listener: (ref: WorkbenchConversationRef) => void): () => void {
@@ -339,7 +336,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
 
   public async cancel(ref: WorkbenchConversationRef): Promise<WorkbenchConversationCancelResult> {
     this.consolidation.invalidate(ref.sessionId)
-    const run = this.active.get(runKey(ref))
+    const run = this.lifecycle.current(runKey(ref))
     if (!run) return { aborted: false }
     run.controller.abort()
     run.handle?.session.cancel()
@@ -353,7 +350,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     input: Parameters<typeof toConversationInput>[0]
   ): Promise<void> {
     const session = this.requireSession(ref)
-    const run = this.active.get(runKey(ref))
+    const run = this.lifecycle.current(runKey(ref))
     const guidance = toConversationInput(input)
     await session.steer(
       run?.imageInput === false && run.locale ? withoutImages(guidance, run.locale) : guidance
@@ -414,8 +411,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   public async deleteSession(ref: WorkbenchConversationRef): Promise<void> {
     const key = runKey(ref)
     this.agentEditUndos.delete(key)
-    this.deleting.add(key)
-    try {
+    return this.lifecycle.remove(key, async () => {
       await this.cancel(ref)
       // 会话删掉后，它起的后台进程就没人看得到、停得了：一并强杀；没停下的记日志，不拦删除。
       await this.options.shells.terminateSessionBackgroundTasks(
@@ -428,37 +424,22 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         .catch((error: unknown) =>
           log.warn('删除会话时浏览器没能离站', { error: AppError.getMessage(error) })
         )
-      await Promise.allSettled([this.controlOperations.get(key)])
+      await this.lifecycle.drain(key)
       await this.taskHistory.invalidate(this.storage.path(ref.projectRoot, ref.sessionId))
       await this.storage.delete(ref.projectRoot, ref.sessionId)
-    } finally {
-      this.deleting.delete(key)
-    }
+    })
   }
 
   public async cancelProject(projectRoot: string): Promise<void> {
     const prefix = `${resolve(projectRoot)}\0`
-    const runs = [...this.active.entries()].filter(([key]) => key.startsWith(prefix))
-    for (const [, run] of runs) {
-      run.controller.abort()
-      run.handle?.session.cancel()
-    }
-    await Promise.allSettled(runs.map(([, run]) => run.completed))
+    await this.lifecycle.cancelAll((key) => key.startsWith(prefix))
   }
 
   public close(): Promise<void> {
     this.closing ??= Promise.resolve().then(async () => {
       await this.taskHistory.close()
       await this.consolidation.close()
-      const runs = [...this.active.values()]
-      for (const run of runs) {
-        run.controller.abort()
-        run.handle?.session.cancel()
-      }
-      await Promise.allSettled([
-        ...runs.map((run) => run.completed),
-        ...this.controlOperations.values(),
-      ])
+      await Promise.allSettled([this.lifecycle.cancelAll(), this.lifecycle.drain()])
     })
     return this.closing
   }
@@ -467,12 +448,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   private interactionBoard(
     ref: WorkbenchConversationRef
   ): ConversationInteractionBoard | undefined {
-    const run = this.active.get(runKey(ref))
-    return run && this.interactions.get(run)
+    const run = this.lifecycle.current(runKey(ref))
+    return run && this.lifecycle.board(run)
   }
 
   private requireSession(ref: WorkbenchConversationRef): ConversationWorkspaceHandle['session'] {
-    const session = this.active.get(runKey(ref))?.handle?.session
+    const session = this.lifecycle.current(runKey(ref))?.handle?.session
     if (!session) throw new AppError('VALIDATION', workbenchMainText('conversation.noActiveRun'))
     return session
   }
@@ -484,14 +465,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     options: { readActive?: boolean; controlActive?: boolean; stopAfter?: boolean } = {}
   ): Promise<T> {
     const key = runKey(ref)
-    if (!ref.sessionId.trim() || this.closing || this.deleting.has(key))
+    if (!ref.sessionId.trim() || this.closing || this.lifecycle.deleting(key))
       throw new AppError('UNAVAILABLE', workbenchMainText('conversation.closingOrInvalid'))
-    const previous = this.controlOperations.get(key)
-    // 队列等待前一操作结算；各操作的成功或失败仍由各自调用者接收。
-    const pending = Promise.allSettled(previous ? [previous] : []).then(async () => {
-      if (this.closing || this.deleting.has(key))
+    const pending = this.lifecycle.control(key, async () => {
+      if (this.closing || this.lifecycle.deleting(key))
         throw new AppError('UNAVAILABLE', workbenchMainText('conversation.closing'))
-      const active = this.active.get(key)
+      const active = this.lifecycle.current(key)
       if (options.controlActive && active) {
         if (!active.handle)
           throw new AppError('UNAVAILABLE', workbenchMainText('conversation.preparing'))
@@ -528,12 +507,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         await handle.close()
       }
     })
-    this.controlOperations.set(key, pending)
-    try {
-      return await pending
-    } finally {
-      if (this.controlOperations.get(key) === pending) this.controlOperations.delete(key)
-    }
+    return pending
   }
 
   private async consume(
@@ -561,7 +535,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       (payload) => sink.notice(ConversationInteractionNotice, payload),
       WorkbenchCapabilityConfirmation.purpose
     )
-    this.interactions.set(run, interactions)
+    this.lifecycle.bind(run, interactions)
     const thinking = new ConversationThinkingBoard((payload) =>
       sink.notice(ConversationThinkingNotice, payload)
     )
@@ -612,7 +586,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     try {
       // 读目标会临时打开同一份会话（界面选中会话就会读目标）：等它们收尾再起跑，发送不因此被拒。
       // 运行已登记为活动，之后进来的控制操作不会再打开会话。
-      await Promise.allSettled([this.controlOperations.get(runKey(request))])
+      await this.lifecycle.drain(runKey(request))
       signal.throwIfAborted()
       run.projector = createActEventProjector()
       run.locale = request.locale
@@ -819,7 +793,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             language: request.locale === 'zh-CN' ? 'zh' : 'en',
             model: assistantModel,
             suggestions: assistantModel !== false,
-            authorized: () => !this.closing && !this.deleting.has(runKey(request)),
+            authorized: () => !this.closing && !this.lifecycle.deleting(runKey(request)),
           })
           if (checkpoint) run.brief.checkpoint(checkpoint)
           signal.throwIfAborted()
@@ -1138,7 +1112,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         }
         break
       case 'interaction':
-        this.interactions.get(run)?.open(event.runId, event.request)
+        this.lifecycle.board(run)?.open(event.runId, event.request)
         sink.state(awaitingState(event.runId, event.request))
         break
       case 'answer':

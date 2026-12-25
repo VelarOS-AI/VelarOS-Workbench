@@ -319,6 +319,26 @@ void describe('Workbench Git service', () => {
     })
   })
 
+  void test('history pagination preserves literal file names and leaves the index unchanged', async () => {
+    await withRepository(async (root) => {
+      await writeFile(join(root, '[id].ts'), 'one')
+      await commitAll(root, 'first')
+      await writeFile(join(root, 'i.ts'), 'other')
+      await commitAll(root, 'other')
+      await writeFile(join(root, '[id].ts'), 'two')
+      await commitAll(root, 'second')
+      await writeFile(join(root, 'i.ts'), 'staged')
+      await git(root, ['add', 'i.ts'])
+      const service = createService()
+      const first = await service.getLog(root, { path: '[id].ts', limit: 1 })
+      const second = await service.getLog(root, { path: '[id].ts', limit: 1, skip: 1 })
+      assert.equal(first.hasMore, true)
+      assert.equal(second.hasMore, false)
+      assert.deepEqual([first.commits[0]?.subject, second.commits[0]?.subject], ['second', 'first'])
+      assert.equal(await git(root, ['show', ':i.ts']), 'staged')
+    })
+  })
+
   void test('file history reads each commit at the path the file had then', async () => {
     await withRepository(async (root) => {
       await writeFile(join(root, 'old.ts'), 'v1\n')

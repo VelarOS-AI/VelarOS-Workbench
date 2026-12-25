@@ -1,3 +1,17 @@
+import { type WorkbenchEditorFileOwner, useEditorFileOwner } from './useEditorFileOwner'
+import {
+  externalWorkspaceChange,
+  type WorkbenchIdentifierRange,
+  clampPosition,
+  positionLineColumnFromState,
+  languageServiceEditToCodeMirrorChange,
+  getIdentifierAt,
+  buildIdentifierRenameChanges,
+  buildIdentifierSelectionRanges,
+  emitCursorPosition,
+  createWorkbenchCompletionSource,
+  createWorkbenchLanguageServiceLinter,
+} from './editorLanguageSupport'
 import {
   type CSSProperties,
   forwardRef,
@@ -19,8 +33,6 @@ import {
   closeBrackets,
   closeBracketsKeymap,
   closeCompletion,
-  type CompletionContext,
-  type CompletionSource,
   completionStatus,
   startCompletion,
 } from '@codemirror/autocomplete'
@@ -48,7 +60,6 @@ import {
   EditorSelection,
   EditorState,
   RangeSetBuilder,
-  StateEffect,
 } from '@codemirror/state'
 import {
   closeHoverTooltips,
@@ -81,7 +92,6 @@ import {
   useWorkbenchEditorShowTypeHints,
   useWorkbenchEditorWordWrap,
 } from '@renderer/hooks/useWorkbenchPreferences'
-import { type WorkbenchHostRuntime } from '@renderer/host/WorkbenchHost'
 import { useWorkbenchHostRuntime } from '@renderer/host/WorkbenchHostProvider'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 import {
@@ -111,8 +121,6 @@ import { getWorkbenchCodeMirrorAutocompleteTheme } from '@renderer/models/editor
 import { createWorkbenchBasicSyntaxExtension } from '@renderer/models/editor/workbenchCodeMirrorBasicSyntax'
 import {
   hideUnchangedWorkbenchCompletions,
-  isWorkbenchJavaScriptMemberCompletion,
-  mergeWorkbenchJavaScriptFallbacks,
   positionWorkbenchCompletionInfo,
   WORKBENCH_COMPLETION_ACTIVATE_ON_TYPING_DELAY_MS,
   WORKBENCH_COMPLETION_UPDATE_SYNC_TIME_MS,
@@ -122,10 +130,6 @@ import {
   workbenchCompletionPointerSelection,
   workbenchHideCompletionWhileTyping,
 } from '@renderer/models/editor/workbenchCodeMirrorCompletionPresentation'
-import {
-  buildWorkbenchCodeMirrorCompletionResult,
-  resolveWorkbenchOfflineCodeCompletion,
-} from '@renderer/models/editor/workbenchCodeMirrorCompletions'
 import {
   clearWorkbenchEditorHover,
   isWorkbenchCodeDefinitionToken,
@@ -165,17 +169,11 @@ import {
   applyWorkbenchLanguageServiceEditsToContent,
   buildWorkbenchLanguageServiceRequestBase,
   languageServiceRangeToOffsets,
-  usesWorkbenchBuiltinLanguageService,
   usesWorkbenchInlayHintLanguageService,
   usesWorkbenchSemanticLanguageService,
   usesWorkbenchTypeScriptLanguageService,
 } from '@renderer/models/editor/workbenchCodeMirrorLanguageService'
-import {
-  requestWorkbenchLanguageServiceCompletions,
-  shouldRequestWorkbenchLanguageServiceCompletions,
-} from '@renderer/models/editor/workbenchCodeMirrorLanguageServiceCompletions'
 import { workbenchLineNumbersExtension } from '@renderer/models/editor/workbenchCodeMirrorLineNumberSelection'
-import { createWorkbenchCodeMirrorLintSource } from '@renderer/models/editor/workbenchCodeMirrorLintSource'
 import {
   getWorkbenchMarkdownEditorLinkAt,
   type WorkbenchMarkdownEditorLink,
@@ -250,16 +248,13 @@ import {
 } from '@renderer/models/editor/workbenchIndentGuides'
 import {
   getWorkbenchInlineCompletion,
-  getWorkbenchLanguageServiceCompletions,
   getWorkbenchLanguageServiceDefinition,
-  getWorkbenchLanguageServiceDiagnostics,
   getWorkbenchLanguageServiceDocumentHighlights,
   getWorkbenchLanguageServiceFormat,
   getWorkbenchLanguageServiceInlayHints,
   getWorkbenchLanguageServiceReferences,
   getWorkbenchLanguageServiceRename,
   getWorkbenchLanguageServiceSemanticTokens,
-  resolveWorkbenchLanguageServiceCompletion,
 } from '@renderer/models/editor/workbenchLanguageServiceIpc'
 import { workbenchMergeConflictExtension } from '@renderer/models/editor/workbenchMergeConflicts'
 import { buildWorkbenchMinimalTextChanges } from '@renderer/models/editor/workbenchMinimalTextChanges'
@@ -301,7 +296,6 @@ import { isEmpty, isPresent, Log, optionalWhen, toOptional } from '@velaros-ai/v
 
 import {
   type WorkbenchLanguageServiceDiagnostic,
-  type WorkbenchLanguageServiceEditFormat,
   type WorkbenchLanguageServiceFileEdit,
   type WorkbenchLanguageServiceLocation,
 } from '@shared/contracts/workbench'
@@ -449,17 +443,11 @@ interface WorkbenchEditorInstanceExtensions {
   findStatus: Extension
 }
 
-type GetWorkbenchOpenTabs = () => readonly WorkbenchOpenEditorTab[]
-type GetWorkbenchProjectContextIndex = () => WorkbenchProjectContextIndex
-
 const EditorModule = {}
 const externalValueSync = Annotation.define<boolean>()
-/** 别的文件在磁盘上变了：linter 据此重跑，不必等当前文档改动。 */
-const externalWorkspaceChange = StateEffect.define<number>()
 const log = Log.tag('codemirror-editor')
 const INDENT_GUIDE_STROKE_PX = 0.75
 const INDENT_GUIDE_COLOR = 'rgba(105, 118, 142, 0.26)'
-const IDENTIFIER_PATTERN = /[A-Za-z_$][\w$]*/g
 const FullSyntaxActivationDelayMs = 90
 /** 查找计数合并这么久再报：连续打字、连按下一处只重数一次。 */
 const FindStatusDelayMs = 30
@@ -477,20 +465,6 @@ function requestWorkbenchEditorIdleTask(callback: () => void): () => void {
   // 允许一直不执行 idle callback，进而让语义能力永久缺席。
   const handle = window.requestIdleCallback(callback, { timeout: EditorIdleActivationTimeoutMs })
   return () => window.cancelIdleCallback(handle)
-}
-
-interface WorkbenchIdentifierRange {
-  text: string
-  from: number
-  to: number
-}
-
-interface WorkbenchEditorFileOwner {
-  token: object
-  view: EditorView
-  key: Nullable<string>
-  projectRoot: string
-  path: Nullable<string>
 }
 
 interface WorkbenchRenameAction {
@@ -606,234 +580,6 @@ const workbenchCodeMirrorBaseExtensions: Extension[] = [
 const workbenchEditorChromeTheme = EditorView.editorAttributes.of({
   class: 'cm-workbench-editor-chrome',
 })
-
-function clampPosition(position: number, docLength: number): number {
-  return Math.min(Math.max(0, position), docLength)
-}
-
-function positionLineColumnFromState(
-  state: EditorState,
-  pos: number
-): { line: number; column: number; offset: number } {
-  const offset = clampPosition(pos, state.doc.length)
-  const line = state.doc.lineAt(offset)
-  return { line: line.number, column: offset - line.from + 1, offset }
-}
-
-function positionLineColumn(view: EditorView, pos: number): { line: number; column: number } {
-  return positionLineColumnFromState(view.state, pos)
-}
-
-function offsetFromLineColumnState(state: EditorState, lineNumber: number, column: number): number {
-  const line = state.doc.line(Math.min(Math.max(1, lineNumber), state.doc.lines))
-  return clampPosition(line.from + Math.max(0, column - 1), line.to)
-}
-
-function languageServiceEditToCodeMirrorChange(
-  state: EditorState,
-  edit: {
-    range: {
-      startLine: number
-      startColumn: number
-      endLine: number
-      endColumn: number
-    }
-    newText: string
-  }
-): { from: number; to: number; insert: string } {
-  return {
-    from: offsetFromLineColumnState(state, edit.range.startLine, edit.range.startColumn),
-    to: offsetFromLineColumnState(state, edit.range.endLine, edit.range.endColumn),
-    insert: edit.newText,
-  }
-}
-
-function getIdentifierAt(state: EditorState, position: number): Nullable<WorkbenchIdentifierRange> {
-  const target = clampPosition(position, state.doc.length)
-  const line = state.doc.lineAt(target)
-
-  for (const match of line.text.matchAll(IDENTIFIER_PATTERN)) {
-    const from = line.from + (match.index ?? 0)
-    const to = from + match[0].length
-    if (target >= from && target <= to) return { text: match[0], from, to }
-  }
-
-  return null
-}
-
-function buildIdentifierRenameChanges(
-  content: string,
-  currentName: string,
-  nextName: string
-): Array<{ from: number; to: number; insert: string }> {
-  const changes: Array<{ from: number; to: number; insert: string }> = []
-
-  for (const match of content.matchAll(IDENTIFIER_PATTERN)) {
-    if (match[0] !== currentName) {
-      continue
-    }
-
-    const from = match.index ?? 0
-    changes.push({
-      from,
-      to: from + currentName.length,
-      insert: nextName,
-    })
-  }
-
-  return changes
-}
-
-function buildIdentifierSelectionRanges(
-  content: string,
-  identifier: string
-): Array<ReturnType<typeof EditorSelection.range>> {
-  const ranges: Array<ReturnType<typeof EditorSelection.range>> = []
-
-  for (const match of content.matchAll(IDENTIFIER_PATTERN)) {
-    if (match[0] !== identifier) {
-      continue
-    }
-
-    const from = match.index ?? 0
-    ranges.push(EditorSelection.range(from, from + identifier.length))
-  }
-
-  return ranges
-}
-
-function emitCursorPosition(
-  view: EditorView,
-  callback: CodeMirrorEditorProps['onCursorPositionChange']
-): void {
-  const sel = view.state.selection.main
-  const headInfo = positionLineColumn(view, sel.head)
-  let selection: LooseOptional<{
-    startLine: number
-    endLine: number
-    startColumn: number
-    endColumn: number
-  }>
-  if (!sel.empty) {
-    const startPos = Math.min(sel.anchor, sel.head)
-    const endPos = Math.max(sel.anchor, sel.head)
-    const start = positionLineColumn(view, startPos)
-    const end = positionLineColumn(view, endPos)
-    selection = {
-      startLine: start.line,
-      endLine: end.line,
-      startColumn: start.column,
-      endColumn: end.column,
-    }
-  }
-
-  callback?.({ line: headInfo.line, column: headInfo.column, selection: selection || undefined })
-}
-
-function createWorkbenchCompletionSource({
-  projectRoot,
-  path,
-  language,
-  getOpenTabs,
-  getProjectContextIndex,
-  getEditFormat,
-  hostRuntime,
-}: {
-  projectRoot: string
-  path: Nullable<string>
-  language: string
-  getOpenTabs: GetWorkbenchOpenTabs
-  getProjectContextIndex: GetWorkbenchProjectContextIndex
-  /** 这个文件的缩进：补全里带的整段代码（类成员、对象方法）按它排。 */
-  getEditFormat: () => WorkbenchLanguageServiceEditFormat
-  hostRuntime: WorkbenchHostRuntime
-}): CompletionSource {
-  const offlineCompletion = resolveWorkbenchOfflineCodeCompletion(path)
-  return async (context: CompletionContext) => {
-    // Once the buffer changes, a fresh typing pause must precede another popup.
-    context.addEventListener('abort', () => undefined, { onDocChange: true })
-    const selection = context.state.selection.main
-    const content = context.state.doc.toString()
-    const useTypeScriptService = usesWorkbenchTypeScriptLanguageService(path)
-    const useMemberService = useTypeScriptService && isWorkbenchJavaScriptMemberCompletion(context)
-    const fallback = useMemberService
-      ? null
-      : offlineCompletion
-        ? await offlineCompletion(context)
-        : buildWorkbenchCodeMirrorCompletionResult({
-            path,
-            language,
-            content,
-            selectionStart: selection.from,
-            selectionEnd: selection.to,
-            explicit: context.explicit,
-            projectContextIndex: getProjectContextIndex(),
-          })
-    const localResult =
-      useTypeScriptService && !useMemberService
-        ? await mergeWorkbenchJavaScriptFallbacks(context, fallback)
-        : fallback
-
-    if (!path || !usesWorkbenchBuiltinLanguageService(path)) return localResult || null
-    if (!shouldRequestWorkbenchLanguageServiceCompletions(context, path)) return localResult || null
-
-    const requestBase = buildWorkbenchLanguageServiceRequestBase({
-      projectRoot,
-      path,
-      language,
-      content,
-      openTabs: getOpenTabs(),
-      format: getEditFormat(),
-    })
-    const position = positionLineColumnFromState(context.state, context.pos)
-    return requestWorkbenchLanguageServiceCompletions({
-      state: context.state,
-      position: context.pos,
-      path,
-      localResult,
-      request: () =>
-        getWorkbenchLanguageServiceCompletions({ ...requestBase, position }, hostRuntime),
-      resolve: (item) =>
-        resolveWorkbenchLanguageServiceCompletion({ ...requestBase, position, item }, hostRuntime),
-    })
-  }
-}
-
-function createWorkbenchLanguageServiceLinter({
-  projectRoot,
-  path,
-  language,
-  getOpenTabs,
-  getActivePath,
-  hostRuntime,
-}: {
-  projectRoot: string
-  path: Nullable<string>
-  language: string
-  getOpenTabs: GetWorkbenchOpenTabs
-  getActivePath: () => Nullable<string>
-  hostRuntime: WorkbenchHostRuntime
-}) {
-  return linter(
-    createWorkbenchCodeMirrorLintSource({
-      projectRoot,
-      path,
-      language,
-      getOpenTabs,
-      getActivePath,
-      requestDiagnostics: (request) => getWorkbenchLanguageServiceDiagnostics(request, hostRuntime),
-    }),
-    {
-      delay: 700,
-      tooltipFilter: () => [],
-      // Dependencies changed on disk; refresh even when this document did not change.
-      needsRefresh: (update) =>
-        update.transactions.some((transaction) =>
-          transaction.effects.some((effect) => effect.is(externalWorkspaceChange))
-        ),
-    }
-  )
-}
 
 /** compartment 里已经是这份扩展就不动（换回来的文件在换进来时已经配好了）。 */
 function reconfigureCompartment(
@@ -1233,7 +979,6 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
     const lastEmittedContentRef =
       useRef<Nullable<{ doc: EditorState['doc']; content: string }>>(null)
     const definitionRequestGenerationRef = useRef(0)
-    const fileOwnerTokenRef = useRef<Nullable<object>>(null)
     const renameActionRef = useRef<Nullable<WorkbenchRenameAction>>(null)
     const formatRequestRef = useRef<Nullable<object>>(null)
     const referenceSelectionRequestRef = useRef<Nullable<object>>(null)
@@ -1308,37 +1053,18 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
 
     const projectRootRef = useLatest(projectRoot)
     const editorReadOnlyRef = useLatest(readOnly || disabled)
-    // 提交换文件或卸载时同步撤销旧owner；复用view、切回同路径和StrictMode都不能复活旧动作。
-    useLayoutEffect(() => {
-      const token = {}
-      fileOwnerTokenRef.current = token
-      return () => {
-        if (fileOwnerTokenRef.current !== token) return
-        fileOwnerTokenRef.current = null
-        renameActionRef.current = null
-        formatRequestRef.current = null
-        referenceSelectionRequestRef.current = null
-        acceptCommentDraft(null)
-      }
-    }, [acceptCommentDraft, path, projectRoot])
-
-    const captureFileOwner = (view: EditorView): Nullable<WorkbenchEditorFileOwner> => {
-      const token = fileOwnerTokenRef.current
-      const currentPath = pathRef.current
-      const currentRoot = projectRootRef.current
-      const key = currentPath ? workbenchEditorFileStateKey(currentRoot, currentPath) : null
-      if (!token || viewRef.current !== view || activeFileKeyRef.current !== key) return null
-      return { token, view, key, projectRoot: currentRoot, path: currentPath }
-    }
-
-    const isCurrentFileOwner = useCallback(
-      (owner: WorkbenchEditorFileOwner): boolean =>
-        fileOwnerTokenRef.current === owner.token &&
-        viewRef.current === owner.view &&
-        activeFileKeyRef.current === owner.key &&
-        projectRootRef.current === owner.projectRoot &&
-        pathRef.current === owner.path,
-      [pathRef, projectRootRef]
+    const invalidateFile = useCallback(() => {
+      renameActionRef.current = null
+      formatRequestRef.current = null
+      referenceSelectionRequestRef.current = null
+      acceptCommentDraft(null)
+    }, [acceptCommentDraft])
+    const { captureFileOwner, isCurrentFileOwner } = useEditorFileOwner(
+      projectRoot,
+      path,
+      viewRef,
+      activeFileKeyRef,
+      invalidateFile
     )
 
     const modelConfig = useStandaloneWorkbenchModelConfig()

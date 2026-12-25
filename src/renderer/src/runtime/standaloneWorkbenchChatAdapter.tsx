@@ -1,4 +1,9 @@
 import {
+  type ActiveConversationRun,
+  runKey,
+  StandaloneConversationRuns,
+} from './StandaloneConversationRuns'
+import {
   type ReactElement,
   useCallback,
   useEffect,
@@ -160,13 +165,11 @@ import {
   restoreStandaloneRunStatus,
   sanitizeStandaloneChatMessages,
   shouldBlockStandaloneRunSubmission,
-  type StandaloneAgentTerminalKind,
   type StandaloneContextUsageEstimate,
   type StandaloneConversationRuntime,
   type StandaloneRunMarker,
 } from './standaloneWorkbenchChatRuntime'
 import {
-  type StandaloneConversationStreamRun,
   type StandaloneConversationSubmission,
   StandaloneWorkbenchConversationRecovery,
 } from './standaloneWorkbenchConversationRecovery'
@@ -244,16 +247,6 @@ interface StandaloneChatState extends StandaloneConversationRuntime {
   readonly revision: number
 }
 
-/** 正在跑的一轮：从发出这一条消息，到主进程推来这一轮的终态。 */
-interface ActiveConversationRun extends StandaloneConversationStreamRun {
-  /** 这一轮的界面身份（用户消息与运行消息同一组）。 */
-  readonly scope: { readonly runId: string; readonly turnId: string }
-  readonly goalMode: boolean
-  readonly terminalSettlement: Promise<StandaloneAgentTerminalKind>
-  terminalKind: StandaloneAgentTerminalKind | null
-  readonly settleTerminal: (kind: StandaloneAgentTerminalKind) => void
-}
-
 /** 开发热更新只替换展示代码，不能丢弃主进程仍在运行的会话。 */
 interface HotConversationStore {
   states: Map<string, StandaloneChatState>
@@ -269,7 +262,7 @@ const states = hotStore?.states ?? new Map<string, StandaloneChatState>()
 const inactiveStates = hotStore?.inactiveStates ?? new Map<string, StandaloneChatState[]>()
 const stateUpdateTargets = hotStore?.stateUpdateTargets ?? new Map<string, string>()
 const listeners = hotStore?.listeners ?? new Set<() => void>()
-const activeRuns = hotStore?.activeRuns ?? new Map<string, ActiveConversationRun>()
+const runs = new StandaloneConversationRuns(hotStore?.activeRuns)
 /** 停止要等主进程把这一轮收完（关运行时、释放脚本进程）；超过这么久还没回音就按停止失败收尾。 */
 const WorkbenchAgentStopSettlementTimeoutMs = 15_000
 /** 随消息发出的图片：单张上限与张数上限（再大的图描述成附件路径，由 Agent 自己看）。 */
@@ -279,30 +272,6 @@ let conversationEventSubscription: Nullable<() => void> = null
 function nextId(prefix: string): string {
   idSequence += 1
   return `${prefix}-${Date.now().toString(36)}-${idSequence.toString(36)}`
-}
-
-function runKey(projectRoot: string, sessionId: string): string {
-  return `${projectRoot.trim()}\0${sessionId}`
-}
-
-function createActiveRun(
-  input: Omit<ActiveConversationRun, 'settleTerminal' | 'terminalKind' | 'terminalSettlement'>
-): ActiveConversationRun {
-  let settleTerminalPromise!: (kind: StandaloneAgentTerminalKind) => void
-  const terminalSettlement = new Promise<StandaloneAgentTerminalKind>((resolve) => {
-    settleTerminalPromise = resolve
-  })
-  const run: ActiveConversationRun = {
-    ...input,
-    terminalKind: null,
-    terminalSettlement,
-    settleTerminal: (kind) => {
-      if (run.terminalKind) return
-      run.terminalKind = kind
-      settleTerminalPromise(kind)
-    },
-  }
-  return run
 }
 
 function resolveCurrentFileLabel(path: string): string {
@@ -561,7 +530,7 @@ async function prepareWorkbenchPeerTask(
   const ownerSignal = AbortSignal.any([conversationRecovery.projectSignal(projectRoot), signal])
   ownerSignal.throwIfAborted()
   const targetKey = runKey(projectRoot, task.sessionId)
-  if (conversationRecovery.hasSubmission(projectRoot, task.sessionId) || activeRuns.has(targetKey))
+  if (conversationRecovery.hasSubmission(projectRoot, task.sessionId) || runs.has(targetKey))
     throw new AppError('CONFLICT', '目标会话正在提交或运行。')
   const submission = conversationRecovery.claimSubmission(projectRoot, task.sessionId, ownerSignal)
   let run: Nullable<ActiveConversationRun> = null
@@ -579,7 +548,7 @@ async function prepareWorkbenchPeerTask(
       target.damage ||
       target.engine ||
       isActiveChatRun(target.status) ||
-      activeRuns.has(targetKey)
+      runs.has(targetKey)
     )
       throw new AppError('CONFLICT', '目标会话暂时无法接收任务。')
     const scope = { runId: task.inputId, turnId: nextId('turn') }
@@ -589,7 +558,7 @@ async function prepareWorkbenchPeerTask(
       ...scope,
       conversationKind: 'turn-input',
     }
-    run = createActiveRun({
+    run = runs.start({
       projectRoot,
       sessionId: task.sessionId,
       inputId: task.inputId,
@@ -599,7 +568,6 @@ async function prepareWorkbenchPeerTask(
       scope,
       goalMode: false,
     })
-    activeRuns.set(targetKey, run)
     ensureConversationEventSubscription()
     updateSession(projectRoot, task.sessionId, (state) => ({
       ...state,
@@ -686,7 +654,7 @@ function receiveWorkbenchPeerEvent(event: WorkbenchPeerEvent): void {
   const cancel = (message: string, withdrawPausedGuidance = false): void => {
     const preparation = peerPreparations.get(task.inputId)
     if (preparation) preparation.abort(new AppError('CANCELLED', message))
-    const run = activeRuns.get(runKey(projectRoot, task.sessionId))
+    const run = runs.get(projectRoot, task.sessionId)
     if (run?.scope.runId === task.inputId) finishRun(run, { kind: 'error', message })
     updateSession(projectRoot, task.sessionId, (state) => {
       const messages = state.messages.filter(
@@ -775,7 +743,7 @@ const conversationRecovery = new StandaloneWorkbenchConversationRecovery<ActiveC
       runId: message?.runId ?? header.inputId,
       turnId: message?.turnId ?? header.inputId,
     }
-    const run = createActiveRun({
+    const run = runs.start({
       projectRoot,
       sessionId,
       inputId: header.inputId,
@@ -785,7 +753,6 @@ const conversationRecovery = new StandaloneWorkbenchConversationRecovery<ActiveC
       scope,
       goalMode: header.goalMode,
     })
-    activeRuns.set(runKey(projectRoot, sessionId), run)
     updateSession(projectRoot, sessionId, (state) => ({
       ...state,
       messages: state.messages.filter(
@@ -925,8 +892,7 @@ function finishRun(
   runtime: WorkbenchConversationState,
   emittedAt = Date.now()
 ): void {
-  const key = runKey(run.projectRoot, run.sessionId)
-  if (activeRuns.get(key) !== run) return
+  if (runs.get(run.projectRoot, run.sessionId) !== run) return
   const terminalKind = readStandaloneTerminalKind(runtime) ?? 'error'
   const runChanges = 'runChanges' in runtime ? runtime.runChanges : undefined
   let orphanedRecordId = runChanges?.recordId ?? null
@@ -964,8 +930,7 @@ function finishRun(
       revision: state.revision + 1,
     }
   })
-  activeRuns.delete(key)
-  run.settleTerminal(terminalKind)
+  runs.finish(run, terminalKind)
   // 一轮收尾时回答已经完整：立刻落盘，不等合并窗口。
   flushChatPersistence()
   if (orphanedRecordId) releaseRunChangeRecords(run.projectRoot, run.sessionId, [orphanedRecordId])
@@ -1008,7 +973,7 @@ function withRunMarker(
 }
 
 function findActiveRun(projectRoot: string, sessionId: string): ActiveConversationRun | null {
-  return activeRuns.get(runKey(projectRoot, sessionId)) ?? null
+  return runs.get(projectRoot, sessionId)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1965,7 +1930,7 @@ function WritableChatSessionSurface({
       const executionModes: WorkbenchExecutionMode[] = [
         ...((options?.goalMode ?? context.goalMode) ? ['goal' as const] : []),
       ]
-      run = createActiveRun({
+      run = runs.start({
         projectRoot,
         sessionId,
         inputId: submittedMessage.id,
@@ -1975,7 +1940,6 @@ function WritableChatSessionSurface({
         scope,
         goalMode: executionModes.includes('goal'),
       })
-      activeRuns.set(runKey(projectRoot, sessionId), run)
       ensureConversationEventSubscription()
       updateSession(projectRoot, sessionId, (state) => ({
         ...state,
@@ -3042,7 +3006,7 @@ if (import.meta.hot) {
       inactiveStates,
       stateUpdateTargets,
       listeners,
-      activeRuns,
+      activeRuns: runs.entries,
       peerPreparations,
       idSequence,
     } satisfies HotConversationStore

@@ -432,8 +432,9 @@ void describe('editor re-checks diagnostics when the workspace changes outside t
 
   void test('the CodeMirror linter re-runs on the external revision instead of only on document edits', () => {
     const editor = readSource('src/renderer/src/components/editor/CodeMirrorEditor.tsx')
-    assert.match(editor, /needsRefresh: \(update\) =>/u)
-    assert.match(editor, /effect\.is\(externalWorkspaceChange\)/u)
+    const support = readSource('src/renderer/src/components/editor/editorLanguageSupport.ts')
+    assert.match(support, /needsRefresh: \(update\) =>/u)
+    assert.match(support, /effect\.is\(externalWorkspaceChange\)/u)
     assert.match(editor, /externalWorkspaceChange\.of\(externalRevision\)/u)
     const insights = readSource('src/renderer/src/hooks/useWorkbenchLanguageServiceInsights.ts')
     assert.match(insights, /if \(rootChanged\) setDiagnosticsByPath\(new Map\(\)\)/u)

@@ -824,8 +824,12 @@ test('discovers project and browser capabilities on demand and settles the sessi
     ['conversation', 'session-1'],
     ['settleRun', 'session-1'],
   ])
-  await f.runtime.deleteSession({ projectRoot: f.workspace, sessionId: 'session-1' })
-  assert.deepEqual(f.browserCalls.at(-1), ['leaveSite', 'session-1'])
+  const ref = { projectRoot: f.workspace, sessionId: 'session-1' }
+  await Promise.all([f.runtime.deleteSession(ref), f.runtime.deleteSession(ref)])
+  assert.deepEqual(
+    f.browserCalls.filter(([kind]) => kind === 'leaveSite'),
+    [['leaveSite', 'session-1']]
+  )
 })
 
 test('installs a local Markdown Feature and loads its instructions on the next run', {
@@ -1977,7 +1981,16 @@ test('peer cancellation cannot release a later handoff before the first admissio
     catalog: () => [{ sessionId: 'source' }, { sessionId: 'target' }],
   })
   t.after(() => peers.close())
-  const port = peers.forSession({ projectRoot: process.cwd(), sessionId: 'source' })
+  const port = peers.forSession({
+    projectRoot: process.cwd(),
+    sessionId: 'source',
+    model: {
+      provider: 'openrouter',
+      model: 'test-model',
+      apiKey: 'test',
+      baseURL: 'http://localhost',
+    },
+  })
   const ask = (task, signal = new AbortController().signal) =>
     port.ask({ to: 'target', task }, signal)
   const first = ask('one')
