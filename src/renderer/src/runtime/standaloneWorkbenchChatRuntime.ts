@@ -13,6 +13,7 @@ type StandaloneConversationRuntime = Pick<
   ConversationView['runtime'],
   | 'status'
   | 'teamPhase'
+  | 'taskActivity'
   | 'activeTurn'
   | 'completedTurns'
   | 'lastError'

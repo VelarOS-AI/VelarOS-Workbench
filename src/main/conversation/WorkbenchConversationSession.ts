@@ -257,6 +257,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         enabled: options.assistantAuthorized,
         allowed: () => options.enableEnvironment?.() ?? false,
         approve: async (message, signal) => (await decide(message, signal)).approved,
+        onActivity: options.onActivity,
         record: options.onEnvironment,
         run: sandbox
           ? undefined

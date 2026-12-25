@@ -2140,6 +2140,10 @@ for (const direct of [true, false])
     const run = f.runtime.submit(f.sink, f.request('你好'))
     await run.accepted
     await run.completed
+    assert.deepEqual(
+      f.events.filter((e) => e.kind === 'conversation-activity').map((e) => e.payload.activity),
+      direct ? ['orient', null] : []
+    )
     assert.equal(decisions, Number(direct))
     assert.equal(f.frames.length, Number(!direct))
     assert.match(JSON.stringify(f.events), direct ? /aux result/ : /main result/)
@@ -2198,6 +2202,13 @@ for (const mode of ['approve', 'deny', 'never-ask', 'off'])
       await f.runtime.answer(req, card.id, { approved: mode === 'approve' })
     }
     await run.completed
+    const activities = f.events
+      .filter((e) => e.kind === 'conversation-activity')
+      .map((e) => e.payload.activity)
+    assert.deepEqual(
+      activities,
+      mode === 'off' ? ['orient', null] : ['orient', null, 'reviewing-steps', null]
+    )
     assert.equal(reviews, Number(mode !== 'off'))
     const path = join(f.workspace, 'skills', 'check-release', 'SKILL.md')
     const saved = mode === 'approve' || mode === 'never-ask'

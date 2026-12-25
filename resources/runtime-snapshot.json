@@ -10,14 +10,14 @@
     "ui": {
       "kind": "github-release",
       "repository": "VelarOS-AI/VelarOS-UI",
-      "tag": "v1.1.34",
-      "sourceCommit": "225b1853c7716d2408787fa9a2caaa272240cfa0"
+      "tag": "v1.1.35",
+      "sourceCommit": "ef1bbdf781b02e2d20fe32141e924833e5c956cb"
     },
     "host-runtime": {
       "kind": "github-release",
       "repository": "VelarOS-AI/VelarOS-Platform",
-      "tag": "host-runtime@1.6.0",
-      "sourceCommit": "ef903de2190c47dad5de25e2af98b464af343ca4"
+      "tag": "host-runtime@1.6.1",
+      "sourceCommit": "a8d26d81da0d08cccf4274cff162b34a57a807c9"
     },
     "host-build": {
       "kind": "github-release",
@@ -53,20 +53,20 @@
     },
     {
       "name": "@velaros-ai/ui",
-      "version": "1.1.34",
-      "fileName": "velaros-ai-ui-1.1.34.tgz",
-      "sizeBytes": 976042,
-      "sha256": "5d84a09d058599448e7c9d2c2af704f7e784e870af412f70037738792b6b6cad",
-      "integrity": "sha512-MsyetRuvZ1GBluCrpOriE4AmNAXwei7XFrZ9iBg2IaMLXsLtq/2g8iz656ZSRBeX3+54TKNEyBUBRitBRHtB2g==",
+      "version": "1.1.35",
+      "fileName": "velaros-ai-ui-1.1.35.tgz",
+      "sizeBytes": 976853,
+      "sha256": "b47ec6e873be269191e82a85f54956f97c403d5b631432ec53e088ee4122402c",
+      "integrity": "sha512-w4oe+S4ULu9Y1bwZBAHVbcD++/+OXFUNM0KBiBrzxA2rJc7XjaBYAossBYIp0yWCcwX8xxtVVLHJaHm/kpAodw==",
       "source": "ui"
     },
     {
       "name": "@velaros-ai/host-runtime",
-      "version": "1.6.0",
-      "fileName": "velaros-ai-host-runtime-1.6.0.tgz",
-      "sizeBytes": 99586,
-      "sha256": "5af7d6f9cb07051bf6e0014a597277a9651fefec7f501404928d5bbd6438aecf",
-      "integrity": "sha512-dzsh/6dBqqSSP4vT02WJm3Mc6cIpXOFiLKqOC4T8YjjMV+4NIXoLhaTxs6NOIhszCHUHaps5U0u+wyofiU6xoA==",
+      "version": "1.6.1",
+      "fileName": "velaros-ai-host-runtime-1.6.1.tgz",
+      "sizeBytes": 100029,
+      "sha256": "aa2e27d858aec4938b285860b0778607c4db7db8dfc93c64a519ad299b5289be",
+      "integrity": "sha512-TkZ0eifBE7/nIUywK9JDLG9/MhQYo3TgUegZcn3QbLOYZuH1KxnFHh7L2IPFzXbgu8cVMTQ1brKFPRx2AO7t3g==",
       "source": "host-runtime"
     },
     {

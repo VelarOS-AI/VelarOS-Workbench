@@ -1,4 +1,8 @@
 import {
+  ConversationActivityNotice,
+  readConversationActivity,
+} from '@velaros-ai/host-runtime/ConversationContracts'
+import {
   type ActiveConversationRun,
   runKey,
   StandaloneConversationRuns,
@@ -573,6 +577,7 @@ async function prepareWorkbenchPeerTask(
       ...state,
       messages: [...state.messages, message],
       status: 'running',
+      taskActivity: null,
       teamPhase: 'creating-task',
       activeTurn: null,
       completedTurns: 0,
@@ -802,6 +807,14 @@ function applyConversationEnvelope(
         applyWorkbenchScriptLiveOutput({ id: event.payload.id, text: event.payload.text })
       return
     }
+    if (event.kind === ConversationActivityNotice) {
+      const taskActivity = readConversationActivity(event.payload)
+      if (taskActivity !== undefined)
+        updateSession(run.projectRoot, run.sessionId, (state) =>
+          state.taskActivity === taskActivity ? state : { ...state, taskActivity }
+        )
+      return
+    }
     if (event.kind === ConversationProjectActivityNotice) {
       // 写入结束后按项目根刷新 Git 和编辑器。
       publishWorkbenchAgentProjectWrite(run.projectRoot)
@@ -900,6 +913,7 @@ function finishRun(
     const settled = applyStandaloneConversationState(
       {
         ...state,
+        taskActivity: null,
         messages: settleTerminalMessages(state.messages),
         workerThreads: withSettledWorkerThreads(state.workerThreads),
       },
@@ -1945,6 +1959,7 @@ function WritableChatSessionSurface({
         ...state,
         messages: [...state.messages, submittedMessage],
         status: 'running',
+        taskActivity: null,
         teamPhase: 'creating-task',
         activeTurn: null,
         completedTurns: 0,
@@ -2114,6 +2129,7 @@ function WritableChatSessionSurface({
       workerThreads: [...chat.workerThreads],
       runtime: {
         status: chat.status,
+        taskActivity: chat.taskActivity,
         teamPhase,
         activeTurn: chat.activeTurn,
         completedTurns: chat.completedTurns,
@@ -2165,6 +2181,7 @@ function WritableChatSessionSurface({
     chat.messages,
     chat.sessionId,
     chat.status,
+    chat.taskActivity,
     chat.teamPhase,
     chat.usageTelemetry,
     chat.workerThreads,

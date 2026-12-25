@@ -1,3 +1,7 @@
+import {
+  ConversationActivityNotice,
+  type ConversationActivity,
+} from '@velaros-ai/host-runtime/ConversationContracts'
 import { captureSkill, recordSkillActions } from '@velaros-ai/host-runtime/SkillCapture'
 import { discoverWorkbenchProjectSkills } from './WorkbenchProjectSkills'
 import { randomUUID } from 'node:crypto'
@@ -545,6 +549,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     const startedAt = Date.now()
     // 回合 → 所属运行；回合边界与收尾按它读追踪。
     const turns = new Map<string, string>()
+    const onActivity = (activity: ConversationActivity) =>
+      sink.notice(ConversationActivityNotice, { activity })
     const scripts = new ConversationScriptBoard(
       (payload) => sink.notice(ConversationScriptNotice, payload),
       scriptPresentation
@@ -736,6 +742,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         environmentLocale: request.locale,
         enableEnvironment: this.options.enableEnvironment,
         assistantAuthorized: sink.assistantAuthorized,
+        onActivity,
         onEnvironment: this.options.onEnvironment,
         instructions: [
           buildHostInstructions({
@@ -905,6 +912,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         allowCapture()
       ) {
         await captureSkill({
+          onActivity,
           root: request.projectRoot,
           signal,
           allowed: allowCapture,
