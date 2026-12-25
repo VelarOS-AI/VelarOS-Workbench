@@ -171,7 +171,7 @@ void describe('Workbench chat composer parity', () => {
     // 目标卡的「继续」空闲时按目标模式另起一轮，运行中经动作端口投引导（Desktop continueGoal 同一分工）。
     assert.match(
       adapter,
-      /onContinueGoal=\{\(guidance\) => submit\(guidance, \[\], \{ goalMode: true \}\)\}/
+      /onContinueGoal=\{\s*isRetired \? undefined : \(guidance\) => submit\(guidance, \[\], \{ goalMode: true \}\)\s*\}/
     )
     assert.match(adapter, /\(options\?\.goalMode \?\? context\.goalMode\) \? \['goal' as const\]/)
   })

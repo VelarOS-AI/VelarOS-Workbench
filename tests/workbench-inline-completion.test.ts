@@ -58,16 +58,16 @@ describe('Workbench inline completion', () => {
     expect(gateway.validationKind).toBe('openai-compatible-models')
   })
 
-  test('uses the Codex CLI label in settings and the chat model selector', () => {
+  test('keeps the OpenAI Responses provider distinct from the Codex CLI engine in both selectors', () => {
     const provider = 'openai-responses'
     expect(
       createStandaloneWorkbenchModelProviderOptions([], () => '').find(
         (option) => option.value === provider
       )?.label
-    ).toBe('Codex CLI')
+    ).toBe('OpenAI Responses')
     expect(createStandaloneWorkbenchModelSelectorProviders(provider, '', [])[0]).toMatchObject({
       value: provider,
-      label: 'Codex CLI',
+      label: 'OpenAI Responses',
     })
   })
 

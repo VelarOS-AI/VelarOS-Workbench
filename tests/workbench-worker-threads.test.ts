@@ -314,7 +314,7 @@ void describe('streaming stays cheap for the rest of the page', () => {
     // 一轮收尾时回答已经完整：立刻落盘，不等合并窗口。
     assert.match(
       finishRun,
-      /run\.settleTerminal\(terminalKind\)\n(?:\s*\/\/[^\n]*\n)*\s*flushChatPersistence\(\)/u
+      /runs\.finish\(run, terminalKind\)\n(?:\s*\/\/[^\n]*\n)*\s*flushChatPersistence\(\)/u
     )
     // 退出、刷新、切到后台前把没写的补上。
     assert.match(adapter, /window\.addEventListener\('pagehide', flushChatPersistence\)/u)
