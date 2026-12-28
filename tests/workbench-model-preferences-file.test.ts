@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WorkbenchModelPreferencesFile } from '../src/main/model/WorkbenchModelPreferencesFile'
@@ -29,7 +37,9 @@ test('connection edits merge with disk and keep file credentials out of preferen
         'openai-responses:backup': { model: 'backup' },
       },
     }
+    const previousTimes = statSync(file.path)
     writeFileSync(file.path + '.new', JSON.stringify(edited))
+    utimesSync(file.path + '.new', previousTimes.atime, previousTimes.mtime)
     renameSync(file.path + '.new', file.path)
     await change.promise
     expect(file.apiKey(id)).toBe('local-test-key')

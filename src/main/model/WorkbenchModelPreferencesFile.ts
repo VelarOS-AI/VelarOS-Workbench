@@ -1,5 +1,6 @@
-import { readFileSync, unwatchFile, watchFile } from 'node:fs'
+import { type FSWatcher, mkdirSync, readFileSync, watch } from 'node:fs'
 import { join } from 'node:path'
+import { Log } from '@velaros-ai/velaros/core'
 import { writeTextFileAtomicallySync } from '@velaros-ai/velaros/core/utils/FilePersistence'
 import {
   WorkbenchProfileFields,
@@ -58,14 +59,23 @@ function preferences(doc: Document): WorkbenchModelPreferences {
 /** 同步入口复用 renderer 既有的即时选择语义。只在首次读取、编辑或文件变更时访问磁盘。 */
 export class WorkbenchModelPreferencesFile {
   readonly path: string
+  private readonly watcher: FSWatcher
   private document?: Document
   private text?: string
   constructor(
     root: string,
     private readonly notify: () => void
   ) {
-    this.path = join(root, 'model-settings.json')
-    watchFile(this.path, { interval: 300, persistent: false }, this.reload)
+    const name = 'model-settings.json'
+    this.path = join(root, name)
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    // Watch the directory so a replacement by rename is observed even if timestamps match.
+    this.watcher = watch(root, { persistent: false }, (_event, fileName) => {
+      if (fileName === name || fileName === null) this.reload()
+    })
+    this.watcher.on('error', (error) =>
+      Log.tag('WorkbenchModelPreferencesFile').caught('Failed to watch model settings', error)
+    )
   }
   private reload = (): void => {
     try {
@@ -144,6 +154,6 @@ export class WorkbenchModelPreferencesFile {
     this.notify()
   }
   close(): void {
-    unwatchFile(this.path, this.reload)
+    this.watcher.close()
   }
 }
