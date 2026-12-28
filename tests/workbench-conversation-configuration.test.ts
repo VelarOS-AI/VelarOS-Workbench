@@ -120,6 +120,15 @@ void test('history jobs follow the current model and resolve only the selected p
   assert(selected.assistantModel)
   const helper = await selected.assistantModel(signal)
   assert.equal(helper.id, 'openrouter/small')
+  const decision = await selected.assistantModel(signal, 'decision')
+  assert.notEqual(decision.limits, helper.limits)
+  assert.equal(decision.id, helper.id)
+  await assert.rejects(selected.assistantModel(AbortSignal.abort()))
+  assert.deepEqual(resolved, [
+    'openrouter/unknown-model',
+    'openrouter/unknown-model',
+    'openrouter/small',
+  ])
   assert.notEqual(followed.routeKey, selected.routeKey)
   const promoted = await configure(
     { ...request, model: { ...request.model, model: 'small' }, reasoningLevel: 'low' },

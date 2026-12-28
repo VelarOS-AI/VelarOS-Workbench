@@ -56,6 +56,8 @@ export function createWorkbenchConversationConfiguration(
       return resolved
     }
     const main = await resolve(modelSelection.model, request.reasoningLevel, signal)
+    // 只在当前提交内复用解析成功的目标，避免各个辅助阶段重复读取模型配置。
+    let auxiliaryRuntime: typeof main | undefined
     const assistantModel = request.assistantModel
     const override =
       assistantModel && assistantModel !== modelSelection.model ? assistantModel : undefined
@@ -90,7 +92,11 @@ export function createWorkbenchConversationConfiguration(
           ? false
           : async (backgroundSignal, purpose): Promise<ModelDriver> => {
               backgroundSignal.throwIfAborted()
-              const target = override ? await resolve(override, 'low', backgroundSignal) : main
+              const target =
+                auxiliaryRuntime ??
+                (override ? await resolve(override, 'low', backgroundSignal) : main)
+              backgroundSignal.throwIfAborted()
+              auxiliaryRuntime = target
               return pool.bind(
                 target,
                 request.sessionId,
