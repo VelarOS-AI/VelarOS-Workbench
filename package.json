@@ -1,6 +1,6 @@
 {
   "name": "velaros-workbench",
-  "version": "0.4.101",
+  "version": "0.4.102",
   "private": true,
   "license": "Apache-2.0",
   "description": "VelarOS ADE standalone Electron IDE.",
