@@ -19,6 +19,7 @@ const UpdateMetadata = z
     files: z.array(CorePackage.passthrough()).min(1).max(16),
     velarosCore: CorePackage.optional(),
     velarosCoreReuse: z.unknown().optional(),
+    velarosFrameworkReplacement: z.unknown().optional(),
   })
   .passthrough()
 
@@ -28,7 +29,8 @@ export function selectWorkbenchCoreUpdate(
 ): { bytes: Buffer; fileName: string; entries: readonly CoreUpdateReuseEntry[] } | undefined {
   const result = UpdateMetadata.safeParse(value)
   if (!result.success || !result.data.velarosCore) return
-  const { files, version, velarosCore, velarosCoreReuse, ...native } = result.data
+  const { files, version, velarosCore, velarosCoreReuse, velarosFrameworkReplacement, ...native } =
+    result.data
   const { url, sha512, size } = velarosCore
   const artifact = artifacts.find(
     (item) =>
@@ -67,6 +69,13 @@ export function selectWorkbenchCoreUpdate(
         artifact.artifactRole !== 'installer')
   )
     return
+  const extendedReuse =
+    artifact.platform === 'darwin'
+      ? readCoreUpdateReuse(
+          { reuse: velarosCoreReuse, frameworkReplacement: velarosFrameworkReplacement },
+          size
+        )
+      : []
   return {
     bytes: Buffer.from(
       JSON.stringify({
@@ -79,6 +88,9 @@ export function selectWorkbenchCoreUpdate(
       })
     ),
     fileName: url,
-    entries: artifact.platform === 'darwin' ? readCoreUpdateReuse(velarosCoreReuse, size) : [],
+    entries:
+      artifact.platform === 'darwin' && extendedReuse.length === 0
+        ? readCoreUpdateReuse(velarosCoreReuse, size)
+        : extendedReuse,
   }
 }

@@ -100,6 +100,7 @@ export async function stageWorkbenchMedia(pro, lite, stage) {
   if (process.platform === 'darwin' && coreReuse?.version !== 2) {
     throw new Error('The notarized ADE core ZIP must provide block-level reuse metadata.')
   }
+  const { frameworkReplacement, ...reuse } = coreReuse ?? {}
   const metadata = {
     ...proData,
     files: [...proData.files, ...liteInstallers],
@@ -108,7 +109,8 @@ export async function stageWorkbenchMedia(pro, lite, stage) {
       sha512: core.sha512,
       size: core.size,
     },
-    ...(coreReuse ? { velarosCoreReuse: coreReuse } : {}),
+    ...(coreReuse ? { velarosCoreReuse: reuse } : {}),
+    ...(frameworkReplacement ? { velarosFrameworkReplacement: frameworkReplacement } : {}),
   }
   await writeFile(join(stage, nativeMetadata), dump(metadata, { lineWidth: -1, noRefs: true }))
 }
