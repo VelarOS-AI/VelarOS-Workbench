@@ -60,6 +60,7 @@ export async function createWorkbenchFeatureLibrary(
 function describeFeature(manifest: SkillManifest, source: FeatureDefinition['source']) {
   return {
     schemaVersion: 1 as const,
+    category: { category: 'skill' as const, ...manifest }.category,
     id: manifest.name,
     name: manifest.name,
     description: manifest.description,
@@ -103,7 +104,8 @@ async function withFeatureSource<T>(
   }
 }
 
-const ADEControlFeature: FeatureSummary = {
+const ADEControlFeature: FeatureSummary & { readonly category: 'tool' } = {
+  category: 'tool',
   schemaVersion: 1,
   id: 'builtin:ade-control',
   name: 'ADE Debugging and Control',

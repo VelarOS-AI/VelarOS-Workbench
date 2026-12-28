@@ -31,6 +31,7 @@ test('discovers only project-local Skill documents and refuses changed links on 
     expect(skills.size).toBe(1)
     const skill = [...skills.values()][0]!
     expect(skill.feature).toMatchObject({
+      category: 'skill',
       name: 'Verify spreadsheet',
       description: 'Compare the totals and report discrepancies.',
       installed: false,

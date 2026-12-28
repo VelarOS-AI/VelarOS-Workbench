@@ -18,7 +18,7 @@ const { load, JSON_SCHEMA } = createRequire(import.meta.url)('js-yaml') as {
 }
 
 interface ProjectSkill {
-  readonly feature: FeatureSummary
+  readonly feature: FeatureSummary & { readonly category: 'skill' }
   readonly directory: string
 }
 
@@ -116,6 +116,7 @@ export async function discoverWorkbenchProjectSkills(
       directory,
       feature: {
         schemaVersion: 1,
+        category: 'skill',
         id,
         name: name || basename(directory),
         description,
