@@ -3,6 +3,32 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.98",
+      "releasedAt": "2026-12-28",
+      "title": {
+        "zh": "多轮任务状态与交付验收",
+        "en": "Task state and delivery checks"
+      },
+      "added": {
+        "zh": [
+          "ADE 在任务需要时准备缺失的执行工具，也可以复用本机已经安装的工具。"
+        ],
+        "en": [
+          "ADE prepares missing execution tools when a task needs them and can reuse tools already installed on the machine."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进多轮任务对已确认条件、撤销项和待交付工作的追踪。",
+          "对外完成结果采用最终接纳的答复，尚未完成的工作不会进入技能沉淀流程。"
+        ],
+        "en": [
+          "Multi-turn tasks better track confirmed requirements, withdrawn changes, and outstanding work.",
+          "Completion results use the accepted final answer. Unfinished work is skipped when proposing reusable skills."
+        ]
+      }
+    },
+    {
       "version": "0.4.97",
       "releasedAt": "2026-12-25",
       "title": {
