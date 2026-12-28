@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'bun:test'
+import { typeScriptProjects } from '@velaros-ai/capabilities/project'
 
 import { ExternalLanguageResults } from '../src/main/workspace/language/ExternalLanguageResults'
 import { StandaloneConversationRuns } from '../src/renderer/src/runtime/StandaloneConversationRuns'
@@ -16,7 +17,8 @@ void test('external edits and jumps share URI, workspace and coordinate rules', 
   const valid = pathToFileURL(file).href
   const range = { start: { line: 1, character: 3 }, end: { line: 1, character: 5 } }
   const results = new ExternalLanguageResults({
-    isAllowedProjectPath: (_, path) => path === file,
+    isAllowedProjectPath: (_, path) =>
+      typeScriptProjects.paths.canonical(path) === typeScriptProjects.paths.canonical(file),
     toProjectRelativePath: () => 'a b.ts',
   })
   const mapped = results.mapExternalLocation(root, { uri: valid, range })

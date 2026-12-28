@@ -130,8 +130,11 @@ function resolveProjectConfig(
   const cached = projectConfigMemo.get(key)
   if (cached) return cached
 
-  const config = typeScriptProjects.resolveConfig(projectRoot, requestAbsolutePath, () =>
-    collectProjectTypeScriptConfigCandidates(projectRoot)
+  // The shared resolver walks native paths and compares directory names with the root.
+  const config = typeScriptProjects.resolveConfig(
+    resolve(projectRoot),
+    resolve(requestAbsolutePath),
+    () => collectProjectTypeScriptConfigCandidates(projectRoot)
   )
   projectConfigMemo.set(key, config)
   if (projectConfigMemo.size > MaxMemoizedProjectConfigs) {

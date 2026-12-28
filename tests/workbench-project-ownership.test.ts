@@ -20,7 +20,9 @@ test('editor and installed diagnostics agree when a narrower configuration appea
     const narrow = join(root, 'tsconfig.browser.json')
     const check = (path: string) => {
       const config = typeScriptProjects.resolveConfig(root, file)
-      expect(config.configPath).toBe(path)
+      expect(typeScriptProjects.paths.normalize(config.configPath ?? '')).toBe(
+        typeScriptProjects.paths.normalize(path)
+      )
       expect(resolveTypeScriptProjectKey(root, file)).toBe(
         typeScriptProjects.paths.cacheKey(config)
       )
