@@ -3,6 +3,30 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.99",
+      "releasedAt": "2026-12-28",
+      "title": {
+        "zh": "插件分类与任务体验",
+        "en": "Plugin categories and task improvements"
+      },
+      "added": {
+        "zh": [
+          "项目技能和已安装插件沿用统一分类，可以区分技能、工具和扩展。"
+        ],
+        "en": [
+          "Project skills and installed plugins use shared categories for skills, tools, and extensions."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进多轮任务交付、辅助模型调度与按需工具准备。"
+        ],
+        "en": [
+          "Improved multi-turn task delivery, auxiliary model scheduling, and on-demand tool setup."
+        ]
+      }
+    },
+    {
       "version": "0.4.98",
       "releasedAt": "2026-12-28",
       "title": {
