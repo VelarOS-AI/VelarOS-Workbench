@@ -882,6 +882,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         if (event.type === 'state') traces.state(event.status)
         // program 事件不带回合身份：它总属于最近开始的那个回合。
         if (event.type === 'program' && traces.lastTurn) scripts.program(traces.lastTurn, event)
+        if (event.type === 'turn' || event.type === 'accepted' || event.type === 'rejected')
+          run.brief?.response(event)
         if (event.type === 'accepted') scripts.accept(event.turnId)
         if (event.type === 'rejected') {
           scripts.reject(event.turnId)
@@ -900,6 +902,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const runId = traces.lastTurn && turns.get(traces.lastTurn)
       const actions = this.skillActions.get(run)
       if (
+        run.brief &&
         runId &&
         actions &&
         assistantModel &&
@@ -920,7 +923,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             [...(await discoverWorkbenchProjectSkills(request.projectRoot, signal)).values()].map(
               (s) => s.feature.name
             ),
-          result: run.presentation.messages.map((m) => m.text).join('\n'),
+          result: { brief: run.brief, checkpoint: () => session.workCheckpoint() },
           actions: [...actions.values()],
           record: this.options.onEnvironment,
           approve: async (message) => {
@@ -1048,11 +1051,12 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       run.outcome = {
         session: request.sessionId,
         status,
-        answer: (
-          run.presentation?.messages
-            .map((message) => message.text)
-            .filter((text) => text.trim())
-            .join('\n\n') ?? ''
+        answer: (status === 'completed' && run.brief
+          ? run.brief.delivery().answer
+          : (run.presentation?.messages
+              .map((message) => message.text)
+              .filter((text) => text.trim())
+              .join('\n\n') ?? '')
         ).slice(-8000),
         reason,
       }

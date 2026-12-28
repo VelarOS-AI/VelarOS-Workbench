@@ -2026,8 +2026,10 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   const f = await fixture(
     t,
     async function* (frame, _signal, call) {
-      if (call === 1) yield execute(frame, "console.log('checked-orders')")
-      else yield done(frame, '已核查')
+      if (call === 1) {
+        yield { type: 'text', text: '正在核查订单' }
+        yield execute(frame, "console.log('checked-orders')")
+      } else yield done(frame, '已核查')
       yield { type: 'finish', reason: 'stop' }
     },
     {
@@ -2050,6 +2052,13 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
               type: 'text',
               text: JSON.stringify({
                 summary: '检查已运行',
+                review: {
+                  topic: 'new',
+                  confirmed: ['核对有效订单'],
+                  revoked: ['旧口径'],
+                  criteria: ['核验订单'],
+                  gaps: ['待重跑'],
+                },
                 objective: '检查',
                 completed: ['核查'],
                 remaining: ['复测'],
@@ -2067,7 +2076,13 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
     }
   )
   const payload = f.request('检查订单')
+  const delivered = []
+  const unsubscribe = f.runtime.subscribeRunOutcome((outcome) =>
+    delivered.push(outcome.result.answer)
+  )
   await f.runtime.submit(f.sink, payload).completed
+  unsubscribe()
+  assert.deepEqual(delivered, ['已核查'])
   const suggestions = await f.runtime.nextSuggestions(payload, payload.inputId, 'zh')
   assert.equal(requests.length, 2)
   assert(requests[0].materials.some((m) => m.origin === 'task-decision'))
@@ -2075,7 +2090,9 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   assert.equal(suggestions[0]?.prompt, '复测变更')
   assert.equal((await f.runtime.taskBrief(payload)).summary, '检查已运行')
   assert.deepEqual(await f.runtime.nextSuggestions(payload, payload.inputId, 'en'), [])
-  await f.runtime.submit(f.sink, f.request('继续复测')).completed
+  const next = f.request('继续复测')
+  await f.runtime.submit(f.sink, next).completed
+  await f.runtime.nextSuggestions(next, next.inputId, 'zh')
   assert.equal(
     requests.filter((r) => r.materials.some((m) => m.origin === 'task-decision')).length,
     1
@@ -2092,6 +2109,15 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
   assert.doesNotMatch(JSON.stringify(followup.history), /Referenced exchange/)
   assert.doesNotMatch(followup.dynamic.text, /Referenced exchange/)
   assert.match(JSON.stringify(followup), /已核查/)
+  const evidence = JSON.parse(requests[1].compiledPrompt)
+  assert.equal(evidence.delivery, 'submitted')
+  assert.equal(evidence.answer, '已核查')
+  const state = JSON.parse(requests.at(-1).compiledPrompt).topics[0]
+  assert.deepEqual(state.confirmed, ['核对有效订单'])
+  assert.deepEqual(state.revoked, ['旧口径'])
+  assert.deepEqual(state.gaps, ['待重跑'])
+  assert.doesNotMatch(followup.dynamic.text, /核对有效订单|旧口径/)
+  assert.doesNotMatch(followup.instructions, /核对有效订单/)
 })
 
 test('project rules in Workbench use the assistant only for workspace decisions', async (t) => {
