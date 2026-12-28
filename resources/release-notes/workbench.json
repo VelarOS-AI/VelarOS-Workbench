@@ -3,7 +3,7 @@
   "product": "VelarOS ADE",
   "releases": [
     {
-      "version": "0.4.99",
+      "version": "0.4.100",
       "releasedAt": "2026-12-28",
       "title": {
         "zh": "插件分类与任务体验",

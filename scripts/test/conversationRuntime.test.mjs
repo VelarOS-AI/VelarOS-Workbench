@@ -1008,7 +1008,10 @@ test('access scope controls native writes outside the project', {
   const deniedScript = f.events.find(
     ({ kind, payload }) => kind === 'conversation-script' && payload.status === 'failed'
   )
-  assert.match(deniedScript?.payload.error ?? '', /EACCES|EPERM/u)
+  // Windows currently rejects this scoped script before launch when no write constraint is available.
+  const denial =
+    process.platform === 'win32' ? /workspace-write.*win32.*已拒绝以裸进程/u : /EACCES|EPERM/u
+  assert.match(deniedScript?.payload.error ?? '', denial)
   assert.match(JSON.stringify(f.frames[0]), /workspace-write sandbox/u)
   const changedScope = f.runtime.submit(f.sink, f.request('尝试切换范围', { accessScope: 'local' }))
   await assert.rejects(changedScope.accepted, /请新建会话/u)
