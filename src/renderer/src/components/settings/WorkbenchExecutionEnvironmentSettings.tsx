@@ -8,6 +8,13 @@ import type { WorkbenchExecutionEnvironmentState } from '@shared/workbenchSettin
 
 import { SettingRow } from './WorkbenchSettingsParts'
 
+const toolNames = new Map([
+  ['bash', 'Bash'],
+  ['python3', 'Python'],
+  ['brew', 'Homebrew'],
+  ['rg', 'ripgrep'],
+])
+
 export function WorkbenchExecutionEnvironmentSettings(): ReactElement {
   const { t } = useWorkbenchI18n()
   const bridge = window.velarosWorkbenchSettingsWindow
@@ -71,23 +78,12 @@ export function WorkbenchExecutionEnvironmentSettings(): ReactElement {
         />
       </SettingRow>
       {state?.tools.map(({ tool, available }) => (
-        <SettingRow
-          key={tool}
-          title={
-            tool === 'python3'
-              ? 'Python'
-              : tool === 'brew'
-                ? 'Homebrew'
-                : tool === 'rg'
-                  ? 'ripgrep'
-                  : tool
-          }
-        >
+        <SettingRow key={tool} title={toolNames.get(tool) ?? tool}>
           <Text>
             {t(
               available
                 ? 'workbench.environmentReady'
-                : tool === 'brew'
+                : !state.enabled || tool === 'brew'
                   ? 'workbench.environmentMissing'
                   : 'workbench.environmentDemand'
             )}

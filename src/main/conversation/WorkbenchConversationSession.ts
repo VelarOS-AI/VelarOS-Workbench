@@ -1,3 +1,4 @@
+import { installedCommand } from '@velaros-ai/host-runtime/EnvironmentManager'
 import { TaskScheduler } from '@velaros-ai/host-runtime/TaskScheduler'
 import { discoverWorkbenchProjectSkills } from './WorkbenchProjectSkills'
 import { createHash } from 'node:crypto'
@@ -210,12 +211,14 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
         binding,
       })
       const shell = this.shells.host(root, sandbox ? 'workspace-write' : 'danger-full-access')
+      const bash = await installedCommand(['bash'])
       const { node: baseNode } = conversationExecution(
         {
           cwd: root,
           directory: resolve(options.dataDir, 'node'),
           scriptWorkspace: resolve(options.dataDir, 'script-workspace'),
           executable,
+          interpreters: { bash: bash ? { executable: bash, extension: 'sh' } : false },
           packageDirectory: this.nodePackagesDirectory,
           runtime: resolveWorkbenchNodeEnvironment(this.nodePackagesDirectory),
           host: {
@@ -270,7 +273,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       })
       const instructions = [
         options.instructions,
-        'Use preparedTools in the task environment for their intended purpose. Use the absolute paths via node:child_process. Do not install tools yourself.',
+        'Use the scheduler’s preparedTools when provided. Do not install tools yourself.',
       ]
         .filter(Boolean)
         .join('\n')
@@ -481,7 +484,7 @@ export class WorkbenchConversationSession implements WorkbenchConversationSessio
       runtime = await createRuntime({
         binding,
         storage,
-        promptLanguage: process.env.NODE_ENV === 'development' ? 'zh' : 'en',
+        promptLanguage: options.environmentLocale === 'en-US' ? 'en' : 'zh',
         executionDepth: options.executionDepth,
         workflow: (selection) => workbenchProjectWorkflow(selection, sandbox),
         resources: [project.resource],
