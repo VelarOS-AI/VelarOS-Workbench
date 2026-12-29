@@ -1,6 +1,6 @@
 {
   "name": "velaros-workbench",
-  "version": "0.4.106",
+  "version": "0.4.107",
   "private": true,
   "license": "Apache-2.0",
   "description": "VelarOS ADE standalone Electron IDE.",
@@ -59,8 +59,8 @@
     "vscode-languageserver-textdocument": "^1.0.12",
     "vscode-markdown-languageservice": "^0.5.0",
     "vscode-uri": "^3.1.0",
-    "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.32/velaros-ai-velaros-1.0.32.tgz",
-    "@velaros-ai/capabilities": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.32/velaros-ai-capabilities-1.0.32.tgz",
+    "@velaros-ai/velaros": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.33/velaros-ai-velaros-1.0.33.tgz",
+    "@velaros-ai/capabilities": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/v1.0.33/velaros-ai-capabilities-1.0.33.tgz",
     "@vue/language-server": "2.2.12"
   },
   "devDependencies": {
@@ -131,7 +131,7 @@
     "vite": "^7.3.2",
     "zod": "^4.3.6",
     "npm": "12.2.0",
-    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.7.7/velaros-ai-host-runtime-1.7.7.tgz",
+    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.7.8/velaros-ai-host-runtime-1.7.8.tgz",
     "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.37/velaros-ai-ui-1.1.37.tgz",
     "@typescript/native": "npm:typescript@7.0.2",
     "react-dom": "^19.2.5",
@@ -141,7 +141,7 @@
     "@codemirror/lang-rust": "^6.0.2",
     "@codemirror/lang-sass": "^6.0.2",
     "@codemirror/lang-vue": "^0.1.3",
-    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.1/velaros-ai-host-build-1.2.1.tgz",
+    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.2/velaros-ai-host-build-1.2.2.tgz",
     "@velaros-ai/engineering": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/engineering%401.1.0/velaros-ai-engineering-1.1.0.tgz",
     "codex-ui-kit": "0.1.2"
   },

@@ -3,6 +3,34 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.107",
+      "releasedAt": "2026-12-29",
+      "title": {
+        "zh": "运行时升级与任务体验改进",
+        "en": "Runtime upgrades and task improvements"
+      },
+      "added": {
+        "zh": [
+          "运行环境随应用提供 Node 基础包，可直接发现并执行 execa 等工具。",
+          "升级共享 UI 1.1.37 与平台运行时，增加执行卡调试开关并统一工具执行状态显示。"
+        ],
+        "en": [
+          "The runtime ships Node base packages so tools such as execa are discovered and executed out of the box.",
+          "Upgraded to shared UI 1.1.37 and the platform runtime, adding an execution-card debug toggle and unified tool status display."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "改进 macOS 核心更新对 Electron Framework 的复用，减少重复签名。",
+          "修复 Windows 更新解压应用文件卡住的问题，并保留现有数据。"
+        ],
+        "en": [
+          "Improved macOS core updates to reuse unchanged Electron Framework bytes and reduce repeated signing.",
+          "Fixed a Windows update stall while extracting application files while preserving existing data."
+        ]
+      }
+    },
+    {
       "version": "0.4.106",
       "releasedAt": "2026-12-29",
       "title": {
