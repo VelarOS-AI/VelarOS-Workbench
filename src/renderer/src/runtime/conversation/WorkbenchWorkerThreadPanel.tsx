@@ -17,6 +17,7 @@ import {
 
 import {
   ChatTranscript,
+  useConversationBlockHooks,
   type ConversationWorkerThread,
   type FileChangeSummaryListEntry,
 } from '@velaros-ai/ui/conversation'
@@ -76,6 +77,7 @@ function WorkbenchWorkerThreadCard({
   thread: ConversationWorkerThread
   sessionId: string
 }): ReactElement {
+  const { executionDebug } = useConversationBlockHooks()
   const [open, setOpen] = useState(false)
   const running = isWorkerThreadRunning(thread)
   const hasTimeline = thread.messages.length > 0
@@ -89,7 +91,8 @@ function WorkbenchWorkerThreadCard({
 
   return (
     <ToolDisclosureCard
-      statusTone={resolveWorkerThreadTone(thread)}
+      className={styles.workbenchWorkerThreadCard}
+      statusTone={executionDebug ? resolveWorkerThreadTone(thread) : 'neutral'}
       statusIcon={renderWorkerThreadStatusIcon(thread)}
       // 与 Desktop 一致：身份最多占半行，余下宽度留给任务标题。
       title={
@@ -207,10 +210,10 @@ function isWorkerThreadRunning(thread: ConversationWorkerThread): boolean {
 }
 
 function renderWorkerThreadStatusIcon(thread: ConversationWorkerThread): ReactElement {
-  if (thread.status === 'completed') return <CheckCircleIcon size={14} weight="bold" />
-  if (thread.status === 'failed') return <XCircleIcon size={14} weight="bold" />
-  if (thread.status === 'aborted') return <StopCircleIcon size={14} weight="bold" />
+  if (thread.status === 'completed') return <CheckCircleIcon size={14} />
+  if (thread.status === 'failed') return <XCircleIcon size={14} />
+  if (thread.status === 'aborted') return <StopCircleIcon size={14} />
   if (thread.status === 'awaiting_confirmation' || thread.status === 'awaiting_input')
-    return <ClockIcon size={14} weight="bold" />
+    return <ClockIcon size={14} />
   return <SpinnerGapIcon size={14} className={styles.spinIcon} />
 }

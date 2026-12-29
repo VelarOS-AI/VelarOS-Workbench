@@ -132,7 +132,7 @@
     "zod": "^4.3.6",
     "npm": "12.2.0",
     "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.7.7/velaros-ai-host-runtime-1.7.7.tgz",
-    "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.36/velaros-ai-ui-1.1.36.tgz",
+    "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.37/velaros-ai-ui-1.1.37.tgz",
     "@typescript/native": "npm:typescript@7.0.2",
     "react-dom": "^19.2.5",
     "@codemirror/lang-go": "^6.0.1",

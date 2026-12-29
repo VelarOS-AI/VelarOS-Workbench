@@ -574,6 +574,42 @@
   margin-block: 4px;
 }
 
+.workbenchWorkerThreadPanel .workbenchWorkerThreadCard {
+  background: transparent !important;
+  --disclosure-summary-padding-y: 4px;
+  --disclosure-summary-padding-x: 6px;
+  border-radius: 6px;
+}
+
+.workbenchWorkerThreadCard > :global(.velar-disclosure-summary:hover) {
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+
+.workbenchWorkerThreadCard > :global(.velar-disclosure-summary .velar-disclosure-caret-wrap) {
+  background: transparent;
+  box-shadow: none;
+  margin-top: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.workbenchWorkerThreadCard[data-state="closed"]
+  > :global(.velar-disclosure-summary .velar-disclosure-caret) {
+  transform: rotate(-90deg);
+}
+
+.workbenchWorkerThreadCard[data-state="open"]
+  > :global(.velar-disclosure-summary .velar-disclosure-caret) {
+  transform: none;
+}
+
+@media (hover: hover) {
+  .workbenchWorkerThreadCard[data-state="closed"]
+    > :global(.velar-disclosure-summary:not(:hover, :focus-visible) .velar-disclosure-caret-wrap) {
+    opacity: 0;
+  }
+}
+
 .workbenchWorkerThreadPanel :global(.velar-disclosure-title) {
   min-width: 0;
   flex: 1;

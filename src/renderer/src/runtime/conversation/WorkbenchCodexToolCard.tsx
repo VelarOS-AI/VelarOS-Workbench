@@ -3,13 +3,11 @@ import { parsePatch } from 'diff'
 import {
   AgentPlan,
   type AgentPlanStep,
-  CommandExecution,
   CommandOutput,
   FileChange,
   type FileChangeKind,
   FileDiff,
   type FileDiffLine,
-  ToolCallCard,
 } from 'codex-ui-kit'
 import type { ToolCallBlock } from '@velaros-ai/ui/conversation/contracts'
 import { isFiniteNumber, isPlainObject, isString } from '@velaros-ai/velaros/core'
@@ -42,19 +40,16 @@ export function WorkbenchCodexToolCard({
       block.progress ||
       (isString(block.result) ? block.result : '')
     content = (
-      <CommandExecution
-        command={command}
-        summary={title}
-        status={status}
-        cwd={isString(args.cwd) ? args.cwd : undefined}
-        durationMs={isFiniteNumber(result.durationMs) ? result.durationMs : undefined}
-        exitCode={isFiniteNumber(result.exitCode) ? result.exitCode : undefined}
-        onCopyCommand={(text) => navigator.clipboard.writeText(text)}
-        copyCommandLabel={t('workbench.chatCodexCopyCommand')}
-        defaultOpen={!!block.isRunning || !!block.error}
-        detail={block.error}
-      >
-        {!!output && (
+      <>
+        <CommandOutput
+          aria-label={t('workbench.runConfigurationCommand')}
+          copyLabel={t('workbench.chatCodexCopyCommand')}
+          onCopy={(text) => navigator.clipboard.writeText(text)}
+        >
+          {command}
+        </CommandOutput>
+        {isString(args.cwd) && !!args.cwd && <CommandOutput>{args.cwd}</CommandOutput>}
+        {!!output && output !== block.error && (
           <CommandOutput
             aria-label={t('workbench.chatCodexCommandOutput')}
             copyLabel={t('workbench.chatCodexCopyOutput')}
@@ -63,7 +58,10 @@ export function WorkbenchCodexToolCard({
             {output}
           </CommandOutput>
         )}
-      </CommandExecution>
+        {isFiniteNumber(result.exitCode) && !block.error && (
+          <CommandOutput>{t('workbench.commandExitCode', { code: result.exitCode })}</CommandOutput>
+        )}
+      </>
     )
   } else if (changes.length) {
     content = (
@@ -85,7 +83,6 @@ export function WorkbenchCodexToolCard({
               }
               diffText={change.diff}
               onOpenFile={onOpenProjectPath ? (path) => void onOpenProjectPath(path) : undefined}
-              detail={block.error}
             >
               {lines.length ? (
                 <FileDiff lines={lines} />
@@ -116,11 +113,7 @@ export function WorkbenchCodexToolCard({
         : block.result == null
           ? ''
           : JSON.stringify(block.result, null, 2))
-    content = (
-      <ToolCallCard name={block.toolName} summary={title} status={status} error={block.error}>
-        {!!output && <CommandOutput>{output}</CommandOutput>}
-      </ToolCallCard>
-    )
+    content = <CommandOutput>{output || JSON.stringify(args, null, 2)}</CommandOutput>
   }
 
   return (

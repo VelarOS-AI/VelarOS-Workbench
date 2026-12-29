@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
 import {
   createConversationRenderSlots,
+  ToolCallStepCard,
   type ConversationRenderSlots,
 } from '@velaros-ai/ui/conversation'
 
+import { useWorkbenchI18n } from '../../i18n/WorkbenchLocalizationProvider'
 import { useWorkbenchConversationEngine } from './workbenchConversationEngineContext'
 import { WorkbenchGoalDockCard } from './WorkbenchGoalDockCard'
 import { WorkbenchMessageRenderBoundary } from './WorkbenchMessageRenderFailure'
@@ -22,11 +24,21 @@ function EngineToolCall({
   onOpenProjectPath,
 }: Parameters<NonNullable<ConversationRenderSlots['toolCall']>>[0]) {
   const engine = useWorkbenchConversationEngine()
+  const { t } = useWorkbenchI18n()
   if (engine !== 'codex') return renderDefault()
+  const command = block.toolName === 'project:run'
+  if (!command && block.toolName !== 'project:edit' && block.toolName !== 'plan:update')
+    return renderDefault()
+
+  // 历史命令的标题是命令行本身，只在展开的详情里展示原文。
   return (
-    <Suspense fallback={renderDefault()}>
-      <CodexToolCard block={block} onOpenProjectPath={onOpenProjectPath} />
-    </Suspense>
+    <ToolCallStepCard
+      block={command ? { ...block, title: t('workbench.runConfigurationCommand') } : block}
+    >
+      <Suspense fallback={null}>
+        <CodexToolCard block={block} onOpenProjectPath={onOpenProjectPath} />
+      </Suspense>
+    </ToolCallStepCard>
   )
 }
 
