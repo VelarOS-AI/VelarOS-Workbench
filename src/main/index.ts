@@ -1,3 +1,4 @@
+import { skillConfirmation } from '@velaros-ai/host-runtime/SkillCapture'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -509,6 +510,8 @@ if (dataRootDir)
       ? join(process.resourcesPath, 'node-runtime')
       : undefined
     const platformConversationRuntime = createWorkbenchConversationRuntime({
+      confirmSkill: async (detail, language, signal) =>
+        (await dialog.showMessageBox(skillConfirmation(detail, language, signal))).response === 1,
       resizeImage: createImageRasterResizer(nativeImage.createFromBuffer),
       sessions: (request) => sessionPeers?.peers.forSession(request),
       workbenchAgent: (request, onPause, resumeEventId) => {

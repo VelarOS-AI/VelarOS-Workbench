@@ -142,6 +142,7 @@ async function fixture(t, generate, options = {}) {
     dataDir: join(directory, 'state'),
     enableEnvironment: options.enableEnvironment,
     enableSkillCapture: options.enableSkillCapture,
+    confirmSkill: options.confirmSkill,
     onEnvironment: options.onEnvironment,
     configure: async () => ({
       model: modelFrom(frames, generate),
@@ -623,19 +624,40 @@ test('ask-every-time shows the complete Node source and a refusal starts no proc
   assert.equal(f.lastState()?.kind, 'done')
 })
 
-test('assistant reads only the approved convention after successful publication and respects revocation', async (t) => {
-  const f = await fixture(t, async function* (frame) {
-    if (frame.background === 'memory') {
-      assert.equal(frame.response.type, 'text')
-      assert.equal(
-        frame.compiledPrompt,
-        f.frames.length === 4 ? '以后这个项目统一用 Bun' : '这个项目改用 pnpm'
-      )
-      yield { type: 'usage', inputTokens: 80, outputTokens: 3, cacheReadTokens: 20 }
-      yield { type: 'text', text: 'propose' }
-    } else yield done(frame, '完成')
-    yield { type: 'finish', reason: 'stop' }
+const reviewReply = (data) =>
+  JSON.stringify({
+    summary: 'Verified work',
+    objective: 'Review',
+    completed: [],
+    remaining: [],
+    blockers: [],
+    artifacts: [],
+    suggestions: [],
+    ...data,
   })
+
+function reviewAssistant(reviews) {
+  return async () =>
+    modelFrom([], async function* (frame) {
+      if (frame.materials.some((item) => item.origin === 'work-brief')) {
+        const { memory } = JSON.parse(frame.compiledPrompt)
+        if (memory) reviews.push(memory.statement)
+        yield { type: 'text', text: reviewReply({ memory: memory?.labels[0] ?? null }) }
+      } else yield { type: 'text', text: '{"action":"delegate"}' }
+      yield { type: 'finish', reason: 'stop' }
+    })
+}
+
+test('assistant reads only the approved convention after successful publication and respects revocation', async (t) => {
+  const reviews = []
+  const f = await fixture(
+    t,
+    async function* (frame) {
+      yield done(frame, '完成')
+      yield { type: 'finish', reason: 'stop' }
+    },
+    { assistantModel: reviewAssistant(reviews) }
+  )
   let publish
   let authorized = true
   const sink = {
@@ -655,7 +677,7 @@ test('assistant reads only the approved convention after successful publication 
     .completed
   assert.equal(typeof publish, 'function')
   authorized = false
-  publish()
+  publish(true)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(await scope.list(), [])
   assert.equal(f.frames.length, 2)
@@ -665,20 +687,21 @@ test('assistant reads only the approved convention after successful publication 
   assert.equal(f.lastState().kind, 'done')
   assert.equal(f.frames.length, 3)
   assert.deepEqual(await scope.list(), [])
-  publish()
+  publish(true)
   for (let i = 0; i < 100 && (await scope.list()).length === 0; i++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   assert.deepEqual(
     (await scope.list()).map((e) => e.content),
     ['以后这个项目统一用 Bun']
   )
-  assert.equal(f.frames.length, 4)
+  assert.equal(f.frames.length, 3)
+  assert.deepEqual(reviews, ['以后这个项目统一用 Bun'])
   publish = undefined
   await f.runtime.submit(
     sink,
     f.request('这个项目改用 pnpm。', { automaticMemory: true, inputId: 'correction' })
   ).completed
-  publish()
+  publish(true)
   for (let i = 0; i < 100 && (await scope.list())[0]?.content !== '这个项目改用 pnpm'; i++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal((await scope.list())[0].content, '这个项目改用 pnpm')
@@ -2126,11 +2149,15 @@ test('work brief reads actual execution and scopes follow-up suggestions to the 
 })
 
 test('project rules in Workbench use the assistant only for workspace decisions', async (t) => {
-  const f = await fixture(t, async function* (frame) {
-    if (frame.background === 'memory') yield { type: 'text', text: 'compatibility' }
-    else yield done(frame, '完成')
-    yield { type: 'finish', reason: 'stop' }
-  })
+  const reviews = []
+  const f = await fixture(
+    t,
+    async function* (frame) {
+      yield done(frame, '完成')
+      yield { type: 'finish', reason: 'stop' }
+    },
+    { assistantModel: reviewAssistant(reviews) }
+  )
   let publish
   const sink = {
     ...f.sink,
@@ -2152,7 +2179,7 @@ test('project rules in Workbench use the assistant only for workspace decisions'
   const text = '这个项目不需要兼容旧版本'
   await f.runtime.submit(sink, f.request(text + '。')).completed
   assert.equal(typeof publish, 'function')
-  publish()
+  publish(true)
   for (let i = 0; i < 100 && !(await scope.list()).length; i++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   assert.deepEqual(
@@ -2166,7 +2193,8 @@ test('project rules in Workbench use the assistant only for workspace decisions'
     frame.partitions.runtime.recalledMemory.map((m) => m.text),
     [text]
   )
-  assert.equal(f.frames.filter((f) => f.background === 'memory').length, 1)
+  assert.deepEqual(reviews, [text])
+  assert.equal(f.frames.filter((f) => f.background === 'memory').length, 0)
 })
 
 for (const route of ['answer', 'disabled', 'dependent'])
@@ -2215,9 +2243,11 @@ for (const route of ['answer', 'disabled', 'dependent'])
     assert.match(JSON.stringify(f.events), direct ? /aux result/ : /main result/)
   })
 
-for (const mode of ['approve', 'deny', 'never-ask', 'off'])
+for (const mode of ['approve', 'deny', 'cancel', 'never-ask', 'off'])
   test('ADE task skill approval ' + mode, { timeout: 15000 }, async (t) => {
     const metrics = []
+    const approval = Promise.withResolvers(),
+      decision = Promise.withResolvers()
     let reviews = 0
     const f = await fixture(
       t,
@@ -2228,30 +2258,38 @@ for (const mode of ['approve', 'deny', 'never-ask', 'off'])
         yield { type: 'finish', reason: 'stop' }
       },
       {
+        confirmSkill: async (detail, _, signal) => {
+          approval.resolve({ detail, signal })
+          return decision.promise
+        },
         enableSkillCapture: () => mode !== 'off',
         onEnvironment: (e) => metrics.push(e),
         assistantModel: async () =>
           modelFrom([], async function* (input) {
-            const capture = input.materials.some((item) => item.origin === 'skill-capture')
+            const capture =
+              input.materials.some((item) => item.origin === 'work-brief') &&
+              JSON.parse(input.compiledPrompt).skill
             if (capture) {
               reviews++
               assert(!JSON.stringify(input).includes('private-result'))
             }
             yield {
               type: 'text',
-              text: JSON.stringify(
-                capture
-                  ? {
-                      save: true,
-                      slug: 'check-release',
-                      name: 'Release checks',
-                      description: 'Verify release packaging',
-                      reason: 'Reusable steps',
-                      steps: ['Build the package', 'Check the version'],
-                      verify: 'Check the hashes',
-                    }
-                  : { action: 'delegate' }
-              ),
+              text: input.materials.some((item) => item.origin === 'work-brief')
+                ? reviewReply({
+                    skill: capture
+                      ? {
+                          save: true,
+                          slug: 'check-release',
+                          name: 'Release checks',
+                          description: 'Verify release packaging',
+                          reason: 'Reusable steps',
+                          steps: ['Build the package', 'Check the version'],
+                          verify: 'Check the hashes',
+                        }
+                      : null,
+                  })
+                : '{"action":"delegate"}',
             }
             yield { type: 'finish', reason: 'stop' }
           }),
@@ -2262,19 +2300,31 @@ for (const mode of ['approve', 'deny', 'never-ask', 'off'])
     })
     const run = f.runtime.submit(f.sink, req)
     await run.accepted
-    if (mode === 'approve' || mode === 'deny') {
-      const card = await pendingConfirmation(f)
-      assert.match(card.message, /Release checks/)
-      await f.runtime.answer(req, card.id, { approved: mode === 'approve' })
-    }
     await run.completed
+    assert.equal(f.lastState().kind, 'done')
+    await f.runtime.nextSuggestions(req, req.inputId, 'zh')
+    assert.equal(metrics.filter((event) => event.counter === 'task.reviewAdopted').length, 1)
+    if (mode === 'approve' || mode === 'deny' || mode === 'cancel') {
+      const { detail, signal } = await approval.promise
+      assert.match(detail, /Release checks/)
+      if (mode === 'cancel') {
+        await f.runtime.cancel(req)
+        assert(signal.aborted)
+      }
+      decision.resolve(mode !== 'deny')
+    }
+    if (mode !== 'off' && mode !== 'cancel')
+      for (
+        let i = 0;
+        i < 150 &&
+        !metrics.some((e) => ['task.captureSaved', 'task.captureDeclined'].includes(e.counter));
+        i++
+      )
+        await new Promise((resolve) => setTimeout(resolve, 10))
     const activities = f.events
       .filter((e) => e.kind === 'conversation-activity')
       .map((e) => e.payload.activity)
-    assert.deepEqual(
-      activities,
-      mode === 'off' ? ['orient', null] : ['orient', null, 'reviewing-steps', null]
-    )
+    assert.deepEqual(activities, ['orient', null])
     assert.equal(reviews, Number(mode !== 'off'))
     const path = join(f.workspace, 'skills', 'check-release', 'SKILL.md')
     const saved = mode === 'approve' || mode === 'never-ask'

@@ -2,10 +2,9 @@ import {
   ConversationActivityNotice,
   type ConversationActivity,
 } from '@velaros-ai/host-runtime/ConversationContracts'
-import { captureSkill, recordSkillActions } from '@velaros-ai/host-runtime/SkillCapture'
+import { prepareSkillCapture, recordSkillActions } from '@velaros-ai/host-runtime/SkillCapture'
 import { discoverWorkbenchProjectSkills } from './WorkbenchProjectSkills'
-import { randomUUID } from 'node:crypto'
-import type { TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
+import { reviewMetrics, type TaskObservation } from '@velaros-ai/host-runtime/TaskScheduler'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { join } from 'node:path'
@@ -31,7 +30,7 @@ import type { SessionAnswer } from '@velaros-ai/capabilities/sessions/contracts'
 import type { WebSpacePort } from '@velaros-ai/capabilities/web'
 import type { InteractionAnswer } from '@velaros-ai/ui/conversation/contracts'
 import type { GoalControl, GoalState, TaskPlan } from '@velaros-ai/velaros/contracts'
-import { isNotUndefined, Log, toNullable, waitWithSignal } from '@velaros-ai/velaros/core'
+import { isNotUndefined, Log, toNullable } from '@velaros-ai/velaros/core'
 import { AppError } from '@velaros-ai/velaros/core/error'
 import type { MemoryScopeApi } from '@velaros-ai/velaros/memory'
 import type { ActPresentation } from '@velaros-ai/velaros/renderer'
@@ -90,7 +89,7 @@ const log = Log.tag('WorkbenchConversationRuntime')
 export interface WorkbenchConversationSink {
   assistantAuthorized?: () => boolean
   /** 仅主窗口的正式提交可在持久化成功后发布记忆作业。 */
-  projectMemory?: { authorized(): boolean; stage(job: () => void): void }
+  projectMemory?: { authorized(): boolean; stage(job: (saved: boolean) => void): void }
   notice(kind: string, payload: unknown): void
   state(payload: WorkbenchConversationState): void
 }
@@ -115,6 +114,7 @@ interface WorkbenchConversationRuntimeOptions {
   sessions?(request: WorkbenchConversationSendRequest): SessionsSpacePort | undefined
   nodeExecutable?: string
   enableSkillCapture?: () => boolean
+  confirmSkill?: (detail: string, language: 'zh' | 'en', signal: AbortSignal) => Promise<boolean>
   enableEnvironment?: () => boolean
   onEnvironment?: (event: TaskObservation) => void
   resolvePython?: () => Promise<PythonInstallation | undefined>
@@ -225,10 +225,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   private readonly skillActions = new WeakMap<
     ActiveConversationRun,
     Map<string, { operation: string; status: string }>
-  >()
-  private readonly confirmations = new Map<
-    string,
-    { id: string; resolve: (answer: InteractionAnswer) => void }
   >()
   private readonly outcomeListeners = new Set<(outcome: WorkbenchConversationRunOutcome) => void>()
   private closing?: Promise<void>
@@ -357,7 +353,10 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
   public async cancel(ref: WorkbenchConversationRef): Promise<WorkbenchConversationCancelResult> {
     this.consolidation.invalidate(ref.sessionId)
     const run = this.lifecycle.current(runKey(ref))
-    if (!run) return { aborted: false }
+    if (!run) {
+      await this.taskHistory.invalidate(this.storage.path(ref.projectRoot, ref.sessionId))
+      return { aborted: false }
+    }
     run.controller.abort()
     run.handle?.session.cancel()
     // 取消等待资源结算；执行失败由聊天终态及原 completed 回执交付。
@@ -394,14 +393,6 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     requestId: string,
     answer: InteractionAnswer
   ): Promise<void> {
-    const key = runKey(ref)
-    const pending = this.confirmations.get(key)
-    if (pending?.id === requestId) {
-      this.confirmations.delete(key)
-      this.interactionBoard(ref)?.answer(requestId, answer)
-      pending.resolve(answer)
-      return
-    }
     const session = this.requireSession(ref)
     const request = (await session.inspect()).pending.find((item) => item.id === requestId)
     if (!request) throw new AppError('VALIDATION', workbenchMainText('conversation.requestExpired'))
@@ -600,6 +591,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     let admitted = false
     let submittedRef: string | undefined
     let additionalInput = false
+    const reflection: NonNullable<Parameters<typeof this.taskHistory.begin>[0]['reflection']> = {}
     let publishMemory: (() => void) | undefined
     this.consolidation.invalidate(request.sessionId)
     let failure: unknown
@@ -844,6 +836,8 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
             origin: input.origin?.sessionId,
             language: request.locale === 'zh-CN' ? 'zh' : 'en',
             model: assistantModel,
+            reflection,
+            onReflection: reviewMetrics(this.options.onEnvironment),
             suggestions: assistantModel !== false,
             authorized: () =>
               (sink.assistantAuthorized?.() ?? true) &&
@@ -899,51 +893,29 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           reason ?? workbenchMainText('conversation.inputNotAccepted')
         )
       }
-      const runId = traces.lastTurn && turns.get(traces.lastTurn)
       const actions = this.skillActions.get(run)
       if (
-        run.brief &&
-        runId &&
         actions &&
-        assistantModel &&
         submittedRef &&
         !pause &&
         !additionalInput &&
         run.presentation?.status === 'completed' &&
         allowCapture()
       ) {
-        await captureSkill({
-          onActivity,
+        const language = request.locale === 'zh-CN' ? 'zh' : 'en'
+        reflection.skill = prepareSkillCapture({
           root: request.projectRoot,
-          signal,
           allowed: allowCapture,
-          model: assistantModel,
-          language: request.locale === 'zh-CN' ? 'zh' : 'en',
+          language,
           existing: async (signal) =>
             [...(await discoverWorkbenchProjectSkills(request.projectRoot, signal)).values()].map(
               (s) => s.feature.name
             ),
-          result: { brief: run.brief, checkpoint: () => session.workCheckpoint() },
           actions: [...actions.values()],
           record: this.options.onEnvironment,
-          approve: async (message) => {
-            if (request.permissionMode === 'never-ask') return true
-            const key = runKey(request),
-              id = randomUUID()
-            const confirmation = { id, kind: 'confirmation' as const, runId, message }
-            const pending = Promise.withResolvers<InteractionAnswer>()
-            this.confirmations.set(key, { id, resolve: pending.resolve })
-            try {
-              interactions.open(runId, confirmation)
-              sink.state(awaitingState(runId, confirmation))
-              const answer = await waitWithSignal(pending.promise, signal)
-              return answer.approved === true && !answer.declined
-            } finally {
-              this.confirmations.delete(key)
-              if (!signal.aborted)
-                sink.state({ kind: 'phase', teamPhase: 'executing', interactionResolved: true })
-            }
-          },
+          approve: async (message, lifetime) =>
+            request.permissionMode === 'never-ask' ||
+            (await this.options.confirmSkill?.(message, language, lifetime)) === true,
         })
       }
       if (
@@ -965,7 +937,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
           session,
           memory,
           input: { id: request.inputId, text: request.text },
-          model: assistantModel ?? model,
+          reflection,
           promptLanguage: request.locale === 'zh-CN' ? 'zh' : 'en',
           authorized: () =>
             !signal.aborted &&
@@ -1094,7 +1066,16 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         runChanges,
       })
       outcome('completed', null)
-      if (publishMemory) sink.projectMemory?.stage(publishMemory)
+      if ((publishMemory || reflection.skill) && sink.projectMemory) {
+        const publication = Promise.withResolvers<boolean>()
+        reflection.ready = publication.promise
+        sink.projectMemory.stage((saved) => {
+          if (saved && sink.projectMemory?.authorized()) {
+            publishMemory?.()
+            publication.resolve(true)
+          } else publication.resolve(false)
+        })
+      }
     } else {
       const notice = run.presentation?.notice
       const message =

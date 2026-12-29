@@ -252,4 +252,4 @@ language extension contract exactly like any other Vel project.
 - Missing or invalid servers fail with an actionable language-service error;
   syntax color remains available while semantic features recover.
 
-After successful multi-step work, the auxiliary model can propose a reusable project skill under `skills/`. Standard access previews it for approval. Full access saves automatically. Skill capture and automatic environment setup can each be disabled.
+After the workspace confirms delivery, one background review can produce a task summary, suggestions, a verified project convention and a reusable project skill under `skills/`. Skill capture requires successful multi-step work. Standard access previews the draft in a confirmation dialog. Suggestions are available while approval is pending. Full access saves automatically. Skill capture and automatic environment setup can each be disabled.

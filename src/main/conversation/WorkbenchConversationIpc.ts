@@ -186,21 +186,26 @@ export function registerWorkbenchConversationIpc(
           } catch (error) {
             log.debug('产品改进数据记录失败', { error: AppError.getMessage(error) })
           }
-          let publish: (() => void) | undefined
+          let publish: ((saved: boolean) => void) | undefined
           return {
             sink: {
               ...prepared.sink,
               assistantAuthorized: authorized,
               projectMemory: {
                 authorized,
-                stage: (job: () => void) => {
+                stage: (job: (saved: boolean) => void) => {
                   publish = job
                 },
               },
             },
             finish: async (result: Parameters<typeof prepared.finish>[0]) => {
-              await prepared.finish(result)
-              if (result.started && !result.reason && authorized()) publish?.()
+              let saved = false
+              try {
+                await prepared.finish(result)
+                saved = result.started && !result.reason && authorized()
+              } finally {
+                publish?.(saved)
+              }
             },
           }
         },
