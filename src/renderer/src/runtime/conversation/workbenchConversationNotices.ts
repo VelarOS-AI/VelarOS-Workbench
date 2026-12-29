@@ -6,7 +6,7 @@ import {
   isConversationAgentProjection as isAgentProjection,
   isConversationInteractionProjection as isInteractionProjection,
 } from '@velaros-ai/host-runtime/ConversationGuards'
-import type { ConversationWorkerThread } from '@velaros-ai/ui/conversation'
+import { type ConversationWorkerThread, readScriptHeading } from '@velaros-ai/ui/conversation'
 import type {
   ChatMessage,
   ContentBlock,
@@ -189,7 +189,7 @@ function applyScript(
       (blocks, index) => (index < 0 ? blocks : blocks.filter((_, position) => position !== index))
     )
   const block: ScriptExecutionBlock &
-    Pick<ConversationScriptProjection, 'language' | 'processOutput' | 'processOutputTruncated'> = {
+    Pick<ConversationScriptProjection, 'processOutput' | 'processOutputTruncated'> = {
     type: 'script-execution',
     id: payload.id,
     kind: payload.kind,
@@ -199,7 +199,7 @@ function applyScript(
     title:
       payload.kind === 'blobs'
         ? (payload.blobName ?? '')
-        : [readLeadingComment(payload.source), payload.repairNote].filter(Boolean).join(' · '),
+        : [readScriptHeading(payload.source), payload.repairNote].filter(Boolean).join(' · '),
     status: payload.status,
     startedAt: payload.startedAt,
     source: payload.source,
@@ -518,16 +518,6 @@ export function withAnsweredInteraction(
         }
       : message
   )
-}
-
-/** 脚本第一行 `//` 注释：模型按宿主说明写的这一步要做什么，界面拿它当脚本卡的标题。 */
-export function readLeadingComment(source: string): Nullable<string> {
-  for (const line of source.split('\n')) {
-    if (!line.trim()) continue
-    const match = /^\s*(?:\/\/|#)\s*(.+)$/u.exec(line)
-    return match?.[1]?.trim() || null
-  }
-  return null
 }
 
 function isPreviewBlock(block: Block): boolean {

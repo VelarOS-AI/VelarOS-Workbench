@@ -10,7 +10,7 @@ import {
 import {
   CheckCircleIcon,
   ClockIcon,
-  SpinnerGapIcon,
+  CircleNotchIcon,
   StopCircleIcon,
   XCircleIcon,
 } from '@phosphor-icons/react'
@@ -215,5 +215,5 @@ function renderWorkerThreadStatusIcon(thread: ConversationWorkerThread): ReactEl
   if (thread.status === 'aborted') return <StopCircleIcon size={14} />
   if (thread.status === 'awaiting_confirmation' || thread.status === 'awaiting_input')
     return <ClockIcon size={14} />
-  return <SpinnerGapIcon size={14} className={styles.spinIcon} />
+  return <CircleNotchIcon size={14} className={styles.spinIcon} />
 }

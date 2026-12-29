@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   applyWorkbenchConversationNotice,
   conversationRunMessageId,
-  readLeadingComment,
   withExpiredInteractions,
   withoutConversationPreviews,
   withSettledScripts,
@@ -429,9 +428,19 @@ describe('Workbench conversation notices', () => {
     ).toBe(Empty)
   })
 
-  test('the leading comment is only the first non-blank line', () => {
-    expect(readLeadingComment('\n\n  // 改配置  \nfoo()')).toBe('改配置')
-    expect(readLeadingComment('foo()\n// 不是标题')).toBeNull()
-    expect(readLeadingComment('')).toBeNull()
+  test('script titles skip interpreter directives and never expose a command as a title', () => {
+    for (const [source, title] of [
+      ['#!/usr/bin/env python3\n# 统计文件\nprint(1)', '统计文件'],
+      ['\n\n  // 改配置  \nfoo()', '改配置'],
+      ['foo()\n// 不是标题', ''],
+      ['', ''],
+    ] as const) {
+      const state = applyWorkbenchConversationNotice(
+        Empty,
+        ConversationScriptNotice,
+        script('succeeded', source, { kind: 'execute', language: 'python' })
+      )
+      expect(state.messages[0]?.blocks[0]).toMatchObject({ title, language: 'python' })
+    }
   })
 })

@@ -73,7 +73,7 @@ test('nested Codex commands keep details closed and respond to the workspace deb
     const agent = page.locator('details').first()
     await expect(agent).toHaveAttribute('data-tone', 'neutral')
     await agent.locator('summary').click()
-    await page.locator('[data-slot="tool-activity-disclosure"] > button').first().click()
+    await expect(page.locator('[data-slot="tool-activity-disclosure"]')).toHaveCount(0)
     const row = page.locator('[data-slot="tool-call-step"]')
     await expect(row).toBeVisible()
     await expect(row).not.toContainText(/command-output|command-failure|echo demo/)

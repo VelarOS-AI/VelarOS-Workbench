@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from 'react'
-import { CaretRightIcon, MagnifyingGlassIcon, SpinnerGapIcon } from '@phosphor-icons/react'
+import { CaretRightIcon, MagnifyingGlassIcon, CircleNotchIcon } from '@phosphor-icons/react'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
 
 import {
@@ -185,7 +185,7 @@ export const WorkbenchRunChangesCard = memo(function WorkbenchRunChangesCard({
         {expanded &&
           (loading ? (
             <div className={styles.feedback}>
-              <SpinnerGapIcon size={14} className={styles.spinIcon} />
+              <CircleNotchIcon size={14} className={styles.spinIcon} />
               <Text>{t('chat.fileChangeSummaryLoading')}</Text>
             </div>
           ) : failed ? (
