@@ -33,6 +33,8 @@ export async function assertNodeRuntimePackages(directory, executable) {
       '-e',
       `
     import assert from 'node:assert/strict';
+    import {execa} from 'execa';
+    assert.equal((await execa(process.execPath,['--version'])).stdout,process.version);
     import {globby} from 'globby';import {diffLines} from 'diff';
     assert((await globby('package.json')).includes('package.json'));
     await assert.rejects(globby('{'.repeat(4000)+'a,b'+'}'.repeat(4000)),/maximum depth/);

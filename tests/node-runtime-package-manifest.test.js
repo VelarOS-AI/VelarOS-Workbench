@@ -9,6 +9,7 @@ import { test } from 'bun:test'
 import { NodeDefaultPackages } from '@velaros-ai/velaros/script'
 
 import { assertNodeRuntimePackageFiles } from '../scripts/release/nodeRuntimePackages.mjs'
+import { resolveWorkbenchNodeEnvironment } from '../src/main/conversation/WorkbenchNodeRuntime'
 import WorkbenchNodePackages from '../src/main/conversation/workbenchNodePackages.json' with {
   type: 'json',
 }
@@ -31,6 +32,17 @@ test('Workbench owns its code libraries and verifies every declared resource wit
       await writeFile(join(root, relative), content)
       files[relative] = createHash('sha256').update(content).digest('hex')
     }
+    const dependencies = JSON.stringify({ dependencies: { ...packages, npm: '1.0.0' } })
+    await writeFile(join(root, 'package.json'), dependencies)
+    files['package.json'] = createHash('sha256').update(dependencies).digest('hex')
+    const expected = ['execa', 'globby', 'diff', ...WorkbenchNodePackages]
+    const { packages: runtime } = resolveWorkbenchNodeEnvironment(root)
+    assert.deepEqual(
+      runtime.map((pkg) => pkg.name),
+      expected
+    )
+    assert.equal(new Set(expected).size, expected.length)
+    assert(runtime.every((pkg) => pkg.directory === root))
     const manifestPath = join(root, 'manifest.json')
     const manifest = { packages, files, installers: { npm: '1.0.0' } }
     await writeFile(manifestPath, JSON.stringify(manifest))
