@@ -3,6 +3,24 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.104",
+      "releasedAt": "2026-12-29",
+      "title": {
+        "zh": "Windows 更新修复",
+        "en": "Windows update fix"
+      },
+      "fixed": {
+        "zh": [
+          "修复 Windows 更新在解压应用文件时卡住的问题。",
+          "如果旧版本的更新仍卡住，可运行新版 Windows 安装包覆盖升级，保留现有数据。"
+        ],
+        "en": [
+          "Fixed a Windows update stall while extracting application files.",
+          "If the previous version stalls during update, run the new Windows installer over your existing installation to keep your data."
+        ]
+      }
+    },
+    {
       "version": "0.4.103",
       "releasedAt": "2026-12-28",
       "title": {
