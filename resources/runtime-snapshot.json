@@ -16,14 +16,14 @@
     "host-runtime": {
       "kind": "github-release",
       "repository": "VelarOS-AI/VelarOS-Platform",
-      "tag": "host-runtime@1.7.6",
-      "sourceCommit": "a6c97dfdf489340a9b6ee4c0d4dde6bd7250498d"
+      "tag": "host-runtime@1.7.7",
+      "sourceCommit": "85aa2028c1c6c11adbb74173b01aafe106888c7e"
     },
     "host-build": {
       "kind": "github-release",
       "repository": "VelarOS-AI/VelarOS-Platform",
-      "tag": "host-build@1.2.0",
-      "sourceCommit": "271fc819784d5d7d309c2d83af1edad51a08ed45"
+      "tag": "host-build@1.2.1",
+      "sourceCommit": "9a7707c9ac0747244eec230918819fdafacbe0d9"
     },
     "engineering": {
       "kind": "github-release",
@@ -62,20 +62,20 @@
     },
     {
       "name": "@velaros-ai/host-runtime",
-      "version": "1.7.6",
-      "fileName": "velaros-ai-host-runtime-1.7.6.tgz",
-      "sizeBytes": 107473,
-      "sha256": "9a788ad55a79ae83a75eeb5ee0426bdc61d91a78f4d6158cb2b36397851b76b2",
-      "integrity": "sha512-fSOqvyPt0hzDPp2a/hV8aihYQhCQwtTY7E7GxAuXdHTWvHhiF7YfBDya8ZZEWtgZqnKp+vmvxKe5VuesaDbkzA==",
+      "version": "1.7.7",
+      "fileName": "velaros-ai-host-runtime-1.7.7.tgz",
+      "sizeBytes": 108145,
+      "sha256": "2ca8de4b87931b1e498f2859ea14a43db37ef133bd756b4892db1c901622a442",
+      "integrity": "sha512-Fc21cfPrkBVOrjv3XbVz/tzm7bHyppXb7g7da7cONm/k2d/nDdFB63E0TAyW5qanvYqH3RmeuSTyIU7pk3f1aA==",
       "source": "host-runtime"
     },
     {
       "name": "@velaros-ai/host-build",
-      "version": "1.2.0",
-      "fileName": "velaros-ai-host-build-1.2.0.tgz",
-      "sizeBytes": 18738,
-      "sha256": "4546790bbcd41bcebe26a4317644d923dd1bd69cdecf0c07856a9907268b81be",
-      "integrity": "sha512-PYG0yazTiGH/vKJTjX8yv/uuBSw2lKHKZPkmtyfPh1F/J7Ed7PFz6FHXLUR92HTAF0oNnBURDVNeSkjF1Or7zQ==",
+      "version": "1.2.1",
+      "fileName": "velaros-ai-host-build-1.2.1.tgz",
+      "sizeBytes": 19568,
+      "sha256": "9656efadb62de82132f7445056783e286dc13f9089bcb81ab64bf36204cab480",
+      "integrity": "sha512-BuRm7jb0R3hLEpI0lD/1enawlXCXbk9XgydviybYVe5wiEiWLoTmyR8cC+usj6G2oxXnFfhNR5V5z6NEVzMMcw==",
       "source": "host-build"
     },
     {

@@ -131,7 +131,7 @@
     "vite": "^7.3.2",
     "zod": "^4.3.6",
     "npm": "12.2.0",
-    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.7.6/velaros-ai-host-runtime-1.7.6.tgz",
+    "@velaros-ai/host-runtime": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-runtime%401.7.7/velaros-ai-host-runtime-1.7.7.tgz",
     "@velaros-ai/ui": "https://github.com/VelarOS-AI/VelarOS-UI/releases/download/v1.1.35/velaros-ai-ui-1.1.35.tgz",
     "@typescript/native": "npm:typescript@7.0.2",
     "react-dom": "^19.2.5",
@@ -141,7 +141,7 @@
     "@codemirror/lang-rust": "^6.0.2",
     "@codemirror/lang-sass": "^6.0.2",
     "@codemirror/lang-vue": "^0.1.3",
-    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.0/velaros-ai-host-build-1.2.0.tgz",
+    "@velaros-ai/host-build": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/host-build%401.2.1/velaros-ai-host-build-1.2.1.tgz",
     "@velaros-ai/engineering": "https://github.com/VelarOS-AI/VelarOS-Platform/releases/download/engineering%401.1.0/velaros-ai-engineering-1.1.0.tgz",
     "codex-ui-kit": "0.1.2"
   },
