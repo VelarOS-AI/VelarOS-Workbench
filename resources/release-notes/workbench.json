@@ -3,11 +3,15 @@
   "product": "VelarOS ADE",
   "releases": [
     {
-      "version": "0.4.104",
+      "version": "0.4.105",
       "releasedAt": "2026-12-29",
       "title": {
         "zh": "Windows 更新修复",
         "en": "Windows update fix"
+      },
+      "added": {
+        "zh": [],
+        "en": []
       },
       "fixed": {
         "zh": [
