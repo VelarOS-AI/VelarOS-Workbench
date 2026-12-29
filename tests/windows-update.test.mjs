@@ -143,6 +143,29 @@ async function fixture(t, overrides = {}, buildExecutable) {
   return { root, job, helper, executable }
 }
 
+test('Electron writes the staged app.asar as a physical file', async (t) => {
+  const { root, job, helper } = await fixture(t)
+  const input = join(root, 'prepare-job.json')
+  await writeFile(input, JSON.stringify(job))
+  const script = `
+    const fs = require('original-fs')
+    const [worker, input] = process.argv.slice(1)
+    const job = JSON.parse(fs.readFileSync(input, 'utf8'))
+    require(worker).prepare(job, job.helperDirectory).catch(error => {
+      console.error(error)
+      process.exitCode = 1
+    })
+  `
+  await promisify(execFile)(
+    require('electron'),
+    ['-e', script, workerPath, input],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 30_000 }
+  )
+  const prepared = JSON.parse(await readFile(join(helper, 'prepared.json'), 'utf8'))
+  assert.equal(prepared.jobId, job.jobId)
+  assert.equal(await readFile(join(job.workRoot, 'next/resources/app.asar'), 'utf8'), 'new asar')
+})
+
 async function buildRelaunchProbe(root) {
   const source = join(root, 'LaunchProbe.cs')
   const executable = join(root, 'LaunchProbe.exe')
