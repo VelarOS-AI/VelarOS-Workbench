@@ -156,11 +156,10 @@ test('Electron writes the staged app.asar as a physical file', async (t) => {
       process.exitCode = 1
     })
   `
-  await promisify(execFile)(
-    require('electron'),
-    ['-e', script, workerPath, input],
-    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 30_000 }
-  )
+  await promisify(execFile)(require('electron'), ['-e', script, workerPath, input], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    timeout: 30_000,
+  })
   const prepared = JSON.parse(await readFile(join(helper, 'prepared.json'), 'utf8'))
   assert.equal(prepared.jobId, job.jobId)
   assert.equal(await readFile(join(job.workRoot, 'next/resources/app.asar'), 'utf8'), 'new asar')
