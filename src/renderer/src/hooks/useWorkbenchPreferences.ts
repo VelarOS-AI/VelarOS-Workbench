@@ -142,6 +142,8 @@ function useWorkbenchPreferenceValue<T>(
   return value
 }
 
+const selectExecutionDebug = (preferences: WorkbenchPreferences): boolean =>
+  preferences.executionDebug
 const selectTheme = (preferences: WorkbenchPreferences): WorkbenchThemeId => preferences.theme
 const selectDensity = (preferences: WorkbenchPreferences): WorkbenchDensity => preferences.density
 const selectWordWrap = (preferences: WorkbenchPreferences): boolean => preferences.editorWordWrap
@@ -175,6 +177,10 @@ export function useWorkbenchDensity(): WorkbenchDensity {
 /** 只订阅编辑区的自动换行开关。 */
 export function useWorkbenchEditorWordWrap(): boolean {
   return useWorkbenchPreferenceValue(selectWordWrap)
+}
+
+export function useWorkbenchExecutionDebug(): boolean {
+  return useWorkbenchPreferenceValue(selectExecutionDebug)
 }
 
 export function useWorkbenchEditorShowTypeHints(): boolean {

@@ -1553,6 +1553,9 @@ export const workbenchAppEnUSMessages = mergeConversationMessages(conversationEn
     settingsPrimaryLanguagesDescription:
       'Focused support for VelarScript, JavaScript / TypeScript, Python, and the HTML, CSS, JSON, and Markdown used to build for the Web.',
     settingsUpdates: 'Updates',
+    settingsExecutionDebug: 'Execution card debug mode',
+    settingsExecutionDebugDescription:
+      'Show status colors and failure counts in conversation steps.',
     settingsAdvanced: 'Advanced',
     settingsSystem: 'System',
     settingsSystemDescription: 'Updates, product improvement, and advanced preferences.',

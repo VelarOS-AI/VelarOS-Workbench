@@ -57,6 +57,7 @@ export interface WorkbenchPreferences {
   editorUpdateReferencesOnDelete: WorkbenchFileReferenceUpdateMode
   agentReviewChanges: boolean
   agentFollowEditor: boolean
+  executionDebug: boolean
   /** 差异查看器的排法（Git 改动、本地历史、AI 改动共用），在查看器的工具栏上切换。 */
   diffLayout: WorkbenchDiffLayout
   theme: WorkbenchThemeId
@@ -105,6 +106,7 @@ export const DEFAULT_WORKBENCH_PREFERENCES: WorkbenchPreferences = {
   editorUpdateReferencesOnDelete: 'ask',
   agentReviewChanges: true,
   agentFollowEditor: true,
+  executionDebug: false,
   diffLayout: 'unified',
   theme: 'light-modern',
   localHistoryThrottleSeconds: 60,
@@ -320,6 +322,7 @@ export function normalizeWorkbenchPreferences(
       typeof preferences?.agentReviewChanges === 'boolean'
         ? preferences.agentReviewChanges
         : DEFAULT_WORKBENCH_PREFERENCES.agentReviewChanges,
+    executionDebug: preferences?.executionDebug === true,
     agentFollowEditor:
       typeof preferences?.agentFollowEditor === 'boolean'
         ? preferences.agentFollowEditor

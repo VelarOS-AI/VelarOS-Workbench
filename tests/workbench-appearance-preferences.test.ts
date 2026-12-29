@@ -73,6 +73,26 @@ describe('Workbench appearance preferences', () => {
     )
   })
 
+  test('execution debug is opt-in and persists independently of other preferences', () => {
+    let raw = JSON.stringify({ agentFollowEditor: false })
+    const storage: StorageLike = {
+      getItem: () => raw,
+      setItem: (_key, value) => {
+        raw = value
+      },
+      removeItem: () => undefined,
+    }
+    expect(readWorkbenchPreferences(storage).executionDebug).toBe(false)
+    for (const executionDebug of [true, false]) {
+      const target = new EventTarget() as Window
+      expect(updateWorkbenchPreferences({ executionDebug }, storage, target).ok).toBe(true)
+      expect(readWorkbenchPreferences(storage)).toMatchObject({
+        executionDebug,
+        agentFollowEditor: false,
+      })
+    }
+  })
+
   test('follows agent edits by default and persists the opt-out', () => {
     let raw = JSON.stringify({ agentReviewChanges: false })
     const storage: StorageLike = {

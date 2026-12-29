@@ -1284,6 +1284,15 @@ export function WorkbenchSettingsDialog({
     return (
       <div className={styles.workbenchSettingsSectionPanel}>
         <SettingRow
+          title={t('workbench.settingsExecutionDebug')}
+          description={t('workbench.settingsExecutionDebugDescription')}
+        >
+          <Switch
+            checked={preferences.executionDebug}
+            onCheckedChange={(executionDebug) => onPreferencesChange({ executionDebug })}
+          />
+        </SettingRow>
+        <SettingRow
           title={t('workbench.settingsProductAnalytics')}
           description={t('workbench.settingsProductAnalyticsDescription')}
         >

@@ -1471,6 +1471,8 @@ export const workbenchAppZhCNMessages = mergeConversationMessages(conversationZh
     settingsPrimaryLanguagesDescription:
       '专注 VelarScript、JavaScript / TypeScript、Python 与构建 Web 所需的 HTML、CSS、JSON、Markdown。',
     settingsUpdates: '更新',
+    settingsExecutionDebug: '执行卡调试模式',
+    settingsExecutionDebugDescription: '在会话中用颜色区分执行状态，并显示失败次数。',
     settingsAdvanced: '高级',
     settingsSystem: '系统',
     settingsSystemDescription: '更新、产品改进与高级偏好。',

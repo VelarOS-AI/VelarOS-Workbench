@@ -321,7 +321,9 @@ void describe('pre-split Workbench shell parity', () => {
     // 聊天装配跟着工作台按需加载：共享会话 UI 的各层 Provider 与会话适配器都挂在工作台外壳上。
     assert.match(shell, /ConversationBlockHooksProvider/)
     // 回答里的路径与产物行经消息动作层落到编辑器（Desktop 同一个 blocks hook 职责）。
-    assert.match(shell, /value=\{standaloneWorkbenchConversationBlockHooks\}/)
+    assert.match(shell, /value=\{conversationBlockHooks\}/)
+    assert.match(shell, /\.\.\.standaloneWorkbenchConversationBlockHooks, executionDebug/)
+    assert.match(shell, /const executionDebug = useWorkbenchExecutionDebug\(\)/)
     // 目标卡的读写走主进程（Desktop 同一个动作端口职责）。
     assert.match(shell, /value=\{standaloneWorkbenchConversationActionPort\}/)
     assert.match(shell, /ConversationRenderSlotsProvider/)

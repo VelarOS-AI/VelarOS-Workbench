@@ -4,7 +4,7 @@
  * 项目状态和持久身份由 main 侧项目枢纽持有。登记成功后才挂载 IDE，最近项目状态
  * 继续由 main 侧传入，供顶部项目控件做当前窗口切换或新窗口打开。
  */
-import { type ReactElement, useEffect, useState } from 'react'
+import { type ReactElement, useEffect, useMemo, useState } from 'react'
 import { WorkbenchChatProvider } from '@renderer/composition/WorkbenchChatProvider'
 import { WorkbenchConfirmationProvider } from '@renderer/composition/WorkbenchConfirmationProvider'
 import { useWorkbenchI18n } from '@renderer/i18n/WorkbenchLocalizationProvider'
@@ -24,6 +24,7 @@ import type {
   WorkbenchProjectHubState,
 } from '../../../shared/projectHub'
 import { useStandaloneWorkbenchPageModel } from '../hooks/useStandaloneWorkbenchPageModel'
+import { useWorkbenchExecutionDebug } from '../hooks/useWorkbenchPreferences'
 import { readWorkbenchProjects } from '../models/project/workbenchProjects'
 import { standaloneWorkbenchComposerPort } from '../runtime/conversation/standaloneWorkbenchComposerPort'
 import { standaloneWorkbenchConversationActionPort } from '../runtime/conversation/standaloneWorkbenchConversationActionPort'
@@ -109,11 +110,16 @@ export function WorkbenchWorkspaceShell({
   projectHubState,
 }: WorkbenchWorkspaceShellProps): ReactElement {
   const localization = useWorkbenchI18n()
+  const executionDebug = useWorkbenchExecutionDebug()
+  const conversationBlockHooks = useMemo(
+    () => ({ ...standaloneWorkbenchConversationBlockHooks, executionDebug }),
+    [executionDebug]
+  )
   useEffect(hydrateStandaloneWorkbenchModelApiKey, [])
   return (
     <ConversationLocalizationProvider value={localization}>
       <ConversationRenderSlotsProvider slots={standaloneWorkbenchConversationRenderSlots}>
-        <ConversationBlockHooksProvider value={standaloneWorkbenchConversationBlockHooks}>
+        <ConversationBlockHooksProvider value={conversationBlockHooks}>
           <ConversationActionPortProvider value={standaloneWorkbenchConversationActionPort}>
             <ConversationComposerPortProvider value={standaloneWorkbenchComposerPort}>
               <WorkbenchChatProvider adapter={standaloneWorkbenchChatAdapter}>
