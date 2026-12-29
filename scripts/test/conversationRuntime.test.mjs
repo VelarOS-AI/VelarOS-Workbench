@@ -301,12 +301,14 @@ test('executes native Node and project edits, refreshes the IDE and preserves pr
   timeout: 30_000,
 }, async (t) => {
   const plan = [{ title: 'Apply and verify the project change', status: 'in_progress' }]
+  const progress = '我会先修改项目文件，再运行命令验证写入结果。'
   let submitEdit = true
   const f = await fixture(
     t,
     async function* (frame) {
       if (submitEdit) {
         submitEdit = false
+        yield { type: 'text', text: progress }
         yield execute(
           frame,
           "// 改一下文件再跑命令\nimport {commit} from 'velaros:project';import {execa} from 'execa';await commit({projectRoot:process.cwd(),requestId:'edit-hello',changes:[{path:'hello.txt',oldText:'before',newText:'after'}]});await execa(process.execPath,['-e',\"require('node:fs').writeFileSync('shell-proof.txt','verified')\"]);console.log('NODE-PROOF');",
@@ -378,13 +380,11 @@ test('executes native Node and project edits, refreshes the IDE and preserves pr
   assert.equal(receipt.language, 'node')
   assert.match(receipt.processOutput, /NODE-PROOF/u)
   assert(receipt.source.startsWith('// 改一下文件'))
-  assert(
-    f.events.some(
-      (event) =>
-        event.kind === 'conversation-text' &&
-        event.payload.phase === 'accepted' &&
-        event.payload.text.includes('改好了')
-    )
+  assert.deepEqual(
+    f.events
+      .filter(({ kind, payload }) => kind === 'conversation-text' && payload.phase === 'accepted')
+      .map(({ payload }) => payload.text.trim()),
+    [progress, '改好了']
   )
   submitEdit = true
   const retry = f.runtime.submit(f.sink, f.request('重试同一次提交'))
