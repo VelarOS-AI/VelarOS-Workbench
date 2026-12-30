@@ -3,6 +3,34 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.111",
+      "releasedAt": "2026-12-30",
+      "title": {
+        "zh": "运行时升级与脚本语言预览修正",
+        "en": "Runtime upgrade and script language preview fix"
+      },
+      "added": {
+        "zh": [
+          "接入 Platform 1.0.35、host-runtime 1.7.10 与 UI 1.1.39。",
+          "脚本声明语言在预览阶段正确透传，并按追踪记录校正。"
+        ],
+        "en": [
+          "Adopted Platform 1.0.35, host-runtime 1.7.10 and UI 1.1.39.",
+          "Declared script languages are now forwarded in previews and corrected from the trace records."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "输入框自动高度改为在下一帧按最终宽度重算，避免在窗口或面板变化时的高度抖动。",
+          "脚本源码的语法错误不再写入调试日志。"
+        ],
+        "en": [
+          "The composer auto-height is now measured on the next frame at the final width, avoiding height jitter when windows or panels change.",
+          "Syntax errors in script source are no longer written to the debug log."
+        ]
+      }
+    },
+    {
       "version": "0.4.110",
       "releasedAt": "2026-12-30",
       "title": {
