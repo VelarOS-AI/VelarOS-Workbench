@@ -3,6 +3,34 @@
   "product": "VelarOS ADE",
   "releases": [
     {
+      "version": "0.4.109",
+      "releasedAt": "2026-12-30",
+      "title": {
+        "zh": "执行环境与对话体验改进",
+        "en": "Execution environment and conversation improvements"
+      },
+      "added": {
+        "zh": [
+          "接入共享 UI 1.1.38，多语言展示执行卡与子 Agent 圆环，精简单项操作。",
+          "会话执行环境支持 Bash，设置页按开关展示 Bash 状态。",
+          "提示语言跟随界面语言，不再取决于开发或正式构建模式。"
+        ],
+        "en": [
+          "Adopted shared UI 1.1.38 with language-aware execution cards and sub-agent rings, and streamlined single actions.",
+          "The conversation execution environment now supports Bash, and the settings page shows Bash status according to the toggle.",
+          "Prompt language now follows the interface language instead of the development or production build mode."
+        ]
+      },
+      "fixed": {
+        "zh": [
+          "平台运行时升级到 1.0.34 与 host-runtime 1.7.9，系统提示按实际状态交付，精简协作说明。"
+        ],
+        "en": [
+          "Upgraded to Platform 1.0.34 and host-runtime 1.7.9 so system guidance is delivered based on actual state, with concise collaboration instructions."
+        ]
+      }
+    },
+    {
       "version": "0.4.108",
       "releasedAt": "2026-12-29",
       "title": {
