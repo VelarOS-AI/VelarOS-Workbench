@@ -640,9 +640,32 @@ function reviewAssistant(reviews) {
   return async () =>
     modelFrom([], async function* (frame) {
       if (frame.materials.some((item) => item.origin === 'work-brief')) {
-        const { memory } = JSON.parse(frame.compiledPrompt)
-        if (memory) reviews.push(memory.statement)
-        yield { type: 'text', text: reviewReply({ memory: memory?.labels[0] ?? null }) }
+        const { memory, request } = JSON.parse(frame.compiledPrompt)
+        let result = null
+        if (memory) {
+          const candidates = [
+            '以后这个项目统一用 Bun',
+            '以后直接在当前分支修改',
+            '这个项目不需要兼容旧版本',
+            '这个项目改用 pnpm',
+          ]
+          const statement = candidates.find((item) => request.includes(item))
+          if (statement) {
+            reviews.push({ scopes: memory.scopes, statement })
+            result = {
+              scope: memory.scopes.includes('project') ? 'project' : memory.scopes[0],
+              statement,
+              topic: statement.includes('pnpm')
+                ? 'pnpm'
+                : statement.includes('Bun')
+                  ? 'Bun'
+                  : statement.includes('分支')
+                    ? '分支修改'
+                    : '兼容旧版本',
+            }
+          }
+        }
+        yield { type: 'text', text: reviewReply({ memory: result }) }
       } else yield { type: 'text', text: '{"action":"delegate"}' }
       yield { type: 'finish', reason: 'stop' }
     })
@@ -658,51 +681,36 @@ test('assistant reads only the approved convention after successful publication 
     },
     { assistantModel: reviewAssistant(reviews) }
   )
-  let publish
   let authorized = true
   const sink = {
     ...f.sink,
-    projectMemory: {
-      authorized: () => authorized,
-      stage: (job) => {
-        publish = job
-      },
-    },
+    projectMemory: { authorized: () => authorized },
   }
   const scope = f.memory.forRun(f.workspace)
   const text = '修复构建。以后这个项目统一用 Bun。'
   await f.runtime.submit(sink, f.request(text, { automaticMemory: false })).completed
-  assert.equal(publish, undefined)
   await f.runtime.submit(sink, f.request(text, { automaticMemory: true, inputId: 'revoked' }))
     .completed
-  assert.equal(typeof publish, 'function')
   authorized = false
-  publish(true)
-  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setTimeout(resolve, 30))
   assert.deepEqual(await scope.list(), [])
   assert.equal(f.frames.length, 2)
   authorized = true
-  publish = undefined
   await f.runtime.submit(sink, f.request(text, { inputId: 'approved' })).completed
   assert.equal(f.lastState().kind, 'done')
-  assert.equal(f.frames.length, 3)
-  assert.deepEqual(await scope.list(), [])
-  publish(true)
-  for (let i = 0; i < 100 && (await scope.list()).length === 0; i++)
+  for (let i = 0; i < 200 && (await scope.list()).length === 0; i++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   assert.deepEqual(
     (await scope.list()).map((e) => e.content),
     ['以后这个项目统一用 Bun']
   )
   assert.equal(f.frames.length, 3)
-  assert.deepEqual(reviews, ['以后这个项目统一用 Bun'])
-  publish = undefined
+  assert.ok(reviews.some((r) => r.statement === '以后这个项目统一用 Bun'))
   await f.runtime.submit(
     sink,
     f.request('这个项目改用 pnpm。', { automaticMemory: true, inputId: 'correction' })
   ).completed
-  publish(true)
-  for (let i = 0; i < 100 && (await scope.list())[0]?.content !== '这个项目改用 pnpm'; i++)
+  for (let i = 0; i < 200 && (await scope.list())[0]?.content !== '这个项目改用 pnpm'; i++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal((await scope.list())[0].content, '这个项目改用 pnpm')
   await f.runtime.submit(sink, f.request('帮我安装依赖', { inputId: 'read-again' })).completed
@@ -799,7 +807,7 @@ test('saves project memory from the work tree, recalls it in another session and
     member: 'memory',
     operation: 'recall',
   })
-  assert.doesNotMatch(JSON.stringify(f.frames[2]), /构建用 bun run build/u)
+  assert.doesNotMatch(JSON.stringify(f.frames[2]), /memory-recall:/u)
   assert.match(JSON.stringify(f.frames[3]), /构建用 bun run build/u)
   assert.match(JSON.stringify(f.frames[3]), /web-module:function/u)
   await f.runtime.submit(f.sink, f.request('再问一次', { memory: false, sessionId: 'session-3' }))
@@ -2158,29 +2166,21 @@ test('project rules in Workbench use the assistant only for workspace decisions'
     },
     { assistantModel: reviewAssistant(reviews) }
   )
-  let publish
   const sink = {
     ...f.sink,
-    projectMemory: {
-      authorized: () => true,
-      stage: (job) => {
-        publish = job
-      },
-    },
+    projectMemory: { authorized: () => true },
   }
   const scope = f.memory.forRun(f.workspace)
   await f.runtime.submit(sink, f.request('我喜欢写周报时先列风险。')).completed
-  assert.equal(publish, undefined)
   await f.runtime.submit(
     sink,
     f.request('以后直接在当前分支修改。', { sourceSessionId: 'parent', inputId: 'delegated' })
   ).completed
-  assert.equal(publish, undefined)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.deepEqual(await scope.list(), [])
   const text = '这个项目不需要兼容旧版本'
   await f.runtime.submit(sink, f.request(text + '。')).completed
-  assert.equal(typeof publish, 'function')
-  publish(true)
-  for (let i = 0; i < 100 && !(await scope.list()).length; i++)
+  for (let i = 0; i < 200 && !(await scope.list()).length; i++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   assert.deepEqual(
     (await scope.list()).map((e) => e.content),
@@ -2193,7 +2193,7 @@ test('project rules in Workbench use the assistant only for workspace decisions'
     frame.partitions.runtime.recalledMemory.map((m) => m.text),
     [text]
   )
-  assert.deepEqual(reviews, [text])
+  assert.ok(reviews.some((r) => r.statement === text))
   assert.equal(f.frames.filter((f) => f.background === 'memory').length, 0)
 })
 

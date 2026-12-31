@@ -591,7 +591,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
     let admitted = false
     let submittedRef: string | undefined
     let additionalInput = false
-    const reflection: NonNullable<Parameters<typeof this.taskHistory.begin>[0]['reflection']> = {}
+    const reflection: NonNullable<Parameters<typeof this.taskHistory.begin>[0]['reflection']> = {
+      independent: true,
+    }
     let publishMemory: (() => void) | undefined
     this.consolidation.invalidate(request.sessionId)
     let failure: unknown
@@ -624,17 +626,14 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
       const activity = this.options.activity?.(request)
       const projectRules = await this.readProjectRules(request.projectRoot)
       const memory = request.memory ? this.options.memory?.(workspace) : undefined
+      // 自动记忆交给任务复盘判断，这里只固定本轮可写入的授权范围。
       const owner =
-        request.automaticMemory !== false &&
-        sink.projectMemory &&
-        !input.origin &&
-        !input.images?.length
-          ? this.consolidation.select(input.text ?? '', [memory])?.automation
+        request.automaticMemory !== false && sink.projectMemory && !input.origin
+          ? memory?.automation
           : undefined
-      const admission =
-        owner?.kind === 'project'
-          ? this.consolidation.begin(request.sessionId, owner.key)
-          : undefined
+      const admission = owner
+        ? this.consolidation.begin(request.sessionId, owner.key, true)
+        : undefined
       signal.throwIfAborted()
       const webPages = this.options.webPages
       const open =
@@ -925,6 +924,7 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         !additionalInput &&
         submittedRef &&
         admission &&
+        owner &&
         memory &&
         request.automaticMemory !== false &&
         sink.projectMemory &&
@@ -1066,17 +1066,9 @@ export class WorkbenchConversationRuntime implements WorkbenchConversationRuntim
         runChanges,
       })
       outcome('completed', null)
-      if ((publishMemory || reflection.skill) && sink.projectMemory) {
-        const publication = Promise.withResolvers<boolean>()
-        reflection.ready = publication.promise
-        sink.projectMemory.stage((saved) => {
-          if (saved && sink.projectMemory?.authorized()) {
-            publishMemory?.()
-            publication.resolve(true)
-          } else publication.resolve(false)
-        })
-      }
+      publishMemory?.()
     } else {
+      this.consolidation.invalidate(request.sessionId)
       const notice = run.presentation?.notice
       const message =
         notice?.kind === 'stalled'
